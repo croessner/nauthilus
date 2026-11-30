@@ -34,10 +34,10 @@ const (
 	// maxParallelQueries bounds the concurrent requests one diagnostics call sends to a source.
 	maxParallelQueries = 4
 
-	// maxWindowParts bounds the parts of one window. A window longer than MaxTimeWindow is answered by consecutive
+	// MaxWindowParts bounds the parts of one window. A window longer than MaxTimeWindow is answered by consecutive
 	// parts of at most MaxTimeWindow each; a window that needs more parts keeps its newest ones and is stated as
-	// clipped, so one call never covers more than maxWindowParts queries per counted series.
-	maxWindowParts = 24
+	// clipped, so one call never covers more than MaxWindowParts queries per counted series.
+	MaxWindowParts = 24
 
 	// TenantHeader carries the tenant of Loki, Mimir, and Cortex.
 	TenantHeader = "X-Scope-OrgID"
@@ -255,13 +255,13 @@ func (e *Engine) partLength() time.Duration {
 }
 
 // windowParts splits the requested window into consecutive parts of at most MaxTimeWindow that end at the window
-// end, oldest first; the oldest part may be shorter. A window that needs more than maxWindowParts parts keeps its
+// end, oldest first; the oldest part may be shorter. A window that needs more than MaxWindowParts parts keeps its
 // newest parts: the covered window is returned with the clipped flag.
 func (e *Engine) windowParts(requested supportops.Window) ([]supportops.Window, supportops.Window, bool) {
 	length := e.partLength()
 	window, clipped := requested, false
 
-	if limit := time.Duration(maxWindowParts) * length; requested.Until.Sub(requested.From) > limit {
+	if limit := time.Duration(MaxWindowParts) * length; requested.Until.Sub(requested.From) > limit {
 		window, clipped = supportops.Window{From: requested.Until.Add(-limit), Until: requested.Until}, true
 	}
 

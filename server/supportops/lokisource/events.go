@@ -50,8 +50,15 @@ const (
 // stream key, then line), optionally of one instance and one exact message. Caller filters reach the query only as
 // quoted LogQL strings. A page only ends inside a run of equal timestamps when every line of that run was read; a run
 // larger than one read is paged stream by stream. When an answer exceeds the byte bound, the read shrinks instead, so
-// a page never loses a line silently, and a part no read can return is a stated gap.
+// a page never loses a line silently, and a part no read can return is a stated gap. A page that ends at a part
+// boundary below its limit is filled from the older parts of the window, so a quiet window does not answer one
+// line per page.
 func (s *Source) LogEvents(ctx context.Context, query supportops.LogEventsQuery) supportops.LogEventsSourceResult {
+	return s.fillFromOlderParts(ctx, query, s.partEvents(ctx, query))
+}
+
+// partEvents returns one page of the newest part of the window at the query position that holds a line.
+func (s *Source) partEvents(ctx context.Context, query supportops.LogEventsQuery) supportops.LogEventsSourceResult {
 	if query.Position.StreamDigest != "" || query.Position.StreamIndex > 0 {
 		return s.tieEvents(ctx, query, query.Position.Before)
 	}

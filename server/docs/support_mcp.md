@@ -433,7 +433,9 @@ evaluated at the window end, for Loki one nanosecond before it, because Loki cou
 range query, so how a query frontend aligns range evaluations (`align_queries_with_step`) never matters. A window
 longer than the source's `max_time_window` (the longest span one query covers, default `1h`) is split into
 consecutive parts of at most `max_time_window` that end at the window end, and their counts are added; the log events
-read part by part. One window takes at most 24 parts, so with `max_time_window: 1h` every window up to the 24-hour
+read part by part, and a page that ends at a part boundary below its limit is filled from the older parts, so a quiet
+window answers in as few pages as its lines need. A part that cannot be read ends the page with a cursor at that
+part. One window takes at most 24 parts, so with `max_time_window: 1h` every window up to the 24-hour
 maximum is answered completely. A longer window keeps its newest 24 parts and is stated as clipped
 (`LOKI_WINDOW_CLIPPED`, `PROMETHEUS_WINDOW_CLIPPED`, source `partial`). The source `timeout` applies per part, within
 the fixed budget of 10 seconds per call; a source that runs out of time reports `timeout`. A twelve-hour diagnostics call with eight profile

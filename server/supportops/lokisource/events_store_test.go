@@ -46,6 +46,9 @@ type storeLoki struct {
 
 	// reject, when set, rejects every query that contains it.
 	reject string
+
+	// rejectUntil, when set, rejects every read that starts before it, like a Loki that fails for an older span.
+	rejectUntil int64
 }
 
 // storeStream is one stream of a fake read answer.
@@ -106,6 +109,10 @@ func (b *storeLoki) fake() *fakeLoki {
 
 		if strings.Contains(parameters.Get("query"), "count_over_time(") {
 			return b.metric(request)
+		}
+
+		if b.rejectUntil > 0 && start < b.rejectUntil {
+			return `{"status":"error"}`
 		}
 
 		limit, _ := strconv.Atoi(parameters.Get("limit"))
