@@ -118,6 +118,8 @@ func (b *authnFSMGuardLogBuffer) String() string {
 
 // authnFSMGuardHarness owns one response-capturing candidate request and its log output.
 type authnFSMGuardHarness struct {
+	// hostCtx is the evaluation context the candidate preparation returned.
+	hostCtx   context.Context
 	execution *authnCandidateExecution
 	cfg       *config.FileSettings
 	logs      *authnFSMGuardLogBuffer
@@ -150,7 +152,7 @@ func newAuthnFSMGuardHarness(
 	input := normalizeAuthInput(authnApplicationTestInput(authModeForOperation(operation)), authModeForOperation(operation))
 	ctx, gate := authnCandidateTestContext(context.Background(), input)
 
-	execution, _, err := host.prepareAuthnCandidateExecution(ctx, input, operation)
+	execution, hostCtx, err := host.prepareAuthnCandidateExecution(ctx, input, operation)
 	if err != nil {
 		t.Fatalf("prepareAuthnCandidateExecution() error = %v", err)
 	}
@@ -160,7 +162,7 @@ func newAuthnFSMGuardHarness(
 		gate.Complete()
 	})
 
-	return &authnFSMGuardHarness{execution: execution, cfg: cfg, logs: logs, operation: operation}
+	return &authnFSMGuardHarness{hostCtx: hostCtx, execution: execution, cfg: cfg, logs: logs, operation: operation}
 }
 
 // runBackend executes the request's backend checkpoint without a positive password cache.

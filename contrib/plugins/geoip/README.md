@@ -315,6 +315,14 @@ ordinary logs, local spans or the parent Policy collector. Cancellation and
 deadline errors retain their control-flow identity. No raw database error is
 exported, since it can contain queried addresses or private paths.
 
+A failed request-time lookup logs one WARN record `geoip lookup failed` with
+the closed fields `stage` (`config`: no database published yet, `database`:
+the GeoIP/ASN read, `privacy`: the privacy intelligence lookup) and
+`error_class` (`timeout`, `canceled`, or `unavailable`), plus the request
+`session` the host adds; a `canceled` lookup (the request ended first, typically
+a client disconnect) is only a DEBUG record. A `privacy` `timeout` means the privacy
+`lookup_timeout` ran out; it fails the fact call like any other lookup error.
+
 ### ASN download recovery
 
 Routing and registry downloads retain the last completely validated snapshot when

@@ -863,13 +863,17 @@ func (p *Plugin) recordLookup(ctx context.Context, result string, duration time.
 
 // logError reports a fixed failure class without exporting database or transport error details.
 func (p *Plugin) logError(ctx context.Context, message string, _ error) {
-	p.mu.RLock()
-	logger := p.logger
-	p.mu.RUnlock()
-
-	if logger != nil {
-		logger.Error(ctx, message, pluginapi.LogField{Key: "error_class", Value: lookupStateUnavailable})
+	if logger := p.currentLogger(); logger != nil {
+		logger.Error(ctx, message, pluginapi.LogField{Key: logFieldErrorClass, Value: lookupStateUnavailable})
 	}
+}
+
+// currentLogger returns the plugin logger under the plugin lock, or nil before Start.
+func (p *Plugin) currentLogger() pluginapi.Logger {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+
+	return p.logger
 }
 
 // registerMetrics declares the plugin-owned metric handles.

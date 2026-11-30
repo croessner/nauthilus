@@ -123,7 +123,7 @@ func (o *OperationalObserver) log(record CallRecord, result string) {
 	}
 
 	if record.Err != nil {
-		keyvals = append(keyvals, pluginLogFieldErrorClass, result)
+		keyvals = append(keyvals, pluginLogFieldErrorClass, pluginCallErrorClass(record.Err, result))
 	}
 
 	if record.Err != nil && record.Cancellation != nil {

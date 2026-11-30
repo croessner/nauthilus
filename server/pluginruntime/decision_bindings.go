@@ -38,9 +38,9 @@ import (
 const nativeDecisionProviderPrefix = "plugin."
 
 var (
-	errDecisionProviderContract = errors.New("native decision provider contract rejected")
-	errDecisionProviderFailure  = errors.New("native decision provider reported failure")
-	errDecisionProviderInternal = errors.New("native decision provider failed")
+	errDecisionProviderContract = newPluginCallError("contract_rejected", "native decision provider contract rejected")
+	errDecisionProviderFailure  = newPluginCallError("provider_failure", "native decision provider reported failure")
+	errDecisionProviderInternal = newPluginCallError("callback_error", "native decision provider failed")
 )
 
 type nativeDecisionBindingBuilder struct {
@@ -477,7 +477,7 @@ func (p *nativeDecisionFactProvider) Collect(
 		if result.ErrorClass != "" {
 			failureClass = result.ErrorClass
 
-			return errDecisionProviderFailure
+			return errDecisionProviderFailure.narrowed(reportedFailureClass(string(result.ErrorClass)))
 		}
 
 		provided, callbackErr = p.convertFacts(input, result.Facts)
@@ -670,7 +670,7 @@ func (p *nativeDecisionEffectProvider) execute(
 		validResult = true
 
 		if result.Outcome != pluginapi.DecisionEffectOutcomeSucceeded {
-			return errDecisionProviderFailure
+			return errDecisionProviderFailure.narrowed(reportedFailureClass(string(result.ErrorClass)))
 		}
 
 		return nil
@@ -1069,9 +1069,23 @@ func sameDecisionExecutions(
 	return true
 }
 
-// boundedDecisionCallbackError removes provider-controlled error values before observation or return.
-func boundedDecisionCallbackError(_ error) error {
-	return errDecisionProviderInternal
+// boundedDecisionCallbackError removes provider-controlled error values before observation or return. A plugin-owned
+// deadline or cancellation (the call context itself is still alive) only narrows the bounded log class; the
+// returned error never matches context.DeadlineExceeded or context.Canceled, so the policy semantics stay unchanged.
+func boundedDecisionCallbackError(err error) error {
+	switch contextFailureResult(context.Background(), err) {
+	case pluginCallResultTimeout:
+		return errDecisionProviderInternal.narrowed("callback_timeout")
+	case pluginCallResultCanceled:
+		return errDecisionProviderInternal.narrowed("callback_canceled")
+	default:
+		return errDecisionProviderInternal
+	}
+}
+
+// reportedFailureClass names a failure the provider reported through a validated closed result vocabulary.
+func reportedFailureClass(reported string) string {
+	return "reported_" + reported
 }
 
 // decisionContextError returns one canonical cancellation member when present.

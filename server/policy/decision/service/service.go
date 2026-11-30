@@ -108,6 +108,12 @@ func ContextWithAuthnNativeEffectHost(ctx context.Context, host AuthnNativeEffec
 	return policyruntime.ContextWithAuthnNativeEffectHost(ctx, host)
 }
 
+// ContextWithRequestSession binds the session of one admitted request, so provider calls of its Policy evaluations
+// name the request in their diagnostics.
+func ContextWithRequestSession(ctx context.Context, session string) context.Context {
+	return policyruntime.ContextWithRequestSession(ctx, session)
+}
+
 // AuthnHostProviderSession exposes exact configured host sources on production sessions.
 type AuthnHostProviderSession interface {
 	DecisionSession

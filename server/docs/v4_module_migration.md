@@ -797,6 +797,18 @@ marked **Action** need an operator decision or a configuration change.
   request do not carry them. Plugin calls that start after the request
   context ended run on the service context and carry none of them
   either.
+- `Native plugin call failed` names the failure kind in
+  `plugin_error_class` without the raw plugin error. For Policy decision
+  fact and effect providers it is `callback_error` (the provider returned
+  an error), `callback_timeout` or `callback_canceled` (the provider
+  returned its own deadline or cancellation while the call context was
+  still active), `reported_<class>` (the provider reported a failure with
+  its closed `ErrorClass`, for example `reported_unavailable`), or
+  `contract_rejected` (the result broke the provider contract). Other
+  calls keep the `plugin_result` value. Policy provider calls of an
+  authentication request carry its `session`, like every other
+  request-bound plugin call, and so do the records a plugin logs through
+  its host logger during the request.
 - gRPC answers an application error that wraps a cancellation or
   deadline with the `Canceled` or `DeadlineExceeded` status, as before,
   so such calls write no `Authentication application failed` line.

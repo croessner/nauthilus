@@ -91,6 +91,14 @@ func (t geoIPInitTask) Stop(context.Context) error {
 	return nil
 }
 
+// lookupFailure logs one failed lookup stage with its bounded class and returns the redacted error.
+func (s geoIPLookupService) lookupFailure(ctx context.Context, stage string, err error) error {
+	redacted := redactedLookupError(err)
+	s.plugin.logLookupFailure(ctx, stage, lookupFailureClass(redacted))
+
+	return redacted
+}
+
 // evaluateClientIP executes the internal redacted lookup for the generic Policy provider.
 func (s geoIPLookupService) evaluateClientIP(
 	ctx context.Context,
@@ -105,6 +113,8 @@ func (s geoIPLookupService) evaluateClientIP(
 
 	config, ok := s.plugin.currentConfig()
 	if !ok {
+		s.plugin.logLookupFailure(ctx, lookupStageConfig, lookupStateUnavailable)
+
 		return geoIPLookupResult{}, fmt.Errorf("geoip database is not loaded")
 	}
 
@@ -123,7 +133,7 @@ func (s geoIPLookupService) evaluateClientIP(
 
 	result, record, lookupResult, err := s.lookupGeoIPResult(spanCtx, span, addr, start, config.Freshness)
 	if err != nil {
-		return geoIPLookupResult{}, redactedLookupError(err)
+		return geoIPLookupResult{}, s.lookupFailure(ctx, lookupStageDatabase, err)
 	}
 
 	if config.Privacy.Enabled {
@@ -132,7 +142,7 @@ func (s geoIPLookupService) evaluateClientIP(
 			span.RecordError(errTelemetryLookup)
 			s.plugin.recordLookup(spanCtx, resultError, time.Since(start))
 
-			return geoIPLookupResult{}, redactedLookupError(privacyErr)
+			return geoIPLookupResult{}, s.lookupFailure(ctx, lookupStagePrivacy, privacyErr)
 		}
 
 		result = enrichPrivacyResult(result, privacy)

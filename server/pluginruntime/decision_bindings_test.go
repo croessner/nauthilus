@@ -548,6 +548,8 @@ type nativeDecisionEffectOutcomeCase struct {
 	wantState    effectsupervisor.State
 	wantClass    string
 	wantObserved string
+	// wantLogClass, when set, is the plugin_error_class the observation must log.
+	wantLogClass string
 	name         string
 	wantCalls    int
 	cancelBefore bool
@@ -581,24 +583,24 @@ func nativeDecisionClosedEffectOutcomeCases() []nativeDecisionEffectOutcomeCase 
 				Outcome: pluginapi.DecisionEffectOutcomeFailed, ErrorClass: pluginapi.DecisionErrorClassUnavailable,
 			},
 			wantState: effectsupervisor.StateFailed, wantClass: "unavailable", wantCalls: 1,
-			wantObserved: pluginCallResultError,
+			wantObserved: pluginCallResultError, wantLogClass: "reported_unavailable",
 		},
 		{
 			name: "closed unknown", result: pluginapi.DecisionEffectResult{
 				Outcome: pluginapi.DecisionEffectOutcomeUnknown, ErrorClass: pluginapi.DecisionErrorClassTimeout,
 			},
 			wantState: effectsupervisor.StateOutcomeUnknown, wantClass: "timeout", wantCalls: 1,
-			wantObserved: pluginCallResultError,
+			wantObserved: pluginCallResultError, wantLogClass: "reported_timeout",
 		},
 		{
 			name: "raw error after attempt", err: errors.New("secret-value"),
 			wantState: effectsupervisor.StateFailed, wantClass: "internal", wantCalls: 1,
-			wantObserved: pluginCallResultError,
+			wantObserved: pluginCallResultError, wantLogClass: "callback_error",
 		},
 		{
 			name: "provider cancellation error without host cancellation", err: context.Canceled,
 			wantState: effectsupervisor.StateFailed, wantClass: "internal", wantCalls: 1,
-			wantObserved: pluginCallResultError,
+			wantObserved: pluginCallResultError, wantLogClass: "callback_canceled",
 		},
 	}
 }
@@ -741,6 +743,10 @@ func (test nativeDecisionEffectOutcomeCase) assertObservation(t *testing.T, reco
 
 	if got := pluginCallResult(record); got != test.wantObserved {
 		t.Fatalf("observer result = %q, want %q", got, test.wantObserved)
+	}
+
+	if got := pluginCallErrorClass(record.Err, test.wantObserved); test.wantLogClass != "" && got != test.wantLogClass {
+		t.Fatalf("observer error class = %q, want %q", got, test.wantLogClass)
 	}
 }
 

@@ -15,33 +15,20 @@
 
 package pluginruntime
 
-import "context"
+import (
+	"context"
 
-// pluginCallSessionKey carries the request session from the point where a request snapshot is built to the shared
-// plugin call boundary.
-type pluginCallSessionKey struct{}
+	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
+)
 
-// withPluginCallSession attaches a request session to ctx so plugin call observations can name the request. An empty
-// session leaves ctx unchanged.
+// withPluginCallSession attaches a request session to ctx so plugin call observations can name the request. It uses
+// the one request session key of the policy runtime, so a session bound by the request owner before a policy
+// evaluation reaches policy provider calls as well. An empty session leaves ctx unchanged.
 func withPluginCallSession(ctx context.Context, session string) context.Context {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	if session == "" {
-		return ctx
-	}
-
-	return context.WithValue(ctx, pluginCallSessionKey{}, session)
+	return policyruntime.ContextWithRequestSession(ctx, session)
 }
 
-// pluginCallSession returns the request session attached by withPluginCallSession, or an empty string.
+// pluginCallSession returns the request session attached to ctx, or an empty string.
 func pluginCallSession(ctx context.Context) string {
-	if ctx == nil {
-		return ""
-	}
-
-	session, _ := ctx.Value(pluginCallSessionKey{}).(string)
-
-	return session
+	return policyruntime.RequestSessionFromContext(ctx)
 }

@@ -361,11 +361,7 @@ func (p *Plugin) runPrivacyRefreshLoop(ctx context.Context, engine *privacyEngin
 
 // logPrivacyRefreshFailure reports only the validated source ID, never URL or transport details.
 func (p *Plugin) logPrivacyRefreshFailure(ctx context.Context, source string) {
-	p.mu.RLock()
-	logger := p.logger
-	p.mu.RUnlock()
-
-	if logger != nil {
+	if logger := p.currentLogger(); logger != nil {
 		logger.Error(ctx, "geoip privacy source refresh failed", pluginapi.LogField{Key: metricLabelSource, Value: source})
 	}
 }

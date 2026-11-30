@@ -10,6 +10,52 @@ import (
 
 var errTelemetryLookup = errors.New("geoip lookup unavailable")
 
+// Stages and bounded classes of a failed request-time lookup, as the plugin logs them.
+const (
+	lookupStageConfig     = "config"
+	lookupStageDatabase   = "database"
+	lookupStagePrivacy    = "privacy"
+	lookupFailureTimeout  = "timeout"
+	lookupFailureCanceled = "canceled"
+
+	// lookupFailureMessage is the log message of a failed request-time lookup.
+	lookupFailureMessage = "geoip lookup failed"
+
+	// logFieldErrorClass names the bounded failure class in plugin log records.
+	logFieldErrorClass = "error_class"
+)
+
+// lookupFailureClass maps a lookup failure to its bounded class: a deadline, a cancellation, or unavailable.
+func lookupFailureClass(err error) string {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return lookupFailureTimeout
+	case errors.Is(err, context.Canceled):
+		return lookupFailureCanceled
+	default:
+		return lookupStateUnavailable
+	}
+}
+
+// logLookupFailure writes one request-time lookup failure with its stage and bounded class, never the queried
+// address or raw error text. The request context lets the host name the request session. A cancellation is the
+// caller's own end (typically a client disconnect), so it is only a debug record.
+func (p *Plugin) logLookupFailure(ctx context.Context, stage string, class string) {
+	logger := p.currentLogger()
+	if logger == nil {
+		return
+	}
+
+	fields := []pluginapi.LogField{{Key: "stage", Value: stage}, {Key: logFieldErrorClass, Value: class}}
+	if class == lookupFailureCanceled {
+		logger.Debug(ctx, lookupFailureMessage, fields...)
+
+		return
+	}
+
+	logger.Warn(ctx, lookupFailureMessage, fields...)
+}
+
 // redactedLookupError preserves cancellation while withholding raw database details from parent spans.
 func redactedLookupError(err error) error {
 	if errors.Is(err, context.Canceled) {

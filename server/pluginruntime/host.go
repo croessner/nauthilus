@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/conncause"
 	"github.com/croessner/nauthilus/v4/server/core"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib/smtp"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
@@ -747,7 +748,7 @@ func (l scopedLogger) Error(ctx context.Context, message string, fields ...plugi
 	l.log(ctx, slog.LevelError, message, fields...)
 }
 
-// log converts plugin log fields to slog attributes.
+// log converts plugin log fields to slog attributes and names the request session of a request-bound record.
 func (l scopedLogger) log(ctx context.Context, level slog.Level, message string, fields ...pluginapi.LogField) {
 	attrs := make([]any, 0, 4+len(fields)*2)
 	if l.moduleName != "" {
@@ -760,6 +761,11 @@ func (l scopedLogger) log(ctx context.Context, level slog.Level, message string,
 
 	for _, field := range fields {
 		attrs = append(attrs, field.Key, field.Value)
+	}
+
+	// The host-owned session comes last, so a plugin field of the same name cannot shadow it.
+	if session := pluginCallSession(ctx); session != "" {
+		attrs = append(attrs, definitions.LogKeyGUID, session)
 	}
 
 	l.logger.Log(ctx, level, message, attrs...)

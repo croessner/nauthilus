@@ -138,6 +138,7 @@ func (s *authApplicationService) prepareAuthnCandidateExecution(
 	hostCtx = contextWithAuthnPolicyEffectOwner(hostCtx, execution)
 	hostCtx = contextWithAuthnLuaActionOwner(hostCtx, execution)
 	hostCtx = decisionservice.ContextWithAuthnNativeEffectHost(hostCtx, execution)
+	hostCtx = decisionservice.ContextWithRequestSession(hostCtx, auth.Runtime.GUID)
 
 	return execution, hostCtx, nil
 }
