@@ -425,6 +425,7 @@ func (a *AuthState) recordPolicyBruteForce(ctx *gin.Context, triggered bool) {
 		policycollection.BoolAttribute(policy.AttributeBruteForceTriggered, policy.StagePreAuth, operation, triggered, details),
 		policycollection.BoolAttribute(policy.AttributeBruteForceRepeating, policy.StagePreAuth, operation, repeating, details),
 		policycollection.BoolAttribute(policy.AttributeBruteForceRWPActive, policy.StagePreAuth, operation, a.Runtime.BFRWP, details),
+		policycollection.BoolAttribute(policy.AttributeBruteForcePassThrough, policy.StagePreAuth, operation, a.Runtime.BruteForcePassThrough, details),
 		policycollection.BoolAttribute(policy.AttributeBruteForceRWPEnforceBucketUpdate, policy.StagePreAuth, operation, !a.Runtime.BFRWP, details),
 		policycollection.BoolAttribute(policy.AttributeBruteForceTolerationActive, policy.StagePreAuth, operation, a.Runtime.BruteForceToleration.Active, details),
 		policycollection.StringAttributeWithDetails(policy.AttributeBruteForceTolerationMode, policy.StagePreAuth, operation, a.Runtime.BruteForceToleration.Mode, details),

@@ -679,6 +679,10 @@ func (e *authnCandidateExecution) installVerifiedBackendResult(
 
 	e.backendReady = true
 	e.settleCredential(verifiedBackendVerdict(result, e.auth.Runtime.BruteForceError), result.UserFound)
+
+	if e.authResult == definitions.AuthResultOK {
+		e.auth.recordBruteForceAffinity(contextFromGin(e.ginCtx))
+	}
 }
 
 // verifiedBackendVerdict classifies one verified backend result before subject processing can change it.

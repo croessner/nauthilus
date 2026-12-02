@@ -140,6 +140,7 @@ func (a *AuthState) fillLogLineTemplate(keyvals []any, status string, endpoint s
 		definitions.LogKeyEnvironmentName, util.WithNotAvailable(a.Runtime.EnvironmentName),
 		definitions.LogKeyStatusMessage, util.WithNotAvailable(a.Runtime.StatusMessage),
 		definitions.LogKeyBFRWP, a.Runtime.BFRWP,
+		definitions.LogKeyBFAffinity, util.WithNotAvailable(a.Runtime.BruteForceAffinity),
 		definitions.LogKeyURIPath, endpoint,
 		definitions.LogKeyStatus, util.WithNotAvailable(status),
 		definitions.LogKeyAuthorized, a.Runtime.Authorized,

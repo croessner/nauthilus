@@ -593,6 +593,9 @@ const (
 	// LogKeyBFRWP indicates whether an authentication failure used the Repeating Wrong Password (RWP) allowance.
 	LogKeyBFRWP = "bf_rwp"
 
+	// LogKeyBFAffinity names the account-affinity pass-through decision of a request behind an active ban.
+	LogKeyBFAffinity = "bf_affinity"
+
 	// LogKeyStatus represents the general status (like authentication) for logging.
 	LogKeyStatus = "authenticated"
 
@@ -1085,6 +1088,11 @@ const (
 	// RedisBFVerificationLeasePrefix prefixes the verification lease of one network whose bucket is over its limit
 	// while no ban is active (`bf:verify:<network>`).
 	RedisBFVerificationLeasePrefix = "bf:verify:"
+
+	// RedisBFAffinityPrefix prefixes the account-affinity sorted sets: the known networks of one login
+	// (`bf:aff:{<login>}`), its pass-through failure budget (`bf:aff:fail:{<login>}`), and the pass-through failure
+	// budget of one known client network (`bf:aff:net:{<affinity_network>}`).
+	RedisBFAffinityPrefix = "bf:aff:"
 
 	// RedisBruteForceBucketPrefix is the prefix of brute-force bucket window keys. The bucket builder
 	// continues it with the `{<network>[|p=<protocol>][|oidc=<client_id>]}` hash tag.

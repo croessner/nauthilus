@@ -95,6 +95,7 @@ func TestAuthnCanonicalFactIdentityPreservesHostOwnedPolicyFacts(t *testing.T) {
 			attribute: AttributeBruteForceTolerationSuppressedBlock,
 			want:      "nauthilus.auth.brute_force.toleration.suppressed_block",
 		},
+		{attribute: AttributeBruteForcePassThrough, want: "nauthilus.auth.brute_force.pass_through"},
 	}
 
 	for _, test := range tests {

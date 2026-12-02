@@ -580,9 +580,11 @@ can still come from any user of the address, so the activating request is eviden
   key is an unconfirmed activation. A ban is never extended. Rules with the same CIDR share one ban key, and the ban key
   ignores protocol / OIDC scope.
 - Requests that hit an existing ban (Redis EXISTS, or the 300 ms L1 cache that a flush does not invalidate) are
-  rejected and not counted unless `brute_force` learning is enabled.
+  rejected and not counted unless `brute_force` learning is enabled. With the account-affinity pass-through, a login
+  with a known network is verified instead; its `ban_hit` row is still written.
 - Toleration suppresses only new triggers; an existing ban is never tolerated. Nothing is written to Redis.
-- Administrative flushes delete ban keys and also unlink bucket counters, toleration keys, and verification leases.
+- Administrative flushes delete ban keys and also unlink bucket counters, toleration keys, verification leases, and
+  the affinity network budget of the address.
 
 ### 13.2 Public API and host lanes
 

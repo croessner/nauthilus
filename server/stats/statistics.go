@@ -279,6 +279,10 @@ type Metrics interface {
 	// reached the RWP window: an unverified password without learning, or a verified correct one.
 	GetRWPDecisionsTotal() *prometheus.CounterVec
 
+	// GetAffinityDecisionsTotal counts the account-affinity pass-through decisions for requests behind an active ban:
+	// admitted, no_affinity, login_budget_exhausted, network_budget_exhausted, error or refunded.
+	GetAffinityDecisionsTotal() *prometheus.CounterVec
+
 	// GetRWPWindowDuration observes how long one RWP sliding-window round-trip takes.
 	GetRWPWindowDuration() prometheus.Histogram
 
@@ -448,6 +452,7 @@ type metricsImpl struct {
 	bruteForceRejected             *prometheus.CounterVec
 	backchannelCallerAuthTotal     *prometheus.CounterVec
 	rwpDecisionsTotal              *prometheus.CounterVec
+	affinityDecisionsTotal         *prometheus.CounterVec
 	rwpWindowDuration              prometheus.Histogram
 	tolerationDecisionsTotal       *prometheus.CounterVec
 	tolerationPercent              prometheus.Histogram
@@ -614,6 +619,11 @@ func (m *metricsImpl) GetBruteForceRejected() *prometheus.CounterVec {
 // GetBackchannelCallerAuthTotal returns the backchannel caller authentication outcome counter.
 func (m *metricsImpl) GetBackchannelCallerAuthTotal() *prometheus.CounterVec {
 	return m.backchannelCallerAuthTotal
+}
+
+// GetAffinityDecisionsTotal returns the affinityDecisionsTotal field.
+func (m *metricsImpl) GetAffinityDecisionsTotal() *prometheus.CounterVec {
+	return m.affinityDecisionsTotal
 }
 
 // GetRWPDecisionsTotal returns the rwpDecisionsTotal field.
@@ -994,6 +1004,8 @@ func (m *metricsImpl) initAuthMetrics() {
 	m.rwpDecisionsTotal = newCounterVecMetric("bruteforce_rwp_decisions_total",
 		"Repeating-wrong-password verdicts by outcome: repeated, counted, undecided, skipped_unverified or "+
 			"skipped_authenticated", metricVerdictLabel)
+	m.affinityDecisionsTotal = newCounterVecMetric("bruteforce_affinity_decisions_total",
+		"Account-affinity pass-through decisions for requests behind an active ban", metricVerdictLabel)
 	m.rwpWindowDuration = newHistogramMetric("bruteforce_rwp_window_duration_seconds",
 		"Duration of one repeating-wrong-password sliding-window round-trip",
 		prometheus.ExponentialBuckets(0.001, 1.7, 15))

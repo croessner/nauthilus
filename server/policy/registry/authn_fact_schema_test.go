@@ -60,6 +60,13 @@ func TestBuiltinAuthnSchemasDeclareAdapterFactsWithExactSources(t *testing.T) {
 					decision.ValueKindBoolean,
 					decision.FactSourceNauthilus,
 				)
+				assertAuthnFactSchema(
+					t,
+					facts,
+					"nauthilus.auth.brute_force.pass_through",
+					decision.ValueKindBoolean,
+					decision.FactSourceNauthilus,
+				)
 			}
 
 			if test.action == policy.OperationListAccounts {

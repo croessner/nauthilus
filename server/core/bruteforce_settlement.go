@@ -23,10 +23,11 @@ import (
 	"github.com/croessner/nauthilus/v4/server/log/level"
 )
 
-// settleBruteForceRequest runs once when the request ends, whatever stopped it, with the frozen host credential
-// verdict. It releases the verification lease on a context that outlives a cancelled request, bounded by the Redis
-// write deadline.
-func (a *AuthState) settleBruteForceRequest(ctx context.Context, _ definitions.AuthResult) {
+// settleBruteForceRequest runs once when the request ends, whatever stopped it. It releases the verification lease and
+// consumes the reserved pass-through budget only for a verified wrong password; a success, a temporary failure, or a
+// request that never reached the backend, for example one a later pre-auth rule denied, gets it back. Both writes run
+// on a context that outlives a cancelled request, bounded by the Redis write deadline.
+func (a *AuthState) settleBruteForceRequest(ctx context.Context, verdict definitions.AuthResult) {
 	ctx = context.WithoutCancel(ctx)
 
 	if lease := a.Runtime.bruteForceVerificationLease; lease != "" {
@@ -40,6 +41,21 @@ func (a *AuthState) settleBruteForceRequest(ctx context.Context, _ definitions.A
 			)
 		}
 	}
+
+	admission := a.Runtime.bruteForceAffinityAdmission
+	if !admission.Admitted {
+		return
+	}
+
+	a.Runtime.bruteForceAffinityAdmission = bruteforce.AffinityAdmission{}
+
+	if verdict == definitions.AuthResultFail {
+		a.bruteForceAffinity().Commit(ctx, admission)
+
+		return
+	}
+
+	a.bruteForceAffinity().Refund(ctx, admission)
 }
 
 // settleBruteForceRequest settles the request's brute-force reservations with the frozen host credential verdict.

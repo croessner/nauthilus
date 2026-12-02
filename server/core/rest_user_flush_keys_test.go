@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
@@ -163,4 +164,74 @@ func TestUserFlushWithLuaAccountRemovesOwnedMappingFields(t *testing.T) {
 	}
 
 	fixture.assertKeysFlushed(t, removedKeys, rwpKey)
+}
+
+// affinityFlushKeys builds the account-affinity and verification-lease keys exactly as the writers format them, kept
+// independent of the production builders so the test detects a writer/flush format drift.
+type affinityFlushKeys struct {
+	knownNetworks  []string
+	loginBudget    string
+	loginHolders   string
+	networkBudget  string
+	networkHolders string
+	lease          string
+}
+
+// newAffinityFlushKeys returns the keys a login on imap and an OIDC client leaves behind from one IPv6 address.
+func newAffinityFlushKeys(prefix string, login string) affinityFlushKeys {
+	return affinityFlushKeys{
+		knownNetworks: []string{
+			prefix + definitions.RedisBFAffinityPrefix + "{" + accountcache.GetAccountMappingField(login, "imap", "") + "}",
+			prefix + definitions.RedisBFAffinityPrefix + "{" + accountcache.GetAccountMappingField(login, "oidc", "client-a") + "}",
+		},
+		loginBudget:    prefix + definitions.RedisBFAffinityPrefix + "fail:{" + strings.ToLower(login) + "}",
+		loginHolders:   prefix + definitions.RedisBFAffinityPrefix + "fail:{" + strings.ToLower(login) + "}:holders",
+		networkBudget:  prefix + definitions.RedisBFAffinityPrefix + "net:{2001:db8:1::/56}",
+		networkHolders: prefix + definitions.RedisBFAffinityPrefix + "net:{2001:db8:1::/56}:holders",
+		lease:          prefix + definitions.RedisBFVerificationLeasePrefix + "2001:db8:1:2::7/128",
+	}
+}
+
+// all returns every key of the set.
+func (k affinityFlushKeys) all() []string {
+	return append(append([]string(nil), k.knownNetworks...), k.loginBudget, k.loginHolders, k.networkBudget,
+		k.networkHolders, k.lease)
+}
+
+// TestUserFlushRemovesAffinityState reproduces the flush gap: a user flush must drop the login's known networks and
+// pass-through budget, and the flush of its addresses must drop their network budget and verification lease. Known
+// networks of a compromised login would otherwise keep admitting the attacker's network through later bans.
+func TestUserFlushRemovesAffinityState(t *testing.T) {
+	fixture := newAccountHistoryFixture(t)
+	fixture.deps.CacheFlushRunner = fixedUserCacheFlushScriptRunner{}
+
+	const clientIP = "2001:db8:1:2::7"
+
+	fixture.mapLogin(t, userFlushKeysLogin, "imap", "", userFlushKeysAccount)
+	fixture.mapLogin(t, userFlushKeysLogin, "oidc", "client-a", userFlushKeysAccount)
+	fixture.markAffected(t, userFlushKeysAccount, clientIP)
+
+	keys := newAffinityFlushKeys(fixture.prefix, userFlushKeysLogin)
+	for _, key := range append(keys.knownNetworks, keys.loginBudget, keys.networkBudget) {
+		fixture.seedRWPWindow(t, key)
+	}
+
+	for _, key := range []string{keys.loginHolders, keys.networkHolders} {
+		fixture.server.HSet(key, "synthetic-hash", "1")
+	}
+
+	if err := fixture.server.Set(keys.lease, "holder-guid"); err != nil {
+		t.Fatalf("seed verification lease: %v", err)
+	}
+
+	foreign := newAffinityFlushKeys(fixture.prefix, "bob@example.test").knownNetworks[0]
+	fixture.seedRWPWindow(t, foreign)
+
+	removedKeys := fixture.runUserFlush(t, userFlushKeysLogin)
+
+	fixture.assertKeysFlushed(t, removedKeys, keys.all()...)
+
+	if !fixture.server.Exists(foreign) {
+		t.Fatal("user flush removed the known networks of another login")
+	}
 }

@@ -26,22 +26,101 @@ import (
 
 // BruteForceSection describes the exported BruteForceSection type.
 type BruteForceSection struct {
-	IPWhitelist                []string         `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr"`
-	Buckets                    []BruteForceRule `mapstructure:"buckets" validate:"required,dive"`
-	Learning                   []*RuntimeModule `mapstructure:"learning" validate:"omitempty,dive"`
-	CustomTolerations          []Tolerate       `mapstructure:"custom_tolerations" validate:"omitempty,dive"`
-	IPScoping                  IPScoping        `mapstructure:"ip_scoping"`
-	AffectedAccounts           AffectedAccounts `mapstructure:"affected_accounts"`
-	SoftWhitelist              SoftWhitelist    `mapstructure:"allowlist"`
-	TolerateTTL                time.Duration    `mapstructure:"tolerate_ttl" validate:"omitempty,gt=0,max=8760h"`
-	RWPWindow                  time.Duration    `mapstructure:"rwp_window" validate:"omitempty,gt=0,max=8760h"`
-	ScaleFactor                float64          `mapstructure:"scale_factor" validate:"omitempty,min=0.1,max=10"`
-	AllowedUniqueWrongPWHashes uint             `mapstructure:"rwp_allowed_unique_hashes" validate:"omitempty,min=1,max=100"`
-	ToleratePercent            uint8            `mapstructure:"tolerate_percent" validate:"omitempty,min=0,max=100"`
-	MinToleratePercent         uint8            `mapstructure:"min_tolerate_percent" validate:"omitempty,min=0,max=100"`
-	MaxToleratePercent         uint8            `mapstructure:"max_tolerate_percent" validate:"omitempty,min=0,max=100"`
-	AdaptiveToleration         bool             `mapstructure:"adaptive_toleration"`
-	LogHistoryForKnownAccounts bool             `mapstructure:"pw_history_for_known_accounts"`
+	IPWhitelist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr"`
+	Buckets                    []BruteForceRule   `mapstructure:"buckets" validate:"required,dive"`
+	Learning                   []*RuntimeModule   `mapstructure:"learning" validate:"omitempty,dive"`
+	CustomTolerations          []Tolerate         `mapstructure:"custom_tolerations" validate:"omitempty,dive"`
+	IPScoping                  IPScoping          `mapstructure:"ip_scoping"`
+	AffectedAccounts           AffectedAccounts   `mapstructure:"affected_accounts"`
+	Affinity                   BruteForceAffinity `mapstructure:"affinity"`
+	SoftWhitelist              SoftWhitelist      `mapstructure:"allowlist"`
+	TolerateTTL                time.Duration      `mapstructure:"tolerate_ttl" validate:"omitempty,gt=0,max=8760h"`
+	RWPWindow                  time.Duration      `mapstructure:"rwp_window" validate:"omitempty,gt=0,max=8760h"`
+	ScaleFactor                float64            `mapstructure:"scale_factor" validate:"omitempty,min=0.1,max=10"`
+	AllowedUniqueWrongPWHashes uint               `mapstructure:"rwp_allowed_unique_hashes" validate:"omitempty,min=1,max=100"`
+	ToleratePercent            uint8              `mapstructure:"tolerate_percent" validate:"omitempty,min=0,max=100"`
+	MinToleratePercent         uint8              `mapstructure:"min_tolerate_percent" validate:"omitempty,min=0,max=100"`
+	MaxToleratePercent         uint8              `mapstructure:"max_tolerate_percent" validate:"omitempty,min=0,max=100"`
+	AdaptiveToleration         bool               `mapstructure:"adaptive_toleration"`
+	LogHistoryForKnownAccounts bool               `mapstructure:"pw_history_for_known_accounts"`
+}
+
+// Defaults of the account-affinity pass-through.
+const (
+	// DefaultAffinityRetention keeps a network known for longer than the longest common 28-day bucket.
+	DefaultAffinityRetention = 45 * 24 * time.Hour
+
+	// DefaultAffinityIPv4CIDR is the IPv4 prefix length that forms one known network.
+	DefaultAffinityIPv4CIDR uint = 24
+
+	// DefaultAffinityIPv6CIDR is the IPv6 prefix length that forms one known network.
+	DefaultAffinityIPv6CIDR uint = 56
+
+	// DefaultAffinityLoginFailureBudget bounds the distinct wrong passwords of one login per day through a ban.
+	DefaultAffinityLoginFailureBudget uint = 3
+
+	// DefaultAffinityNetworkFailureBudget bounds the wrong passwords of all logins per known client network and day.
+	DefaultAffinityNetworkFailureBudget uint = 10
+)
+
+// BruteForceAffinity configures the pass-through of an active ban for logins that authenticated successfully from the
+// same network before. Those logins get their password verified during the ban, within per-login and per-network
+// failure budgets; every other request stays blocked without a credential check.
+type BruteForceAffinity struct {
+	Retention            time.Duration `mapstructure:"retention" validate:"omitempty,min=24h,max=8760h"`
+	IPv4CIDR             uint          `mapstructure:"ipv4_cidr" validate:"omitempty,min=8,max=32"`
+	IPv6CIDR             uint          `mapstructure:"ipv6_cidr" validate:"omitempty,min=16,max=128"`
+	LoginFailureBudget   uint          `mapstructure:"login_failure_budget" validate:"omitempty,min=1,max=100"`
+	NetworkFailureBudget uint          `mapstructure:"network_failure_budget" validate:"omitempty,min=1,max=10000"`
+	Enabled              bool          `mapstructure:"enabled"`
+}
+
+// IsAffinityEnabled reports whether the account-affinity pass-through is enabled; it is off by default.
+func (b *BruteForceSection) IsAffinityEnabled() bool {
+	return b != nil && b.Affinity.Enabled
+}
+
+// GetAffinityRetention returns how long a verified success keeps its network known.
+func (b *BruteForceSection) GetAffinityRetention() time.Duration {
+	if b == nil || b.Affinity.Retention <= 0 {
+		return DefaultAffinityRetention
+	}
+
+	return b.Affinity.Retention
+}
+
+// GetAffinityCIDR returns the prefix length of a known network for the IP family of ipv4.
+func (b *BruteForceSection) GetAffinityCIDR(ipv4 bool) uint {
+	if ipv4 {
+		return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.IPv4CIDR }, DefaultAffinityIPv4CIDR)
+	}
+
+	return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.IPv6CIDR }, DefaultAffinityIPv6CIDR)
+}
+
+// GetAffinityLoginFailureBudget returns the daily budget of distinct wrong passwords of one login.
+func (b *BruteForceSection) GetAffinityLoginFailureBudget() uint {
+	return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.LoginFailureBudget },
+		DefaultAffinityLoginFailureBudget)
+}
+
+// GetAffinityNetworkFailureBudget returns the daily budget of wrong passwords per known client network.
+func (b *BruteForceSection) GetAffinityNetworkFailureBudget() uint {
+	return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.NetworkFailureBudget },
+		DefaultAffinityNetworkFailureBudget)
+}
+
+// affinityValueOrDefault returns one configured affinity value, or fallback when it is unset.
+func affinityValueOrDefault(b *BruteForceSection, value func(BruteForceAffinity) uint, fallback uint) uint {
+	if b == nil {
+		return fallback
+	}
+
+	if configured := value(b.Affinity); configured > 0 {
+		return configured
+	}
+
+	return fallback
 }
 
 // DefaultAffectedAccountsRetention is the default minimum time an affected account stays listed after its

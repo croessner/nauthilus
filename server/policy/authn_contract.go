@@ -136,6 +136,8 @@ const (
 	AuthnFactBruteForceTolerationCustom = "nauthilus.auth.brute_force.toleration.custom"
 	// AuthnFactBruteForceTolerationSuppressedBlock records a suppressed brute-force block.
 	AuthnFactBruteForceTolerationSuppressedBlock = "nauthilus.auth.brute_force.toleration.suppressed_block"
+	// AuthnFactBruteForcePassThrough records an account-affinity pass-through through an active ban.
+	AuthnFactBruteForcePassThrough = "nauthilus.auth.brute_force.pass_through"
 	// AuthnFactAccountProviderTempFail records an unreliable account-provider result.
 	AuthnFactAccountProviderTempFail = "nauthilus.auth.account_provider.tempfail"
 )
@@ -268,6 +270,7 @@ var authnHostOwnedAttributeFacts = map[string]string{
 	AttributeMasterUserActive:                    AuthnFactMasterUserActive,
 	AttributeBruteForceTolerationCustom:          AuthnFactBruteForceTolerationCustom,
 	AttributeBruteForceTolerationSuppressedBlock: AuthnFactBruteForceTolerationSuppressedBlock,
+	AttributeBruteForcePassThrough:               AuthnFactBruteForcePassThrough,
 }
 
 const authnAuthorityNauthilus = "nauthilus"

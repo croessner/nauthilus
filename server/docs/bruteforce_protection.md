@@ -58,7 +58,9 @@ flowchart TD
         F4 -- No --> F3
     end
 
-    F2 --> I3
+    F2 --> AF{Affinity pass-through admits the login?}
+    AF -- Yes --> H
+    AF -- No or disabled --> I3
 
     F3 --> G[CheckBucketOverLimit]
 
@@ -315,6 +317,10 @@ All keys are prefixed with the configured Redis prefix.
 | `bf:ban:{network}`                    | String | Per-network ban key. Value = bucket name. Has TTL = `ban_time` (default 8h). Written with `SET NX EX`.            |
 | `bf:bans:X` (X = 0–F)                 | ZSet   | Sharded ban index (16 shards). Member = network, Score = Unix timestamp.                                          |
 | `bf:rwp:allow:{scoped_ip}:{login}`    | ZSet   | Stores hashes of unique wrong passwords with timestamps for RWP detection; `login` is the account-mapping field.  |
+| `bf:aff:{login}`                      | ZSet   | Known networks of one login (affinity pass-through). Member = network, score = last verified success.          |
+| `bf:aff:fail:{username}`              | ZSet   | Pass-through failure budget of one username. Member = password hash, score = reservation time; 24h window.     |
+| `bf:aff:net:{network}`                | ZSet   | Pass-through failure budget of one known network. Member = username and password hash; 24h window.             |
+| `bf:aff:fail:{username}:holders`, `bf:aff:net:{network}:holders` | Hash | Requests holding each uncommitted budget member; same slot as the budget set. |
 | `bf:verify:<network>`                 | String | Verification lease of a network whose bucket is over its limit without a ban. 5 s TTL, released at request end. |
 | `bf:tr:{ip}:P`                        | ZSet   | Distinct accounts with a success, scored by time.                                                                 |
 | `bf:tr:{ip}:N`                        | ZSet   | One member per counted failed attempt, scored by time.                                                            |
@@ -367,7 +373,7 @@ brute_force:
 2. **Check:** `CheckRepeatingBruteForcer` and `IsIPAddressBlocked` pipeline `EXISTS bf:ban:{network}` per candidate.
 3. **Expiry:** Redis TTL auto-expires the ban key. The ZSET index entry is lazily cleaned on next listing.
 4. **Manual Flush:** The Flush API deletes the ban key (`DEL`) and removes the ZSET entry (`ZREM`), together with
-   the bucket windows, the toleration sets, and the verification lease of the address.
+   the bucket windows, the toleration sets, the verification lease, and the affinity network budget of the address.
 5. **Listing:** The `/api/v1/bruteforce/list` endpoint pipelines `ZRANGE WITHSCORES` across all 16 ZSET shards,
    then pipelines `GET` + `TTL` on each ban key to build the response with `network`, `bucket`, `ban_time`, `ttl`,
    and `banned_at`.
@@ -424,7 +430,72 @@ The management listing reads the password-history IPs of the selected accounts w
 per round trip, `pipeline_affected_account_history`), sequentially and with a per-batch Redis read deadline. Every
 command result is checked; the first failing read ends the listing with an error.
 
-### 8.2 Account Identity Resolution for Listing and Cache Flush
+### 8.2 Account-Affinity Pass-Through
+
+A ban on a shared or reassigned address also blocks users who never guessed a password: neighbors behind carrier-grade
+NAT, office networks, or the next customer who receives a dynamic address. The optional affinity pass-through lets a
+login through an active ban to its credential check when the same login authenticated successfully from the same
+network before. Every other request stays blocked without a credential check, so the ban gives an attacker no password
+oracle for logins that never succeeded from the attacker's network.
+
+```yaml
+auth:
+  controls:
+    brute_force:
+      affinity:
+        enabled: true                 # default false
+        retention: 1080h              # how long a verified success keeps a network known (default 45 days)
+        ipv4_cidr: 24                 # known-network prefix for IPv4 (default 24)
+        ipv6_cidr: 56                 # known-network prefix for IPv6 (default 56)
+        login_failure_budget: 3       # distinct wrong passwords per login and 24h through a ban (default 3)
+        network_failure_budget: 10    # wrong passwords per known client network and 24h through bans (default 10)
+```
+
+* **Recording:** a verified password success of a regular login stores its client network in `bf:aff:{login}`
+  (at most 20 networks, oldest dropped first; one write per login, network, and hour per instance). Cached positive
+  results, master-user, no-auth, and list-accounts requests do not record.
+* **Admission:** a request that hits an active ban is admitted when its network is known for the login and one unit of
+  both budgets can be reserved. Each reservation is atomic on its budget set and its holder hash (`AffinityReserve`);
+  the login budget is keyed by the username across protocols and OIDC clients, the network budget by the known network
+  of the client. A refused network reservation releases the login reservation. A client retrying one password reuses
+  its reservation. Because the network budget follows the client's known network (`ipv4_cidr` / `ipv6_cidr`), not the
+  banned rule network, a ban on a /16 is spread over many /24 budgets, while all /32 bans inside one /24 share one
+  budget.
+* **Settlement:** when the request ends, a verified wrong password commits its reservations, also members it only
+  reused, and counts as a normal failure; a committed unit lasts one window after the latest failure with that
+  password. A success, a temporary failure, or a request that never reached the backend (for example one a later
+  pre-auth rule denied) releases its holds; an uncommitted member disappears with its last holder. A member keeps its
+  slot while any request using it is still being checked, so parallel connections with the correct password leave no
+  unit behind, cancelling one of two parallel requests with the same wrong password never takes back the unit of the
+  other one's failure, and the budget stays a hard bound. Every hold carries a generation, so a request that took its
+  hold before an administrative flush neither frees a newer hold nor re-adds its member; its failure is then not
+  counted against the flushed budget.
+* **Side effects:** an admitted request skips the ban-hit side effects (affected account, blocked password hash, L1
+  block, brute-force environment name). The ban-hit diagnostic event still records that it met the ban, and so does
+  `bruteforce_rejected_total` when the ban was read from Redis (an L1 cache hit does not increment it).
+* **Policy facts:** `auth.brute_force.triggered` is false for an admitted request, while bucket facts and
+  `auth.brute_force.repeating` still describe the banned network. A custom rule that denies on `repeating` therefore
+  also denies admitted requests; deny on `triggered` instead.
+* **Visibility:** the Policy attribute `auth.brute_force.pass_through` (fact
+  `nauthilus.auth.brute_force.pass_through`), the log field `bf_affinity` with the decision, and
+  `bruteforce_affinity_decisions_total{verdict}` with `admitted`, `no_affinity`, `login_budget_exhausted`,
+  `network_budget_exhausted`, `error`, and `refunded`.
+* **Store errors** keep the request blocked.
+* **Flush:** the user flush deletes the known networks of every login identity of the flushed username and its
+  login budget (aliases that map to the same account are cleared only when they are flushed themselves), so a network
+  an attacker authenticated from after a compromise stops passing bans. The brute-force flush of an address deletes
+  its network budget. After a user flush, an instance re-records a known network of that login at most an hour later,
+  because each instance throttles its success writes per login and network.
+* **Error paths:** a crash or a Redis error between admission and settlement can leave a held unit until the window
+  ends, counted from the last hold of its member. Clients cannot cause this.
+* **Known limits:** a new login, or a login right after a provider change, has no known network yet. The timing of a
+  backend round trip versus an immediate reject reveals which logins have affinity on a shared address. A neighbor on
+  the same network can spend a login's budget, and anyone with a few known logins can spend the network budget and
+  switch the pass-through off for all neighbors for the rest of the day; both leave users no worse off than without the
+  pass-through. Admitted traffic reaches the backend and its own lockout counters. `retention` must be at least 24h,
+  because each instance re-records a known network at most once per hour.
+
+### 8.3 Account Identity Resolution for Listing and Cache Flush
 
 Brute-force state is attributed to the account that authentication stored for a login name: the user hash
 `<prefix>USER:{<shard>}` holds one field `username|protocol|oidc_client_id` per login context, written as soon as a

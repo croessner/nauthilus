@@ -201,6 +201,8 @@ func TestBruteForceFlushSync_OK(t *testing.T) {
 	// The implementation issues UNLINK in a pipeline; redismock matches commands irrespective of pipeline grouping
 	mock.ExpectUnlink(base + ":P").SetVal(1)
 	mock.ExpectUnlink(base + ":N").SetVal(1)
+	mock.ExpectUnlink(bruteforce.AffinityNetworkBudgetRedisKey(config.GetFile().GetServer().GetRedis().GetPrefix(), "1.2.3.0/24")).SetVal(0)
+	mock.ExpectUnlink(bruteforce.AffinityBudgetHoldersRedisKey(bruteforce.AffinityNetworkBudgetRedisKey(config.GetFile().GetServer().GetRedis().GetPrefix(), "1.2.3.0/24"))).SetVal(0)
 
 	w := httptest.NewRecorder()
 	body := bytes.NewBufferString(`{"ip_address":"1.2.3.4","rule_name":"*"}`)
@@ -254,6 +256,8 @@ func TestProcessBruteForceRules_WildcardSkipsBanRead(t *testing.T) {
 	mock.ExpectUnlink(tolerationBase + ":P").SetVal(1)
 	mock.ExpectUnlink(tolerationBase + ":N").SetVal(1)
 	mock.ExpectUnlink(bruteforce.VerificationLeaseRedisKey(prefix, network)).SetVal(0)
+	mock.ExpectUnlink(bruteforce.AffinityNetworkBudgetRedisKey(prefix, "1.2.3.0/24")).SetVal(0)
+	mock.ExpectUnlink(bruteforce.AffinityBudgetHoldersRedisKey(bruteforce.AffinityNetworkBudgetRedisKey(prefix, "1.2.3.0/24"))).SetVal(0)
 
 	hadError, removed, err := processBruteForceRules(ctx, deps, &bf.FlushRuleCmd{
 		IPAddress: "1.2.3.4",
@@ -310,6 +314,8 @@ func TestProcessBruteForceRules_DeduplicatesDerivedTargets(t *testing.T) {
 	mock.ExpectUnlink(tolerationBase + ":P").SetVal(1)
 	mock.ExpectUnlink(tolerationBase + ":N").SetVal(1)
 	mock.ExpectUnlink(bruteforce.VerificationLeaseRedisKey(prefix, network)).SetVal(0)
+	mock.ExpectUnlink(bruteforce.AffinityNetworkBudgetRedisKey(prefix, "1.2.3.0/24")).SetVal(0)
+	mock.ExpectUnlink(bruteforce.AffinityBudgetHoldersRedisKey(bruteforce.AffinityNetworkBudgetRedisKey(prefix, "1.2.3.0/24"))).SetVal(0)
 
 	hadError, removed, err := processBruteForceRules(ctx, deps, &bf.FlushRuleCmd{
 		IPAddress: "1.2.3.4",

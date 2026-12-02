@@ -153,6 +153,11 @@ func bruteForceStateAttributes(authOnly []policy.Operation) []AttributeDefinitio
 			authOnly,
 		),
 		bruteForceBoolAttribute(
+			policy.AttributeBruteForcePassThrough,
+			"An account-affinity pass-through admitted the request through an active ban to its credential check.",
+			authOnly,
+		),
+		bruteForceBoolAttribute(
 			policy.AttributeBruteForceRWPActive,
 			"Repeating-wrong-password protection is active for the current request.",
 			authOnly,

@@ -258,6 +258,10 @@ func (a *AuthState) runBruteForceRuleCheck(
 		return false, eval.ruleTriggered
 	}
 
+	if eval.alreadyTriggered && a.admitBruteForcePassThrough(ctx, eval) {
+		return false, false
+	}
+
 	stats.GetMetrics().GetBruteForceRulesMatchedTotal().Inc()
 
 	triggered := bm.ProcessBruteForce(eval.ruleTriggered, eval.alreadyTriggered, &eval.rules[eval.ruleNumber], eval.network, eval.message, func() {

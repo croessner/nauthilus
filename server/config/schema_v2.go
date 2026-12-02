@@ -866,23 +866,24 @@ type RelayDomainsControl struct {
 
 // BruteForceControlSection configures brute-force detection and toleration behavior.
 type BruteForceControlSection struct {
-	Protocols                  []*Protocol      `mapstructure:"protocols" validate:"omitempty,dive"`
-	IPAllowlist                []string         `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr"`
-	Buckets                    []BruteForceRule `mapstructure:"buckets" validate:"required,dive"`
-	Learning                   []*RuntimeModule `mapstructure:"learning" validate:"omitempty,dive"`
-	CustomTolerations          []Tolerate       `mapstructure:"custom_tolerations" validate:"omitempty,dive"`
-	IPScoping                  IPScoping        `mapstructure:"ip_scoping"`
-	AffectedAccounts           AffectedAccounts `mapstructure:"affected_accounts"`
-	Allowlist                  SoftWhitelist    `mapstructure:"allowlist"`
-	TolerateTTL                time.Duration    `mapstructure:"tolerate_ttl" validate:"omitempty,gt=0,max=8760h"`
-	RWPWindow                  time.Duration    `mapstructure:"rwp_window" validate:"omitempty,gt=0,max=8760h"`
-	ScaleFactor                float64          `mapstructure:"scale_factor" validate:"omitempty,min=0.1,max=10"`
-	AllowedUniqueWrongPWHashes uint             `mapstructure:"rwp_allowed_unique_hashes" validate:"omitempty,min=1,max=100"`
-	ToleratePercent            uint8            `mapstructure:"tolerate_percent" validate:"omitempty,min=0,max=100"`
-	MinToleratePercent         uint8            `mapstructure:"min_tolerate_percent" validate:"omitempty,min=0,max=100"`
-	MaxToleratePercent         uint8            `mapstructure:"max_tolerate_percent" validate:"omitempty,min=0,max=100"`
-	AdaptiveToleration         bool             `mapstructure:"adaptive_toleration"`
-	LogHistoryForKnownAccounts bool             `mapstructure:"pw_history_for_known_accounts"`
+	Protocols                  []*Protocol        `mapstructure:"protocols" validate:"omitempty,dive"`
+	IPAllowlist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr"`
+	Buckets                    []BruteForceRule   `mapstructure:"buckets" validate:"required,dive"`
+	Learning                   []*RuntimeModule   `mapstructure:"learning" validate:"omitempty,dive"`
+	CustomTolerations          []Tolerate         `mapstructure:"custom_tolerations" validate:"omitempty,dive"`
+	IPScoping                  IPScoping          `mapstructure:"ip_scoping"`
+	AffectedAccounts           AffectedAccounts   `mapstructure:"affected_accounts"`
+	Affinity                   BruteForceAffinity `mapstructure:"affinity"`
+	Allowlist                  SoftWhitelist      `mapstructure:"allowlist"`
+	TolerateTTL                time.Duration      `mapstructure:"tolerate_ttl" validate:"omitempty,gt=0,max=8760h"`
+	RWPWindow                  time.Duration      `mapstructure:"rwp_window" validate:"omitempty,gt=0,max=8760h"`
+	ScaleFactor                float64            `mapstructure:"scale_factor" validate:"omitempty,min=0.1,max=10"`
+	AllowedUniqueWrongPWHashes uint               `mapstructure:"rwp_allowed_unique_hashes" validate:"omitempty,min=1,max=100"`
+	ToleratePercent            uint8              `mapstructure:"tolerate_percent" validate:"omitempty,min=0,max=100"`
+	MinToleratePercent         uint8              `mapstructure:"min_tolerate_percent" validate:"omitempty,min=0,max=100"`
+	MaxToleratePercent         uint8              `mapstructure:"max_tolerate_percent" validate:"omitempty,min=0,max=100"`
+	AdaptiveToleration         bool               `mapstructure:"adaptive_toleration"`
+	LogHistoryForKnownAccounts bool               `mapstructure:"pw_history_for_known_accounts"`
 }
 
 // LuaControlSection configures Lua-based hooks.
@@ -1268,6 +1269,7 @@ func (f *FileSettings) materializeBruteForce() *BruteForceSection {
 		CustomTolerations:          append([]Tolerate(nil), wire.CustomTolerations...),
 		IPScoping:                  wire.IPScoping,
 		AffectedAccounts:           wire.AffectedAccounts,
+		Affinity:                   wire.Affinity,
 		SoftWhitelist:              wire.Allowlist,
 		TolerateTTL:                wire.TolerateTTL,
 		RWPWindow:                  wire.RWPWindow,

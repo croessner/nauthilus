@@ -573,6 +573,13 @@ type AuthRuntime struct {
 	BFRWPCommitted bool
 	// BruteForceError marks unavailable protection, distinct from an attack.
 	BruteForceError bool
+	// BruteForcePassThrough marks a request that an account-affinity pass-through admitted through an active ban to
+	// its credential check.
+	BruteForcePassThrough bool
+	// BruteForceAffinity names the account-affinity decision of a request behind an active ban; empty when none ran.
+	BruteForceAffinity string
+	// bruteForceAffinityAdmission holds the budget reservations of an admitted pass-through until the request ends.
+	bruteForceAffinityAdmission bruteforce.AffinityAdmission
 	// bruteForceVerificationLease is the verification lease key this request holds while its credentials are checked
 	// behind a bucket over its limit without an active ban; it is released when the request ends.
 	bruteForceVerificationLease string

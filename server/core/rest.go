@@ -1335,6 +1335,7 @@ type userCacheFlushScope struct {
 	cleanupAccountNames []string
 	tokenAccountNames   []string
 	hashFields          config.StringSet
+	username            string
 }
 
 // processUserCmd flushes cache state, brute-force state, and identity tokens for one user command.
@@ -1442,6 +1443,7 @@ func resolveUserCacheFlushScope(ctx context.Context, deps restAdminDeps, usernam
 		cleanupAccountNames: cleanupAccountNames,
 		tokenAccountNames:   tokenAccountNames,
 		hashFields:          hashFields,
+		username:            username,
 	}, nil
 }
 
@@ -1494,6 +1496,7 @@ func collectUserCacheFlushKeys(ctx context.Context, deps restAdminDeps, guid str
 	loginIdentities := scope.hashFields.GetStringSlice()
 
 	sort.Strings(loginIdentities)
+	addAffinityUserKeys(userKeys, deps.effectiveCfg().GetServer().GetRedis().GetPrefix(), scope.username, loginIdentities)
 
 	for _, accountName := range scope.cleanupAccountNames {
 		ipAddresses, keys := prepareRedisUserKeys(ctx, deps, guid, accountName, loginIdentities)
@@ -1722,14 +1725,33 @@ func addRWPAllowanceKeys(userKeys config.StringSet, prefix string, scopedIP stri
 	}
 }
 
+// addAffinityUserKeys adds the known networks of every login identity and the pass-through budget of the username.
+// Known networks of a compromised login would otherwise keep admitting its attacker through later bans.
+func addAffinityUserKeys(userKeys config.StringSet, prefix string, username string, identities []string) {
+	for _, identity := range identities {
+		userKeys.Set(bruteforce.AffinityNetworksRedisKey(prefix, identity))
+	}
+
+	if username != "" {
+		budgetKey := bruteforce.AffinityLoginBudgetRedisKey(prefix, username)
+		userKeys.Set(budgetKey)
+		userKeys.Set(bruteforce.AffinityBudgetHoldersRedisKey(budgetKey))
+	}
+}
+
 // addAddressFlushKeys adds the per-address state that is not a bucket: the verification lease of every flushed ban
-// network.
-func addAddressFlushKeys(plan *bruteForceFlushPlan, cfg config.File) {
+// network and the pass-through budget of the address's known network.
+func addAddressFlushKeys(plan *bruteForceFlushPlan, cfg config.File, ipAddress string) {
 	prefix := cfg.GetServer().GetRedis().GetPrefix()
-	keys := make([]string, 0, len(plan.banTargets))
+	keys := make([]string, 0, len(plan.banTargets)+1)
 
 	for _, target := range plan.banTargets {
 		keys = append(keys, bruteforce.VerificationLeaseRedisKey(prefix, target.network))
+	}
+
+	if network := bruteforce.AffinityNetwork(cfg, ipAddress); network != "" {
+		budgetKey := bruteforce.AffinityNetworkBudgetRedisKey(prefix, network)
+		keys = append(keys, budgetKey, bruteforce.AffinityBudgetHoldersRedisKey(budgetKey))
 	}
 
 	plan.addUnlinkKeys(keys)
@@ -2446,8 +2468,8 @@ func (plan *bruteForceFlushPlan) addBanTarget(target bruteForceBanFlushTarget) {
 	}
 }
 
-// addUnlinkKeys adds keys that the flush unlinks in one pipeline: bucket windows, toleration sets, and verification
-// leases.
+// addUnlinkKeys adds keys that the flush unlinks in one pipeline: bucket windows, toleration sets, verification
+// leases, and affinity budgets.
 func (plan *bruteForceFlushPlan) addUnlinkKeys(keys []string) {
 	for _, key := range keys {
 		if key == "" {
@@ -2783,10 +2805,11 @@ func processBruteForceRules(ctx *gin.Context, deps restAdminDeps, cmd *bf.FlushR
 		}
 	}
 
-	// Phase 4: always drop the toleration keys of the scoped IP and the verification leases in the same pipeline
+	// Phase 4: always drop the toleration keys of the scoped IP, the verification leases, and the pass-through
+	// network budget in the same pipeline
 	scopedTol := ipscoper.NewIPScoper().WithCfg(cfg).Scope(ipscoper.ScopeTolerations, cmd.IPAddress)
 	plan.addUnlinkKeys(tolerate.RedisKeys(cfg.GetServer().GetRedis().GetPrefix(), scopedTol))
-	addAddressFlushKeys(plan, cfg)
+	addAddressFlushKeys(plan, cfg, cmd.IPAddress)
 
 	removed, err = executeBruteForceFlushPlan(ctx.Request.Context(), deps, guid, plan)
 	reportBruteForceFlush(ctx.Request.Context(), deps, plan, removed)

@@ -68,3 +68,30 @@ func RWPAllowanceRedisKey(prefix string, scopedIP string, identity string) strin
 func VerificationLeaseRedisKey(prefix string, network string) string {
 	return prefix + definitions.RedisBFVerificationLeasePrefix + network
 }
+
+// AffinityNetworksRedisKey returns the key of the known networks of one login identity (account-mapping field).
+func AffinityNetworksRedisKey(prefix string, identity string) string {
+	return prefix + definitions.RedisBFAffinityPrefix + "{" + identity + "}"
+}
+
+// AffinityBudgetIdentity normalizes a username for the pass-through budgets, which are shared across protocols and
+// OIDC clients.
+func AffinityBudgetIdentity(username string) string {
+	return strings.ToLower(username)
+}
+
+// AffinityLoginBudgetRedisKey returns the key of the pass-through failure budget of one username.
+func AffinityLoginBudgetRedisKey(prefix string, username string) string {
+	return prefix + definitions.RedisBFAffinityPrefix + "fail:{" + AffinityBudgetIdentity(username) + "}"
+}
+
+// AffinityBudgetHoldersRedisKey returns the hash that counts the requests holding uncommitted members of one budget
+// set. It shares the budget set's hash tag, so both live in one Cluster slot.
+func AffinityBudgetHoldersRedisKey(budgetKey string) string {
+	return budgetKey + ":holders"
+}
+
+// AffinityNetworkBudgetRedisKey returns the key of the pass-through failure budget of one known client network.
+func AffinityNetworkBudgetRedisKey(prefix string, network string) string {
+	return prefix + definitions.RedisBFAffinityPrefix + "net:{" + network + "}"
+}

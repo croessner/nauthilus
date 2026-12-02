@@ -91,6 +91,7 @@ func builtinStandardAuthFactSchemaInputs(action string) []FactSchemaInput {
 			policy.AuthnFactMasterUserActive,
 			policy.AuthnFactBruteForceTolerationCustom,
 			policy.AuthnFactBruteForceTolerationSuppressedBlock,
+			policy.AuthnFactBruteForcePassThrough,
 		}
 	case builtinActionLookupIdentity:
 		ids = []string{

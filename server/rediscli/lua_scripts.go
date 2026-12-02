@@ -185,6 +185,131 @@ if repeated then
 end
 return 0
 `,
+	// AffinityReserve reserves one member of a daily failure budget for an account-affinity pass-through. KEYS[2]
+	// stores "<holders>:<generation>" for each uncommitted member. A new member takes a budget slot, one holder and the
+	// given generation; reusing an uncommitted member adds a holder and moves its score to now, so a member keeps its
+	// slot while any request using it is still being checked; reusing a committed member holds nothing. Retrying one
+	// password therefore uses one unit. Expired members and their holder fields are trimmed first. The reply is
+	// {admitted, generation}, the generation being empty when nothing is held.
+	// KEYS[1] - The budget sorted set key
+	// KEYS[2] - The holder hash of the same slot
+	// ARGV[1] - The member (password hash, optionally prefixed with the login)
+	// ARGV[2] - Score: current time in seconds with a microsecond fraction
+	// ARGV[3] - Budget window (seconds)
+	// ARGV[4] - Budget (maximum members in the window)
+	// ARGV[5] - Generation for a new hold
+	"AffinityReserve": `
+local member = ARGV[1]
+local now = tonumber(ARGV[2])
+local window = tonumber(ARGV[3])
+local budget = tonumber(ARGV[4])
+local cutoff = '(' .. (now - window)
+
+for _, expired in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', cutoff)) do
+    redis.call('HDEL', KEYS[2], expired)
+end
+
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', cutoff)
+
+if redis.call('ZSCORE', KEYS[1], member) then
+    local hold = redis.call('HGET', KEYS[2], member)
+
+    if not hold then
+        return {1, ''}
+    end
+
+    local holders, generation = string.match(hold, '^(%d+):(.+)$')
+
+    redis.call('HSET', KEYS[2], member, (tonumber(holders) + 1) .. ':' .. generation)
+    redis.call('ZADD', KEYS[1], ARGV[2], member)
+    redis.call('EXPIRE', KEYS[1], window)
+    redis.call('EXPIRE', KEYS[2], window)
+
+    return {1, generation}
+end
+
+if redis.call('ZCARD', KEYS[1]) >= budget then
+    return {0, ''}
+end
+
+redis.call('ZADD', KEYS[1], ARGV[2], member)
+redis.call('HSET', KEYS[2], member, '1:' .. ARGV[5])
+redis.call('EXPIRE', KEYS[1], window)
+redis.call('EXPIRE', KEYS[2], window)
+
+return {1, ARGV[5]}
+`,
+
+	// AffinityRelease gives up one hold of an uncommitted account-affinity member. It acts only while the member still
+	// carries the hold's generation; the last holder removes the member. A committed member has no holder field and
+	// stays; a hold from before a flush or an expiry carries another generation and changes nothing. The reply is the
+	// number of removed members.
+	// KEYS[1] - The budget sorted set key
+	// KEYS[2] - The holder hash of the same slot
+	// ARGV[1] - The member
+	// ARGV[2] - The generation of the hold
+	"AffinityRelease": `
+local hold = redis.call('HGET', KEYS[2], ARGV[1])
+
+if not hold then
+    return 0
+end
+
+local holders, generation = string.match(hold, '^(%d+):(.+)$')
+
+if generation ~= ARGV[2] then
+    return 0
+end
+
+holders = tonumber(holders) - 1
+
+if holders > 0 then
+    redis.call('HSET', KEYS[2], ARGV[1], holders .. ':' .. generation)
+
+    return 0
+end
+
+redis.call('HDEL', KEYS[2], ARGV[1])
+
+return redis.call('ZREM', KEYS[1], ARGV[1])
+`,
+
+	// AffinityCommit marks one account-affinity member as consumed by a verified wrong password and writes the current
+	// score, so the unit lasts one window after the latest verified failure with that password. A held member is
+	// committed only while it carries the hold's generation, which also drops its holders; a reused committed member is
+	// refreshed only while it exists. A hold from before a flush or an expiry therefore never re-adds its member past
+	// the budget. The reply is 1 when the member was committed or refreshed.
+	// KEYS[1] - The budget sorted set key
+	// KEYS[2] - The holder hash of the same slot
+	// ARGV[1] - The member
+	// ARGV[2] - The generation of the hold, empty for a reused committed member
+	// ARGV[3] - Score: current time in seconds with a microsecond fraction
+	// ARGV[4] - Budget window (seconds)
+	"AffinityCommit": `
+if ARGV[2] ~= '' then
+    local hold = redis.call('HGET', KEYS[2], ARGV[1])
+
+    if not hold then
+        return 0
+    end
+
+    local _, generation = string.match(hold, '^(%d+):(.+)$')
+
+    if generation ~= ARGV[2] then
+        return 0
+    end
+
+    redis.call('HDEL', KEYS[2], ARGV[1])
+elseif not redis.call('ZSCORE', KEYS[1], ARGV[1]) then
+    return 0
+end
+
+redis.call('ZADD', KEYS[1], ARGV[3], ARGV[1])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[4]))
+
+return 1
+`,
+
 	// SlidingWindowCounter implements a sliding window counter for rate limiting with adaptive reputation scaling.
 	// KEYS:
 	//   [1] = current window key

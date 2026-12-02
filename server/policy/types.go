@@ -158,6 +158,10 @@ const (
 	// AttributeBruteForceRepeating stores whether brute-force matched a repeating state.
 	AttributeBruteForceRepeating = "auth.brute_force.repeating"
 
+	// AttributeBruteForcePassThrough stores whether an account-affinity pass-through admitted the request through an
+	// active ban to its credential check.
+	AttributeBruteForcePassThrough = "auth.brute_force.pass_through"
+
 	// AttributeBruteForceRWPActive stores whether repeating-wrong-password protection is active.
 	AttributeBruteForceRWPActive = "auth.brute_force.rwp.active"
 
