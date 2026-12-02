@@ -356,6 +356,7 @@ type BindingSetInput struct {
 	AuthnHostProviders    map[string]AuthnHostProvider
 	ConditionSets         map[string][]decision.Value
 	TimeWindows           map[string]CompiledTimeWindow
+	NamedConditions       map[string]registry.NamedConditionDefinition
 	AuthnLuaFacts         []registry.AuthnLuaFactDeclaration
 	AuthnPolicyAttributes map[string]registry.AttributeDefinition
 	NativeModules         []NativeModuleBindingInput
@@ -370,6 +371,7 @@ type BindingSet struct {
 	authnHostProviders    map[string]AuthnHostProvider
 	conditionSets         map[string][]decision.Value
 	timeWindows           map[string]CompiledTimeWindow
+	namedConditions       map[string]registry.NamedConditionDefinition
 	authnLuaFacts         []registry.AuthnLuaFactDeclaration
 	authnPolicyAttributes map[string]registry.AttributeDefinition
 	nativeModules         map[string]NativeModuleBinding
@@ -411,6 +413,10 @@ func NewBindingSet(input BindingSetInput) (*BindingSet, error) {
 		return nil, err
 	}
 
+	if err = validateNamedConditionKeys(input.NamedConditions); err != nil {
+		return nil, err
+	}
+
 	return &BindingSet{
 		factProviders:         factProviders,
 		syncEffects:           syncEffects,
@@ -418,6 +424,7 @@ func NewBindingSet(input BindingSetInput) (*BindingSet, error) {
 		authnHostProviders:    authnHostProviders,
 		conditionSets:         cloneBindingConditionSets(input.ConditionSets),
 		timeWindows:           cloneBindingTimeWindows(input.TimeWindows),
+		namedConditions:       cloneMapValues(input.NamedConditions),
 		authnLuaFacts:         cloneAuthnLuaFacts(input.AuthnLuaFacts),
 		authnPolicyAttributes: cloneAuthnPolicyAttributes(input.AuthnPolicyAttributes),
 		nativeModules:         nativeModules,
@@ -438,6 +445,7 @@ func (s *BindingSet) Clone() *BindingSet {
 		authnHostProviders:    cloneMapValues(s.authnHostProviders),
 		conditionSets:         cloneBindingConditionSets(s.conditionSets),
 		timeWindows:           cloneBindingTimeWindows(s.timeWindows),
+		namedConditions:       cloneMapValues(s.namedConditions),
 		authnLuaFacts:         cloneAuthnLuaFacts(s.authnLuaFacts),
 		authnPolicyAttributes: cloneAuthnPolicyAttributes(s.authnPolicyAttributes),
 		nativeModules:         cloneNativeModuleBindings(s.nativeModules),
@@ -820,7 +828,7 @@ func (s *BindingSet) ValidateCatalog(catalog *TargetCatalog) error {
 		return err
 	}
 
-	return nil
+	return s.validateNamedConditionMaterial()
 }
 
 // validateTargetConditionMaterial resolves every reachable rule and guard reference in the binding set.

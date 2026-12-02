@@ -608,7 +608,7 @@ func authnHostSchedulerRuntime(t *testing.T) (*checkpointRuntime, decision.Targe
 	return compileAuthnHostSchedulerRuntime(t, authnHostSchedulerFixture)
 }
 
-// compileAuthnHostSchedulerRuntime compiles one exact configured host schedule.
+// compileAuthnHostSchedulerRuntime compiles one exact configured host schedule and its named conditions.
 func compileAuthnHostSchedulerRuntime(
 	t *testing.T,
 	fixture string,
@@ -635,8 +635,13 @@ func compileAuthnHostSchedulerRuntime(
 		t.Fatalf("PrepareConditionMaterial() error = %v", err)
 	}
 
+	namedConditions, err := configinput.PrepareNamedConditions(input.Policy)
+	if err != nil {
+		t.Fatalf("PrepareNamedConditions() error = %v", err)
+	}
+
 	runtime, err := newCheckpointRuntime(checkpointRuntimeConfig{
-		catalog: catalog, conditionSets: conditionSets, timeWindows: timeWindows,
+		catalog: catalog, conditionSets: conditionSets, timeWindows: timeWindows, namedConditions: namedConditions,
 	})
 	if err != nil {
 		t.Fatalf("newCheckpointRuntime() error = %v", err)

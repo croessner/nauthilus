@@ -633,17 +633,31 @@ func validateExactExpressionOperand(expression PolicyExpression) error {
 	return requireExpressionValues(expression, 1, expression.factKind)
 }
 
-// validateMembershipExpressionOperand checks scalar inline or string-set membership.
+// validateMembershipExpressionOperand checks scalar inline or typed condition-set membership.
 func validateMembershipExpressionOperand(expression PolicyExpression) error {
 	if expression.factKind == decision.ValueKindStrings || expression.factKind == decision.ValueKindBytes {
 		return invalidExpression(expression.factID, "membership requires a scalar fact")
 	}
 
 	if expression.reference != "" {
-		return requireExpressionReference(expression, "@string.")
+		return validateMembershipExpressionReference(expression)
 	}
 
 	return requireExpressionValueRange(expression, 1, maximumExpressionValues, expression.factKind)
+}
+
+// validateMembershipExpressionReference requires a typed set family whose member kind equals the fact kind.
+func validateMembershipExpressionReference(expression PolicyExpression) error {
+	family, found := membershipReferenceFamily(expression.reference)
+	if !found {
+		return invalidExpression(expression.factID, "operator has an incompatible condition-set reference")
+	}
+
+	if family.kind != expression.factKind {
+		return invalidExpression(expression.factID, "condition-set reference kind is incompatible with its fact")
+	}
+
+	return requireExpressionReference(expression, family.prefix)
 }
 
 // validatePatternExpressionOperand checks string facts and compilable patterns.

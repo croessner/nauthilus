@@ -287,19 +287,23 @@ func normalizeInlineExpression(
 	return newExpression(path, input)
 }
 
-// normalizeMembershipExpression distinguishes exact string-set references from inline members.
+// normalizeMembershipExpression distinguishes typed condition-set references from inline members.
+// The reference family fixes the fact kind, so a set of another kind fails schema validation instead of
+// silently becoming an inline string that never matches.
 func normalizeMembershipExpression(
 	path string,
 	input registry.PolicyExpressionInput,
 	operator registry.ExpressionOperator,
 	configured any,
 ) (registry.PolicyExpression, error) {
-	if reference, ok := configured.(string); ok && strings.HasPrefix(reference, "@string.") {
-		input.Operator = operator
-		input.FactKind = decision.ValueKindString
-		input.Reference = reference
+	if reference, ok := configured.(string); ok {
+		if kind, found := registry.MembershipReferenceKind(reference); found {
+			input.Operator = operator
+			input.FactKind = kind
+			input.Reference = reference
 
-		return newExpression(path, input)
+			return newExpression(path, input)
+		}
 	}
 
 	return normalizeInlineExpression(path, input, operator, configured)

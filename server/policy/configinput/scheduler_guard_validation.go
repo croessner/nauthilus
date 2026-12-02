@@ -18,8 +18,8 @@ import (
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 )
 
-// validateCompiledSchedulerGuards resolves every guard and reachable rule against candidate material.
-func validateCompiledSchedulerGuards(
+// validateCompiledConditions resolves every guard, reachable rule, and named condition against candidate material.
+func validateCompiledConditions(
 	catalog *policyruntime.TargetCatalog,
 	configured policyconfig.PolicyConfig,
 ) error {
@@ -34,7 +34,12 @@ func validateCompiledSchedulerGuards(
 		}
 	}
 
-	return nil
+	conditions, err := PrepareNamedConditions(configured)
+	if err != nil {
+		return err
+	}
+
+	return validateCompiledNamedConditions(catalog, conditions, conditionSets, timeWindows)
 }
 
 // validateCompiledTargetGuards validates scheduler and policy expressions for one target.

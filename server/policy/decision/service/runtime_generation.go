@@ -90,6 +90,7 @@ func (runtimeApplicationPreparationSlot) Prepare(
 		postActions:       capturedPostActionBindings(bindings),
 		conditionSets:     bindings.ConditionSets(),
 		timeWindows:       bindings.TimeWindows(),
+		namedConditions:   bindings.NamedConditions(),
 		evaluationTimeout: settings.Limits.EvaluationTimeout,
 		postActionBudget:  settings.Limits.PostActionBudget,
 	})

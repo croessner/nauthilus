@@ -98,10 +98,16 @@ type preparedAuthnExtensions struct {
 	hostProviders map[string]policyruntime.AuthnHostProvider
 	luaProviders  map[string]policyruntime.AuthnHostProvider
 	luaFacts      []registry.AuthnLuaFactDeclaration
-	conditionSets map[string][]decision.Value
-	timeWindows   map[string]policyruntime.CompiledTimeWindow
+	conditions    conditionMaterial
 	actions       policyruntime.ExtensionPreparation
 	nativeEffects *policyruntime.BindingSet
+}
+
+// conditionMaterial groups the namespace-owned condition sets, time windows, and named conditions of one generation.
+type conditionMaterial struct {
+	sets        map[string][]decision.Value
+	timeWindows map[string]policyruntime.CompiledTimeWindow
+	named       map[string]registry.NamedConditionDefinition
 }
 
 type preparedGenericExtensions struct {
@@ -697,6 +703,11 @@ func (b *extensionCandidateBuilder) prepareAuthnMaterial(
 		return preparedAuthnExtensions{}, err
 	}
 
+	namedConditions, err := configinput.PrepareNamedConditions(configured)
+	if err != nil {
+		return preparedAuthnExtensions{}, err
+	}
+
 	actions, err := configinput.PrepareConfiguredAuthnLuaActions(b.ctx, configinput.ConfiguredAuthnLuaActionInput{
 		PostActionAcceptance: b.supervisor, Artifacts: b.artifacts, Modules: b.modules,
 		Pools: b.slot.pools, Policy: configured, Generation: b.input.ID(),
@@ -714,7 +725,8 @@ func (b *extensionCandidateBuilder) prepareAuthnMaterial(
 
 	return preparedAuthnExtensions{
 		native: native, hostProviders: hostProviders, luaProviders: luaProviders, luaFacts: luaFacts,
-		conditionSets: conditionSets, timeWindows: timeWindows, actions: actions, nativeEffects: nativeEffects,
+		conditions: conditionMaterial{sets: conditionSets, timeWindows: timeWindows, named: namedConditions},
+		actions:    actions, nativeEffects: nativeEffects,
 	}, nil
 }
 
@@ -762,7 +774,7 @@ func (b *extensionCandidateBuilder) composeExtensions(
 
 	bindings, err := composeBindingSet(
 		b.supervisor, b.nativeModules, authn.hostProviders, authn.luaFacts, policyAttributes,
-		authn.conditionSets, authn.timeWindows, authn.actions.Bindings, generic.lua.Bindings,
+		authn.conditions, authn.actions.Bindings, generic.lua.Bindings,
 		generic.nativeFacts.Bindings, generic.nativeEffects.Bindings, authn.nativeEffects,
 	)
 	if err != nil {
@@ -837,8 +849,7 @@ func composeBindingSet(
 	authnHostProviders map[string]policyruntime.AuthnHostProvider,
 	authnLuaFacts []registry.AuthnLuaFactDeclaration,
 	authnPolicyAttributes map[string]registry.AttributeDefinition,
-	conditionSets map[string][]decision.Value,
-	timeWindows map[string]policyruntime.CompiledTimeWindow,
+	conditions conditionMaterial,
 	parts ...*policyruntime.BindingSet,
 ) (*policyruntime.BindingSet, error) {
 	syncEffects, postActions := core.AuthnStandardEffectBindings()
@@ -867,8 +878,9 @@ func composeBindingSet(
 		AuthnHostProviders:    authnHostProviders,
 		AuthnLuaFacts:         authnLuaFacts,
 		AuthnPolicyAttributes: authnPolicyAttributes,
-		ConditionSets:         conditionSets,
-		TimeWindows:           timeWindows,
+		ConditionSets:         conditions.sets,
+		TimeWindows:           conditions.timeWindows,
+		NamedConditions:       conditions.named,
 		NativeModules:         nativeModules, PostActionAcceptance: acceptance,
 	})
 }

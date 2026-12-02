@@ -21,6 +21,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -75,6 +76,7 @@ type checkpointRuntimeConfig struct {
 	postActions       map[string]postActionBinding
 	conditionSets     map[string][]decision.Value
 	timeWindows       map[string]policyruntime.CompiledTimeWindow
+	namedConditions   map[string]registry.NamedConditionDefinition
 	ids               correlationIDGenerator
 	evaluationTimeout time.Duration
 	postActionBudget  time.Duration
@@ -87,6 +89,7 @@ type checkpointRuntime struct {
 	postActions       map[string]postActionBinding
 	conditionSets     map[string]conditionOperands
 	timeWindows       map[string]policyruntime.CompiledTimeWindow
+	namedConditions   map[string]registry.NamedConditionDefinition
 	ids               correlationIDGenerator
 	evaluationTimeout time.Duration
 	postActionBudget  time.Duration
@@ -167,6 +170,7 @@ func newCheckpointRuntime(config checkpointRuntimeConfig) (*checkpointRuntime, e
 		postActions:       clonePostActionBindings(config.postActions),
 		conditionSets:     compileConditionSets(config.conditionSets),
 		timeWindows:       cloneTimeWindows(config.timeWindows),
+		namedConditions:   maps.Clone(config.namedConditions),
 		ids:               ids,
 		evaluationTimeout: timeout,
 		postActionBudget:  budget,

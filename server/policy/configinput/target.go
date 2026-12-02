@@ -121,14 +121,9 @@ func normalizeSchedulerGuards(
 		guardPath := path + "." + name
 		guardConfig := configured[name]
 
-		expression, err := normalizeExpression(guardPath+".if", guardConfig.If)
+		expression, err := normalizeHostCondition(guardPath+".if", target.Namespace(), guardConfig.If)
 		if err != nil {
 			return nil, err
-		}
-
-		expression, err = canonicalSchedulerGuardExpression(target, expression)
-		if err != nil {
-			return nil, atPath(guardPath+".if", err)
 		}
 
 		guard, err := registry.NewSchedulerGuardDefinition(registry.SchedulerGuardDefinitionInput{
@@ -145,14 +140,34 @@ func normalizeSchedulerGuards(
 	return guards, nil
 }
 
+// normalizeHostCondition compiles one host-evaluated condition (scheduler guard or named condition) through the
+// standalone expression authority and maps authored host vocabulary into the namespace schema.
+func normalizeHostCondition(
+	path string,
+	namespace string,
+	configured policyconfig.ConditionConfig,
+) (registry.PolicyExpression, error) {
+	expression, err := normalizeExpression(path, configured)
+	if err != nil {
+		return registry.PolicyExpression{}, err
+	}
+
+	expression, err = canonicalSchedulerGuardExpression(namespace, expression)
+	if err != nil {
+		return registry.PolicyExpression{}, atPath(path, err)
+	}
+
+	return expression, nil
+}
+
 // canonicalSchedulerGuardExpression maps authored host vocabulary into the selected exact authn schema.
 func canonicalSchedulerGuardExpression(
-	target decision.Target,
+	namespace string,
 	expression registry.PolicyExpression,
 ) (registry.PolicyExpression, error) {
 	children := expression.Children()
 	for index := range children {
-		canonical, err := canonicalSchedulerGuardExpression(target, children[index])
+		canonical, err := canonicalSchedulerGuardExpression(namespace, children[index])
 		if err != nil {
 			return registry.PolicyExpression{}, err
 		}
@@ -161,7 +176,7 @@ func canonicalSchedulerGuardExpression(
 	}
 
 	factID := expression.FactID()
-	if target.Namespace() == policy.AuthnNamespace && factID == policy.AttributeRequestProtocol {
+	if namespace == policy.AuthnNamespace && factID == policy.AttributeRequestProtocol {
 		factID = policy.AuthnFactProtocol
 	}
 

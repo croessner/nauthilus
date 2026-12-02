@@ -41,6 +41,7 @@ func cutoverValidationCases() []cutoverValidationCase {
 	families := [][]cutoverValidationCase{
 		cutoverLocalizationValidationCases(),
 		cutoverConditionSetValidationCases(),
+		cutoverIntegerSetAndNamedConditionValidationCases(),
 		cutoverSchedulerGuardValidationCases(),
 		cutoverFactSourceValidationCases(),
 		cutoverLuaProviderValidationCases(),
@@ -84,6 +85,48 @@ func cutoverLocalizationValidationCases() []cutoverValidationCase {
 			mutate: func(document *Document) {
 				authn := document.Policy.Namespaces["authn"]
 				authn.Localization.Catalogs = []TranslationCatalogConfig{{Namespace: "auth", Language: "en", Entries: map[string]string{"deny": " "}}}
+				document.Policy.Namespaces["authn"] = authn
+			},
+		},
+	}
+}
+
+// cutoverIntegerSetAndNamedConditionValidationCases covers integer operands and namespace named conditions.
+func cutoverIntegerSetAndNamedConditionValidationCases() []cutoverValidationCase {
+	return []cutoverValidationCase{
+		{
+			name: "empty integer set",
+			path: "policy.namespaces.authn.condition_sets.integers.residential_isps",
+			mutate: func(document *Document) {
+				authn := document.Policy.Namespaces["authn"]
+				authn.ConditionSets.Integers = map[string][]int64{"residential_isps": {}}
+				document.Policy.Namespaces["authn"] = authn
+			},
+		},
+		{
+			name: "duplicate integer set entry",
+			path: "policy.namespaces.authn.condition_sets.integers.residential_isps[1]",
+			mutate: func(document *Document) {
+				authn := document.Policy.Namespaces["authn"]
+				authn.ConditionSets.Integers = map[string][]int64{"residential_isps": {3320, 3320}}
+				document.Policy.Namespaces["authn"] = authn
+			},
+		},
+		{
+			name: "non-canonical named condition",
+			path: "policy.namespaces.authn.conditions.Usable",
+			mutate: func(document *Document) {
+				authn := document.Policy.Namespaces["authn"]
+				authn.Conditions = map[string]ConditionConfig{"Usable": {Always: new(true)}}
+				document.Policy.Namespaces["authn"] = authn
+			},
+		},
+		{
+			name: "named condition without operator",
+			path: "policy.namespaces.authn.conditions.usable",
+			mutate: func(document *Document) {
+				authn := document.Policy.Namespaces["authn"]
+				authn.Conditions = map[string]ConditionConfig{"usable": {Attribute: "plugin.geoip.asn"}}
 				document.Policy.Namespaces["authn"] = authn
 			},
 		},

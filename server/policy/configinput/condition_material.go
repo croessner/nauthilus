@@ -23,9 +23,9 @@ import (
 func PrepareConditionMaterial(
 	configured policyconfig.PolicyConfig,
 ) (map[string][]decision.Value, map[string]policyruntime.CompiledTimeWindow, error) {
-	document := policyconfig.Normalize(policyconfig.Document{Policy: configured})
-	if err := policyconfig.Validate(document); err != nil {
-		return nil, nil, fmt.Errorf("prepare Policy condition material: %w", err)
+	document, err := validatedConditionDocument(configured)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	sets := make(map[string][]decision.Value)
@@ -34,11 +34,7 @@ func PrepareConditionMaterial(
 	for _, namespace := range sortedKeys(document.Policy.Namespaces) {
 		configuredSets := document.Policy.Namespaces[namespace].ConditionSets
 
-		if err := addConditionValueSets(sets, namespace, "@string.", configuredSets.Strings); err != nil {
-			return nil, nil, err
-		}
-
-		if err := addConditionValueSets(sets, namespace, registry.NetworkReferencePrefix, configuredSets.Networks); err != nil {
+		if err = addNamespaceConditionValueSets(sets, namespace, configuredSets); err != nil {
 			return nil, nil, err
 		}
 
@@ -60,12 +56,40 @@ func PrepareConditionMaterial(
 	return sets, windows, nil
 }
 
-// addConditionValueSets compiles one typed string-backed condition-set family.
-func addConditionValueSets(
+// validatedConditionDocument normalizes and validates one Policy tree before namespace material is compiled.
+func validatedConditionDocument(configured policyconfig.PolicyConfig) (policyconfig.Document, error) {
+	document := policyconfig.Normalize(policyconfig.Document{Policy: configured})
+	if err := policyconfig.Validate(document); err != nil {
+		return policyconfig.Document{}, fmt.Errorf("prepare Policy condition material: %w", err)
+	}
+
+	return document, nil
+}
+
+// addNamespaceConditionValueSets compiles every value-backed set family of one namespace under its typed prefix.
+func addNamespaceConditionValueSets(
+	result map[string][]decision.Value,
+	namespace string,
+	configured policyconfig.ConditionSetsConfig,
+) error {
+	if err := addConditionValueSets(result, namespace, registry.StringReferencePrefix, configured.Strings, stringConditionValue); err != nil {
+		return err
+	}
+
+	if err := addConditionValueSets(result, namespace, registry.IntegerReferencePrefix, configured.Integers, integerConditionValue); err != nil {
+		return err
+	}
+
+	return addConditionValueSets(result, namespace, registry.NetworkReferencePrefix, configured.Networks, stringConditionValue)
+}
+
+// addConditionValueSets compiles one typed condition-set family through its strict member constructor.
+func addConditionValueSets[T any](
 	result map[string][]decision.Value,
 	namespace string,
 	prefix string,
-	configured map[string][]string,
+	configured map[string][]T,
+	member func(T) (decision.Value, error),
 ) error {
 	for _, name := range sortedKeys(configured) {
 		key := policyruntime.ConditionMaterialKey(namespace, prefix+name)
@@ -75,9 +99,7 @@ func addConditionValueSets(
 
 		values := make([]decision.Value, 0, len(configured[name]))
 		for _, configuredValue := range configured[name] {
-			value := configuredValue
-
-			compiled, err := decision.NewValue(decision.ValueInput{String: &value})
+			compiled, err := member(configuredValue)
 			if err != nil {
 				return fmt.Errorf("prepare condition set %s/%s: %w", namespace, name, err)
 			}
@@ -89,6 +111,16 @@ func addConditionValueSets(
 	}
 
 	return nil
+}
+
+// stringConditionValue constructs one strict string set member.
+func stringConditionValue(value string) (decision.Value, error) {
+	return decision.NewValue(decision.ValueInput{String: &value})
+}
+
+// integerConditionValue constructs one strict integer set member.
+func integerConditionValue(value int64) (decision.Value, error) {
+	return decision.NewValue(decision.ValueInput{Integer: &value})
 }
 
 // compileConditionTimeWindow converts one validated authored schedule into minute offsets.

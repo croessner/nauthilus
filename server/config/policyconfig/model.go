@@ -151,6 +151,7 @@ type ClientTargetConfig struct {
 type NamespaceConfig struct {
 	Localization        LocalizationConfig          `mapstructure:"localization"`
 	ConditionSets       ConditionSetsConfig         `mapstructure:"condition_sets"`
+	Conditions          map[string]ConditionConfig  `mapstructure:"conditions"`
 	SchemaContributions SchemaContributionsConfig   `mapstructure:"schema_contributions"`
 	FactSources         FactSourcesConfig           `mapstructure:"fact_sources"`
 	Providers           map[string]ProviderConfig   `mapstructure:"providers"`
@@ -173,6 +174,7 @@ type TranslationCatalogConfig struct {
 
 // ConditionSetsConfig owns reusable condition operands.
 type ConditionSetsConfig struct {
+	Integers    map[string][]int64          `mapstructure:"integers"`
 	Networks    map[string][]string         `mapstructure:"networks"`
 	Strings     map[string][]string         `mapstructure:"strings"`
 	TimeWindows map[string]TimeWindowConfig `mapstructure:"time_windows"`

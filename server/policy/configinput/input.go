@@ -438,7 +438,7 @@ func (i UnifiedPolicyInput) compileMaterialWithExtensions(
 		return nil, nil, err
 	}
 
-	if err = validateCompiledSchedulerGuards(catalog, configured); err != nil {
+	if err = validateCompiledConditions(catalog, configured); err != nil {
 		return nil, nil, err
 	}
 

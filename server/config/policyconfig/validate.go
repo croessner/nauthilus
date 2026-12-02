@@ -477,6 +477,7 @@ func validateNamespace(namespaceName string, namespace NamespaceConfig, path str
 	validators := []func() error{
 		func() error { return validateLocalization(namespace.Localization, path+".localization") },
 		func() error { return validateConditionSets(namespace.ConditionSets, path+".condition_sets") },
+		func() error { return validateNamedConditions(namespace.Conditions, path+".conditions") },
 		func() error {
 			return validateSchemaContributions(namespace.SchemaContributions, path+".schema_contributions")
 		},
@@ -574,7 +575,7 @@ func validateLocalizationEntries(entries map[string]string, path string) error {
 	return nil
 }
 
-// validateConditionSets preserves typed network, string, and local-time operands.
+// validateConditionSets preserves typed network, string, integer, and local-time operands.
 func validateConditionSets(sets ConditionSetsConfig, path string) error {
 	if err := validateNetworkConditionSets(sets.Networks, path+".networks"); err != nil {
 		return err
@@ -584,10 +585,19 @@ func validateConditionSets(sets ConditionSetsConfig, path string) error {
 		return err
 	}
 
-	for _, name := range sortedTimeWindowNames(sets.TimeWindows) {
-		window := sets.TimeWindows[name]
+	if err := validateIntegerConditionSets(sets.Integers, path+".integers"); err != nil {
+		return err
+	}
 
-		windowPath := path + ".time_windows." + name
+	return validateTimeWindowConditionSets(sets.TimeWindows, path+".time_windows")
+}
+
+// validateTimeWindowConditionSets checks canonical names, IANA zones, weekdays, and same-day intervals.
+func validateTimeWindowConditionSets(windows map[string]TimeWindowConfig, path string) error {
+	for _, name := range sortedTimeWindowNames(windows) {
+		window := windows[name]
+
+		windowPath := path + "." + name
 		if !validConditionSetName(name) {
 			return invalid(windowPath, "must use a canonical local name")
 		}
@@ -644,6 +654,18 @@ func validateNetworkConditionSets(sets map[string][]string, path string) error {
 
 // validateStringConditionSets checks non-empty exact values without duplicates.
 func validateStringConditionSets(sets map[string][]string, path string) error {
+	return validateExactConditionSets(sets, path, func(entry string) bool {
+		return strings.TrimSpace(entry) != ""
+	})
+}
+
+// validateIntegerConditionSets checks non-empty exact integer members without duplicates.
+func validateIntegerConditionSets(sets map[string][]int64, path string) error {
+	return validateExactConditionSets(sets, path, func(int64) bool { return true })
+}
+
+// validateExactConditionSets checks canonical names and non-empty, duplicate-free members of one typed set family.
+func validateExactConditionSets[T comparable](sets map[string][]T, path string, memberValid func(T) bool) error {
 	for _, name := range sortedMapKeys(sets) {
 		setPath := path + "." + name
 		if !validConditionSetName(name) {
@@ -655,10 +677,10 @@ func validateStringConditionSets(sets map[string][]string, path string) error {
 			return invalid(setPath, "must not be empty")
 		}
 
-		seen := make(map[string]struct{}, len(entries))
+		seen := make(map[T]struct{}, len(entries))
 		for index, entry := range entries {
 			entryPath := fmt.Sprintf("%s[%d]", setPath, index)
-			if strings.TrimSpace(entry) == "" {
+			if !memberValid(entry) {
 				return invalid(entryPath, "must not be empty")
 			}
 
@@ -1336,6 +1358,22 @@ func validateSchedulerGuards(guards map[string]SchedulerGuardConfig, path string
 		}
 
 		if err := validateCondition(guard.If, guardPath+".if"); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateNamedConditions validates canonical names and the shared condition language of namespace conditions.
+func validateNamedConditions(conditions map[string]ConditionConfig, path string) error {
+	for _, name := range sortedMapKeys(conditions) {
+		conditionPath := path + "." + name
+		if !validAction(name) {
+			return invalid(conditionPath, "must use a canonical local name")
+		}
+
+		if err := validateCondition(conditions[name], conditionPath); err != nil {
 			return err
 		}
 	}
