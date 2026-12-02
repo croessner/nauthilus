@@ -235,3 +235,31 @@ func TestUserFlushRemovesAffinityState(t *testing.T) {
 		t.Fatal("user flush removed the known networks of another login")
 	}
 }
+
+// TestUserFlushReportsRemovedKeysOfEveryAddress reproduces the reporting gap of the user flush: the brute-force flush
+// runs once per address of the account history, and the removed keys of every address must be reported, not only
+// those of the last one.
+func TestUserFlushReportsRemovedKeysOfEveryAddress(t *testing.T) {
+	fixture := newAccountHistoryFixture(t)
+	fixture.deps.CacheFlushRunner = fixedUserCacheFlushScriptRunner{}
+
+	addresses := []string{"2001:db8:1:2::7", "2001:db8:9:8::7"}
+
+	fixture.mapLogin(t, userFlushKeysLogin, "imap", "", userFlushKeysAccount)
+	fixture.markAffected(t, userFlushKeysAccount, addresses...)
+
+	leases := make([]string, 0, len(addresses))
+
+	for _, address := range addresses {
+		lease := fixture.prefix + definitions.RedisBFVerificationLeasePrefix + address + "/128"
+		if err := fixture.server.Set(lease, "holder-guid"); err != nil {
+			t.Fatalf("seed verification lease: %v", err)
+		}
+
+		leases = append(leases, lease)
+	}
+
+	removedKeys := fixture.runUserFlush(t, userFlushKeysLogin)
+
+	fixture.assertKeysFlushed(t, removedKeys, leases...)
+}

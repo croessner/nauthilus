@@ -708,8 +708,7 @@ exercise brute-force bans.
   or failover can end a ban without any event as well.
 - Restoring toleration accounting activates toleration and reputation-scaled limits for the first time on v4.x; this
   needs a release note: networks with recent successful logins get higher limits and suppressed bans.
-- The user cache flush reports only the removed keys of the last IP of the account history
-  (`removedIPKeys = currentRemovedIPKeys` in `flushUserBruteForceIPKeys`); the brute-force events are emitted per IP
-  and are not affected. Reported, not changed.
+- Resolved: the user cache flush reported only the removed keys of the last IP of the account history; it now
+  reports the removed keys of every address. The brute-force events were always emitted per IP.
 - The brute-force list endpoint derives `banned_at` from the current configured ban time and the remaining TTL, which
   is wrong after a `ban_time` change; `bruteforce_lifecycle` keeps the real activation time. Reported, not changed.

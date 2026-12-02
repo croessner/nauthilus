@@ -1512,21 +1512,24 @@ func collectUserCacheFlushKeys(ctx context.Context, deps restAdminDeps, guid str
 	return userKeys, ipAddressSet
 }
 
-// flushUserBruteForceIPKeys flushes brute-force buckets associated with collected IP addresses.
+// flushUserBruteForceIPKeys flushes the brute-force state of every collected IP address and returns the removed keys
+// of all of them.
 func flushUserBruteForceIPKeys(ctx *gin.Context, deps restAdminDeps, guid string, ipAddressSet config.StringSet) config.StringSet {
 	logger := deps.effectiveLogger()
-
-	var removedIPKeys []string
+	removedKeySet := config.NewStringSet()
 
 	ipAddresses := ipAddressSet.GetStringSlice()
 	sort.Strings(ipAddresses)
 
 	for _, ipAddress := range ipAddresses {
-		_, currentRemovedIPKeys, err := processBruteForceRules(ctx, deps, &bf.FlushRuleCmd{
+		_, removedIPKeys, err := processBruteForceRules(ctx, deps, &bf.FlushRuleCmd{
 			IPAddress: ipAddress,
 			RuleName:  "*",
 		}, guid)
-		removedIPKeys = currentRemovedIPKeys
+
+		for _, removedKey := range removedIPKeys {
+			removedKeySet.Set(removedKey)
+		}
 
 		if err != nil {
 			level.Error(logger).Log(
@@ -1535,11 +1538,6 @@ func flushUserBruteForceIPKeys(ctx *gin.Context, deps restAdminDeps, guid string
 				definitions.LogKeyError, err,
 			)
 		}
-	}
-
-	removedKeySet := config.NewStringSet()
-	for _, removedKey := range removedIPKeys {
-		removedKeySet.Set(removedKey)
 	}
 
 	return removedKeySet
