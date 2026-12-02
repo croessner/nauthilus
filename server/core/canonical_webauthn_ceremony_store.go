@@ -294,7 +294,7 @@ func CompleteCanonicalWebAuthnRegistration(
 		return err
 	}
 
-	deviceName, response, ok := parseRegistrationFinishResponse(ctx)
+	deviceName, response, ok := parseRegistrationFinishResponse(ctx, data.Extensions)
 	if !ok {
 		return fmt.Errorf("canonical webauthn registration: invalid response")
 	}

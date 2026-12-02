@@ -15,6 +15,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
+	"github.com/go-webauthn/webauthn/protocol"
 )
 
 func TestParseRegistrationFinishResponseRejectsOversizedBody(t *testing.T) {
@@ -27,7 +28,7 @@ func TestParseRegistrationFinishResponseRejectsOversizedBody(t *testing.T) {
 		ctx.Request = httptest.NewRequest(http.MethodPost, "/webauthn/register/finish", bytes.NewReader(body))
 		ctx.Request.ContentLength = contentLength
 
-		_, parsed, ok := parseRegistrationFinishResponse(ctx)
+		_, parsed, ok := parseRegistrationFinishResponse(ctx, protocol.SessionExtensions{})
 		if ok || parsed != nil {
 			t.Fatal("oversized WebAuthn registration response was accepted")
 		}

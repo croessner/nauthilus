@@ -1,0 +1,250 @@
+// Copyright 2026 Nauthilus authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package core
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/model/mfa"
+	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
+	"github.com/go-webauthn/webauthn/protocol/webauthncose"
+	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/stretchr/testify/assert"
+)
+
+const (
+	testWebAuthnRPID   = "login.example.test"
+	testWebAuthnOrigin = "https://login.example.test"
+)
+
+// testWebAuthnAuthenticator signs assertions for one Ed25519 credential, like a security key would.
+type testWebAuthnAuthenticator struct {
+	privateKey   ed25519.PrivateKey
+	credentialID []byte
+	publicKey    []byte
+}
+
+// newTestWebAuthnAuthenticator creates a fresh Ed25519 credential with its COSE public key.
+func newTestWebAuthnAuthenticator(t *testing.T) *testWebAuthnAuthenticator {
+	t.Helper()
+
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	requireNoError(t, err)
+
+	cosePublicKey, err := webauthncbor.Marshal(webauthncose.OKPPublicKeyData{
+		PublicKeyData: webauthncose.PublicKeyData{
+			KeyType:   int64(webauthncose.OctetKey),
+			Algorithm: int64(webauthncose.AlgEdDSA),
+		},
+		Curve:  int64(webauthncose.Ed25519),
+		XCoord: publicKey,
+	})
+	requireNoError(t, err)
+
+	return &testWebAuthnAuthenticator{
+		privateKey:   privateKey,
+		credentialID: []byte("test-security-key"),
+		publicKey:    cosePublicKey,
+	}
+}
+
+// user returns a backend user that owns the authenticator's credential.
+func (a *testWebAuthnAuthenticator) user() *backend.User {
+	return &backend.User{
+		ID:   "user-id",
+		Name: "alice",
+		Credentials: []mfa.PersistentCredential{{
+			Credential: webauthn.Credential{
+				ID:              a.credentialID,
+				PublicKey:       a.publicKey,
+				AttestationType: "none",
+			},
+		}},
+	}
+}
+
+// assertion builds a signed assertion response body for the session challenge with the given client outputs.
+func (a *testWebAuthnAuthenticator) assertion(
+	t *testing.T,
+	user *backend.User,
+	sessionData *webauthn.SessionData,
+	clientExtensionResults string,
+) []byte {
+	t.Helper()
+
+	clientDataJSON, err := json.Marshal(map[string]any{
+		"type":        "webauthn.get",
+		"challenge":   sessionData.Challenge,
+		"origin":      testWebAuthnOrigin,
+		"crossOrigin": false,
+	})
+	requireNoError(t, err)
+
+	rpIDHash := sha256.Sum256([]byte(testWebAuthnRPID))
+	authenticatorData := append(rpIDHash[:], byte(protocol.FlagUserPresent|protocol.FlagUserVerified))
+	authenticatorData = binary.BigEndian.AppendUint32(authenticatorData, 1)
+
+	clientDataHash := sha256.Sum256(clientDataJSON)
+	signature := ed25519.Sign(a.privateKey, append(bytes.Clone(authenticatorData), clientDataHash[:]...))
+
+	encode := base64.RawURLEncoding.EncodeToString
+	body, err := json.Marshal(map[string]any{
+		"id":    encode(a.credentialID),
+		"rawId": encode(a.credentialID),
+		"type":  "public-key",
+		"response": map[string]string{
+			"authenticatorData": encode(authenticatorData),
+			"clientDataJSON":    encode(clientDataJSON),
+			"signature":         encode(signature),
+			"userHandle":        encode(user.WebAuthnID()),
+		},
+		"clientExtensionResults": json.RawMessage(clientExtensionResults),
+	})
+	requireNoError(t, err)
+
+	return body
+}
+
+// useTestWebAuthn installs a relying party for the test origin and restores the previous one afterwards.
+func useTestWebAuthn(t *testing.T) {
+	t.Helper()
+
+	originalWebAuthn := webAuthn
+
+	t.Cleanup(func() { webAuthn = originalWebAuthn })
+
+	configured, err := webauthn.New(newWebAuthnConfig(
+		&config.IDPSection{}, testWebAuthnRPID, []string{testWebAuthnOrigin},
+	))
+	requireNoError(t, err)
+
+	webAuthn = configured
+}
+
+// TestVerifyWebAuthnLoginResponseToleratesUnsolicitedAppIDOutput reproduces the Safari 27 login failure: the browser
+// returns an "appid" client extension output the relying party never requested, which go-webauthn rejects.
+func TestVerifyWebAuthnLoginResponseToleratesUnsolicitedAppIDOutput(t *testing.T) {
+	useTestWebAuthn(t)
+
+	authenticator := newTestWebAuthnAuthenticator(t)
+
+	for _, testCase := range []struct {
+		name                   string
+		clientExtensionResults string
+		wantErr                string
+	}{
+		{name: "no outputs", clientExtensionResults: `{}`},
+		{name: "unsolicited appid false", clientExtensionResults: `{"appid":false}`},
+		{name: "unsolicited appid true", clientExtensionResults: `{"appid":true}`},
+		{name: "unsolicited appid null", clientExtensionResults: `{"appid":null}`},
+		{name: "unsolicited appid case variant", clientExtensionResults: `{"AppID":false}`},
+		{
+			name:                   "other unsolicited output stays rejected",
+			clientExtensionResults: `{"appid":false,"credProps":{"rk":true}}`,
+			wantErr:                `Client returned the "credProps" extension output which was not requested`,
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			user := authenticator.user()
+
+			_, sessionData, err := beginWebAuthnLoginOptions(user)
+			requireNoError(t, err)
+
+			body := authenticator.assertion(t, user, sessionData, testCase.clientExtensionResults)
+
+			credential, err := verifyWebAuthnLoginResponse(user, sessionData, bytes.NewReader(body))
+			if testCase.wantErr != "" {
+				assert.Error(t, err)
+				assert.Contains(t, protocolErrorText(err), testCase.wantErr)
+
+				return
+			}
+
+			if !assert.NoError(t, err, protocolErrorText(err)) {
+				return
+			}
+
+			assert.Equal(t, authenticator.credentialID, credential.ID)
+			assert.Equal(t, uint32(1), credential.Authenticator.SignCount)
+		})
+	}
+}
+
+// protocolErrorText returns the detailed text of a go-webauthn protocol error, or the plain error text.
+func protocolErrorText(err error) string {
+	if err == nil {
+		return ""
+	}
+
+	var protocolErr *protocol.Error
+	if errors.As(err, &protocolErr) {
+		return protocolErr.Details + " " + protocolErr.DevInfo
+	}
+
+	return err.Error()
+}
+
+// requireNoError stops the test on a setup failure.
+func requireNoError(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestDropUnsolicitedAppIDOutputs covers the AppID filter for both ceremonies, including requested AppID outputs.
+func TestDropUnsolicitedAppIDOutputs(t *testing.T) {
+	appIDRequested := protocol.SessionExtensions{
+		Requested: []string{protocol.ExtensionAppID, protocol.ExtensionAppIDExclude},
+	}
+
+	for _, testCase := range []struct {
+		requested protocol.SessionExtensions
+		name      string
+		response  string
+		want      string
+	}{
+		{
+			name:     "unsolicited appid is dropped",
+			response: `{"id":"x","clientExtensionResults":{"appid":false,"credProps":{"rk":true}}}`,
+			want:     `{"id":"x","clientExtensionResults":{"credProps":{"rk":true}}}`,
+		},
+		{
+			name:     "unsolicited appidExclude is dropped on registration",
+			response: `{"id":"x","clientExtensionResults":{"appidExclude":false}}`,
+			want:     `{"id":"x","clientExtensionResults":{}}`,
+		},
+		{
+			name:      "requested AppID outputs are kept",
+			requested: appIDRequested,
+			response:  `{"id":"x","clientExtensionResults":{"appid":true,"appidExclude":false}}`,
+			want:      `{"id":"x","clientExtensionResults":{"appid":true,"appidExclude":false}}`,
+		},
+		{
+			name:     "response without AppID outputs is unchanged",
+			response: `{"id":"x","clientExtensionResults":{"credProps":{"rk":true}}}`,
+			want:     `{"id":"x","clientExtensionResults":{"credProps":{"rk":true}}}`,
+		},
+		{name: "non-object body is unchanged", response: `[1,2]`, want: `[1,2]`},
+		{name: "null outputs are unchanged", response: `{"clientExtensionResults":null}`, want: `{"clientExtensionResults":null}`},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := dropUnsolicitedAppIDOutputs([]byte(testCase.response), testCase.requested)
+
+			assert.JSONEq(t, testCase.want, string(got))
+		})
+	}
+}

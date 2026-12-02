@@ -83,8 +83,12 @@ func beginWebAuthnLoginOptions(user *backend.User) (*protocol.CredentialAssertio
 	return webAuthn.BeginLogin(user)
 }
 
-// parseRegistrationFinishResponse parses the registration finish payload and optional device name.
-func parseRegistrationFinishResponse(ctx *gin.Context) (string, *protocol.ParsedCredentialCreationData, bool) {
+// parseRegistrationFinishResponse parses the registration finish payload and optional device name. AppID outputs the
+// ceremony did not request are dropped before parsing; see dropUnsolicitedAppIDOutputs.
+func parseRegistrationFinishResponse(
+	ctx *gin.Context,
+	requested protocol.SessionExtensions,
+) (string, *protocol.ParsedCredentialCreationData, bool) {
 	requestBody, err := util.ReadBoundedRequestBody(ctx.Request.Body, util.DefaultHTTPRequestBodyLimit)
 	if errors.Is(err, util.ErrRequestBodyTooLarge) {
 		ctx.AbortWithStatus(http.StatusRequestEntityTooLarge)
@@ -105,12 +109,14 @@ func parseRegistrationFinishResponse(ctx *gin.Context) (string, *protocol.Parsed
 
 	var response *protocol.ParsedCredentialCreationData
 	if err = json.Unmarshal(requestBody, &finishRequest); err == nil && len(finishRequest.Credential) > 0 {
-		response, err = protocol.ParseCredentialCreationResponseBody(bytes.NewReader(finishRequest.Credential))
+		response, err = protocol.ParseCredentialCreationResponseBytes(
+			dropUnsolicitedAppIDOutputs(finishRequest.Credential, requested),
+		)
 
 		return strings.TrimSpace(finishRequest.Name), response, registrationParseOK(ctx, err)
 	}
 
-	response, err = protocol.ParseCredentialCreationResponseBody(bytes.NewReader(requestBody))
+	response, err = protocol.ParseCredentialCreationResponseBytes(dropUnsolicitedAppIDOutputs(requestBody, requested))
 
 	return "", response, registrationParseOK(ctx, err)
 }
@@ -172,7 +178,7 @@ func finishWebAuthnLoginAssertion(
 	sessionData *webauthn.SessionData,
 	sp webAuthnTraceSpan,
 ) (webAuthnLoginAssertion, bool) {
-	credential, err := webAuthn.FinishLogin(user, *sessionData, ctx.Request)
+	credential, err := verifyWebAuthnLoginResponse(user, sessionData, ctx.Request.Body)
 	if err != nil {
 		LogIDPMFAuthResult(ctx, deps, protocolContext, user.Name, definitions.MFAMethodWebAuthn, err.Error(), false)
 		ctx.JSON(http.StatusBadRequest, err.Error())
