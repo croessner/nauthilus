@@ -52,6 +52,7 @@
   "Please interact with your security key...": "Please interact with your security key...",
   "Completing registration...": "Completing registration...",
   "An unknown error occurred": "An unknown error occurred",
+  "The security key could not be verified. Please try again.": "The security key could not be verified. Please try again.",
   "Please connect your security key and follow the instructions": "Please connect your security key and follow the instructions",
   "e.g. Office YubiKey": "e.g. Office YubiKey",
   "Please enter a device name": "Please enter a device name",

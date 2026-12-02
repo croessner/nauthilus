@@ -12,11 +12,14 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
+	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
@@ -167,12 +170,12 @@ func TestVerifyWebAuthnLoginResponseToleratesUnsolicitedAppIDOutput(t *testing.T
 			credential, err := verifyWebAuthnLoginResponse(user, sessionData, bytes.NewReader(body))
 			if testCase.wantErr != "" {
 				assert.Error(t, err)
-				assert.Contains(t, protocolErrorText(err), testCase.wantErr)
+				assert.Contains(t, webAuthnErrorDetail(err), testCase.wantErr)
 
 				return
 			}
 
-			if !assert.NoError(t, err, protocolErrorText(err)) {
+			if !assert.NoError(t, err, webAuthnErrorDetail(err)) {
 				return
 			}
 
@@ -182,26 +185,63 @@ func TestVerifyWebAuthnLoginResponseToleratesUnsolicitedAppIDOutput(t *testing.T
 	}
 }
 
-// protocolErrorText returns the detailed text of a go-webauthn protocol error, or the plain error text.
-func protocolErrorText(err error) string {
-	if err == nil {
-		return ""
-	}
-
-	var protocolErr *protocol.Error
-	if errors.As(err, &protocolErr) {
-		return protocolErr.Details + " " + protocolErr.DevInfo
-	}
-
-	return err.Error()
-}
-
 // requireNoError stops the test on a setup failure.
 func requireNoError(t *testing.T, err error) {
 	t.Helper()
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestFinishWebAuthnLoginAssertionHidesVerificationDetails reproduces the raw go-webauthn error text that reached the
+// browser after a rejected assertion: the browser must get the generic message, the detail stays in the log.
+func TestFinishWebAuthnLoginAssertionHidesVerificationDetails(t *testing.T) {
+	useTestWebAuthn(t)
+
+	authenticator := newTestWebAuthnAuthenticator(t)
+	user := authenticator.user()
+
+	_, sessionData, err := beginWebAuthnLoginOptions(user)
+	requireNoError(t, err)
+
+	body := authenticator.assertion(t, user, sessionData, `{"credProps":{"rk":true}}`)
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodPost, "/login/webauthn/finish", bytes.NewReader(body))
+
+	_, ok := finishWebAuthnLoginAssertion(ctx, AuthDeps{}, IDPMFAProtocolContext{}, nil, user, sessionData, nil)
+
+	assert.False(t, ok)
+	assert.Equal(t, http.StatusBadRequest, recorder.Code)
+	assert.Equal(t, webAuthnLoginRejectedMessage, recorder.Body.String())
+	assert.NotContains(t, recorder.Body.String(), "credProps")
+}
+
+// TestWebAuthnErrorDetail covers the log text of go-webauthn protocol errors, whose Error method omits DevInfo.
+func TestWebAuthnErrorDetail(t *testing.T) {
+	for _, testCase := range []struct {
+		err  error
+		name string
+		want string
+	}{
+		{name: "nil error", err: nil, want: ""},
+		{name: "plain error", err: errors.New("broken body"), want: "broken body"},
+		{
+			name: "protocol error with info",
+			err:  protocol.ErrBadRequest.WithDetails("Error validating the client extension outputs").WithInfo("appid"),
+			want: "Error validating the client extension outputs: appid",
+		},
+		{
+			name: "protocol error without info",
+			err:  protocol.ErrBadRequest.WithDetails("Error validating origin"),
+			want: "Error validating origin",
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			assert.Equal(t, testCase.want, webAuthnErrorDetail(testCase.err))
+		})
 	}
 }
 

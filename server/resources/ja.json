@@ -37,6 +37,7 @@
   "Please interact with your security key...": "セキュリティキーを操作してください...",
   "Completing registration...": "登録を完了しています...",
   "An unknown error occurred": "不明なエラーが発生しました",
+  "The security key could not be verified. Please try again.": "セキュリティキーを確認できませんでした。もう一度お試しください。",
   "Please connect your security key and follow the instructions": "セキュリティキーを接続し、指示に従ってください",
   "e.g. Office YubiKey": "例: オフィスのYubiKey",
   "Please enter a device name": "デバイス名を入力してください",

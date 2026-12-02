@@ -29,6 +29,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/frontend"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/stats"
@@ -180,8 +181,7 @@ func finishWebAuthnLoginAssertion(
 ) (webAuthnLoginAssertion, bool) {
 	credential, err := verifyWebAuthnLoginResponse(user, sessionData, ctx.Request.Body)
 	if err != nil {
-		LogIDPMFAuthResult(ctx, deps, protocolContext, user.Name, definitions.MFAMethodWebAuthn, err.Error(), false)
-		ctx.JSON(http.StatusBadRequest, err.Error())
+		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, webAuthnErrorDetail(err))
 
 		return webAuthnLoginAssertion{}, false
 	}
@@ -194,14 +194,26 @@ func finishWebAuthnLoginAssertion(
 	recordWebAuthnSignCountAudit(sp, authState, credential, audit)
 
 	if audit.oldSignCount != nil && !audit.signCountMonotonic {
-		LogIDPMFAuthResult(ctx, deps, protocolContext, user.Name, definitions.MFAMethodWebAuthn, "WebAuthn sign count rollback detected", false)
-		stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("login", "webauthn", "fail").Inc()
-		ctx.JSON(http.StatusBadRequest, "WebAuthn sign count rollback detected")
+		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, "WebAuthn sign count rollback detected")
 
 		return webAuthnLoginAssertion{}, false
 	}
 
 	return assertion, true
+}
+
+// rejectWebAuthnLoginAssertion logs and counts a login assertion that did not verify and answers the browser with the
+// generic localized message. The reason goes to the log only, so verification details never reach the user.
+func rejectWebAuthnLoginAssertion(
+	ctx *gin.Context,
+	deps AuthDeps,
+	protocolContext IDPMFAProtocolContext,
+	username string,
+	reason string,
+) {
+	LogIDPMFAuthResult(ctx, deps, protocolContext, username, definitions.MFAMethodWebAuthn, reason, false)
+	stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("login", "webauthn", "fail").Inc()
+	ctx.String(http.StatusBadRequest, frontend.GetLocalized(ctx, deps.Cfg, deps.Logger, webAuthnLoginRejectedMessage))
 }
 
 // newWebAuthnSignCountAudit derives observability fields from a completed assertion.

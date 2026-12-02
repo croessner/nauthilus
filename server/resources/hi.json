@@ -37,6 +37,7 @@
   "Please interact with your security key...": "कृपया अपनी सुरक्षा कुंजी के साथ इंटरैक्ट करें...",
   "Completing registration...": "पंजीकरण पूरा किया जा रहा है...",
   "An unknown error occurred": "एक अज्ञात त्रुटि हुई",
+  "The security key could not be verified. Please try again.": "सुरक्षा कुंजी सत्यापित नहीं हो सकी। कृपया पुनः प्रयास करें।",
   "Please connect your security key and follow the instructions": "कृपया अपनी सुरक्षा कुंजी कनेक्ट करें और निर्देशों का पालन करें",
   "e.g. Office YubiKey": "उदा. ऑफिस YubiKey",
   "Please enter a device name": "कृपया डिवाइस नाम दर्ज करें",

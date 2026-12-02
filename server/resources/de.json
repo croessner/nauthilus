@@ -52,6 +52,7 @@
   "Please interact with your security key...": "Bitte interagieren Sie mit Ihrem Sicherheitsschlüssel...",
   "Completing registration...": "Registrierung wird abgeschlossen...",
   "An unknown error occurred": "Ein unbekannter Fehler ist aufgetreten",
+  "The security key could not be verified. Please try again.": "Der Sicherheitsschlüssel konnte nicht überprüft werden. Bitte versuchen Sie es erneut.",
   "Please connect your security key and follow the instructions": "Bitte schließen Sie Ihren Sicherheitsschlüssel an und folgen Sie den Anweisungen",
   "e.g. Office YubiKey": "z. B. Office YubiKey",
   "Please enter a device name": "Bitte einen Gerätenamen eingeben",

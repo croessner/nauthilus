@@ -37,6 +37,7 @@
   "Please interact with your security key...": "请与您的安全密钥交互...",
   "Completing registration...": "正在完成注册...",
   "An unknown error occurred": "发生了未知错误",
+  "The security key could not be verified. Please try again.": "无法验证安全密钥。请重试。",
   "Please connect your security key and follow the instructions": "请连接您的安全密钥并按照说明操作",
   "e.g. Office YubiKey": "例如：办公室 YubiKey",
   "Please enter a device name": "请输入设备名称",

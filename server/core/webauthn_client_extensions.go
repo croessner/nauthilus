@@ -5,6 +5,7 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -17,6 +18,10 @@ import (
 
 // webAuthnClientExtensionResultsMember is the JSON member that carries the client extension outputs of a response.
 const webAuthnClientExtensionResultsMember = "clientExtensionResults"
+
+// webAuthnLoginRejectedMessage is the localization message ID the browser shows when an assertion does not verify.
+// The verification detail is logged only, so library internals never reach the user.
+const webAuthnLoginRejectedMessage = "The security key could not be verified. Please try again."
 
 // webAuthnLegacyAppIDOutputs names the FIDO AppID extension outputs that browsers may return without a request.
 var webAuthnLegacyAppIDOutputs = []string{protocol.ExtensionAppID, protocol.ExtensionAppIDExclude}
@@ -113,4 +118,19 @@ func verifyWebAuthnLoginResponse(
 	}
 
 	return webAuthn.ValidateLogin(user, *sessionData, parsed)
+}
+
+// webAuthnErrorDetail returns the loggable text of a WebAuthn verification error. go-webauthn protocol errors print
+// only their details, so the developer information that names the failing check is appended when present.
+func webAuthnErrorDetail(err error) string {
+	if err == nil {
+		return ""
+	}
+
+	var protocolErr *protocol.Error
+	if errors.As(err, &protocolErr) && protocolErr.DevInfo != "" {
+		return protocolErr.Details + ": " + protocolErr.DevInfo
+	}
+
+	return err.Error()
 }

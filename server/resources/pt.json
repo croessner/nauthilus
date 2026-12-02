@@ -37,6 +37,7 @@
   "Please interact with your security key...": "Por favor, interaja com a sua chave de segurança...",
   "Completing registration...": "A concluir o registo...",
   "An unknown error occurred": "Ocorreu um erro desconhecido",
+  "The security key could not be verified. Please try again.": "Não foi possível verificar a chave de segurança. Por favor, tente novamente.",
   "Please connect your security key and follow the instructions": "Por favor, ligue a sua chave de segurança e siga as instruções",
   "e.g. Office YubiKey": "ex.: YubiKey do escritório",
   "Please enter a device name": "Por favor, insira um nome do dispositivo",

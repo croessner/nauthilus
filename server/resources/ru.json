@@ -37,6 +37,7 @@
   "Please interact with your security key...": "Пожалуйста, воспользуйтесь вашим ключом безопасности...",
   "Completing registration...": "Завершение регистрации...",
   "An unknown error occurred": "Произошла неизвестная ошибка",
+  "The security key could not be verified. Please try again.": "Не удалось проверить ключ безопасности. Пожалуйста, попробуйте ещё раз.",
   "Please connect your security key and follow the instructions": "Пожалуйста, подключите ключ безопасности и следуйте инструкциям",
   "e.g. Office YubiKey": "например: офисный YubiKey",
   "Please enter a device name": "Пожалуйста, введите имя устройства",

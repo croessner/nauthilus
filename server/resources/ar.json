@@ -37,6 +37,7 @@
   "Please interact with your security key...": "يرجى التفاعل مع مفتاح الأمان الخاص بك...",
   "Completing registration...": "إكمال التسجيل...",
   "An unknown error occurred": "حدث خطأ غير معروف",
+  "The security key could not be verified. Please try again.": "تعذّر التحقق من مفتاح الأمان. يرجى المحاولة مرة أخرى.",
   "Please connect your security key and follow the instructions": "يرجى توصيل مفتاح الأمان واتباع التعليمات",
   "e.g. Office YubiKey": "مثال: YubiKey المكتب",
   "Please enter a device name": "يرجى إدخال اسم للجهاز",

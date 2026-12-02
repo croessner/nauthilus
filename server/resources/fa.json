@@ -37,6 +37,7 @@
   "Please interact with your security key...": "لطفاً با کلید امنیتی خود تعامل کنید...",
   "Completing registration...": "در حال تکمیل ثبت‌نام...",
   "An unknown error occurred": "یک خطای ناشناخته رخ داده است",
+  "The security key could not be verified. Please try again.": "کلید امنیتی تأیید نشد. لطفاً دوباره تلاش کنید.",
   "Please connect your security key and follow the instructions": "لطفاً کلید امنیتی خود را متصل کرده و دستورالعمل‌ها را دنبال کنید",
   "e.g. Office YubiKey": "مثلاً: YubiKey اداره",
   "Please enter a device name": "لطفاً نامی برای دستگاه وارد کنید",
