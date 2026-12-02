@@ -578,6 +578,8 @@ type AuthRuntime struct {
 	BruteForcePassThrough bool
 	// BruteForceAffinity names the account-affinity decision of a request behind an active ban; empty when none ran.
 	BruteForceAffinity string
+	// bruteForcePending keeps the ban hit of a request whose account affinity waits for its facts at the affinity gate.
+	bruteForcePending *bruteForcePendingEnforcement
 	// bruteForceAffinityAdmission holds the budget reservations of an admitted pass-through until the request ends.
 	bruteForceAffinityAdmission bruteforce.AffinityAdmission
 	// bruteForceVerificationLease is the verification lease key this request holds while its credentials are checked

@@ -88,11 +88,12 @@ func ScopedIP(ip string, options IPScopingOptions) string {
 		return ip
 	}
 
-	if parsed.To4() != nil {
-		return scopedNetwork(ip, options.IPv4CIDR, 32)
+	if v4 := parsed.To4(); v4 != nil {
+		// An IPv4-mapped IPv6 address scopes as its IPv4 form; its IPv6 text would take a 128-bit mask.
+		return scopedNetwork(ip, v4.String(), options.IPv4CIDR, 32)
 	}
 
-	return scopedNetwork(ip, options.IPv6CIDR, 128)
+	return scopedNetwork(ip, ip, options.IPv6CIDR, 128)
 }
 
 // IsRoutableIP reports whether ip is suitable for public internet routing decisions.
@@ -115,13 +116,14 @@ func IsRoutableIP(ip string) bool {
 	return true
 }
 
-// scopedNetwork applies cidr when it is inside the address family's valid mask range.
-func scopedNetwork(ip string, cidr int, maxCIDR int) string {
+// scopedNetwork applies cidr to the canonical address text when it is inside the address family's valid mask
+// range; otherwise it returns ip unchanged.
+func scopedNetwork(ip string, canonical string, cidr int, maxCIDR int) string {
 	if cidr <= 0 || cidr > maxCIDR {
 		return ip
 	}
 
-	_, network, err := net.ParseCIDR(fmt.Sprintf("%s/%d", ip, cidr))
+	_, network, err := net.ParseCIDR(fmt.Sprintf("%s/%d", canonical, cidr))
 	if err != nil || network == nil {
 		return ip
 	}

@@ -1003,6 +1003,25 @@ nauthilus_policy.register_attribute({
 })
 ```
 
+Lua registry scripts may declare the provenance of an attribute with the optional `provenance` field. It has the same closed vocabulary as the native plugin descriptors (`pluginapi.FactProvenance`):
+
+- `server_observed`: derived only from data the server or its trusted callers observed, such as the host-resolved client address and server-side lookups keyed by it;
+- `request_derived`: the requesting client can choose or influence the value, such as a user agent, a client identifier, or a request header;
+- omitted: no claim (the default).
+
+```lua
+nauthilus_policy.register_attribute({
+  id = "lua.network.asn",
+  stage = "pre_auth",
+  category = "environment",
+  type = "string",
+  provenance = "server_observed",
+  description = "ASN of the host-resolved client address",
+})
+```
+
+Any other value fails the registry script. The declaration is copied into the compiled schema fact, and host features that key a security boundary on a fact value, such as the brute-force account affinity, accept only `server_observed` facts. Response-detail facts never inherit the attribute's claim. Declare `server_observed` only when the value cannot depend on client-chosen input.
+
 Request-time Lua environment or subject sources may then emit registered values:
 
 ```lua
@@ -1028,7 +1047,8 @@ Registration must validate:
 5. detail type validity;
 6. detail metadata validity;
 7. duplicate built-in ID conflicts;
-8. whether the declaring registry script is allowed to declare the requested phase and operations.
+8. whether the declaring registry script is allowed to declare the requested phase and operations;
+9. provenance validity.
 
 Policies that reference Lua-defined attributes can only be validated after Lua registry scripts have completed. The implementation therefore needs a policy-validation step that runs after Go built-ins and registry scripts have populated the effective registry for the new snapshot.
 
@@ -2437,6 +2457,8 @@ and not as a direct gate outside the policy engine.
 
 For the built-in `standard_auth` default, the `authenticate`/`pre_auth` plan must still preserve the current early-gate behavior. `brute_force` is the first pre-auth check segment, followed by an immediate policy checkpoint. If that checkpoint selects `standard_brute_force_error_tempfail` or `standard_brute_force_deny`, the stage terminates and later pre-auth checks such as Lua environment sources, TLS, relay-domain checks, and RBL are not invoked for that request.
 
+When `auth.controls.brute_force.affinity.facts` is configured, a ban hit of a login with known fact values is not decided at that checkpoint: the brute-force check leaves it pending and `auth.brute_force.triggered` stays false. The optional `authn/builtin/brute_force_affinity` provider (the affinity gate) decides it once the configured facts are available, and every backend provider decides a still pending ban hit before any credential work and never verifies after an enforced one, whatever order or guards the scheduler applied to the gate instance. An enforcement sets `auth.brute_force.triggered` and ends the checkpoint; in `auth_decision` the `standard_brute_force_error_tempfail` and `standard_brute_force_deny` rows, which `standard_auth` also binds there with `pre_auth` presentation, answer it. The built-in `authenticate` plan schedules the gate in `auth_decision`. Requests without a pending ban hit pass the gate unchanged. Configuration load rejects configured facts that are not declared `server_observed` integer or string facts visible at the earliest decision point (see the brute-force protection guide).
+
 This default ordering must not be represented as an implicit `after: [brute_force]` on every other pre-auth check. Operators who define custom checks keep explicit scheduling control; Nauthilus must not silently add hidden `after` dependencies to their policy YAML.
 
 ### 12.5 TLS Must Preserve Its Tempfail Semantics
@@ -2823,8 +2845,8 @@ Common operators:
 | `is` | boolean or exact scalar equality for simple admin cases |
 | `eq` | exact equality |
 | `ne` | exact inequality |
-| `in` | scalar value is in a configured inline list or referenced string set |
-| `not_in` | scalar value is not in a configured inline list or referenced string set |
+| `in` | scalar value is in a configured inline list or referenced string or integer set |
+| `not_in` | scalar value is not in a configured inline list or referenced string or integer set |
 | `matches` | string matches regular expression |
 | `exists` | attribute or detail exists |
 
@@ -2876,6 +2898,35 @@ String-set rules:
 6. string sets are generic operator-owned data; Nauthilus does not ship or infer geopolitical memberships;
 7. invalid definitions and references are startup or reload errors;
 8. inline `in` and `not_in` lists remain supported.
+
+Integer-set references are the integer counterpart for scalar integer attributes, for example autonomous system
+numbers. They use the form `@integer.<name>`, are supported only by `in` and `not_in`, and live under
+`policy.namespaces.<namespace>.condition_sets.integers`:
+
+```yaml
+policy:
+  namespaces:
+    authn:
+      condition_sets:
+        integers:
+          residential_isps: [3320, 3209, 60294]
+```
+
+```yaml
+if:
+  attribute: plugin.geoip.asn
+  in: "@integer.residential_isps"
+```
+
+Integer-set rules:
+
+1. integer-set names follow the string-set name rules;
+2. every set must contain at least one integer, and duplicate values are invalid;
+3. members are signed 64-bit integers, so the complete unsigned 32-bit ASN range up to `4294967295` is covered;
+4. the reference prefix fixes the fact kind: `@integer.<name>` on a string fact, or `@string.<name>` on an integer
+   fact, is a startup or reload error and never silently becomes an inline string operand;
+5. the string and integer reference prefixes come from one typed-prefix table shared by the policy registry and the
+   config compiler, so every author path applies the same kind rule.
 
 Numeric or comparable operators:
 
@@ -3067,6 +3118,52 @@ Missing attribute semantics:
 8. in `not`, the boolean result is negated, but the trace still records the missing child;
 9. if a required check ran but did not emit an attribute, policy evaluation treats that attribute as missing, not as an engine error.
 
+#### Named Conditions
+
+A namespace can declare reusable named conditions under `policy.namespaces.<namespace>.conditions`. Each entry is
+one condition in the normal policy condition language, with the same YAML shape as a policy `if` or a scheduler
+guard `if`. Host features reference a named condition by name instead of embedding their own condition syntax:
+
+```yaml
+policy:
+  namespaces:
+    authn:
+      condition_sets:
+        integers:
+          residential_isps: [3320, 3209, 60294]
+        strings:
+          dach: [DE, AT, CH]
+      conditions:
+        affinity_asn_usable:
+          all:
+            - attribute: plugin.geoip.data_stale
+              is: false
+            - attribute: plugin.geoip.country_iso
+              in: "@string.dach"
+            - attribute: plugin.geoip.asn
+              in: "@integer.residential_isps"
+```
+
+Named-condition rules:
+
+1. names use the canonical local-name syntax, lowercase letters, digits, and underscores;
+2. conditions compile with the same normalization and validation as scheduler guards: every fact must exist in a
+   target schema of the namespace with a compatible kind, every condition-set and time-window reference must
+   resolve to a set of the fact kind, and record quantifiers are rejected;
+3. unlike scheduler guards on host-prepared providers, named conditions may read plugin, Lua, and backend facts;
+   the host that evaluates a condition proves at generation build time that each fact it reads is produced before
+   its call site;
+4. named conditions are compiled into the policy generation and captured per request together with the condition
+   sets, so a reload replaces them atomically and a renamed condition is absent from the new generation;
+5. evaluation uses the tri-state scheduler-guard evaluator: a missing fact stays unknown through `not`, `all`, and
+   `any`, and only a definite true matches;
+6. an unknown name never matches; hosts must not turn an evaluation error into an admission.
+
+Host interface: an authn decision session implements `AuthnConditionSession` with
+`MatchAuthnCondition(name string, facts decision.FactSet) (bool, error)`. At generation build time, a host resolves a
+condition with `BindingSet.NamedCondition(namespace, name)` and reads its sorted fact identities with
+`NamedConditionDefinition.FactIDs()`.
+
 #### Then Block
 
 The `then` block must always include a `decision`.
@@ -3200,8 +3297,10 @@ Validation rules must include:
 35. scalar membership operators must not be used on list-typed values;
 36. list membership operators must not be used on scalar values;
 37. regex values for `matches` must compile and must be used only with string attributes or details;
-38. `@string.<name>` references must resolve to non-empty `auth.policy.sets.strings` entries;
-39. string-set references must be used only with scalar string `in` or `not_in` conditions;
+38. `@string.<name>` references must resolve to non-empty `auth.policy.sets.strings` entries, and
+    `@integer.<name>` references to non-empty `policy.namespaces.<namespace>.condition_sets.integers` entries;
+39. string-set references must be used only with scalar string `in` or `not_in` conditions, and integer-set
+    references only with scalar integer `in` or `not_in` conditions;
 40. string-set values must remain exact and case-sensitive;
 41. `@network.<name>` references must resolve to `auth.policy.sets.networks` entries;
 42. network set entries must compile to CIDR or IP network values;
@@ -4149,6 +4248,8 @@ For `authenticate`/`pre_auth`, rows 10 and 20 are evaluated at the built-in chec
 | 90 | `authenticate` | `pre_auth` | `standard_lua_environment_<name>_trigger` | named Lua environment source | `auth.lua.environment.<name>.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | select public `status_message` detail if present; `auth.obligation.brute_force.update(feature=lua, environment=<name>)`; `auth.obligation.lua_action.dispatch(action=lua, environment=<check_name>)` if configured |
 | 100 | `authenticate` | `pre_auth` | `standard_lua_environment_<name>_abort` | named Lua environment source | `auth.lua.environment.<name>.abort is true` | `neutral` | `auth.fsm.event.pre_auth_ok` | none | `skip_remaining_stage_checks` |
 | 110 | all | `pre_auth` | implicit pre-auth pass | active pre-auth plan | no prior first-match terminal result | `neutral` | `auth.fsm.event.pre_auth_ok` | none | continue to the operation-specific next stage |
+| 190 | `authenticate` | `auth_decision` (presented as `pre_auth`) | `standard_brute_force_error_tempfail` | `brute_force_affinity` | `auth.brute_force.error is true` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail` | none beyond current error accounting |
+| 195 | `authenticate` | `auth_decision` (presented as `pre_auth`) | `standard_brute_force_deny` | `brute_force_affinity` | `auth.brute_force.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | `auth.obligation.brute_force.update(feature=brute_force, environment=brute_force)`, which counts the unverified request only with `brute_force` learning; `auth.obligation.lua_action.dispatch(action=brute_force)`; `auth.obligation.lua_post_action.enqueue(action=brute_force)` if configured |
 | 200 | `authenticate`, `lookup_identity` | `auth_decision` | `standard_backend_tempfail` | backend plan | `auth.backend.tempfail is true` | `tempfail` | `auth.fsm.event.auth_tempfail` | `auth.response.tempfail` | none |
 | 210 | `authenticate`, `lookup_identity` | `auth_decision` | `standard_empty_username` | backend plan | `auth.backend.empty_username is true` | `tempfail` | `auth.fsm.event.auth_empty_user` | `auth.response.tempfail` | preserve current empty-username accounting |
 | 220 | `authenticate` | `auth_decision` | `standard_empty_password` | backend plan | `auth.backend.empty_password is true` | `deny` | `auth.fsm.event.auth_empty_pass` | `auth.response.fail` | preserve current empty-password accounting |

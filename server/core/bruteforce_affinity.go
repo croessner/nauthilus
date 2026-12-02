@@ -47,44 +47,133 @@ func (a *AuthState) bruteForceAffinityApplies() bool {
 		a.Request.Username != "" && !a.Request.Password.IsZero()
 }
 
-// admitBruteForcePassThrough lets a login with a known network through an active ban to its credential check and
-// reports whether it did. The request then skips every ban-hit side effect; its verdict settles the reserved budget
-// (see settleBruteForceRequest).
-func (a *AuthState) admitBruteForcePassThrough(ctx *gin.Context, eval bruteForceRuleEvaluation) bool {
+// bruteForcePendingEnforcement keeps the evaluated ban hit of a request whose account affinity waits for its facts,
+// so the affinity gate can still enforce it with the bucket manager that found it.
+type bruteForcePendingEnforcement struct {
+	bm   bruteforce.BucketManager
+	eval bruteForceRuleEvaluation
+}
+
+// resolveBruteForceAffinity decides the account affinity of a request that hit an active ban and reports whether the
+// ban is not enforced now: the login passes by a known network, or its enforcement waits for the facts the affinity
+// gate checks. Every other outcome counts its verdict here.
+func (a *AuthState) resolveBruteForceAffinity(ctx *gin.Context, bm bruteforce.BucketManager, eval bruteForceRuleEvaluation) bool {
 	if !a.bruteForceAffinityApplies() {
 		return false
-	}
-
-	banNetwork := ""
-	if eval.network != nil && eval.network.IP != nil {
-		banNetwork = eval.network.String()
 	}
 
 	admission := a.bruteForceAffinity().Admit(ctx.Request.Context(), a.bruteForceAffinityLogin(), a.Request.ClientIP,
 		a.Request.Password)
 	a.Runtime.BruteForceAffinity = admission.Verdict
 
-	if !admission.Admitted {
-		return false
+	if admission.Admitted {
+		a.passBruteForceBan(admission, bruteForceAffinityKeyNetwork, eval)
+
+		return true
 	}
 
+	if admission.Verdict == bruteforce.AffinityVerdictNoAffinity && a.deferBruteForceEnforcement(ctx, bm, eval) {
+		return true
+	}
+
+	bruteforce.ObserveAffinityDecision(admission.Verdict)
+
+	return false
+}
+
+// bruteForceAffinityKeyNetwork names a pass-through by a known network in logs.
+const bruteForceAffinityKeyNetwork = "network"
+
+// bruteForceAffinityVerdictPending is the logged affinity state of a request that waits for the affinity gate.
+const bruteForceAffinityVerdictPending = "pending"
+
+// passBruteForceBan lets an admitted login through the active ban to its credential check. The request then skips
+// every ban-hit side effect; its verdict settles the reserved budget (see settleBruteForceRequest).
+func (a *AuthState) passBruteForceBan(admission bruteforce.AffinityAdmission, key string, eval bruteForceRuleEvaluation) {
+	a.Runtime.BruteForceAffinity = admission.Verdict
 	a.Runtime.BruteForcePassThrough = true
 	a.Runtime.bruteForceAffinityAdmission = admission
 
+	bruteforce.ObserveAffinityDecision(admission.Verdict)
+
+	banNetwork := ""
+	if eval.network != nil && eval.network.IP != nil {
+		banNetwork = eval.network.String()
+	}
+
 	level.Info(a.Logger()).Log(
 		definitions.LogKeyGUID, a.Runtime.GUID,
-		definitions.LogKeyMsg, "Known network of the login; credentials are verified despite the active ban",
+		definitions.LogKeyMsg, "Known login affinity; credentials are verified despite the active ban",
 		"ban_network", banNetwork,
+		"affinity_key", key,
 	)
+}
+
+// deferBruteForceEnforcement keeps the ban hit of a login without a known network but with known fact values for the
+// affinity gate and reports whether it did. The request is not rejected at pre_auth; the gate admits it by a known fact
+// value or enforces the ban. A store error enforces the ban now.
+func (a *AuthState) deferBruteForceEnforcement(ctx *gin.Context, bm bruteforce.BucketManager, eval bruteForceRuleEvaluation) bool {
+	if len(a.Cfg().GetBruteForce().GetAffinityFacts()) == 0 {
+		return false
+	}
+
+	known, err := a.bruteForceAffinity().HasKnownFacts(ctx.Request.Context(), a.bruteForceAffinityLogin())
+	if err != nil {
+		level.Warn(a.Logger()).Log(
+			definitions.LogKeyGUID, a.Runtime.GUID,
+			definitions.LogKeyMsg, "Account-affinity fact lookup failed; the ban is enforced",
+			definitions.LogKeyError, err,
+		)
+
+		return false
+	}
+
+	if !known {
+		return false
+	}
+
+	a.Runtime.BruteForceAffinity = bruteForceAffinityVerdictPending
+	a.Runtime.bruteForcePending = &bruteForcePendingEnforcement{bm: bm, eval: eval}
 
 	return true
 }
 
-// recordBruteForceAffinity remembers the client network after a verified password success.
-func (a *AuthState) recordBruteForceAffinity(ctx context.Context) {
+// takeBruteForcePending returns and clears the ban hit that waits for the affinity gate, or nil.
+func (a *AuthState) takeBruteForcePending() *bruteForcePendingEnforcement {
+	pending := a.Runtime.bruteForcePending
+	a.Runtime.bruteForcePending = nil
+
+	return pending
+}
+
+// admitBruteForceFacts runs the fact admission of a pending ban hit and reports whether the login passes the ban. It
+// counts the request's final affinity verdict.
+func (a *AuthState) admitBruteForceFacts(ctx context.Context, eval bruteForceRuleEvaluation, values []bruteforce.AffinityFactValue) bool {
+	admission := a.bruteForceAffinity().AdmitFacts(ctx, a.bruteForceAffinityLogin(), a.Request.Password, values)
+	if !admission.Admitted {
+		a.Runtime.BruteForceAffinity = admission.Verdict
+		bruteforce.ObserveAffinityDecision(admission.Verdict)
+
+		return false
+	}
+
+	a.passBruteForceBan(admission, bruteForceAffinityKeyFacts, eval)
+
+	return true
+}
+
+// bruteForceAffinityKeyFacts names a pass-through by a known fact value in logs.
+const bruteForceAffinityKeyFacts = "fact"
+
+// recordBruteForceAffinity remembers the client network and the usable fact values after a verified password success.
+func (a *AuthState) recordBruteForceAffinity(ctx context.Context, values []bruteforce.AffinityFactValue) {
 	if !a.bruteForceAffinityApplies() {
 		return
 	}
 
-	a.bruteForceAffinity().RecordSuccess(ctx, a.bruteForceAffinityLogin(), a.Request.ClientIP)
+	affinity := a.bruteForceAffinity()
+	login := a.bruteForceAffinityLogin()
+
+	affinity.RecordSuccess(ctx, login, a.Request.ClientIP)
+	affinity.RecordFacts(ctx, login, values)
 }

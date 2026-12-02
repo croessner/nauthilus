@@ -31,6 +31,7 @@ const (
 	builtinAuthnMaximumFactText  = 4096
 	builtinAuthnMaximumFactItems = 1024
 	builtinBruteForceProvider    = policy.AuthnProviderBruteForce
+	builtinAffinityProvider      = policy.AuthnProviderBruteForceAffinity
 	// AuthnLuaActionProviderID owns exact configured synchronous authn Lua actions.
 	AuthnLuaActionProviderID = "authn/lua_action"
 	// AuthnPostActionProviderID owns exact configured authn Lua post-actions.
@@ -72,6 +73,7 @@ var builtinAuthEffectBindings = []BuiltinAuthEffectBinding{
 
 var builtinAuthProviderIDs = map[string]struct{}{
 	builtinBruteForceProvider:    {},
+	builtinAffinityProvider:      {},
 	builtinLuaActionProvider:     {},
 	builtinPostActionProvider:    {},
 	builtinEnvironmentProvider:   {},
@@ -460,6 +462,7 @@ func builtinAuthnProviders(
 			Targets:              authAndLookup,
 			Executions:           []ExecutionClass{ExecutionHostPostAction},
 		},
+		{ID: builtinAffinityProvider, Targets: authenticate, Executions: []ExecutionClass{ExecutionHostSync}},
 		{ID: builtinEnvironmentProvider, Targets: authAndLookup, Executions: []ExecutionClass{ExecutionHostSync}},
 		{ID: builtinTLSProvider, Targets: authAndLookup, Executions: []ExecutionClass{ExecutionHostSync}},
 		{ID: builtinRelayProvider, Targets: authenticate, Executions: []ExecutionClass{ExecutionHostSync}},

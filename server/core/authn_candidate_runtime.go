@@ -74,6 +74,10 @@ type authnCandidateExecution struct {
 	backendSkipped []string
 	backendPlan    backendExecutionPlan
 	providerFacts  decision.FactSet
+	// hostSession and hostCheckpoint are the session and checkpoint whose host providers run now; the affinity gate
+	// evaluates named conditions and checkpoint facts through them.
+	hostSession    decisionservice.DecisionSession
+	hostCheckpoint string
 	backendAccount string
 	// environmentTrigger names the first environment source that triggered; it stays a fact until the policy
 	// selects a pre-auth deny.
@@ -86,6 +90,8 @@ type authnCandidateExecution struct {
 	preAuthReady       bool
 	finalReady         bool
 	bruteForceRun      bool
+	// bruteForceEnforced records that the affinity gate enforced a deferred ban hit; no backend may verify then.
+	bruteForceEnforced bool
 	environmentRun     bool
 	backendReady       bool
 	backendCached      bool
@@ -192,6 +198,9 @@ func (e *authnCandidateExecution) prepareCheckpoint(
 		e.providerFacts = facts.AuthnProviderFacts()
 	}
 
+	e.hostSession = session
+	e.hostCheckpoint = checkpoint.Name()
+
 	for {
 		facts, err := e.authnHostScheduleFacts(checkpoint.Name())
 		if err != nil {
@@ -295,6 +304,8 @@ func (e *authnCandidateExecution) prepareProviderInstance(
 	switch providerID {
 	case policy.AuthnProviderBruteForce:
 		terminal = e.prepareBruteForceProvider()
+	case policy.AuthnProviderBruteForceAffinity:
+		terminal = e.prepareBruteForceAffinityProvider()
 	case policy.AuthnProviderEnvironment:
 		terminal = e.prepareBuiltinEnvironmentProvider()
 	case policy.AuthnProviderTLSEncryption:
@@ -577,6 +588,10 @@ func (e *authnCandidateExecution) prepareBackendPlan(plan backendExecutionPlan) 
 		return false, fmt.Errorf("authn backend provider already executed")
 	}
 
+	if e.bruteForceBlocksCredentialCheck() {
+		return true, nil
+	}
+
 	if result := e.auth.usernamePasswordChecks(); result != definitions.AuthResultUnset {
 		e.auth.recordPolicyBackendResult(e.ginCtx, result, nil, nil)
 		e.settleCredential(result, false)
@@ -681,7 +696,7 @@ func (e *authnCandidateExecution) installVerifiedBackendResult(
 	e.settleCredential(verifiedBackendVerdict(result, e.auth.Runtime.BruteForceError), result.UserFound)
 
 	if e.authResult == definitions.AuthResultOK {
-		e.auth.recordBruteForceAffinity(contextFromGin(e.ginCtx))
+		e.recordBruteForceAffinity()
 	}
 }
 

@@ -133,6 +133,7 @@ func TestBuiltinAuthnProvidersUseExactEstablishedTargetAllowlists(t *testing.T) 
 	authAndLookup := []string{"authn/authenticate", "authn/lookup_identity"}
 	want := map[string][]string{
 		policy.AuthnProviderBruteForce:         authAndLookup,
+		policy.AuthnProviderBruteForceAffinity: {"authn/authenticate"},
 		"authn/lua_action":                     authAndLookup,
 		"authn/post_action":                    authAndLookup,
 		policy.AuthnProviderEnvironment:        authAndLookup,
@@ -184,7 +185,7 @@ func builtinAuthnPlanScheduleExpectations() []authnPlanScheduleExpectation {
 			action: "authenticate",
 			checkpoints: []authnCheckpointExpectation{
 				{name: "pre_auth", providers: []string{policy.AuthnProviderBruteForce}},
-				{name: "auth_decision", providers: []string{policy.AuthnProviderEnvironment, policy.AuthnProviderTLSEncryption, policy.AuthnProviderRelayDomains, policy.AuthnProviderRBL, policy.AuthnProviderBackend, policy.AuthnProviderSubject}},
+				{name: "auth_decision", providers: []string{policy.AuthnProviderEnvironment, policy.AuthnProviderBruteForceAffinity, policy.AuthnProviderTLSEncryption, policy.AuthnProviderRelayDomains, policy.AuthnProviderRBL, policy.AuthnProviderBackend, policy.AuthnProviderSubject}},
 			},
 		},
 		{
@@ -351,6 +352,7 @@ func assertStandardAuthProviderOrder(t *testing.T, target policyruntime.Compiled
 
 	wantProviders := []string{
 		policy.AuthnProviderEnvironment,
+		policy.AuthnProviderBruteForceAffinity,
 		policy.AuthnProviderTLSEncryption,
 		policy.AuthnProviderRelayDomains,
 		policy.AuthnProviderRBL,

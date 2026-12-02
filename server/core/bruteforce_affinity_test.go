@@ -35,7 +35,7 @@ func (w *bruteForceEventWorld) verifiedSuccess(t *testing.T, login string, clien
 	t.Helper()
 
 	auth, ctx := w.request(t, login, login, "correct-"+login, clientIP)
-	auth.recordBruteForceAffinity(ctx.Request.Context())
+	auth.recordBruteForceAffinity(ctx.Request.Context(), nil)
 }
 
 // passThroughAttempt runs the pre-auth check of login behind the ban and settles an admitted request with verdict.
@@ -281,7 +281,8 @@ func TestAffinitySharedReservationIsRefundedWithoutFailure(t *testing.T) {
 func TestAffinityRefusedReuserKeepsAdderRefund(t *testing.T) {
 	const otherClientIP = "198.51.100.18"
 
-	world := newAffinityWorld(t, config.BruteForceAffinity{IPv4CIDR: 32, LoginFailureBudget: 2, NetworkFailureBudget: 1})
+	world := newAffinityWorld(t, config.BruteForceAffinity{LoginFailureBudget: 2, NetworkFailureBudget: 1})
+	world.cfg.BruteForce.IPScoping.AffinityIPv4CIDR = 32
 	world.verifiedSuccess(t, officeLogin, natClientIP)
 	world.verifiedSuccess(t, officeLogin, otherClientIP)
 	world.verifiedSuccess(t, "colleague@example.test", otherClientIP)

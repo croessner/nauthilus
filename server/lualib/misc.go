@@ -263,8 +263,8 @@ func (m *PasswordManager) generatePasswordHash(L *lua.LState) int {
 	return stack.PushResults(lua.LString(hash), lua.LNil)
 }
 
-// scopedIP exposes the Go IP scoper to Lua scripts via nauthilus_misc.scoped_ip(ctx, ip).
-// Usage from Lua: local scope = nauthilus_misc.scoped_ip("lua_generic", request.client_ip)
+// scopedIP exposes the Go IP scoper to Lua scripts via nauthilus_misc.scoped_ip(ctx, ip), with the prefix lengths of
+// the loaded configuration. Usage from Lua: local scope = nauthilus_misc.scoped_ip("lua_generic", request.client_ip)
 func (m *MiscManager) scopedIP(L *lua.LState) int {
 	stack := luastack.NewManager(L)
 
@@ -282,21 +282,7 @@ func (m *MiscManager) scopedIP(L *lua.LState) int {
 		ip = stack.CheckString(1)
 	}
 
-	var ctx ipscoper.ScopeContext
-
-	switch ctxStr {
-	case "rwp", string(ipscoper.ScopeRepeatingWrongPassword):
-		ctx = ipscoper.ScopeRepeatingWrongPassword
-	case "tolerations":
-		ctx = ipscoper.ScopeTolerations
-	case luaGenericScope, "generic", "metrics":
-		ctx = luaGenericScope
-	default:
-		ctx = luaGenericScope
-	}
-
-	sc := ipscoper.NewIPScoper()
-	scoped := sc.Scope(ctx, ip)
+	scoped := ipscoper.NewIPScoper().WithCfg(m.Cfg).Scope(ipscoper.ParseScopeContext(ctxStr), ip)
 
 	return stack.PushResults(lua.LString(scoped), lua.LNil)
 }

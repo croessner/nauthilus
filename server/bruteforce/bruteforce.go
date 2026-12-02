@@ -256,6 +256,7 @@ type BucketPolicyFact struct {
 
 type bucketManagerImpl struct {
 	lastError            error
+	pendingBanHit        *pendingBanHit
 	deps                 BucketManagerDeps
 	ctx                  context.Context
 	scoper               ipscoper.IPScoper
@@ -971,7 +972,7 @@ func (bm *bucketManagerImpl) applyRepeatingL1Decision(
 		bm.bruteForceName = dec.Rule
 		*message = "Brute force attack detected (L1 engine)"
 
-		bm.emitBanHitEvent(&rules[i], *network, pluginapi.BruteForceHitL1)
+		bm.deferBanHit(&rules[i], *network, pluginapi.BruteForceHitL1, false)
 
 		stats.GetMetrics().GetBruteForceCacheHitsTotal().WithLabelValues("micro").Inc()
 		sp.SetAttributes(
@@ -1103,13 +1104,11 @@ func (bm *bucketManagerImpl) applyRepeatingBanHit(
 		bm.bruteForceName = ruleName
 		*message = "Brute force attack detected (cached result)"
 
-		stats.GetMetrics().GetBruteForceRejected().WithLabelValues(ruleName).Inc()
-
 		if _, resolved, err := net.ParseCIDR(candidates[i].field); err == nil {
 			*network = resolved
 		}
 
-		bm.emitBanHitEvent(&rules[ruleNumber], *network, pluginapi.BruteForceHitRedis)
+		bm.deferBanHit(&rules[ruleNumber], *network, pluginapi.BruteForceHitRedis, true)
 
 		sp.SetAttributes(
 			attribute.Bool("triggered", true),
@@ -1668,6 +1667,7 @@ func (bm *bucketManagerImpl) processTriggeredBruteForce(
 ) bool {
 	sp.SetAttributes(attribute.String("rule", rule.Name))
 
+	bm.emitPendingBanHit()
 	bm.prepareTriggeredBruteForce(rule, alreadyTriggered)
 
 	defer setter()
@@ -1703,6 +1703,40 @@ func (bm *bucketManagerImpl) processTriggeredBruteForce(
 	sp.SetAttributes(attribute.Bool("triggered", true))
 
 	return true
+}
+
+// pendingBanHit is a ban hit found while evaluating the rules. It is reported only when the ban is enforced, so a
+// request that an account affinity lets through is never reported as rejected by the ban. The event is built when the
+// hit is found, so it describes the bucket state of that moment.
+type pendingBanHit struct {
+	ruleName      string
+	event         pluginapi.BruteForceEvent
+	hasEvent      bool
+	countRejected bool
+}
+
+// deferBanHit remembers the ban hit of rule until the ban is enforced.
+func (bm *bucketManagerImpl) deferBanHit(rule *config.BruteForceRule, network *net.IPNet, source string, countRejected bool) {
+	event, hasEvent := bm.banHitEvent(rule, network, source)
+	bm.pendingBanHit = &pendingBanHit{ruleName: rule.Name, event: event, hasEvent: hasEvent, countRejected: countRejected}
+}
+
+// emitPendingBanHit reports the remembered ban hit of an enforced ban: its event and rejection counter.
+func (bm *bucketManagerImpl) emitPendingBanHit() {
+	hit := bm.pendingBanHit
+	if hit == nil {
+		return
+	}
+
+	bm.pendingBanHit = nil
+
+	if hit.countRejected {
+		stats.GetMetrics().GetBruteForceRejected().WithLabelValues(hit.ruleName).Inc()
+	}
+
+	if hit.hasEvent {
+		bm.emitDiagnosticEvent(hit.event)
+	}
 }
 
 // prepareTriggeredBruteForce loads counters and records cached-trigger state.
@@ -1770,10 +1804,6 @@ func (bm *bucketManagerImpl) admitOverLimitVerification(rule *config.BruteForceR
 	return true
 }
 
-// verificationLeaseTTL bounds how long one request may hold the credential check of a full bucket without a ban; the
-// holder releases the lease when its request ends.
-const verificationLeaseTTL = 5 * time.Second
-
 // acquireVerificationLease takes the verification lease of the rule network; a store error keeps the request blocked.
 func (bm *bucketManagerImpl) acquireVerificationLease(rule *config.BruteForceRule, network *net.IPNet) bool {
 	if network == nil {
@@ -1792,7 +1822,7 @@ func (bm *bucketManagerImpl) acquireVerificationLease(rule *config.BruteForceRul
 
 	stats.GetMetrics().GetRedisWriteCounter().Inc()
 
-	acquired, err := bm.redis().GetWriteHandle().SetNX(dCtx, key, bm.guid, verificationLeaseTTL).Result()
+	acquired, err := bm.redis().GetWriteHandle().SetNX(dCtx, key, bm.guid, bm.cfg().GetBruteForce().GetVerificationLeaseTTL()).Result()
 	if err != nil {
 		_ = level.Warn(bm.logger()).Log(
 			definitions.LogKeyGUID, bm.guid,
@@ -1800,14 +1830,22 @@ func (bm *bucketManagerImpl) acquireVerificationLease(rule *config.BruteForceRul
 			definitions.LogKeyError, err,
 		)
 
+		observeVerificationLease(VerificationLeaseError)
+
 		return false
 	}
 
-	if acquired {
-		bm.verificationLease = key
+	if !acquired {
+		observeVerificationLease(VerificationLeaseBusy)
+
+		return false
 	}
 
-	return acquired
+	bm.verificationLease = key
+
+	observeVerificationLease(VerificationLeaseAcquired)
+
+	return true
 }
 
 // rejectVerificationBusy rejects a request whose network's verification lease is held by another request, or could
@@ -1840,10 +1878,20 @@ func ReleaseVerificationLease(ctx context.Context, cfg config.File, redisClient 
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, cfg)
 	defer cancel()
 
-	_, err := rediscli.ExecuteScript(dCtx, redisClient, "UnlockIfTokenMatches", rediscli.LuaScripts["UnlockIfTokenMatches"],
+	deleted, err := rediscli.ExecuteScript(dCtx, redisClient, "UnlockIfTokenMatches", rediscli.LuaScripts["UnlockIfTokenMatches"],
 		[]string{key}, guid)
+	if err != nil {
+		observeVerificationLease(VerificationLeaseReleaseFailed)
 
-	return err
+		return err
+	}
+
+	// A lease that expired or passed to another request is not ours to release; only a real delete counts.
+	if count, ok := deleted.(int64); ok && count > 0 {
+		observeVerificationLease(VerificationLeaseReleased)
+	}
+
+	return nil
 }
 
 // activateCountedBan writes the ban of the first bucket that a counted failure leaves over its limit and reports
@@ -1872,10 +1920,21 @@ func (bm *bucketManagerImpl) activateCountedBan(write *bucketCounterWrite, resul
 	bm.bruteForceName = write.rule.Name
 
 	if bm.activateBruteForceBan(write.rule, write.network) {
+		observeBanActivation(write.rule.Name, banActivationKind(write, result))
 		bm.updateAffectedAccount()
 	}
 
 	return true
+}
+
+// banActivationKind tells a failure that crossed the limit from a verified failure on a bucket that was already over
+// its limit before this increment, which happens after the ban of a still-full bucket ended.
+func banActivationKind(write *bucketCounterWrite, result slidingWindowResult) string {
+	if result.limit >= 0 && result.total-float64(write.increment) > result.limit {
+		return BanActivationVerifiedReactivation
+	}
+
+	return BanActivationCounted
 }
 
 // activateBruteForceBan writes and broadcasts a newly triggered ban.

@@ -144,6 +144,7 @@ const (
 	metricDirectionLabel        = "direction"
 	metricErrorClassLabel       = "error_class"
 	metricEventLabel            = "event"
+	metricFamilyLabel           = "family"
 	metricFromLabel             = "from"
 	metricGrantTypeLabel        = "grant_type"
 	metricInstanceNameLabel     = "instance_name"
@@ -280,8 +281,28 @@ type Metrics interface {
 	GetRWPDecisionsTotal() *prometheus.CounterVec
 
 	// GetAffinityDecisionsTotal counts the account-affinity pass-through decisions for requests behind an active ban:
-	// admitted, no_affinity, login_budget_exhausted, network_budget_exhausted, error or refunded.
+	// admitted, no_affinity, login_budget_exhausted, network_budget_exhausted or error; one verdict per request.
 	GetAffinityDecisionsTotal() *prometheus.CounterVec
+
+	// GetAffinityMatchesTotal counts what a pass-through check matched, by key (network or the configured fact name)
+	// and IP family (ipv4, ipv6, or none for a fact).
+	GetAffinityMatchesTotal() *prometheus.CounterVec
+
+	// GetAffinityRecordsTotal counts the learning of known networks and fact values on verified successes, by outcome
+	// (recorded, throttled, skipped, error) and key.
+	GetAffinityRecordsTotal() *prometheus.CounterVec
+
+	// GetAffinityBudgetTotal counts the pass-through budget lifecycle by kind (login, network, fact) and outcome
+	// (reserved, exhausted, committed, refunded, released).
+	GetAffinityBudgetTotal() *prometheus.CounterVec
+
+	// GetVerificationLeaseTotal counts the verification leases of buckets over their limit without an active ban, by
+	// outcome (acquired, busy, error, released, release_failed).
+	GetVerificationLeaseTotal() *prometheus.CounterVec
+
+	// GetBanActivationsTotal counts written brute-force bans by bucket and kind: counted (a failure crossed the limit)
+	// or verified_reactivation (a verified failure on a bucket that stayed over its limit after its ban ended).
+	GetBanActivationsTotal() *prometheus.CounterVec
 
 	// GetRWPWindowDuration observes how long one RWP sliding-window round-trip takes.
 	GetRWPWindowDuration() prometheus.Histogram
@@ -453,6 +474,11 @@ type metricsImpl struct {
 	backchannelCallerAuthTotal     *prometheus.CounterVec
 	rwpDecisionsTotal              *prometheus.CounterVec
 	affinityDecisionsTotal         *prometheus.CounterVec
+	affinityMatchesTotal           *prometheus.CounterVec
+	affinityRecordsTotal           *prometheus.CounterVec
+	affinityBudgetTotal            *prometheus.CounterVec
+	verificationLeaseTotal         *prometheus.CounterVec
+	banActivationsTotal            *prometheus.CounterVec
 	rwpWindowDuration              prometheus.Histogram
 	tolerationDecisionsTotal       *prometheus.CounterVec
 	tolerationPercent              prometheus.Histogram
@@ -624,6 +650,31 @@ func (m *metricsImpl) GetBackchannelCallerAuthTotal() *prometheus.CounterVec {
 // GetAffinityDecisionsTotal returns the affinityDecisionsTotal field.
 func (m *metricsImpl) GetAffinityDecisionsTotal() *prometheus.CounterVec {
 	return m.affinityDecisionsTotal
+}
+
+// GetAffinityMatchesTotal returns the affinityMatchesTotal field.
+func (m *metricsImpl) GetAffinityMatchesTotal() *prometheus.CounterVec {
+	return m.affinityMatchesTotal
+}
+
+// GetAffinityRecordsTotal returns the affinityRecordsTotal field.
+func (m *metricsImpl) GetAffinityRecordsTotal() *prometheus.CounterVec {
+	return m.affinityRecordsTotal
+}
+
+// GetAffinityBudgetTotal returns the affinityBudgetTotal field.
+func (m *metricsImpl) GetAffinityBudgetTotal() *prometheus.CounterVec {
+	return m.affinityBudgetTotal
+}
+
+// GetVerificationLeaseTotal returns the verificationLeaseTotal field.
+func (m *metricsImpl) GetVerificationLeaseTotal() *prometheus.CounterVec {
+	return m.verificationLeaseTotal
+}
+
+// GetBanActivationsTotal returns the banActivationsTotal field.
+func (m *metricsImpl) GetBanActivationsTotal() *prometheus.CounterVec {
+	return m.banActivationsTotal
 }
 
 // GetRWPDecisionsTotal returns the rwpDecisionsTotal field.
@@ -994,6 +1045,22 @@ func (m *metricsImpl) initRedisMetrics() {
 	m.redisStaleConns = newGaugeVecMetric("redis_pool_stale_connections", "The total number of stale connections removed from the pool", metricPoolNameLabel)
 }
 
+// initBruteForceAffinityMetrics registers the account-affinity, verification-lease and ban-activation counters.
+func (m *metricsImpl) initBruteForceAffinityMetrics() {
+	m.affinityDecisionsTotal = newCounterVecMetric("bruteforce_affinity_decisions_total",
+		"Account-affinity pass-through decisions for requests behind an active ban", metricVerdictLabel)
+	m.affinityMatchesTotal = newCounterVecMetric("bruteforce_affinity_matches_total",
+		"Account-affinity pass-through matches by key and IP family", metricKeyLabel, metricFamilyLabel)
+	m.affinityRecordsTotal = newCounterVecMetric("bruteforce_affinity_records_total",
+		"Account-affinity learning on verified successes by outcome and key", metricOutcomeLabel, metricKeyLabel)
+	m.affinityBudgetTotal = newCounterVecMetric("bruteforce_affinity_budget_total",
+		"Account-affinity failure budget lifecycle by budget kind and outcome", metricKindLabel, metricOutcomeLabel)
+	m.verificationLeaseTotal = newCounterVecMetric("bruteforce_verification_lease_total",
+		"Verification leases of buckets over their limit without an active ban, by outcome", metricOutcomeLabel)
+	m.banActivationsTotal = newCounterVecMetric("bruteforce_ban_activations_total",
+		"Written brute-force bans by bucket and activation kind", metricBucketLabel, metricKindLabel)
+}
+
 // initAuthMetrics registers protocol and legacy brute-force counters.
 func (m *metricsImpl) initAuthMetrics() {
 	m.bruteForceRejected = newCounterVecMetric("bruteforce_rejected_total", "The total number of brute force rejected attempts", metricBucketLabel)
@@ -1004,8 +1071,7 @@ func (m *metricsImpl) initAuthMetrics() {
 	m.rwpDecisionsTotal = newCounterVecMetric("bruteforce_rwp_decisions_total",
 		"Repeating-wrong-password verdicts by outcome: repeated, counted, undecided, skipped_unverified or "+
 			"skipped_authenticated", metricVerdictLabel)
-	m.affinityDecisionsTotal = newCounterVecMetric("bruteforce_affinity_decisions_total",
-		"Account-affinity pass-through decisions for requests behind an active ban", metricVerdictLabel)
+	m.initBruteForceAffinityMetrics()
 	m.rwpWindowDuration = newHistogramMetric("bruteforce_rwp_window_duration_seconds",
 		"Duration of one repeating-wrong-password sliding-window round-trip",
 		prometheus.ExponentialBuckets(0.001, 1.7, 15))

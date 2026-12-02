@@ -318,10 +318,12 @@ All keys are prefixed with the configured Redis prefix.
 | `bf:bans:X` (X = 0–F)                 | ZSet   | Sharded ban index (16 shards). Member = network, Score = Unix timestamp.                                          |
 | `bf:rwp:allow:{scoped_ip}:{login}`    | ZSet   | Stores hashes of unique wrong passwords with timestamps for RWP detection; `login` is the account-mapping field.  |
 | `bf:aff:{login}`                      | ZSet   | Known networks of one login (affinity pass-through). Member = network, score = last verified success.          |
-| `bf:aff:fail:{username}`              | ZSet   | Pass-through failure budget of one username. Member = password hash, score = reservation time; 24h window.     |
-| `bf:aff:net:{network}`                | ZSet   | Pass-through failure budget of one known network. Member = username and password hash; 24h window.             |
-| `bf:aff:fail:{username}:holders`, `bf:aff:net:{network}:holders` | Hash | Requests holding each uncommitted budget member; same slot as the budget set. |
-| `bf:verify:<network>`                 | String | Verification lease of a network whose bucket is over its limit without a ban. 5 s TTL, released at request end. |
+| `bf:aff:facts:{login}:<fact>`         | ZSet   | Known values of one affinity fact for one login. Member = value hash (32 hex characters), score = last verified success. |
+| `bf:aff:fail:{username}`              | ZSet   | Pass-through failure budget of one username. Member = password hash, score = reservation time; `budget_window`. |
+| `bf:aff:net:{network}`                | ZSet   | Pass-through failure budget of one known network. Member = username and password hash; `budget_window`.        |
+| `bf:aff:fact:{<fact>:<hash>}`         | ZSet   | Pass-through failure budget of one known fact value. Member = username and password hash; `budget_window`.     |
+| `bf:aff:fail:{username}:holders`, `bf:aff:net:{network}:holders`, `bf:aff:fact:{<fact>:<hash>}:holders` | Hash | Requests holding each uncommitted budget member; same slot as the budget set. |
+| `bf:verify:<network>`                 | String | Verification lease of a network whose bucket is over its limit without a ban. `verification_lease_ttl` (default 5 s), released at request end. |
 | `bf:tr:{ip}:P`                        | ZSet   | Distinct accounts with a success, scored by time.                                                                 |
 | `bf:tr:{ip}:N`                        | ZSet   | One member per counted failed attempt, scored by time.                                                            |
 | `affected_accounts`                   | Set    | Accounts with a counted failed login or a blocked request. No key TTL; members age out per account (8.1). |
@@ -365,7 +367,8 @@ brute_force:
    - `ZADD NX bf:bans:{shard} {unix_timestamp} {network}` — best-effort index update.
    A request that only meets a full bucket before its verification never writes a ban: it is verified, and only its
    own verified failure re-activates the ban. One verification lease per network (`bf:verify:<network>`, `SET NX`,
-   5 s, released when the request ends; a backend check slower than 5 s lets the next request in) keeps a single
+   `verification_lease_ttl`, default 5 s, released when the request ends; a backend check slower than the lease lets
+   the next request in) keeps a single
    credential check in flight, so a burst of parallel guesses after an expiry gets one verified guess before the ban
    returns. The other requests are rejected, but they met no ban and were not verified: no ban write, no ban-hit event,
    no L1 block, no affected account, no password history, and no count even with `brute_force` learning. Busy shared
@@ -435,32 +438,66 @@ command result is checked; the first failing read ends the listing with an error
 A ban on a shared or reassigned address also blocks users who never guessed a password: neighbors behind carrier-grade
 NAT, office networks, or the next customer who receives a dynamic address. The optional affinity pass-through lets a
 login through an active ban to its credential check when the same login authenticated successfully from the same
-network before. Every other request stays blocked without a credential check, so the ban gives an attacker no password
-oracle for logins that never succeeded from the attacker's network.
+network before, or, with affinity facts, with the same value of a server-observed fact such as its ASN. Every other
+request stays blocked without a credential check, so the ban gives an attacker no password oracle for logins that never
+succeeded from the attacker's network or fact value.
 
 ```yaml
 auth:
   controls:
     brute_force:
+      verification_lease_ttl: 5s      # verification lease of a full bucket, 1s..60s (default 5s)
+      ip_scoping:
+        affinity_ipv4_cidr: 24        # known-network prefix for IPv4, 8..32 (default 24)
+        affinity_ipv6_cidr: 56        # known-network prefix for IPv6, 16..128 (default 56)
       affinity:
         enabled: true                 # default false
-        retention: 1080h              # how long a verified success keeps a network known (default 45 days)
-        ipv4_cidr: 24                 # known-network prefix for IPv4 (default 24)
-        ipv6_cidr: 56                 # known-network prefix for IPv6 (default 56)
-        login_failure_budget: 3       # distinct wrong passwords per login and 24h through a ban (default 3)
-        network_failure_budget: 10    # wrong passwords per known client network and 24h through bans (default 10)
+        retention: 1080h              # how long a verified success keeps a network or fact value known (default 45 days)
+        budget_window: 24h            # window of every failure budget, 1h..720h (default 24h)
+        record_interval: 1h           # per-instance write throttle per login and network or value, 1m..24h (default 1h)
+        max_known_networks: 20        # known networks per login, oldest dropped first, 1..1000 (default 20)
+        login_failure_budget: 3       # distinct wrong passwords per login and window through a ban (default 3)
+        network_failure_budget: 10    # wrong passwords per known client network and window through bans (default 10)
+        facts:                        # optional fact-keyed affinity (default none)
+          - fact: plugin.geoip.asn    # a declared, server-observed integer or string fact
+            when: residential_isp     # optional named condition of namespace authn
+            failure_budget: 10        # wrong passwords per known value and window through bans, 1..10000 (default 10)
+            max_known_values: 5       # known values of this fact per login, 1..100 (default 5)
 ```
 
-* **Recording:** a verified password success of a regular login stores its client network in `bf:aff:{login}`
-  (at most 20 networks, oldest dropped first; one write per login, network, and hour per instance). Cached positive
-  results, master-user, no-auth, and list-accounts requests do not record.
-* **Admission:** a request that hits an active ban is admitted when its network is known for the login and one unit of
-  both budgets can be reserved. Each reservation is atomic on its budget set and its holder hash (`AffinityReserve`);
-  the login budget is keyed by the username across protocols and OIDC clients, the network budget by the known network
-  of the client. A refused network reservation releases the login reservation. A client retrying one password reuses
-  its reservation. Because the network budget follows the client's known network (`ipv4_cidr` / `ipv6_cidr`), not the
-  banned rule network, a ban on a /16 is spread over many /24 budgets, while all /32 bans inside one /24 share one
-  budget.
+Every tuning value is configurable; the defaults above apply only to keys that are not set. The known-network prefixes
+live in `ip_scoping` next to the other scope contexts, so the Lua `scoped_ip("affinity", ip)` helper and the plugin
+helper return the same network the affinity stores.
+
+* **Recording:** a verified password success of a regular login stores its client network in `bf:aff:{login}` and the
+  value of every configured fact whose `when` condition holds in `bf:aff:facts:{login}:<fact>` (the value is stored as
+  a hash, never in clear text). One write per login and network or value per `record_interval` and instance. Cached
+  positive results, master-user, no-auth, and list-accounts requests do not record.
+* **Network admission:** a request that hits an active ban is admitted when its network is known for the login and one
+  unit of both budgets can be reserved. Each reservation is atomic on its budget set and its holder hash
+  (`AffinityReserve`); the login budget is keyed by the username across protocols and OIDC clients, the network budget
+  by the known network of the client. A refused second reservation releases the first one. A client retrying one
+  password reuses its reservation. Because the network budget follows the client's known network
+  (`affinity_ipv4_cidr` / `affinity_ipv6_cidr`), not the banned rule network, a ban on a /16 is spread over many /24
+  budgets, while all /32 bans inside one /24 share one budget.
+* **Fact admission:** a ban hit from an unknown network of a login with known fact values is not rejected by the
+  brute-force check. It is decided at the latest right before the first backend, which never verifies a password while
+  such a ban hit is undecided or after its ban was enforced. The optional `authn/builtin/brute_force_affinity` provider
+  (the affinity gate) decides it earlier, at its own slot. A configured fact with a known value (and a holding `when`
+  condition) admits the login when it can reserve one unit of the login budget and of that value's budget
+  `bf:aff:fact:{<fact>:<hash>}`, shared by all logins with that value; a value with an exhausted budget yields to the
+  next known value. Otherwise the ban is enforced and the checkpoint ends with the brute-force rejection. A login
+  without known fact values is rejected at the brute-force check as before.
+* **Fact requirements:** the load (startup and reload) fails unless every configured fact is declared for every target
+  that schedules the brute-force check, is an integer or string fact, is declared `server_observed`, and is visible
+  where the affinity is decided: at the gate or the first backend, whichever the scheduler runs first. A host source
+  must run before that point; an evaluator provider, such as a GeoIP plugin with typed outputs, must run in an earlier
+  checkpoint. A gate, when scheduled, must run after `authn/builtin/brute_force`. Placement is judged by the scheduler's
+  order: checkpoint order, then dependencies, then declaration order. A `when` condition must exist in namespace
+  `authn` and must not read provider facts that are produced only later; host facts that the backend sets, such as
+  backend results, are unknown at that point, so a condition on them never holds there. A fact whose value a client
+  can choose, for example from request input, is rejected, because it would let an attacker pass bans by sending the
+  value.
 * **Settlement:** when the request ends, a verified wrong password commits its reservations, also members it only
   reused, and counts as a normal failure; a committed unit lasts one window after the latest failure with that
   password. A success, a temporary failure, or a request that never reached the backend (for example one a later
@@ -470,30 +507,48 @@ auth:
   other one's failure, and the budget stays a hard bound. Every hold carries a generation, so a request that took its
   hold before an administrative flush neither frees a newer hold nor re-adds its member; its failure is then not
   counted against the flushed budget.
-* **Side effects:** an admitted request skips the ban-hit side effects (affected account, blocked password hash, L1
-  block, brute-force environment name). The ban-hit diagnostic event still records that it met the ban, and so does
-  `bruteforce_rejected_total` when the ban was read from Redis (an L1 cache hit does not increment it).
+* **Side effects:** an admitted request skips the ban-hit side effects: the ban-hit diagnostic event,
+  `bruteforce_rejected_total`, the affected account, the blocked password hash, the L1 block, and the brute-force
+  environment name. A ban hit whose enforcement waits for its facts gets them when it is enforced, or when the request
+  ends if another control denied it first.
 * **Policy facts:** `auth.brute_force.triggered` is false for an admitted request, while bucket facts and
   `auth.brute_force.repeating` still describe the banned network. A custom rule that denies on `repeating` therefore
   also denies admitted requests; deny on `triggered` instead.
 * **Visibility:** the Policy attribute `auth.brute_force.pass_through` (fact
-  `nauthilus.auth.brute_force.pass_through`), the log field `bf_affinity` with the decision, and
-  `bruteforce_affinity_decisions_total{verdict}` with `admitted`, `no_affinity`, `login_budget_exhausted`,
-  `network_budget_exhausted`, `error`, and `refunded`.
+  `nauthilus.auth.brute_force.pass_through`) and the log field `bf_affinity` with the decision (`pending` while a ban
+  hit waits for the gate).
+* **Metrics:**
+  * `bruteforce_affinity_decisions_total{verdict}`: `admitted`, `no_affinity`, `login_budget_exhausted`,
+    `network_budget_exhausted`, `fact_budget_exhausted`, `error`.
+  * `bruteforce_affinity_matches_total{key,family}`: admissions by `network` (family `ipv4`/`ipv6`) or by fact name
+    (family `none`).
+  * `bruteforce_affinity_records_total{outcome,key}`: `recorded`, `throttled`, `skipped`, `error` per `network` or
+    fact name.
+  * `bruteforce_affinity_budget_total{kind,outcome}`: `login`, `network`, `fact` budgets with `reserved`, `exhausted`,
+    `committed`, `refunded`, `released`.
+  * `bruteforce_verification_lease_total{outcome}`: `acquired`, `busy`, `error`, `released`, `release_failed`.
+  * `bruteforce_ban_activations_total{bucket,kind}`: `counted` for a new ban, `verified_reactivation` for a ban
+    re-activated by a verified failure on a full bucket.
+
+  A Prometheus setup that keeps only selected metric families must add these to its keep list.
 * **Store errors** keep the request blocked.
-* **Flush:** the user flush deletes the known networks of every login identity of the flushed username and its
-  login budget (aliases that map to the same account are cleared only when they are flushed themselves), so a network
-  an attacker authenticated from after a compromise stops passing bans. The brute-force flush of an address deletes
-  its network budget. After a user flush, an instance re-records a known network of that login at most an hour later,
-  because each instance throttles its success writes per login and network.
+* **Flush:** the user flush deletes the known networks and the known fact values of every login identity of the
+  flushed username and its login budget (aliases that map to the same account are cleared only when they are flushed
+  themselves), so a network or fact value an attacker authenticated from after a compromise stops passing bans. The
+  brute-force flush of an address deletes its network budget. Fact-value budgets are shared by all logins with that
+  value and expire with their window. The flush covers the facts configured at flush time; known values of a fact
+  removed from the configuration expire with `retention` and count again if the fact is configured again within it. After a user flush, an instance re-records a known network or value of that login
+  at most `record_interval` later, because each instance throttles its success writes.
 * **Error paths:** a crash or a Redis error between admission and settlement can leave a held unit until the window
   ends, counted from the last hold of its member. Clients cannot cause this.
-* **Known limits:** a new login, or a login right after a provider change, has no known network yet. The timing of a
-  backend round trip versus an immediate reject reveals which logins have affinity on a shared address. A neighbor on
-  the same network can spend a login's budget, and anyone with a few known logins can spend the network budget and
-  switch the pass-through off for all neighbors for the rest of the day; both leave users no worse off than without the
-  pass-through. Admitted traffic reaches the backend and its own lockout counters. `retention` must be at least 24h,
-  because each instance re-records a known network at most once per hour.
+* **Known limits:** a new login, or a login right after a provider change, has no known network or value yet. The
+  timing of a backend round trip versus an immediate reject reveals which logins have affinity on a shared address. A
+  neighbor on the same network can spend a login's budget, and anyone with a few known logins can spend a network or
+  fact-value budget and switch the pass-through off for all neighbors for the rest of the window; both leave users no
+  worse off than without the pass-through. A fact such as an ASN is far coarser than a network: everyone in a known ASN
+  reaches the credential check of the logins that know it, bounded by the login and fact-value budgets. Admitted
+  traffic reaches the backend and its own lockout counters. `retention` must be at least 24h, the longest
+  `record_interval`, because each instance re-records a known network or value at most once per interval.
 
 ### 8.3 Account Identity Resolution for Listing and Cache Flush
 

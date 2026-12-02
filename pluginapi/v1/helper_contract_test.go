@@ -37,6 +37,11 @@ func TestDeterministicHelpersMatchLuaContracts(t *testing.T) {
 		t.Fatalf("ScopedIP() IPv4 = %q, want /24 network", scopedIPv4)
 	}
 
+	mappedIPv4 := helpers.ScopedIP("::ffff:203.0.113.42", helpers.IPScopingOptions{IPv4CIDR: 24, IPv6CIDR: 64})
+	if mappedIPv4 != "203.0.113.0/24" {
+		t.Fatalf("ScopedIP() IPv4-mapped = %q, want the IPv4 /24 network", mappedIPv4)
+	}
+
 	scopedIPv6 := helpers.ScopedIP("2001:db8:abcd:1234::1", helpers.IPScopingOptions{IPv6CIDR: 64})
 	if scopedIPv6 != "2001:db8:abcd:1234::/64" {
 		t.Fatalf("ScopedIP() IPv6 = %q, want /64 network", scopedIPv6)

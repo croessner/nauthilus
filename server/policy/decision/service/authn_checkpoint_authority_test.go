@@ -85,6 +85,7 @@ func TestAuthnCheckpointSessionUsesExactOperationPlans(t *testing.T) {
 				{policy.AuthnProviderBruteForce},
 				{
 					policy.AuthnProviderEnvironment,
+					policy.AuthnProviderBruteForceAffinity,
 					policy.AuthnProviderTLSEncryption,
 					policy.AuthnProviderRelayDomains,
 					policy.AuthnProviderRBL,

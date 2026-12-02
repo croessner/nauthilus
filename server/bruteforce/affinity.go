@@ -28,6 +28,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/ipscoper"
 	"github.com/croessner/nauthilus/v4/server/localcache"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
@@ -38,14 +39,8 @@ import (
 )
 
 const (
-	// affinityBudgetWindow is the window of the pass-through failure budgets.
-	affinityBudgetWindow = 24 * time.Hour
-
-	// affinityMaxNetworks bounds the known networks kept per login; the oldest are dropped first.
-	affinityMaxNetworks = 20
-
-	// affinityRecordInterval throttles the success write of one login and network per process.
-	affinityRecordInterval = time.Hour
+	// affinityRecordCleanup is how often the record throttle drops expired entries; Get ignores them before that.
+	affinityRecordCleanup = 10 * time.Minute
 
 	// affinityReserveScript names the budget reservation script.
 	affinityReserveScript = "AffinityReserve"
@@ -63,12 +58,13 @@ const (
 	AffinityVerdictNoAffinity             = "no_affinity"
 	AffinityVerdictLoginBudgetExhausted   = "login_budget_exhausted"
 	AffinityVerdictNetworkBudgetExhausted = "network_budget_exhausted"
+	AffinityVerdictFactBudgetExhausted    = "fact_budget_exhausted"
 	AffinityVerdictError                  = "error"
-	AffinityVerdictRefunded               = "refunded"
 )
 
-// affinityRecorded remembers recent success writes so a polling client does not write on every login.
-var affinityRecorded = localcache.NewMemoryShardedCache(16, affinityRecordInterval, affinityRecordInterval)
+// affinityRecorded remembers until when a recent success write suppresses the next one, so a polling client does not
+// write on every login. Each entry holds its own deadline from the configured record interval.
+var affinityRecorded = localcache.NewMemoryShardedCache(16, config.DefaultAffinityRecordInterval, affinityRecordCleanup)
 
 // ResetAffinityRecordThrottle forgets which successes this process wrote recently; tests use it between isolated
 // Redis instances.
@@ -100,23 +96,14 @@ func (l AffinityLogin) budgetIdentity() string {
 	return AffinityBudgetIdentity(l.Username)
 }
 
-// AffinityNetwork returns the known-network form of clientIP under the configured affinity prefix lengths, or an empty
-// string for an invalid address.
+// AffinityNetwork returns the known-network form of clientIP under the affinity scope of ip_scoping, or an empty
+// string for an invalid address or a missing configuration.
 func AffinityNetwork(cfg config.File, clientIP string) string {
-	ip := net.ParseIP(clientIP)
-	if ip == nil || cfg == nil {
+	if cfg == nil || net.ParseIP(clientIP) == nil {
 		return ""
 	}
 
-	bits, ipv4 := 128, false
-	if v4 := ip.To4(); v4 != nil {
-		ip, bits, ipv4 = v4, 32, true
-	}
-
-	mask := net.CIDRMask(int(cfg.GetBruteForce().GetAffinityCIDR(ipv4)), bits)
-	network := &net.IPNet{IP: ip.Mask(mask), Mask: mask}
-
-	return network.String()
+	return ipscoper.NewIPScoper().WithCfg(cfg).Scope(ipscoper.ScopeAffinity, clientIP)
 }
 
 // AffinityAdmission is the outcome of one pass-through check. Only an admitted request carries reservations; its
@@ -132,6 +119,7 @@ type AffinityAdmission struct {
 // a reused committed member. Release and commit act only while the member still carries that generation, so a hold
 // from before an administrative flush or an expiry can neither free a newer hold nor re-add its member.
 type affinityReservation struct {
+	kind       string
 	key        string
 	member     string
 	generation string
@@ -172,28 +160,53 @@ func (a *Affinity) RecordSuccess(ctx context.Context, login AffinityLogin, clien
 	network := a.network(clientIP)
 
 	if identity == "" || network == "" {
+		observeAffinityRecord(AffinityRecordSkipped, AffinityKeyNetwork)
+
 		return
 	}
 
 	throttleKey := identity + "|" + network
-	if _, recent := affinityRecorded.Get(throttleKey); recent {
+	if a.recentlyRecorded(throttleKey) {
+		observeAffinityRecord(AffinityRecordThrottled, AffinityKeyNetwork)
+
 		return
 	}
 
-	if err := a.writeSuccess(ctx, identity, network); err != nil {
+	maxNetworks := a.cfg.GetBruteForce().GetAffinityMaxKnownNetworks()
+	if err := a.writeMember(ctx, a.networksKey(identity), network, maxNetworks); err != nil {
+		observeAffinityRecord(AffinityRecordError, AffinityKeyNetwork)
 		level.Warn(a.logger).Log(definitions.LogKeyMsg, "Failed to record account affinity", definitions.LogKeyError, err)
 
 		return
 	}
 
-	affinityRecorded.Set(throttleKey, true, affinityRecordInterval)
+	observeAffinityRecord(AffinityRecordRecorded, AffinityKeyNetwork)
+
+	a.markRecorded(throttleKey)
 }
 
-// writeSuccess stores one known network and trims expired and surplus members in one pipeline.
-func (a *Affinity) writeSuccess(ctx context.Context, identity string, network string) error {
-	bfCfg := a.cfg.GetBruteForce()
-	retention := bfCfg.GetAffinityRetention()
-	key := a.networksKey(identity)
+// markRecorded suppresses the next write of throttleKey on this instance for the configured record interval.
+func (a *Affinity) markRecorded(throttleKey string) {
+	interval := a.cfg.GetBruteForce().GetAffinityRecordInterval()
+	affinityRecorded.Set(throttleKey, a.now().Add(interval), interval)
+}
+
+// recentlyRecorded reports whether this instance wrote throttleKey within the record interval of the affinity clock.
+func (a *Affinity) recentlyRecorded(throttleKey string) bool {
+	value, found := affinityRecorded.Get(throttleKey)
+	if !found {
+		return false
+	}
+
+	deadline, ok := value.(time.Time)
+
+	return ok && a.now().Before(deadline)
+}
+
+// writeMember stores one known member of a login and trims expired members and members beyond maxMembers in one
+// pipeline.
+func (a *Affinity) writeMember(ctx context.Context, key string, member string, maxMembers uint) error {
+	retention := a.cfg.GetBruteForce().GetAffinityRetention()
 	now := a.now()
 
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, a.cfg)
@@ -202,9 +215,9 @@ func (a *Affinity) writeSuccess(ctx context.Context, identity string, network st
 	stats.GetMetrics().GetRedisWriteCounter().Inc()
 
 	_, err := rediscli.ExecuteWritePipeline(dCtx, a.redis, func(pipe redis.Pipeliner) error {
-		pipe.ZAdd(dCtx, key, redis.Z{Score: float64(now.Unix()), Member: network})
+		pipe.ZAdd(dCtx, key, redis.Z{Score: float64(now.Unix()), Member: member})
 		pipe.ZRemRangeByScore(dCtx, key, "-inf", "("+strconv.FormatInt(now.Add(-retention).Unix(), 10))
-		pipe.ZRemRangeByRank(dCtx, key, 0, -(affinityMaxNetworks + 1))
+		pipe.ZRemRangeByRank(dCtx, key, 0, -(int64(maxMembers) + 1))
 		pipe.Expire(dCtx, key, retention)
 
 		return nil
@@ -221,11 +234,12 @@ func (a *Affinity) Admit(ctx context.Context, login AffinityLogin, clientIP stri
 		return AffinityAdmission{Verdict: AffinityVerdictNoAffinity}
 	}
 
-	admission := a.admit(ctx, login, clientIP, password)
+	return a.admit(ctx, login, clientIP, password)
+}
 
-	stats.GetMetrics().GetAffinityDecisionsTotal().WithLabelValues(admission.Verdict).Inc()
-
-	return admission
+// ObserveAffinityDecision counts the final pass-through verdict of one request behind an active ban.
+func ObserveAffinityDecision(verdict string) {
+	stats.GetMetrics().GetAffinityDecisionsTotal().WithLabelValues(verdict).Inc()
 }
 
 // admit runs the affinity lookup and both budget reservations.
@@ -238,7 +252,7 @@ func (a *Affinity) admit(ctx context.Context, login AffinityLogin, clientIP stri
 		return AffinityAdmission{Verdict: AffinityVerdictNoAffinity}
 	}
 
-	known, err := a.knownNetwork(ctx, identity, network)
+	known, err := a.knownMember(ctx, a.networksKey(identity), network)
 	if err != nil {
 		return a.admissionError(err)
 	}
@@ -247,15 +261,30 @@ func (a *Affinity) admit(ctx context.Context, login AffinityLogin, clientIP stri
 		return AffinityAdmission{Verdict: AffinityVerdictNoAffinity}
 	}
 
-	return a.reserveBudgets(ctx, login.budgetIdentity(), network, passwordHash)
+	observeAffinityMatch(AffinityKeyNetwork, ipFamily(clientIP))
+
+	return a.reserveBudgets(ctx, login.budgetIdentity(), passwordHash, affinityBudget{
+		kind: AffinityBudgetNetwork, key: a.networkBudgetKey(network),
+		limit: a.cfg.GetBruteForce().GetAffinityNetworkFailureBudget(), exhausted: AffinityVerdictNetworkBudgetExhausted,
+	})
 }
 
-// reserveBudgets reserves the login budget first and the network budget second; a refused network reservation
+// affinityBudget is the budget a match reserves next to the login budget: the known network's or the fact value's.
+type affinityBudget struct {
+	kind      string
+	key       string
+	exhausted string
+	limit     uint
+}
+
+// reserveBudgets reserves the login budget first and the matched budget second; a refused second reservation
 // releases the login reservation again. The two budgets live in different Cluster slots, so the pair is not one atomic
 // step: a crash between both calls can leave a login unit held until its window ends.
-func (a *Affinity) reserveBudgets(ctx context.Context, budgetIdentity string, network string, passwordHash string) AffinityAdmission {
+func (a *Affinity) reserveBudgets(ctx context.Context, budgetIdentity string, passwordHash string, matched affinityBudget) AffinityAdmission {
 	bfCfg := a.cfg.GetBruteForce()
-	loginReservation := affinityReservation{key: a.loginBudgetKey(budgetIdentity), member: passwordHash}
+	loginReservation := affinityReservation{
+		kind: AffinityBudgetLogin, key: a.loginBudgetKey(budgetIdentity), member: passwordHash,
+	}
 
 	loginAdmitted, loginGeneration, err := a.reserve(ctx, loginReservation, bfCfg.GetAffinityLoginFailureBudget())
 	if err != nil {
@@ -271,21 +300,21 @@ func (a *Affinity) reserveBudgets(ctx context.Context, budgetIdentity string, ne
 		Verdict: AffinityVerdictAdmitted, Admitted: true, reservation: []affinityReservation{loginReservation},
 	}
 
-	networkReservation := affinityReservation{key: a.networkBudgetKey(network), member: budgetIdentity + "|" + passwordHash}
+	matchedReservation := affinityReservation{kind: matched.kind, key: matched.key, member: budgetIdentity + "|" + passwordHash}
 
-	networkAdmitted, networkGeneration, err := a.reserve(ctx, networkReservation, bfCfg.GetAffinityNetworkFailureBudget())
-	if err != nil || !networkAdmitted {
-		a.release(ctx, admission.reservation)
+	matchedAdmitted, matchedGeneration, err := a.reserve(ctx, matchedReservation, matched.limit)
+	if err != nil || !matchedAdmitted {
+		a.release(ctx, admission.reservation, AffinityBudgetReleased)
 
 		if err != nil {
 			return a.admissionError(err)
 		}
 
-		return AffinityAdmission{Verdict: AffinityVerdictNetworkBudgetExhausted}
+		return AffinityAdmission{Verdict: matched.exhausted}
 	}
 
-	networkReservation.generation = networkGeneration
-	admission.reservation = append(admission.reservation, networkReservation)
+	matchedReservation.generation = matchedGeneration
+	admission.reservation = append(admission.reservation, matchedReservation)
 
 	return admission
 }
@@ -298,9 +327,7 @@ func (a *Affinity) Refund(ctx context.Context, admission AffinityAdmission) {
 		return
 	}
 
-	if a.release(ctx, admission.reservation) > 0 {
-		stats.GetMetrics().GetAffinityDecisionsTotal().WithLabelValues(AffinityVerdictRefunded).Inc()
-	}
+	a.release(ctx, admission.reservation, AffinityBudgetRefunded)
 }
 
 // Commit marks every member of an admitted request whose password the backend rejected as consumed, also a member it
@@ -312,23 +339,27 @@ func (a *Affinity) Commit(ctx context.Context, admission AffinityAdmission) {
 		return
 	}
 
-	window := int64(affinityBudgetWindow.Seconds())
+	window := a.budgetWindowSeconds()
 
 	for _, reservation := range admission.reservation {
 		if _, err := a.runBudgetScript(ctx, affinityCommitScript, reservation, reservation.generation, a.score(), window); err != nil {
 			level.Warn(a.logger).Log(definitions.LogKeyMsg, "Failed to commit account-affinity budget", definitions.LogKeyError, err)
+
+			continue
 		}
+
+		observeAffinityBudget(reservation.kind, AffinityBudgetCommitted)
 	}
 }
 
-// knownNetwork reports whether the login authenticated from network within the retention.
-func (a *Affinity) knownNetwork(ctx context.Context, identity string, network string) (bool, error) {
+// knownMember reports whether member of the known set key was recorded within the retention.
+func (a *Affinity) knownMember(ctx context.Context, key string, member string) (bool, error) {
 	dCtx, cancel := util.GetCtxWithDeadlineRedisRead(ctx, a.cfg)
 	defer cancel()
 
 	stats.GetMetrics().GetRedisReadCounter().Inc()
 
-	score, err := a.redis.GetReadHandle().ZScore(dCtx, a.networksKey(identity), network).Result()
+	score, err := a.redis.GetReadHandle().ZScore(dCtx, key, member).Result()
 	if errors.Is(err, redis.Nil) {
 		return false, nil
 	}
@@ -346,7 +377,7 @@ func (a *Affinity) knownNetwork(ctx context.Context, identity string, network st
 // generation of the hold it took, empty when it reused a committed member.
 func (a *Affinity) reserve(ctx context.Context, reservation affinityReservation, budget uint) (bool, string, error) {
 	result, err := a.runBudgetScript(ctx, affinityReserveScript, reservation, a.score(),
-		int64(affinityBudgetWindow.Seconds()), budget, newAffinityGeneration())
+		a.budgetWindowSeconds(), budget, newAffinityGeneration())
 	if err != nil {
 		return false, "", err
 	}
@@ -359,14 +390,18 @@ func (a *Affinity) reserve(ctx context.Context, reservation affinityReservation,
 	admitted, _ := parts[0].(int64)
 	generation, _ := parts[1].(string)
 
+	if admitted == 1 {
+		observeAffinityBudget(reservation.kind, AffinityBudgetReserved)
+	} else {
+		observeAffinityBudget(reservation.kind, AffinityBudgetExhausted)
+	}
+
 	return admitted == 1, generation, nil
 }
 
-// release gives up the held reservations and returns how many members it removed. Errors are logged because a member
-// left behind only costs budget until its window ends.
-func (a *Affinity) release(ctx context.Context, reservations []affinityReservation) int {
-	removed := 0
-
+// release gives up the held reservations and counts every removed member with outcome. Errors are logged because a
+// member left behind only costs budget until its window ends.
+func (a *Affinity) release(ctx context.Context, reservations []affinityReservation, outcome string) {
 	for _, reservation := range reservations {
 		if !reservation.held() {
 			continue
@@ -379,12 +414,10 @@ func (a *Affinity) release(ctx context.Context, reservations []affinityReservati
 			continue
 		}
 
-		if count, ok := result.(int64); ok {
-			removed += int(count)
+		if count, ok := result.(int64); ok && count > 0 {
+			observeAffinityBudget(reservation.kind, outcome)
 		}
 	}
-
-	return removed
 }
 
 // runBudgetScript runs one budget script on the member's budget set and its holder hash, which share one Cluster slot.
@@ -411,6 +444,11 @@ func (a *Affinity) admissionError(err error) AffinityAdmission {
 	level.Warn(a.logger).Log(definitions.LogKeyMsg, "Account-affinity check failed; request stays blocked", definitions.LogKeyError, err)
 
 	return AffinityAdmission{Verdict: AffinityVerdictError}
+}
+
+// budgetWindowSeconds returns the configured budget window in whole seconds, the unit of the budget scripts.
+func (a *Affinity) budgetWindowSeconds() int64 {
+	return int64(a.cfg.GetBruteForce().GetAffinityBudgetWindow().Seconds())
 }
 
 // network returns the known-network form of clientIP.

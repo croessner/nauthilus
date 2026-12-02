@@ -26,6 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
+	"github.com/croessner/nauthilus/v4/server/ipscoper"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
 	"github.com/go-ldap/ldap/v3"
@@ -350,8 +351,10 @@ func TestDeterministicHelperFacade(t *testing.T) {
 			UseHashTags:   true,
 			HashTagPrefix: "acm-",
 		},
-		LuaIPv4CIDR: 24,
-		LuaIPv6CIDR: 64,
+		Scoping: map[ipscoper.ScopeContext]helpers.IPScopingOptions{
+			ipscoper.ScopeLuaGeneric: {IPv4CIDR: 24, IPv6CIDR: 64},
+			ipscoper.ScopeAffinity:   {IPv4CIDR: 28, IPv6CIDR: 56},
+		},
 	})
 
 	if tag := helper.AccountTag("alice"); tag != "{acm-6384e2b2184bcbf58eccf10ca7a6563c}" {
@@ -360,6 +363,14 @@ func TestDeterministicHelperFacade(t *testing.T) {
 
 	if scoped := helper.ScopedIP("lua_generic", "203.0.113.42"); scoped != "203.0.113.0/24" {
 		t.Fatalf("ScopedIP() = %q, want /24 network", scoped)
+	}
+
+	if scoped := helper.ScopedIP("metrics", "203.0.113.42"); scoped != "203.0.113.0/24" {
+		t.Fatalf("ScopedIP(metrics) = %q, want the generic /24 network", scoped)
+	}
+
+	if scoped := helper.ScopedIP("affinity", "203.0.113.42"); scoped != "203.0.113.32/28" {
+		t.Fatalf("ScopedIP(affinity) = %q, want /28 network", scoped)
 	}
 
 	if helper.IsRoutableIP("10.0.0.1") {

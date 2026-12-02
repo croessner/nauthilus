@@ -26,6 +26,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/pluginapi/v1/password"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/util"
 	lua "github.com/yuin/gopher-lua"
@@ -391,5 +392,45 @@ func assertWaitRandomCase(t *testing.T, tt waitRandomCase) {
 	value := L.ToInt(-2)
 	if value < int(tt.minWait) || value > int(tt.maxWait) {
 		t.Errorf("Returned value is outside the given range. Got: %d, Range: (%d - %d)", value, int(tt.minWait), int(tt.maxWait))
+	}
+}
+
+// TestScopedIPHonorsConfiguredPrefixes reproduces nauthilus_misc.scoped_ip ignoring the loaded configuration: every
+// context, including the affinity context and the short aliases, must apply its configured prefix lengths.
+func TestScopedIPHonorsConfiguredPrefixes(t *testing.T) {
+	cfg := &config.FileSettings{
+		BruteForce: &config.BruteForceSection{IPScoping: config.IPScoping{
+			RepeatingWrongPasswordIPv6CIDR: 64, AffinityIPv4CIDR: 28,
+		}},
+		Lua: &config.LuaSection{Config: &config.LuaConf{LuaIPv4CIDR: 16}},
+	}
+
+	L := lua.NewState()
+	defer L.Close()
+
+	L.PreloadModule(definitions.LuaModMisc, LoaderModMisc(context.Background(), cfg, nil))
+
+	script := `
+local misc = require("nauthilus_misc")
+rwp = misc.scoped_ip("rwp", "2001:db8:1:2:3::1")
+affinity = misc.scoped_ip("affinity", "192.0.2.17")
+generic = misc.scoped_ip("192.0.2.17")
+metrics = misc.scoped_ip("metrics", "192.0.2.17")
+`
+	if err := L.DoString(script); err != nil {
+		t.Fatalf("DoString() error = %v", err)
+	}
+
+	want := map[string]string{
+		"rwp":      "2001:db8:1:2::/64",
+		"affinity": "192.0.2.16/28",
+		"generic":  "192.0.0.0/16",
+		"metrics":  "192.0.0.0/16",
+	}
+
+	for name, expected := range want {
+		if got := L.GetGlobal(name).String(); got != expected {
+			t.Fatalf("scoped_ip %s = %s, want %s", name, got, expected)
+		}
 	}
 }

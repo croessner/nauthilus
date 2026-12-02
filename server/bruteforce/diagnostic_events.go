@@ -261,8 +261,21 @@ func (bm *bucketManagerImpl) emitFactEvent(
 	network *net.IPNet,
 	mutate func(*pluginapi.BruteForceEvent),
 ) {
+	if event, ok := bm.factEvent(kind, rule, network, mutate); ok {
+		bm.emitDiagnosticEvent(event)
+	}
+}
+
+// factEvent builds a pre-check fact based event from the current bucket state; it reports false when diagnostics are
+// disabled.
+func (bm *bucketManagerImpl) factEvent(
+	kind pluginapi.BruteForceEventKind,
+	rule *config.BruteForceRule,
+	network *net.IPNet,
+	mutate func(*pluginapi.BruteForceEvent),
+) (pluginapi.BruteForceEvent, bool) {
 	if !bm.diagnosticsEnabled() {
-		return
+		return pluginapi.BruteForceEvent{}, false
 	}
 
 	// The over-limit path does not hand the network on; it is the rule's network of this client.
@@ -280,12 +293,19 @@ func (bm *bucketManagerImpl) emitFactEvent(
 		mutate(&event)
 	}
 
-	bm.emitDiagnosticEvent(event)
+	return event, true
 }
 
 // emitBanHitEvent records a request rejected by an existing ban.
 func (bm *bucketManagerImpl) emitBanHitEvent(rule *config.BruteForceRule, network *net.IPNet, source string) {
-	bm.emitFactEvent(pluginapi.BruteForceBanHit, rule, network, func(event *pluginapi.BruteForceEvent) {
+	if event, ok := bm.banHitEvent(rule, network, source); ok {
+		bm.emitDiagnosticEvent(event)
+	}
+}
+
+// banHitEvent builds the event of a request that hit an existing ban.
+func (bm *bucketManagerImpl) banHitEvent(rule *config.BruteForceRule, network *net.IPNet, source string) (pluginapi.BruteForceEvent, bool) {
+	return bm.factEvent(pluginapi.BruteForceBanHit, rule, network, func(event *pluginapi.BruteForceEvent) {
 		event.HitSource = source
 		event.BanActive = boolPointer(true)
 	})

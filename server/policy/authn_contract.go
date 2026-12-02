@@ -23,6 +23,8 @@ const (
 
 	// AuthnProviderBruteForce owns the request-local brute-force check.
 	AuthnProviderBruteForce = "authn/builtin/brute_force"
+	// AuthnProviderBruteForceAffinity owns the fact-keyed account-affinity gate of a ban hit that waits for its facts.
+	AuthnProviderBruteForceAffinity = "authn/builtin/brute_force_affinity"
 	// AuthnProviderEnvironment owns Lua and native environment collection.
 	AuthnProviderEnvironment = "authn/environment"
 	// AuthnProviderTLSEncryption owns transport-encryption checks.
@@ -144,6 +146,7 @@ const (
 
 var authnBuiltinProviderIdentities = map[string]string{
 	"brute_force":          AuthnProviderBruteForce,
+	"brute_force_affinity": AuthnProviderBruteForceAffinity,
 	"tls_encryption":       AuthnProviderTLSEncryption,
 	"relay_domains":        AuthnProviderRelayDomains,
 	"rbl":                  AuthnProviderRBL,
@@ -180,6 +183,7 @@ func AuthnBuiltinCheckpointProviderIDs(operation Operation, checkpoint Stage) []
 	case operation == OperationAuthenticate && checkpoint == StageAuthDecision:
 		return []string{
 			AuthnProviderEnvironment,
+			AuthnProviderBruteForceAffinity,
 			AuthnProviderTLSEncryption,
 			AuthnProviderRelayDomains,
 			AuthnProviderRBL,
@@ -200,7 +204,8 @@ func AuthnBuiltinCheckpointProviderIDs(operation Operation, checkpoint Stage) []
 
 // AuthnBuiltinProviderSkipsLookupIdentity reports whether a builtin host control never runs for identity lookups.
 func AuthnBuiltinProviderSkipsLookupIdentity(identity string) bool {
-	return identity == AuthnProviderRelayDomains || identity == AuthnProviderBruteForce
+	return identity == AuthnProviderRelayDomains || identity == AuthnProviderBruteForce ||
+		identity == AuthnProviderBruteForceAffinity
 }
 
 // AuthnBuiltinProviderUse resolves an instance only when the immutable target checkpoint schedules it.
@@ -225,6 +230,7 @@ func AuthnProviderObserveSafety(use string) (defaultSafe bool, allowsAssertion b
 	case AuthnProviderTLSEncryption, AuthnProviderRelayDomains:
 		return true, false, true
 	case AuthnProviderBruteForce,
+		AuthnProviderBruteForceAffinity,
 		AuthnProviderRBL,
 		AuthnProviderBackend,
 		AuthnProviderLDAPBackend,

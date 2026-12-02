@@ -877,6 +877,7 @@ type BruteForceControlSection struct {
 	Allowlist                  SoftWhitelist      `mapstructure:"allowlist"`
 	TolerateTTL                time.Duration      `mapstructure:"tolerate_ttl" validate:"omitempty,gt=0,max=8760h"`
 	RWPWindow                  time.Duration      `mapstructure:"rwp_window" validate:"omitempty,gt=0,max=8760h"`
+	VerificationLeaseTTL       time.Duration      `mapstructure:"verification_lease_ttl" validate:"omitempty,min=1s,max=60s"`
 	ScaleFactor                float64            `mapstructure:"scale_factor" validate:"omitempty,min=0.1,max=10"`
 	AllowedUniqueWrongPWHashes uint               `mapstructure:"rwp_allowed_unique_hashes" validate:"omitempty,min=1,max=100"`
 	ToleratePercent            uint8              `mapstructure:"tolerate_percent" validate:"omitempty,min=0,max=100"`
@@ -1273,6 +1274,7 @@ func (f *FileSettings) materializeBruteForce() *BruteForceSection {
 		SoftWhitelist:              wire.Allowlist,
 		TolerateTTL:                wire.TolerateTTL,
 		RWPWindow:                  wire.RWPWindow,
+		VerificationLeaseTTL:       wire.VerificationLeaseTTL,
 		ScaleFactor:                wire.ScaleFactor,
 		AllowedUniqueWrongPWHashes: wire.AllowedUniqueWrongPWHashes,
 		ToleratePercent:            wire.ToleratePercent,

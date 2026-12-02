@@ -20,6 +20,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/stats"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -370,5 +372,49 @@ func TestBusyVerificationLeaseNeverCountsOrBans(t *testing.T) {
 	retry, retryCtx := world.request(t, "parallel@example.test", "", "guess", natClientIP)
 	if retry.CheckBruteForce(retryCtx) {
 		t.Fatal("retry after the lease was released was blocked by a cached decision")
+	}
+}
+
+// TestVerificationLeaseAndBanActivationMetrics pins the lease and ban-activation counters: the first ban is a counted
+// activation, the request after its expiry acquires the lease, a parallel one finds it busy, the holder releases it,
+// and the next verified failure on the still-full bucket is a verified re-activation.
+func TestVerificationLeaseAndBanActivationMetrics(t *testing.T) {
+	metrics := stats.GetMetrics()
+	lease := func(outcome string) float64 {
+		return testutil.ToFloat64(metrics.GetVerificationLeaseTotal().WithLabelValues(outcome))
+	}
+	activation := func(kind string) float64 {
+		return testutil.ToFloat64(metrics.GetBanActivationsTotal().WithLabelValues(natRuleName, kind))
+	}
+
+	before := map[string]float64{
+		"acquired": lease("acquired"), "busy": lease("busy"), "released": lease("released"),
+		"counted": activation("counted"), "verified_reactivation": activation("verified_reactivation"),
+	}
+
+	world := newExpiringBanWorld(t)
+	banNetwork(t, world, "attacker")
+	world.expireBan()
+
+	holder, holderCtx := world.request(t, officeLogin, officeLogin, officePassword, natClientIP)
+	_ = holder.CheckBruteForce(holderCtx)
+
+	parallel, parallelCtx := world.request(t, "parallel@example.test", "", "guess", natClientIP)
+	_ = parallel.CheckBruteForce(parallelCtx)
+
+	holder.settleBruteForceRequest(holderCtx.Request.Context(), definitions.AuthResultOK)
+
+	_ = world.failedLogin(t, "attacker-next@example.test", "", "attacker-next-pw", natClientIP)
+
+	after := map[string]float64{
+		"acquired": lease("acquired"), "busy": lease("busy"), "released": lease("released"),
+		"counted": activation("counted"), "verified_reactivation": activation("verified_reactivation"),
+	}
+	want := map[string]float64{"acquired": 2, "busy": 1, "released": 1, "counted": 1, "verified_reactivation": 1}
+
+	for name, delta := range want {
+		if got := after[name] - before[name]; got != delta {
+			t.Errorf("%s delta = %v, want %v", name, got, delta)
+		}
 	}
 }

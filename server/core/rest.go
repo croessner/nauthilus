@@ -1496,7 +1496,7 @@ func collectUserCacheFlushKeys(ctx context.Context, deps restAdminDeps, guid str
 	loginIdentities := scope.hashFields.GetStringSlice()
 
 	sort.Strings(loginIdentities)
-	addAffinityUserKeys(userKeys, deps.effectiveCfg().GetServer().GetRedis().GetPrefix(), scope.username, loginIdentities)
+	addAffinityUserKeys(userKeys, deps.effectiveCfg(), scope.username, loginIdentities)
 
 	for _, accountName := range scope.cleanupAccountNames {
 		ipAddresses, keys := prepareRedisUserKeys(ctx, deps, guid, accountName, loginIdentities)
@@ -1723,11 +1723,19 @@ func addRWPAllowanceKeys(userKeys config.StringSet, prefix string, scopedIP stri
 	}
 }
 
-// addAffinityUserKeys adds the known networks of every login identity and the pass-through budget of the username.
-// Known networks of a compromised login would otherwise keep admitting its attacker through later bans.
-func addAffinityUserKeys(userKeys config.StringSet, prefix string, username string, identities []string) {
+// addAffinityUserKeys adds the known networks and known fact values of every login identity and the pass-through
+// budget of the username. Known networks or fact values of a compromised login would otherwise keep admitting its
+// attacker through later bans.
+func addAffinityUserKeys(userKeys config.StringSet, cfg config.File, username string, identities []string) {
+	prefix := cfg.GetServer().GetRedis().GetPrefix()
+	facts := cfg.GetBruteForce().GetAffinityFacts()
+
 	for _, identity := range identities {
 		userKeys.Set(bruteforce.AffinityNetworksRedisKey(prefix, identity))
+
+		for _, fact := range facts {
+			userKeys.Set(bruteforce.AffinityFactsRedisKey(prefix, identity, fact.Fact))
+		}
 	}
 
 	if username != "" {

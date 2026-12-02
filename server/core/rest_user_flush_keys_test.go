@@ -263,3 +263,34 @@ func TestUserFlushReportsRemovedKeysOfEveryAddress(t *testing.T) {
 
 	fixture.assertKeysFlushed(t, removedKeys, leases...)
 }
+
+// TestUserFlushRemovesAffinityFactState reproduces the fact flush gap: a user flush must drop the known values of
+// every configured affinity fact for every login identity, so a compromised login cannot keep passing bans by its
+// learned ASN.
+func TestUserFlushRemovesAffinityFactState(t *testing.T) {
+	fixture := newAccountHistoryFixture(t)
+	fixture.deps.CacheFlushRunner = fixedUserCacheFlushScriptRunner{}
+
+	facts := []string{"plugin.geoip.asn", "plugin.geoip.country_iso"}
+	section := fixture.deps.Cfg.(*config.FileSettings).BruteForce
+
+	for _, fact := range facts {
+		section.Affinity.Facts = append(section.Affinity.Facts, config.BruteForceAffinityFact{Fact: fact})
+	}
+
+	fixture.mapLogin(t, userFlushKeysLogin, "imap", "", userFlushKeysAccount)
+
+	identity := accountcache.GetAccountMappingField(userFlushKeysLogin, "imap", "")
+	factKeys := make([]string, 0, len(facts))
+
+	for _, fact := range facts {
+		key := fixture.prefix + definitions.RedisBFAffinityPrefix + "facts:{" + identity + "}:" + fact
+		fixture.seedRWPWindow(t, key)
+
+		factKeys = append(factKeys, key)
+	}
+
+	removedKeys := fixture.runUserFlush(t, userFlushKeysLogin)
+
+	fixture.assertKeysFlushed(t, removedKeys, factKeys...)
+}

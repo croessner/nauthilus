@@ -254,12 +254,13 @@ type nativeAuthGenerationRuntime struct {
 	service     *decisionservice.DecisionService
 }
 
-// newNativeAuthGenerationRuntime commits one production candidate and exposes its sole Decision Service.
-func newNativeAuthGenerationRuntime(
+// newNativeAuthCoordinator returns one production coordinator for the candidate's plugin state and baselines, with
+// an empty generation store.
+func newNativeAuthCoordinator(
 	t *testing.T,
 	configured config.File,
 	state *pluginloader.State,
-) *nativeAuthGenerationRuntime {
+) (*Coordinator, *policyruntime.GenerationStore) {
 	t.Helper()
 
 	store := policyruntime.NewGenerationStore()
@@ -280,7 +281,20 @@ func newNativeAuthGenerationRuntime(
 		t.Fatalf("NewCoordinator() error = %v", err)
 	}
 
-	if err = coordinator.Apply(t.Context(), configfx.Snapshot{File: configured, Version: 1}); err != nil {
+	return coordinator, store
+}
+
+// newNativeAuthGenerationRuntime commits one production candidate and exposes its sole Decision Service.
+func newNativeAuthGenerationRuntime(
+	t *testing.T,
+	configured config.File,
+	state *pluginloader.State,
+) *nativeAuthGenerationRuntime {
+	t.Helper()
+
+	coordinator, store := newNativeAuthCoordinator(t, configured, state)
+
+	if err := coordinator.Apply(t.Context(), configfx.Snapshot{File: configured, Version: 1}); err != nil {
 		t.Fatalf("Apply(initial) error = %v", err)
 	}
 

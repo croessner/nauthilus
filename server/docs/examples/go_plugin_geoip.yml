@@ -214,6 +214,10 @@ policy:
                   actions: [authenticate, lookup_identity]
             auth_decision:
               providers: []
+            # ASN account affinity (auth.controls.brute_force.affinity.facts with
+            # fact plugin.geoip.asn) needs no change here: GeoIP output from
+            # pre_auth is visible in auth_backend, where the backend decides a
+            # deferred ban hit before it verifies any password.
       policy_sets:
         geoip:
           visibility: private

@@ -258,10 +258,21 @@ func (a *AuthState) runBruteForceRuleCheck(
 		return false, eval.ruleTriggered
 	}
 
-	if eval.alreadyTriggered && a.admitBruteForcePassThrough(ctx, eval) {
+	if eval.alreadyTriggered && a.resolveBruteForceAffinity(ctx, bm, eval) {
 		return false, false
 	}
 
+	return a.enforceBruteForceMatch(ctx, bm, eval)
+}
+
+// enforceBruteForceMatch applies the side effects of a matched rule or ban hit: the rules-matched metric, the ban-hit
+// event and counters, the verification lease, and the Lua context. A request whose account affinity waits for its
+// facts runs it later, from the affinity gate.
+func (a *AuthState) enforceBruteForceMatch(
+	ctx *gin.Context,
+	bm bruteforce.BucketManager,
+	eval bruteForceRuleEvaluation,
+) (bool, bool) {
 	stats.GetMetrics().GetBruteForceRulesMatchedTotal().Inc()
 
 	triggered := bm.ProcessBruteForce(eval.ruleTriggered, eval.alreadyTriggered, &eval.rules[eval.ruleNumber], eval.network, eval.message, func() {

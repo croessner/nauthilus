@@ -36,6 +36,7 @@ type BruteForceSection struct {
 	SoftWhitelist              SoftWhitelist      `mapstructure:"allowlist"`
 	TolerateTTL                time.Duration      `mapstructure:"tolerate_ttl" validate:"omitempty,gt=0,max=8760h"`
 	RWPWindow                  time.Duration      `mapstructure:"rwp_window" validate:"omitempty,gt=0,max=8760h"`
+	VerificationLeaseTTL       time.Duration      `mapstructure:"verification_lease_ttl" validate:"omitempty,min=1s,max=60s"`
 	ScaleFactor                float64            `mapstructure:"scale_factor" validate:"omitempty,min=0.1,max=10"`
 	AllowedUniqueWrongPWHashes uint               `mapstructure:"rwp_allowed_unique_hashes" validate:"omitempty,min=1,max=100"`
 	ToleratePercent            uint8              `mapstructure:"tolerate_percent" validate:"omitempty,min=0,max=100"`
@@ -56,6 +57,25 @@ const (
 	// DefaultAffinityIPv6CIDR is the IPv6 prefix length that forms one known network.
 	DefaultAffinityIPv6CIDR uint = 56
 
+	// DefaultAffinityBudgetWindow is the sliding window of the pass-through failure budgets.
+	DefaultAffinityBudgetWindow = 24 * time.Hour
+
+	// DefaultAffinityMaxKnownNetworks bounds the known networks of one login; the oldest are trimmed first.
+	DefaultAffinityMaxKnownNetworks uint = 20
+
+	// DefaultAffinityRecordInterval is how often one instance refreshes the same known network of a login.
+	DefaultAffinityRecordInterval = time.Hour
+
+	// DefaultAffinityFactFailureBudget bounds the wrong passwords of all logins per known fact value and budget window.
+	DefaultAffinityFactFailureBudget uint = 10
+
+	// DefaultAffinityMaxKnownFactValues bounds the known values of one configured fact per login.
+	DefaultAffinityMaxKnownFactValues uint = 5
+
+	// DefaultVerificationLeaseTTL bounds how long one request holds the right to verify a credential behind a bucket
+	// that is over its limit without an active ban.
+	DefaultVerificationLeaseTTL = 5 * time.Second
+
 	// DefaultAffinityLoginFailureBudget bounds the distinct wrong passwords of one login per day through a ban.
 	DefaultAffinityLoginFailureBudget uint = 3
 
@@ -67,12 +87,44 @@ const (
 // same network before. Those logins get their password verified during the ban, within per-login and per-network
 // failure budgets; every other request stays blocked without a credential check.
 type BruteForceAffinity struct {
-	Retention            time.Duration `mapstructure:"retention" validate:"omitempty,min=24h,max=8760h"`
-	IPv4CIDR             uint          `mapstructure:"ipv4_cidr" validate:"omitempty,min=8,max=32"`
-	IPv6CIDR             uint          `mapstructure:"ipv6_cidr" validate:"omitempty,min=16,max=128"`
-	LoginFailureBudget   uint          `mapstructure:"login_failure_budget" validate:"omitempty,min=1,max=100"`
-	NetworkFailureBudget uint          `mapstructure:"network_failure_budget" validate:"omitempty,min=1,max=10000"`
-	Enabled              bool          `mapstructure:"enabled"`
+	Facts                []BruteForceAffinityFact `mapstructure:"facts" validate:"omitempty,unique=Fact,dive"`
+	Retention            time.Duration            `mapstructure:"retention" validate:"omitempty,min=24h,max=8760h"`
+	BudgetWindow         time.Duration            `mapstructure:"budget_window" validate:"omitempty,min=1h,max=720h"`
+	RecordInterval       time.Duration            `mapstructure:"record_interval" validate:"omitempty,min=1m,max=24h"`
+	LoginFailureBudget   uint                     `mapstructure:"login_failure_budget" validate:"omitempty,min=1,max=100"`
+	NetworkFailureBudget uint                     `mapstructure:"network_failure_budget" validate:"omitempty,min=1,max=10000"`
+	MaxKnownNetworks     uint                     `mapstructure:"max_known_networks" validate:"omitempty,min=1,max=1000"`
+	Enabled              bool                     `mapstructure:"enabled"`
+}
+
+// BruteForceAffinityFact keys the pass-through by one server-observed request fact, for example the client ASN of a
+// GeoIP plugin. A login that authenticated successfully with a fact value may pass an active ban with the same value
+// when none of its known networks matches. When names an authn namespace condition that must hold, with a definite
+// true, both for learning and for admitting.
+type BruteForceAffinityFact struct {
+	Fact           string `mapstructure:"fact" validate:"required,max=255"`
+	When           string `mapstructure:"when" validate:"omitempty,max=255"`
+	FailureBudget  uint   `mapstructure:"failure_budget" validate:"omitempty,min=1,max=10000"`
+	MaxKnownValues uint   `mapstructure:"max_known_values" validate:"omitempty,min=1,max=100"`
+}
+
+// GetFailureBudget returns the wrong passwords of all logins per known value of the fact and budget window.
+func (f BruteForceAffinityFact) GetFailureBudget() uint {
+	return valueOrDefault(f.FailureBudget, DefaultAffinityFactFailureBudget)
+}
+
+// GetMaxKnownValues returns how many values of the fact one login keeps.
+func (f BruteForceAffinityFact) GetMaxKnownValues() uint {
+	return valueOrDefault(f.MaxKnownValues, DefaultAffinityMaxKnownFactValues)
+}
+
+// GetAffinityFacts returns the configured affinity facts; the network affinity applies without them.
+func (b *BruteForceSection) GetAffinityFacts() []BruteForceAffinityFact {
+	if b == nil {
+		return nil
+	}
+
+	return b.Affinity.Facts
 }
 
 // IsAffinityEnabled reports whether the account-affinity pass-through is enabled; it is off by default.
@@ -82,41 +134,85 @@ func (b *BruteForceSection) IsAffinityEnabled() bool {
 
 // GetAffinityRetention returns how long a verified success keeps its network known.
 func (b *BruteForceSection) GetAffinityRetention() time.Duration {
-	if b == nil || b.Affinity.Retention <= 0 {
-		return DefaultAffinityRetention
-	}
-
-	return b.Affinity.Retention
+	return affinityValueOrDefault(b, func(a BruteForceAffinity) time.Duration { return a.Retention },
+		DefaultAffinityRetention)
 }
 
-// GetAffinityCIDR returns the prefix length of a known network for the IP family of ipv4.
-func (b *BruteForceSection) GetAffinityCIDR(ipv4 bool) uint {
-	if ipv4 {
-		return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.IPv4CIDR }, DefaultAffinityIPv4CIDR)
-	}
-
-	return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.IPv6CIDR }, DefaultAffinityIPv6CIDR)
+// GetAffinityIPv4CIDR returns the IPv4 prefix length of a known network (ip_scoping.affinity_ipv4_cidr).
+func (b *BruteForceSection) GetAffinityIPv4CIDR() uint {
+	return scopingValueOrDefault(b, func(s IPScoping) uint { return s.AffinityIPv4CIDR }, DefaultAffinityIPv4CIDR)
 }
 
-// GetAffinityLoginFailureBudget returns the daily budget of distinct wrong passwords of one login.
+// GetAffinityIPv6CIDR returns the IPv6 prefix length of a known network (ip_scoping.affinity_ipv6_cidr).
+func (b *BruteForceSection) GetAffinityIPv6CIDR() uint {
+	return scopingValueOrDefault(b, func(s IPScoping) uint { return s.AffinityIPv6CIDR }, DefaultAffinityIPv6CIDR)
+}
+
+// GetAffinityLoginFailureBudget returns the budget of distinct wrong passwords of one login per budget window.
 func (b *BruteForceSection) GetAffinityLoginFailureBudget() uint {
 	return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.LoginFailureBudget },
 		DefaultAffinityLoginFailureBudget)
 }
 
-// GetAffinityNetworkFailureBudget returns the daily budget of wrong passwords per known client network.
+// GetAffinityNetworkFailureBudget returns the budget of wrong passwords per known client network and budget window.
 func (b *BruteForceSection) GetAffinityNetworkFailureBudget() uint {
 	return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.NetworkFailureBudget },
 		DefaultAffinityNetworkFailureBudget)
 }
 
+// GetAffinityBudgetWindow returns the sliding window of the pass-through failure budgets.
+func (b *BruteForceSection) GetAffinityBudgetWindow() time.Duration {
+	return affinityValueOrDefault(b, func(a BruteForceAffinity) time.Duration { return a.BudgetWindow },
+		DefaultAffinityBudgetWindow)
+}
+
+// GetAffinityMaxKnownNetworks returns how many known networks one login keeps.
+func (b *BruteForceSection) GetAffinityMaxKnownNetworks() uint {
+	return affinityValueOrDefault(b, func(a BruteForceAffinity) uint { return a.MaxKnownNetworks },
+		DefaultAffinityMaxKnownNetworks)
+}
+
+// GetAffinityRecordInterval returns how often one instance refreshes the same known network of a login.
+func (b *BruteForceSection) GetAffinityRecordInterval() time.Duration {
+	return affinityValueOrDefault(b, func(a BruteForceAffinity) time.Duration { return a.RecordInterval },
+		DefaultAffinityRecordInterval)
+}
+
+// GetVerificationLeaseTTL returns how long one request holds the verification lease of a bucket over its limit.
+func (b *BruteForceSection) GetVerificationLeaseTTL() time.Duration {
+	if b == nil || b.VerificationLeaseTTL <= 0 {
+		return DefaultVerificationLeaseTTL
+	}
+
+	return b.VerificationLeaseTTL
+}
+
+// positiveTuning is the set of value types an unset (zero) tuning knob can fall back from.
+type positiveTuning interface {
+	~uint | ~int64
+}
+
 // affinityValueOrDefault returns one configured affinity value, or fallback when it is unset.
-func affinityValueOrDefault(b *BruteForceSection, value func(BruteForceAffinity) uint, fallback uint) uint {
+func affinityValueOrDefault[T positiveTuning](b *BruteForceSection, value func(BruteForceAffinity) T, fallback T) T {
 	if b == nil {
 		return fallback
 	}
 
-	if configured := value(b.Affinity); configured > 0 {
+	return valueOrDefault(value(b.Affinity), fallback)
+}
+
+// scopingValueOrDefault returns one configured ip_scoping value, or fallback when it is unset.
+func scopingValueOrDefault(b *BruteForceSection, value func(IPScoping) uint, fallback uint) uint {
+	if b == nil {
+		return fallback
+	}
+
+	return valueOrDefault(value(b.IPScoping), fallback)
+}
+
+// valueOrDefault returns configured when it is positive and fallback otherwise.
+func valueOrDefault[T positiveTuning](configured T, fallback T) T {
+	if configured > 0 {
 		return configured
 	}
 
@@ -145,6 +241,12 @@ type IPScoping struct {
 
 	// TolerationsIPv6CIDR defines the IPv6 CIDR to use for tolerations buckets. 0 disables (default /128).
 	TolerationsIPv6CIDR uint `mapstructure:"tolerations_ipv6_cidr" validate:"omitempty,min=1,max=128"`
+
+	// AffinityIPv4CIDR is the IPv4 prefix length of one known network of the account affinity (0 = /24).
+	AffinityIPv4CIDR uint `mapstructure:"affinity_ipv4_cidr" validate:"omitempty,min=8,max=32"`
+
+	// AffinityIPv6CIDR is the IPv6 prefix length of one known network of the account affinity (0 = /56).
+	AffinityIPv6CIDR uint `mapstructure:"affinity_ipv6_cidr" validate:"omitempty,min=16,max=128"`
 }
 
 func (b *BruteForceSection) String() string {

@@ -156,12 +156,15 @@ in section 3.
 | Brute force | `<prefix>bf:bans:<shard>` (16 shards) | ZSET | none |
 | Brute force | `<prefix>bf:burst:<sha1_hex>` | STRING | 1 s, sliding |
 | Brute force | `<prefix>bf:rwp:allow:<rwp_ip>:<username>\|<protocol>\|<oidc_cid>` | ZSET | `rwp_window` (15m), sliding |
-| Brute force | `<prefix>bf:verify:<network>` | STRING | 5 s, deleted at request end |
+| Brute force | `<prefix>bf:verify:<network>` | STRING | `verification_lease_ttl` (5s), deleted at request end |
 | Brute force | `<prefix>bf:aff:{<login_identity>}` | ZSET | `affinity.retention` (45d), sliding |
-| Brute force | `<prefix>bf:aff:fail:{<lowercase username>}` | ZSET | 24h, sliding |
-| Brute force | `<prefix>bf:aff:fail:{<lowercase username>}:holders` | HASH | 24h, sliding |
-| Brute force | `<prefix>bf:aff:net:{<affinity_network>}` | ZSET | 24h, sliding |
-| Brute force | `<prefix>bf:aff:net:{<affinity_network>}:holders` | HASH | 24h, sliding |
+| Brute force | `<prefix>bf:aff:facts:{<login_identity>}:<fact>` | ZSET | `affinity.retention` (45d), sliding |
+| Brute force | `<prefix>bf:aff:fail:{<lowercase username>}` | ZSET | `affinity.budget_window` (24h), sliding |
+| Brute force | `<prefix>bf:aff:fail:{<lowercase username>}:holders` | HASH | `affinity.budget_window` (24h), sliding |
+| Brute force | `<prefix>bf:aff:net:{<affinity_network>}` | ZSET | `affinity.budget_window` (24h), sliding |
+| Brute force | `<prefix>bf:aff:net:{<affinity_network>}:holders` | HASH | `affinity.budget_window` (24h), sliding |
+| Brute force | `<prefix>bf:aff:fact:{<fact>:<value_hash>}` | ZSET | `affinity.budget_window` (24h), sliding |
+| Brute force | `<prefix>bf:aff:fact:{<fact>:<value_hash>}:holders` | HASH | `affinity.budget_window` (24h), sliding |
 | Brute force | `<prefix>pw_hist:{<account>:<rwp_ip>}:<account>:<rwp_ip>` | SET | negative cache TTL (1h), sliding |
 | Brute force | `<prefix>pw_hist:{<rwp_ip>}:<rwp_ip>` | SET | negative cache TTL (1h), sliding |
 | Brute force | `<prefix>pw_hist_ips:<account>` | SET | negative cache TTL (1h) |
@@ -315,8 +318,12 @@ Derivations:
   `<username>|<protocol>|<oidc_cid>` (`accountcache.GetAccountMappingField`,
   section 3.3).
 - `<affinity_network>`: the client IP masked with
-  `auth.controls.brute_force.affinity.ipv4_cidr` (default 24) or `ipv6_cidr`
-  (default 56), as `net.IPNet.String()` (`bruteforce.AffinityNetwork`).
+  `auth.controls.brute_force.ip_scoping.affinity_ipv4_cidr` (default 24) or
+  `affinity_ipv6_cidr` (default 56), the `affinity` scope context of
+  `server/ipscoper` (`bruteforce.AffinityNetwork`).
+- `<fact>`: a configured `affinity.facts[].fact` identity.
+- `<value_hash>`: the first 32 hex characters of SHA-256 of the canonical
+  fact value text; the value never appears in clear text.
 
 | Key pattern | Type | TTL / lifetime | Code | Purpose |
 |---|---|---|---|---|
@@ -325,12 +332,15 @@ Derivations:
 | `<prefix>bf:bans:<shard>` | ZSET | none; members are removed on ban deletion and lazily by the list endpoint | `rediscli.GetBruteForceBanIndexShardKey`, `definitions.RedisBruteForceBanIndexPrefix`; `addBanToIndex` (`ZADD NX`) | Paged listing index of banned networks. `<shard>` is the upper-case hex nibble `0`–`F` of `CRC32-IEEE(<network>) & 0x0F` (`definitions.BanIndexShardCount` = 16). No hash tag, so shards spread across Cluster slots. |
 | `<prefix>bf:burst:<sha1_hex>` | STRING | 1 s, sliding (`IncrementAndExpire`) | `bfBurstKey`, `burstLeaderGate`, `definitions.RedisBFBurstPrefix` | Burst leader gate for blocked requests: the caller that sees count 1 records the password hash. `<sha1_hex>` is SHA-1 of `<protocol or "-">\0<username or account>\0<rwp_ip>\0<oidc_cid>`. Script errors fail open. |
 | `<prefix>bf:rwp:allow:<rwp_ip>:<username>\|<protocol>\|<oidc_cid>` (with an empty username: `...:<rwp_ip>:<account>`) | ZSET | `auth.controls.brute_force.rwp_window` (default 15m), sliding | `bruteforce.RWPAllowanceRedisKey` (`server/bruteforce/redis_keys.go`), `buildRWPKeyAndHash`, `CommitRWPSlidingWindow`, `definitions.RedisBFRWPAllowPrefix`; the identity segment is `accountcache.GetAccountMappingField` (`rwpIdentity`) | Recently confirmed wrong-password hashes for one address and login identity. A hash already in the window is a repeated wrong password and does not increase the bucket counters. An unverified password (pre-auth rejection) is written only when `brute_force.learning` lists the rejecting control. |
-| `<prefix>bf:verify:<network>` | STRING | 5 s (`SET ... EX 5 NX`), deleted by its holder when the request ends (`UnlockIfTokenMatches`) | `bruteforce.VerificationLeaseRedisKey` (`server/bruteforce/redis_keys.go`), `acquireVerificationLease`, `ReleaseVerificationLease`, `settleBruteForceRequest` (`server/core/bruteforce_affinity.go`), `definitions.RedisBFVerificationLeasePrefix` | Verification lease of a rule network whose bucket is over its limit while no ban is active (a ban expired on a full window). Only the holder has its credentials checked; other requests of the network are rejected without a ban write. `<network>` is the rule network as for `bf:ban:`. |
-| `<prefix>bf:aff:{<login_identity>}` | ZSET | `auth.controls.brute_force.affinity.retention` (default 45 days, at least 24h), refreshed on every write | `bruteforce.AffinityNetworksRedisKey` (`server/bruteforce/redis_keys.go`), `Affinity.RecordSuccess`, `Affinity.knownNetwork` (`server/bruteforce/affinity.go`), `definitions.RedisBFAffinityPrefix` | Known networks of one login for the affinity pass-through. Written after a verified password success of a regular login (not for cached positive results, master-user, no-auth, or list-accounts requests), at most once per login, network, and hour per instance, and only when `affinity.enabled`. Read on the read handle when a request hits an active ban. |
-| `<prefix>bf:aff:fail:{<lowercase username>}` | ZSET | 24 h, set when a member is added, held, or committed | `bruteforce.AffinityLoginBudgetRedisKey` (`server/bruteforce/redis_keys.go`), `bruteforce.Affinity.reserve` (`AffinityReserve`), `Affinity.release` (`AffinityRelease`), `Affinity.Commit` (`AffinityCommit`) | Pass-through failure budget of one username, shared across protocols and OIDC clients. At most `affinity.login_failure_budget` (default 3) members per 24 h. |
-| `<prefix>bf:aff:fail:{<lowercase username>}:holders` | HASH | 24 h, set when a member is added or held | `bruteforce.AffinityBudgetHoldersRedisKey`, same scripts | `<holders>:<generation>` of each uncommitted member of the budget set; a committed member has no field. Same hash tag as the set. |
-| `<prefix>bf:aff:net:{<affinity_network>}` | ZSET | 24 h, set when a member is added, held, or committed | `bruteforce.AffinityNetworkBudgetRedisKey`, same scripts | Pass-through failure budget of one known client network across all its logins. At most `affinity.network_failure_budget` (default 10) members per 24 h. |
-| `<prefix>bf:aff:net:{<affinity_network>}:holders` | HASH | 24 h, set when a member is added or held | `bruteforce.AffinityBudgetHoldersRedisKey`, same scripts | Holder counts of the network budget, as for the login budget. |
+| `<prefix>bf:verify:<network>` | STRING | `auth.controls.brute_force.verification_lease_ttl` (default 5 s, `SET ... EX <ttl> NX`), deleted by its holder when the request ends (`UnlockIfTokenMatches`) | `bruteforce.VerificationLeaseRedisKey` (`server/bruteforce/redis_keys.go`), `acquireVerificationLease`, `ReleaseVerificationLease`, `settleBruteForceRequest` (`server/core/bruteforce_affinity.go`), `definitions.RedisBFVerificationLeasePrefix` | Verification lease of a rule network whose bucket is over its limit while no ban is active (a ban expired on a full window). Only the holder has its credentials checked; other requests of the network are rejected without a ban write. `<network>` is the rule network as for `bf:ban:`. |
+| `<prefix>bf:aff:{<login_identity>}` | ZSET | `auth.controls.brute_force.affinity.retention` (default 45 days, at least 24h), refreshed on every write | `bruteforce.AffinityNetworksRedisKey` (`server/bruteforce/redis_keys.go`), `Affinity.RecordSuccess`, `Affinity.knownNetwork` (`server/bruteforce/affinity.go`), `definitions.RedisBFAffinityPrefix` | Known networks of one login for the affinity pass-through. Written after a verified password success of a regular login (not for cached positive results, master-user, no-auth, or list-accounts requests), at most once per login and network per `affinity.record_interval` (default 1h) and instance, capped at `affinity.max_known_networks` (default 20) members, and only when `affinity.enabled`. Read on the read handle when a request hits an active ban. |
+| `<prefix>bf:aff:facts:{<login_identity>}:<fact>` | ZSET | `auth.controls.brute_force.affinity.retention`, refreshed on every write | `bruteforce.AffinityFactsRedisKey` (`server/bruteforce/redis_keys.go`), `Affinity.RecordFacts`, `Affinity.HasKnownFacts`, `Affinity.AdmitFacts` (`server/bruteforce/affinity_facts.go`) | Known `<value_hash>` members of one configured affinity fact for one login, scored by the last verified success. Written with the network on a verified success when the fact's `when` condition holds, throttled like the network, capped at `facts[].max_known_values` (default 5). All facts of a login share its hash tag, so `HasKnownFacts` is one `EXISTS`. |
+| `<prefix>bf:aff:fail:{<lowercase username>}` | ZSET | `affinity.budget_window` (default 24 h), set when a member is added, held, or committed | `bruteforce.AffinityLoginBudgetRedisKey` (`server/bruteforce/redis_keys.go`), `bruteforce.Affinity.reserve` (`AffinityReserve`), `Affinity.release` (`AffinityRelease`), `Affinity.Commit` (`AffinityCommit`) | Pass-through failure budget of one username, shared across protocols and OIDC clients. At most `affinity.login_failure_budget` (default 3) members per window. |
+| `<prefix>bf:aff:fail:{<lowercase username>}:holders` | HASH | `affinity.budget_window`, set when a member is added or held | `bruteforce.AffinityBudgetHoldersRedisKey`, same scripts | `<holders>:<generation>` of each uncommitted member of the budget set; a committed member has no field. Same hash tag as the set. |
+| `<prefix>bf:aff:net:{<affinity_network>}` | ZSET | `affinity.budget_window`, set when a member is added, held, or committed | `bruteforce.AffinityNetworkBudgetRedisKey`, same scripts | Pass-through failure budget of one known client network across all its logins. At most `affinity.network_failure_budget` (default 10) members per window. |
+| `<prefix>bf:aff:net:{<affinity_network>}:holders` | HASH | `affinity.budget_window`, set when a member is added or held | `bruteforce.AffinityBudgetHoldersRedisKey`, same scripts | Holder counts of the network budget, as for the login budget. |
+| `<prefix>bf:aff:fact:{<fact>:<value_hash>}` | ZSET | `affinity.budget_window`, set when a member is added, held, or committed | `bruteforce.AffinityFactBudgetRedisKey`, same scripts | Pass-through failure budget of one known fact value across all logins with that value. At most `facts[].failure_budget` (default 10) members per window; members as for the network budget. |
+| `<prefix>bf:aff:fact:{<fact>:<value_hash>}:holders` | HASH | `affinity.budget_window`, set when a member is added or held | `bruteforce.AffinityBudgetHoldersRedisKey`, same scripts | Holder counts of the fact-value budget, as for the login budget. |
 | `<prefix>pw_hist:{<account>:<rwp_ip>}:<account>:<rwp_ip>` | SET | `storage.redis.negative_cache_ttl` (default 3600 s), refreshed on every successful add | `bruteforce.PasswordHistoryRedisKey` (`server/bruteforce/redis_keys.go`), `saveFailedPasswordHash`, `definitions.RedisPwHashKey` | Distinct failed password hashes of one account from one address (`passwords_account_seen`, `login_attempts`). Bounded by `auth.pipeline.password_history.max_entries` (default 100). Written only by the burst leader of a blocked request. |
 | `<prefix>pw_hist:{<rwp_ip>}:<rwp_ip>` | SET | same as above | same as above | Distinct failed password hashes from one address across all accounts (`passwords_total_seen`). Same bound. |
 | `<prefix>pw_hist_ips:<account>` | SET | `storage.redis.negative_cache_ttl`, set when a new IP is added | `GetPWHistIPsRedisKey`, `storePasswordHistoryIP`, `definitions.RedisPWHistIPsKey` | Raw client IPs that produced failed logins for a known account. Drives the user flush and affected-account retention. |
@@ -357,9 +367,12 @@ Value layout:
 - `bf:verify:*`: request GUID of the lease holder, so only the holder's
   compare-and-delete removes it.
 - `bf:aff:{*}`: member `<affinity_network>`, score = Unix seconds of the last
-  verified success; trimmed to the retention and to the newest 20 members.
-- `bf:aff:fail:*`: member `<pw_hash>`; `bf:aff:net:*`: member
-  `<lowercase username>|<pw_hash>`. Score = Unix seconds with a microsecond
+  verified success; trimmed to the retention and to the newest
+  `max_known_networks` (default 20) members.
+- `bf:aff:facts:*`: member `<value_hash>`, score as for `bf:aff:{*}`; trimmed
+  to the retention and to the newest `facts[].max_known_values` members.
+- `bf:aff:fail:*`: member `<pw_hash>`; `bf:aff:net:*` and `bf:aff:fact:*`:
+  member `<lowercase username>|<pw_hash>`. Score = Unix seconds with a microsecond
   fraction: set when the member is added, moved to now by every request that
   takes a hold on it, and by every verified failure that commits it. A held
   member therefore keeps its slot while requests use it, and a committed unit

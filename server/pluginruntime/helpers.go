@@ -22,17 +22,16 @@ import (
 	pluginapi "github.com/croessner/nauthilus/v4/pluginapi/v1"
 	"github.com/croessner/nauthilus/v4/pluginapi/v1/helpers"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/ipscoper"
 )
 
 var _ pluginapi.DeterministicHelpers = (*deterministicHelperFacade)(nil)
 
 // HelperOptions configures deterministic helper behavior for one host.
 type HelperOptions struct {
-	AccountTag          helpers.AccountTagOptions
-	LuaIPv4CIDR         int
-	LuaIPv6CIDR         int
-	RWPIPv6CIDR         int
-	TolerationsIPv6CIDR int
+	// Scoping holds the prefix lengths per scope context, resolved once from the configuration.
+	Scoping    map[ipscoper.ScopeContext]helpers.IPScopingOptions
+	AccountTag helpers.AccountTagOptions
 }
 
 type deterministicHelperFacade struct {
@@ -41,30 +40,13 @@ type deterministicHelperFacade struct {
 
 // HelperOptionsFromConfig derives helper options from the loaded server configuration and Lua-compatible environment knobs.
 func HelperOptionsFromConfig(cfg config.File) HelperOptions {
-	options := HelperOptions{
+	return HelperOptions{
 		AccountTag: helpers.AccountTagOptions{
 			UseHashTags:   envBool("USE_KEY_HASHTAGS", true),
 			HashTagPrefix: envString("KEY_HASHTAG_PREFIX", "acm-"),
 		},
+		Scoping: ipscoper.OptionsTable(cfg),
 	}
-
-	if cfg == nil {
-		return options
-	}
-
-	if bruteForce := cfg.GetBruteForce(); bruteForce != nil {
-		options.RWPIPv6CIDR = int(bruteForce.GetRWPIPv6CIDR())
-		options.TolerationsIPv6CIDR = int(bruteForce.GetTolerationsIPv6CIDR())
-	}
-
-	if luaSection := cfg.GetLua(); luaSection != nil {
-		if luaConf, ok := luaSection.GetConfig().(*config.LuaConf); ok && luaConf != nil {
-			options.LuaIPv4CIDR = int(luaConf.GetLuaIPv4CIDR())
-			options.LuaIPv6CIDR = int(luaConf.GetLuaIPv6CIDR())
-		}
-	}
-
-	return options
 }
 
 // NewDeterministicHelperFacade creates a helper facade for native plugin ports.
@@ -104,19 +86,9 @@ func (h *deterministicHelperFacade) IsRoutableIP(ip string) bool {
 	return helpers.IsRoutableIP(ip)
 }
 
-// scopingOptions maps Lua/native helper contexts to configured scoping rules.
+// scopingOptions resolves a Lua/native helper context name through the shared ipscoper table.
 func (h *deterministicHelperFacade) scopingOptions(contextName string) helpers.IPScopingOptions {
-	switch contextName {
-	case "rwp", "repeating_wrong_password":
-		return helpers.IPScopingOptions{IPv6CIDR: h.options.RWPIPv6CIDR}
-	case "tolerations":
-		return helpers.IPScopingOptions{IPv6CIDR: h.options.TolerationsIPv6CIDR}
-	default:
-		return helpers.IPScopingOptions{
-			IPv4CIDR: h.options.LuaIPv4CIDR,
-			IPv6CIDR: h.options.LuaIPv6CIDR,
-		}
-	}
+	return h.options.Scoping[ipscoper.ParseScopeContext(contextName)]
 }
 
 // envBool reads a Lua-compatible truthy/falsey environment knob.

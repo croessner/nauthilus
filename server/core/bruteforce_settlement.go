@@ -64,5 +64,17 @@ func (e *authnCandidateExecution) settleBruteForceRequest(ctx context.Context) {
 		return
 	}
 
+	e.enforceDroppedBruteForcePending()
 	e.auth.settleBruteForceRequest(ctx, e.hostEvidenceSnapshot().credential)
+}
+
+// enforceDroppedBruteForcePending runs the ban-hit side effects of a deferred ban hit that no gate decided because
+// another control ended the request first, so the request is reported as having met the ban like before deferral.
+func (e *authnCandidateExecution) enforceDroppedBruteForcePending() {
+	pending := e.auth.takeBruteForcePending()
+	if pending == nil || e.ginCtx == nil {
+		return
+	}
+
+	_, _ = e.auth.enforceBruteForceMatch(e.ginCtx, pending.bm, pending.eval)
 }

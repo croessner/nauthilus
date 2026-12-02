@@ -95,3 +95,14 @@ func AffinityBudgetHoldersRedisKey(budgetKey string) string {
 func AffinityNetworkBudgetRedisKey(prefix string, network string) string {
 	return prefix + definitions.RedisBFAffinityPrefix + "net:{" + network + "}"
 }
+
+// AffinityFactsRedisKey returns the key of the known values of one affinity fact of a login identity. It carries the
+// identity's hash tag, so every fact key of one login lives in one Cluster slot.
+func AffinityFactsRedisKey(prefix string, identity string, fact string) string {
+	return prefix + definitions.RedisBFAffinityPrefix + "facts:{" + identity + "}:" + fact
+}
+
+// AffinityFactBudgetRedisKey returns the key of the pass-through failure budget of one fact value, given as its hash.
+func AffinityFactBudgetRedisKey(prefix string, fact string, valueHash string) string {
+	return prefix + definitions.RedisBFAffinityPrefix + "fact:{" + fact + ":" + valueHash + "}"
+}

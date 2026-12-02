@@ -435,6 +435,14 @@ func builtinFixedBruteForceAndTLSRuleInputs(
 		builtinBooleanRule("standard_brute_force_deny", builtinCheckpointPreAuth, policy.StagePreAuth,
 			authenticate, policy.AuthnFactBruteForceTriggered, true, decision.EffectDeny,
 			"auth.outcome.brute_force_reject", policy.FSMEventMarkerPreAuthDeny, policy.ResponseMarkerFail, bruteForceEffects),
+		// The affinity gate enforces a ban hit that waited for its facts at the decision checkpoint; it presents as
+		// the pre-auth outcome it replaces.
+		builtinBooleanRule("standard_brute_force_error_tempfail", builtinCheckpointDecision, policy.StagePreAuth,
+			authenticate, policy.AuthnFactBruteForceError, true, decision.EffectIndeterminate,
+			"auth.outcome.brute_force_error", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFail, nil),
+		builtinBooleanRule("standard_brute_force_deny", builtinCheckpointDecision, policy.StagePreAuth,
+			authenticate, policy.AuthnFactBruteForceTriggered, true, decision.EffectDeny,
+			"auth.outcome.brute_force_reject", policy.FSMEventMarkerPreAuthDeny, policy.ResponseMarkerFail, bruteForceEffects),
 		builtinBooleanRule("standard_tls_enforcement", builtinCheckpointDecision, policy.StagePreAuth,
 			authenticate, policy.AuthnFactTLSSecure, false, decision.EffectIndeterminate,
 			"auth.outcome.tls_required", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFailNoTLS, tlsEffects),

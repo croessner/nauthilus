@@ -250,7 +250,9 @@ func NewCoordinator(
 			Admission:            admissionPreparationSlot{},
 			Settings:             settingsPreparationSlot{system: system, startup: startup},
 			Application:          decisionservice.NewRuntimeApplicationPreparationSlot(),
-			Validators:           []policyruntime.GenerationValidator{artifactSnapshotGenerationValidator{}},
+			Validators: []policyruntime.GenerationValidator{
+				artifactSnapshotGenerationValidator{}, bruteForceAffinityGenerationValidator{},
+			},
 		},
 	})
 	if err != nil {
