@@ -36,8 +36,6 @@ const (
 	CountSourceBackendFailure = "backend_failure"
 	// CountSourcePreAuthReject is the legacy pre-auth brute-force reject.
 	CountSourcePreAuthReject = "pre_auth_reject"
-	// CountSourceProtectedEndpoint is a failed protected-endpoint authentication.
-	CountSourceProtectedEndpoint = "protected_endpoint"
 	// CountSourcePolicyUpdatePrefix prefixes the Policy brute_force_update obligation with its feature.
 	CountSourcePolicyUpdatePrefix = "policy_update"
 )

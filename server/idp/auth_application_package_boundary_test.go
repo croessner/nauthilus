@@ -171,7 +171,6 @@ func idpForbiddenPolicyCalls() map[string]struct{} {
 		"NewAuthnCandidateApplicationService":                     {},
 		"NewAuthnCandidateApplicationServiceWithInternalProfiles": {},
 		"NewDecisionService":                                      {},
-		"PreproccessAuthRequest":                                  {},
 		"UpdateBruteForceBucketsCounter":                          {},
 	}
 }

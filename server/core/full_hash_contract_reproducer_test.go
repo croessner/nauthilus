@@ -83,8 +83,8 @@ func runFullHashContractRequest(t *testing.T, auth *AuthState, ctx *gin.Context)
 	t.Helper()
 	bindRegisteredAuthnHostServicesForTest(auth)
 
-	if auth.PreproccessAuthRequest(ctx) {
-		t.Fatal("request was rejected during preprocessing")
+	if auth.CheckBruteForce(ctx) {
+		t.Fatal("request was rejected by the brute-force pre-check")
 	}
 
 	execution := &authnCandidateExecution{auth: auth, ginCtx: ctx}

@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -145,29 +144,6 @@ func TestHandleEnvironment_RestoresRequestContextAfterEarlyEnvironmentReturn(t *
 	requireRequestContextsSpanID(t, ctx, auth, requestSpan.SpanContext().SpanID())
 }
 
-func TestPreprocessAuthRequest_RestoresParentAndKeepsChecksAsSiblings(t *testing.T) {
-	auth, ctx, collector := newTraceParentedEnvironmentAuth(t)
-	auth.deps.BackendAuthenticationCache = NewPositiveBackendAuthenticationCache(time.Now)
-
-	requestSpan := attachRequestParentSpan(t, ctx, auth)
-
-	if reject := auth.PreproccessAuthRequest(ctx); reject {
-		t.Fatal("PreproccessAuthRequest() rejected an otherwise valid request")
-	}
-
-	requireRequestContextsSpanID(t, ctx, auth, requestSpan.SpanContext().SpanID())
-	requestSpan.End()
-
-	spans := collector.Spans()
-	preprocessSpan := requireTraceSpan(t, spans, "auth.environment")
-	bruteForceSpan := requireTraceSpan(t, spans, "auth.bruteforce.check")
-
-	requireParentSpanID(t, preprocessSpan, requestSpan.SpanContext().SpanID())
-	requireParentSpanID(t, bruteForceSpan, preprocessSpan.SpanContext().SpanID())
-	requireTraceSpanAbsent(t, spans, "auth.local_cache")
-	requireNoChildStartsAfterParentEnd(t, spans)
-}
-
 func TestPositivePasswordCacheTraceKeepsNestedParents(t *testing.T) {
 	cfg := newCurrentBehaviorConfig(t)
 	cfg.Server.Redis.AccountLocalCache.Enabled = true
@@ -271,17 +247,6 @@ func requireTraceSpan(t *testing.T, spans []sdktrace.ReadOnlySpan, name string) 
 	t.Fatalf("missing span %q; exported spans: %v", name, traceSpanNames(spans))
 
 	return nil
-}
-
-// requireTraceSpanAbsent verifies that work outside the tested boundary did not run.
-func requireTraceSpanAbsent(t *testing.T, spans []sdktrace.ReadOnlySpan, name string) {
-	t.Helper()
-
-	for _, span := range spans {
-		if span.Name() == name {
-			t.Fatalf("unexpected span %q; exported spans: %v", name, traceSpanNames(spans))
-		}
-	}
 }
 
 // requireTraceSpanWithAttributes returns the first exported span matching a name and attributes.

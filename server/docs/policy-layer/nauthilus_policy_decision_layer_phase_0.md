@@ -89,7 +89,7 @@ Current pre-policy behavior remains active as baseline material only:
 
 | Current baseline path | Planned later replacement/removal |
 |---|---|
-| Direct brute-force gate in `PreproccessAuthRequest` / `CheckBruteForce` | Wrapped into `CheckResult` collection in Phase 3, shadow-compared by `standard_auth` in Phase 4, routed through policy-owned obligations in Phase 7 and authoritative default policy in Phase 8, then removed as a direct bypass in Phase 14. |
+| Direct brute-force gate in `PreproccessAuthRequest` / `CheckBruteForce` | Wrapped into `CheckResult` collection in Phase 3, shadow-compared by `standard_auth` in Phase 4, routed through policy-owned obligations in Phase 7 and authoritative default policy in Phase 8, then removed as a direct bypass in Phase 14. The `PreproccessAuthRequest` entry point itself was later removed once only tests still called it; `CheckBruteForce` remains the pre-auth check of the `brute_force` provider. |
 | Current `AuthResultPreAuth*` to `pre_auth_*` FSM mapping | Compared against target markers in Phase 6, then removed when target FSM becomes authoritative in Phase 9 and final cleanup lands in Phase 14. |
 | Current password-result to `password_*` FSM mapping | Compared through the target-FSM adapter in Phase 6 and removed from the policy decision path in Phase 9/14. |
 

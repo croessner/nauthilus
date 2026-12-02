@@ -158,7 +158,6 @@ func frontendIDPForbiddenPolicyCalls() map[string]struct{} {
 		"NewAuthnCandidateApplicationService":                     {},
 		"NewAuthnCandidateApplicationServiceWithInternalProfiles": {},
 		"NewDecisionService":                                      {},
-		"PreproccessAuthRequest":                                  {},
 		"UpdateBruteForceBucketsCounter":                          {},
 	}
 }

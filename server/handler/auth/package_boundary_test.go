@@ -31,7 +31,6 @@ func TestBackchannelHTTPPackageBoundaryForbidsAuthStateAndPolicyRuntimeOwnership
 		"NewAuthStateFromContextWithDeps": {},
 		"NewAuthStateWithSetup":           {},
 		"NewAuthStateWithSetupWithDeps":   {},
-		"PreproccessAuthRequest":          {},
 	}
 	forbiddenImports := []string{
 		"/server/policy/collection",

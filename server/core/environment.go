@@ -783,8 +783,9 @@ func (a *AuthState) resolvePreAuthEnvironmentOutcome(
 	return outcome.current, true
 }
 
+// markEnvironmentRejected records on the request that an environment control rejected it.
 func markEnvironmentRejected(ctx *gin.Context, reject bool) {
-	if reject {
+	if reject && ctx != nil {
 		ctx.Set(definitions.CtxEnvironmentRejectedKey, true)
 	}
 }

@@ -125,7 +125,7 @@ func mfaBackchannelForbiddenAuthorityCall(name string) bool {
 	switch name {
 	case "HandleAuthentication", "HandleEnvironment", "HandlePassword", "NewAuthApplicationService",
 		"NewAuthnCandidateApplicationService", "NewAuthnCandidateApplicationServiceWithInternalProfiles",
-		"NewDecisionService", "PreproccessAuthRequest":
+		"NewDecisionService":
 		return true
 	default:
 		return false

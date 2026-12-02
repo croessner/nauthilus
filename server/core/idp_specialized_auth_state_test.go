@@ -124,7 +124,7 @@ func TestIDPSpecializedAuthStateCannotInvokeAuthenticationOrPolicy(t *testing.T)
 	}
 
 	forbiddenCalls := map[string]struct{}{
-		"HandlePassword": {}, "HandleAuthentication": {}, "PreproccessAuthRequest": {},
+		"HandlePassword": {}, "HandleAuthentication": {},
 		"ApplyConfiguredPreAuthDecision": {}, "ApplyConfiguredPreAuthControl": {}, "Evaluate": {},
 		"AuthOK": {}, "AuthFail": {}, "AuthTempFail": {},
 	}

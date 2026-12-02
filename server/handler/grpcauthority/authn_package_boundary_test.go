@@ -58,7 +58,6 @@ func TestGRPCBackchannelAuthHandlerOwnsOnlyTransportConversion(t *testing.T) {
 		"NewAuthStateFromContextWithDeps": {},
 		"NewAuthStateWithSetup":           {},
 		"NewAuthStateWithSetupWithDeps":   {},
-		"PreproccessAuthRequest":          {},
 	}
 
 	ast.Inspect(parsed, func(node ast.Node) bool {

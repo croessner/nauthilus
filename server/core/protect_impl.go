@@ -20,8 +20,6 @@ import (
 	"net"
 	"strings"
 
-	"github.com/croessner/nauthilus/v4/server/bruteforce"
-
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/errors"
@@ -29,8 +27,9 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ProtectEndpointMiddleware is a Gin middleware that performs authentication and security checks for HTTP requests.
-// It handles client IP extraction, brute force detection, protocol handling, and various authentication environment controls.
+// ProtectEndpointMiddleware is a Gin middleware that performs security checks for HTTP requests to protected endpoints.
+// It handles client IP extraction and the authentication environment controls. Protected endpoints carry no
+// credentials (no-auth), so brute-force protection, which needs a credential check, does not apply to them.
 func ProtectEndpointMiddleware(cfg config.File, logger *slog.Logger) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		guid := ctx.GetString(definitions.CtxGUIDKey) // MiddleWare behind Logger!
@@ -39,10 +38,6 @@ func ProtectEndpointMiddleware(cfg config.File, logger *slog.Logger) gin.Handler
 
 		// Store remote client IP into connection context. It can be used for brute force updates.
 		ctx.Set(definitions.CtxClientIPKey, auth.Request.ClientIP)
-
-		if auth.CheckBruteForce(ctx) && handleProtectedPreAuthBruteForce(ctx, auth) {
-			return
-		}
 
 		if handleProtectedEnvironment(ctx, auth) {
 			return
@@ -109,21 +104,6 @@ func protectedEndpointTrustedClient(ctx *gin.Context, cfg config.File, logger *s
 	}
 
 	return clientIP, clientPort
-}
-
-// handleProtectedPreAuthBruteForce defers an admitted request to generation-owned selection.
-func handleProtectedPreAuthBruteForce(ctx *gin.Context, auth *AuthState) bool {
-	if authnCandidateRuntimeOwnsPolicy(ctx) {
-		return false
-	}
-
-	auth.markEnvironmentRejected(ctx)
-	auth.updateBruteForceBucketsCounter(ctx, "", bruteforce.CountSourceProtectedEndpoint)
-
-	auth.AuthFail(ctx)
-	ctx.Abort()
-
-	return true
 }
 
 // handleProtectedEnvironment turns environment decisions into HTTP responses.

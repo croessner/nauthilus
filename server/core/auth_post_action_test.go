@@ -23,15 +23,22 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func TestAuthStateMarkEnvironmentRejected_SetsGinContext(t *testing.T) {
+func TestMarkEnvironmentRejected_SetsGinContext(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 
-	auth := &AuthState{}
-	auth.markEnvironmentRejected(ctx)
+	markEnvironmentRejected(ctx, false)
+
+	if ctx.GetBool(definitions.CtxEnvironmentRejectedKey) {
+		t.Fatal("a non-rejecting outcome set the environment_rejected context flag")
+	}
+
+	markEnvironmentRejected(ctx, true)
 
 	if !ctx.GetBool(definitions.CtxEnvironmentRejectedKey) {
 		t.Fatal("expected environment_rejected context flag to be set")
 	}
+
+	markEnvironmentRejected(nil, true)
 }

@@ -271,9 +271,6 @@ type State interface {
 	// GetLogger returns the injected logger for this state.
 	GetLogger() *slog.Logger
 
-	// PreproccessAuthRequest preprocesses the authentication request and determines if it should be rejected.
-	PreproccessAuthRequest(ctx *gin.Context) bool
-
 	// UpdateBruteForceBucketsCounter increments counters to track brute-force attack attempts for the associated client IP.
 	UpdateBruteForceBucketsCounter(ctx *gin.Context)
 
@@ -2823,14 +2820,6 @@ func (a *AuthState) GetAccountField() string {
 	return a.Runtime.AccountField
 }
 
-func (a *AuthState) markEnvironmentRejected(ctx *gin.Context) {
-	if ctx == nil {
-		return
-	}
-
-	ctx.Set(definitions.CtxEnvironmentRejectedKey, true)
-}
-
 // HaveMonitoringFlag checks if the provided flag exists in the MonitoringFlags slice of the AuthState object.
 // It iterates over the MonitoringFlags slice and returns true if the flag is found, otherwise it returns false.
 func (a *AuthState) HaveMonitoringFlag(flag definitions.Monitoring) bool {
@@ -4081,58 +4070,6 @@ func (a *AuthState) getFromLocalCache(ctx *gin.Context, accept func(definitions.
 	lcSpan.SetAttributes(attribute.Bool("hit", false))
 
 	return false
-}
-
-// PreproccessAuthRequest runs request-local brute-force controls before environment and backend authentication.
-// If a brute-force attack is rejected, it returns true. Configured policy controls may let processing continue.
-func (a *AuthState) PreproccessAuthRequest(ctx *gin.Context) (reject bool) {
-	tr := monittrace.New("nauthilus/auth")
-	pctx, pspan := tr.Start(ctx.Request.Context(), "auth.environment",
-		attribute.String("service", a.Request.Service),
-		attribute.String("username", a.Request.Username),
-	)
-
-	requestScope := a.scopeRequestContext(pctx, ctx)
-
-	defer requestScope.Restore()
-	defer pspan.End()
-
-	if a.CheckBruteForce(ctx) {
-		return a.handlePreAuthBruteForce(ctx, pspan)
-	}
-
-	return false
-}
-
-// handlePreAuthBruteForce records a blocked request for generation-owned selection.
-func (a *AuthState) handlePreAuthBruteForce(ctx *gin.Context, span trace.Span) bool {
-	span.SetAttributes(attribute.Bool("bruteforce.blocked", true))
-
-	if authnCandidateRuntimeOwnsPolicy(ctx) {
-		span.SetAttributes(attribute.Bool("policy_continue", true))
-
-		return false
-	}
-
-	a.rejectDefaultPreAuthBruteForce(ctx, span)
-
-	return true
-}
-
-// rejectDefaultPreAuthBruteForce performs the legacy rejection side effects.
-func (a *AuthState) rejectDefaultPreAuthBruteForce(ctx *gin.Context, span trace.Span) {
-	if a.Runtime.BruteForceError {
-		a.recordTempFailCause(authTempFailCause{reason: tempFailReasonBruteForce})
-		a.AuthTempFail(ctx, definitions.TempFailDefault)
-
-		return
-	}
-	a.markEnvironmentRejected(ctx)
-	a.updateBruteForceBucketsCounter(ctx, "", bruteforce.CountSourcePreAuthReject)
-
-	a.AuthFail(ctx)
-
-	span.SetAttributes(attribute.Bool("reject", true))
 }
 
 // ApplyCredentials applies non-empty credential fields to the AuthState.
