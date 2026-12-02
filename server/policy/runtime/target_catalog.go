@@ -1778,7 +1778,9 @@ func resolveProviderInstanceDependencies(
 	return dependencies, nil
 }
 
-// compileProviderLevels projects one acyclic provider graph into deterministic dependency levels.
+// compileProviderLevels projects one acyclic provider graph into deterministic dependency levels. Instances within
+// one level keep their declaration order, so authored plan order is the tie-breaker for otherwise unordered
+// providers. It returns nil when the graph contains a cycle.
 func compileProviderLevels(
 	instances []CompiledProviderInstance,
 ) [][]string {
@@ -1798,19 +1800,11 @@ func compileProviderLevels(
 	processed := 0
 
 	for processed < len(instances) {
-		level := make([]string, 0)
-
-		for providerID, count := range remaining {
-			if count == 0 {
-				level = append(level, providerID)
-			}
-		}
-
+		level := readyProviderLevel(instances, remaining)
 		if len(level) == 0 {
 			return nil
 		}
 
-		sort.Strings(level)
 		levels = append(levels, level)
 
 		for _, providerID := range level {
@@ -1825,6 +1819,20 @@ func compileProviderLevels(
 	}
 
 	return levels
+}
+
+// readyProviderLevel returns the not yet levelled instances whose dependencies are all levelled, in declaration
+// order.
+func readyProviderLevel(instances []CompiledProviderInstance, remaining map[string]int) []string {
+	level := make([]string, 0)
+
+	for _, instance := range instances {
+		if count, pending := remaining[instance.Name()]; pending && count == 0 {
+			level = append(level, instance.Name())
+		}
+	}
+
+	return level
 }
 
 // validateProviderContinuationSafety proves omitted output cannot satisfy an unconditional requirement.

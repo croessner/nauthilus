@@ -126,6 +126,10 @@ func TestAuthnCheckpointSessionUsesExactOperationPlans(t *testing.T) {
 						t.Fatalf("checkpoint providers = %v, want %v", got, test.wantProviders)
 					}
 
+					if got := executedCheckpointProviderPlans(t, session, test.want); !reflect.DeepEqual(got, test.wantProviders) {
+						t.Fatalf("executed checkpoint providers = %v, want %v", got, test.wantProviders)
+					}
+
 					return nil
 				},
 			)
@@ -240,8 +244,36 @@ func TestAuthnObserveCheckpointRecordsComparisonWithoutEffects(t *testing.T) {
 	}
 }
 
+// executedCheckpointProviderPlans walks every checkpoint through the host scheduler and returns the provider uses in
+// the order the scheduler handed them to the host.
+func executedCheckpointProviderPlans(t *testing.T, session DecisionSession, checkpoints []string) [][]string {
+	t.Helper()
+
+	result := make([][]string, 0, len(checkpoints))
+	for _, name := range checkpoints {
+		_, executed := evaluateAuthnCheckpointSchedule(t, session, name)
+		result = append(result, executed)
+	}
+
+	return result
+}
+
 // evaluateAuthnCheckpoint runs one empty-fact checkpoint through an admitted session.
 func evaluateAuthnCheckpoint(t *testing.T, session DecisionSession, name string) decision.DecisionResponse {
+	t.Helper()
+
+	response, _ := evaluateAuthnCheckpointSchedule(t, session, name)
+
+	return response
+}
+
+// evaluateAuthnCheckpointSchedule runs one empty-fact checkpoint and also returns the provider uses in the order the
+// host scheduler returned them.
+func evaluateAuthnCheckpointSchedule(
+	t *testing.T,
+	session DecisionSession,
+	name string,
+) (decision.DecisionResponse, []string) {
 	t.Helper()
 
 	facts, err := decision.NewFactSet(nil)
@@ -249,29 +281,7 @@ func evaluateAuthnCheckpoint(t *testing.T, session DecisionSession, name string)
 		t.Fatalf("NewFactSet() error = %v", err)
 	}
 
-	if scheduler, ok := session.(AuthnHostExecutionSession); ok {
-		for {
-			directive, found, scheduleErr := scheduler.NextAuthnHostProvider(AuthnHostScheduleInput{
-				Facts: facts, Checkpoint: name,
-			})
-			if scheduleErr != nil {
-				t.Fatalf("NextAuthnHostProvider(%q) error = %v", name, scheduleErr)
-			}
-
-			if !found {
-				break
-			}
-
-			if directive.Disposition() == AuthnHostDispositionRun {
-				recordErr := scheduler.RecordAuthnHostProvider(AuthnHostReceipt{
-					Checkpoint: name, Instance: directive.Instance().Name(), State: AuthnHostReceiptCompleted,
-				})
-				if recordErr != nil {
-					t.Fatalf("RecordAuthnHostProvider(%q) error = %v", name, recordErr)
-				}
-			}
-		}
-	}
+	executed := walkAuthnHostSchedule(t, session, name, facts)
 
 	checkpoint, err := decision.NewCheckpoint(name, facts)
 	if err != nil {
@@ -283,7 +293,46 @@ func evaluateAuthnCheckpoint(t *testing.T, session DecisionSession, name string)
 		t.Fatalf("DecisionSession.Evaluate(%q) error = %v", name, err)
 	}
 
-	return response
+	return response, executed
+}
+
+// walkAuthnHostSchedule drains the host schedule of one checkpoint, completes every run directive, and returns the
+// provider uses in directive order. Sessions without a host scheduler yield no providers.
+func walkAuthnHostSchedule(t *testing.T, session DecisionSession, name string, facts decision.FactSet) []string {
+	t.Helper()
+
+	scheduler, ok := session.(AuthnHostExecutionSession)
+	if !ok {
+		return nil
+	}
+
+	executed := make([]string, 0)
+
+	for {
+		directive, found, scheduleErr := scheduler.NextAuthnHostProvider(AuthnHostScheduleInput{
+			Facts: facts, Checkpoint: name,
+		})
+		if scheduleErr != nil {
+			t.Fatalf("NextAuthnHostProvider(%q) error = %v", name, scheduleErr)
+		}
+
+		if !found {
+			return executed
+		}
+
+		executed = append(executed, directive.Instance().Use())
+
+		if directive.Disposition() != AuthnHostDispositionRun {
+			continue
+		}
+
+		recordErr := scheduler.RecordAuthnHostProvider(AuthnHostReceipt{
+			Checkpoint: name, Instance: directive.Instance().Name(), State: AuthnHostReceiptCompleted,
+		})
+		if recordErr != nil {
+			t.Fatalf("RecordAuthnHostProvider(%q) error = %v", name, recordErr)
+		}
+	}
 }
 
 // evaluateAuthnRuntimeCheckpoint executes one internal authn checkpoint for report evidence.

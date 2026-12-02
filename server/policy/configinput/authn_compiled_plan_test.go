@@ -295,6 +295,56 @@ func TestPolicyCompiledPlanOrdersEveryAuthnCheckpointDeterministically(t *testin
 	}
 }
 
+func TestPolicyCompiledPlanSchedulesUnorderedProvidersInDeclarationOrder(t *testing.T) {
+	document := decodePolicy(t, `policy:
+  namespaces:
+    authn:
+      domain_plans:
+        migrated:
+          checkpoints:
+            pre_auth:
+              providers:
+                - {name: tls_encryption, use: authn/builtin/tls_encryption}
+                - {name: relay_domains, use: authn/builtin/relay_domains}
+                - {name: rbl, use: authn/builtin/rbl}
+  targets:
+    - namespace: authn
+      action: authenticate
+      schema: authn/authenticate/v1
+      domain_plan: authn/migrated
+`)
+
+	input, err := Normalize(context.Background(), document)
+	requireNoError(t, err)
+
+	catalog, err := input.Compile(context.Background(), testAcceptanceCapability{})
+	requireNoError(t, err)
+
+	authenticate := lookupCompiledTarget(t, catalog, policy.AuthnNamespace, string(policy.OperationAuthenticate))
+
+	preAuth, ok := authenticate.DomainPlan().Checkpoint("pre_auth")
+	if !ok {
+		t.Fatal("configured pre_auth checkpoint is missing")
+	}
+
+	want := []string{"tls_encryption", "relay_domains", "rbl"}
+	if got := scheduledProviderInstanceNames(preAuth); !slices.Equal(got, want) {
+		t.Fatalf("pre_auth scheduled providers = %v, want declaration order %v", got, want)
+	}
+}
+
+// scheduledProviderInstanceNames returns the instance names in the order the host scheduler walks them.
+func scheduledProviderInstanceNames(checkpoint policyruntime.CompiledCheckpoint) []string {
+	names := make([]string, 0, checkpoint.ScheduledProviderInstanceCount())
+
+	for index := range checkpoint.ScheduledProviderInstanceCount() {
+		instance, _ := checkpoint.ScheduledProviderInstance(index)
+		names = append(names, instance.Name())
+	}
+
+	return names
+}
+
 func TestPolicyCompiledPlanFiltersSharedAuthnPlanProvidersByTargetAction(t *testing.T) {
 	document := decodePolicy(t, sharedAuthnPlanFixture)
 

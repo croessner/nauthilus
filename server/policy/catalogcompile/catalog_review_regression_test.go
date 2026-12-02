@@ -236,7 +236,23 @@ func assertBuiltinAuthnPlanSchedule(t *testing.T, expectation authnPlanScheduleE
 		if checkpoint.Name() != want.name || !reflect.DeepEqual(checkpoint.ProviderIDs(), want.providers) {
 			t.Fatalf("checkpoint %d = %s/%v, want %s/%v", index, checkpoint.Name(), checkpoint.ProviderIDs(), want.name, want.providers)
 		}
+
+		if got := scheduledProviderUses(checkpoint); !reflect.DeepEqual(got, want.providers) {
+			t.Fatalf("checkpoint %s scheduled providers = %v, want %v", want.name, got, want.providers)
+		}
 	}
+}
+
+// scheduledProviderUses returns the provider uses in the order the host scheduler walks one checkpoint.
+func scheduledProviderUses(checkpoint policyruntime.CompiledCheckpoint) []string {
+	uses := make([]string, 0, checkpoint.ScheduledProviderInstanceCount())
+
+	for index := range checkpoint.ScheduledProviderInstanceCount() {
+		instance, _ := checkpoint.ScheduledProviderInstance(index)
+		uses = append(uses, instance.Use())
+	}
+
+	return uses
 }
 
 func TestBuiltinAuthnCatalogAllowsAdditionalConfiguredEffectsAndProviders(t *testing.T) {
