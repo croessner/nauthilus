@@ -26,6 +26,7 @@ type ProviderFactOutputInput struct {
 	ID           string
 	Category     decision.FactCategory
 	Kind         decision.ValueKind
+	Provenance   FactProvenance
 	MaxLength    int
 	MaxItems     int
 	MaxBytes     int
@@ -37,6 +38,7 @@ type ProviderFactOutput struct {
 	id           string
 	category     decision.FactCategory
 	kind         decision.ValueKind
+	provenance   FactProvenance
 	maxLength    int
 	maxItems     int
 	maxBytes     int
@@ -51,6 +53,10 @@ func NewProviderFactOutput(input ProviderFactOutputInput) (ProviderFactOutput, e
 			input.ID,
 			"must declare a canonical fact identity, category, and value kind",
 		)
+	}
+
+	if err := validateFactProvenance("provider.outputs."+input.ID+".provenance", input.ID, input.Provenance); err != nil {
+		return ProviderFactOutput{}, err
 	}
 
 	if err := validateFactBounds(FactSchemaInput{
@@ -78,6 +84,7 @@ func NewProviderFactOutput(input ProviderFactOutputInput) (ProviderFactOutput, e
 		id:           input.ID,
 		category:     input.Category,
 		kind:         input.Kind,
+		provenance:   input.Provenance,
 		maxLength:    input.MaxLength,
 		maxItems:     input.MaxItems,
 		maxBytes:     input.MaxBytes,
@@ -115,6 +122,11 @@ func (o ProviderFactOutput) Kind() decision.ValueKind {
 	return o.kind
 }
 
+// Provenance returns the descriptor-declared provenance carried into the projected schema fact.
+func (o ProviderFactOutput) Provenance() FactProvenance {
+	return o.provenance
+}
+
 // MaxLength returns the configured string or string-member bound.
 func (o ProviderFactOutput) MaxLength() int {
 	return o.maxLength
@@ -137,6 +149,7 @@ func (o ProviderFactOutput) input() ProviderFactOutputInput {
 		ID:           o.id,
 		Category:     o.category,
 		Kind:         o.kind,
+		Provenance:   o.provenance,
 		MaxLength:    o.maxLength,
 		MaxItems:     o.maxItems,
 		MaxBytes:     o.maxBytes,

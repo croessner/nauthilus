@@ -19,12 +19,13 @@ import (
 
 // LuaProviderOutput is one schema-owned typed output available to generic Lua preparation.
 type LuaProviderOutput struct {
-	ID        string
-	Category  decision.FactCategory
-	Kind      decision.ValueKind
-	MaxLength int
-	MaxItems  int
-	MaxBytes  int
+	ID         string
+	Category   decision.FactCategory
+	Kind       decision.ValueKind
+	Provenance registry.FactProvenance
+	MaxLength  int
+	MaxItems   int
+	MaxBytes   int
 }
 
 // CanonicalProviderID maps an authored provider key to its internal host-owned identity.
@@ -168,7 +169,7 @@ func (n *policyNormalizer) projectProviderOutput(
 
 		candidate := newLuaProviderOutput(fact)
 		if index > 0 && candidate != projected {
-			return LuaProviderOutput{}, atPath(path, fmt.Errorf("must have one identical category, kind, and bounds across every exact target schema"))
+			return LuaProviderOutput{}, atPath(path, fmt.Errorf("must have one identical category, kind, provenance, and bounds across every exact target schema"))
 		}
 
 		projected = candidate
@@ -211,12 +212,13 @@ func (n *policyNormalizer) configuredTargetFact(
 // newLuaProviderOutput owns one static schema shape without its target-specific source list.
 func newLuaProviderOutput(fact policyconfig.StaticFactSchemaConfig) LuaProviderOutput {
 	return LuaProviderOutput{
-		ID:        fact.Attribute,
-		Category:  decision.FactCategory(fact.Category),
-		Kind:      decision.ValueKind(fact.Type),
-		MaxLength: fact.MaxLength,
-		MaxItems:  fact.MaxItems,
-		MaxBytes:  fact.MaxBytes,
+		ID:         fact.Attribute,
+		Category:   decision.FactCategory(fact.Category),
+		Kind:       decision.ValueKind(fact.Type),
+		Provenance: registry.FactProvenance(fact.Provenance),
+		MaxLength:  fact.MaxLength,
+		MaxItems:   fact.MaxItems,
+		MaxBytes:   fact.MaxBytes,
 	}
 }
 
@@ -225,7 +227,7 @@ func registryProviderOutputs(outputs []LuaProviderOutput) ([]registry.ProviderFa
 	result := make([]registry.ProviderFactOutput, 0, len(outputs))
 	for _, output := range outputs {
 		projected, err := registry.NewProviderFactOutput(registry.ProviderFactOutputInput{
-			ID: output.ID, Category: output.Category, Kind: output.Kind,
+			ID: output.ID, Category: output.Category, Kind: output.Kind, Provenance: output.Provenance,
 			MaxLength: output.MaxLength, MaxItems: output.MaxItems, MaxBytes: output.MaxBytes,
 		})
 		if err != nil {

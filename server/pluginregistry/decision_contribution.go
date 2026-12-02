@@ -257,21 +257,22 @@ func nativeDecisionFactOutputs(
 	moduleName string,
 	descriptors []pluginapi.DecisionFactOutputDescriptor,
 ) ([]policyregistry.ProviderFactOutput, error) {
-	outputs := make([]policyregistry.ProviderFactOutput, 0, len(descriptors))
-	for _, descriptor := range descriptors {
-		recordSchema, err := ProjectDecisionRecordSchema(descriptor.RecordSchema)
-		if err != nil {
-			return nil, err
-		}
+	capabilities, err := ProjectDecisionFactOutputCapabilities(descriptors)
+	if err != nil {
+		return nil, err
+	}
 
+	outputs := make([]policyregistry.ProviderFactOutput, 0, len(capabilities))
+	for _, capability := range capabilities {
 		output, err := policyregistry.NewProviderFactOutput(policyregistry.ProviderFactOutputInput{
-			RecordSchema: recordSchema,
-			ID:           nativeDecisionFactPrefix(moduleName) + descriptor.Name,
-			Category:     decision.FactCategory(descriptor.Category),
-			Kind:         decision.ValueKind(descriptor.Kind),
-			MaxLength:    descriptor.MaxLength,
-			MaxItems:     descriptor.MaxItems,
-			MaxBytes:     descriptor.MaxBytes,
+			RecordSchema: capability.RecordSchema,
+			ID:           nativeDecisionFactPrefix(moduleName) + capability.Name,
+			Category:     capability.Category,
+			Kind:         capability.Kind,
+			Provenance:   capability.Provenance,
+			MaxLength:    capability.MaxLength,
+			MaxItems:     capability.MaxItems,
+			MaxBytes:     capability.MaxBytes,
 		})
 		if err != nil {
 			return nil, err

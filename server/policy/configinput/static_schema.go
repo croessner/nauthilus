@@ -107,7 +107,8 @@ func normalizeStaticFacts(
 			ID: configuredFact.Attribute, AllowedSources: sources,
 			RecordSchema: recordSchema,
 			Category:     decision.FactCategory(configuredFact.Category), Kind: decision.ValueKind(configuredFact.Type),
-			MaxLength: configuredFact.MaxLength, MaxItems: configuredFact.MaxItems, MaxBytes: configuredFact.MaxBytes,
+			Provenance: registry.FactProvenance(configuredFact.Provenance),
+			MaxLength:  configuredFact.MaxLength, MaxItems: configuredFact.MaxItems, MaxBytes: configuredFact.MaxBytes,
 			Required: configuredFact.Required,
 		})
 		if err != nil {

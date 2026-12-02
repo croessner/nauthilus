@@ -55,6 +55,21 @@ func TestPolicyStaticSchemaValidationPaths(t *testing.T) {
                     max_length: 64`,
 			path: "policy.namespaces.delivery.schema_contributions.static.sign-message-instance.versions.v1.facts[0].allowed_sources[0]",
 		},
+		{
+			name: "fact provenance",
+			schema: `static:
+          sign-message-instance:
+            versions:
+              v1:
+                facts:
+                  - attribute: input.message
+                    category: resource
+                    type: string
+                    provenance: client_observed
+                    allowed_sources: [caller]
+                    max_length: 64`,
+			path: "policy.namespaces.delivery.schema_contributions.static.sign-message-instance.versions.v1.facts[0].provenance",
+		},
 	}
 
 	for _, test := range tests {

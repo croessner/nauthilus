@@ -38,6 +38,7 @@ type FactSchemaInput struct {
 	RecordSchema   *RecordSchema
 	Category       decision.FactCategory
 	Kind           decision.ValueKind
+	Provenance     FactProvenance
 	MaxLength      int
 	MaxItems       int
 	MaxBytes       int
@@ -51,6 +52,7 @@ type FactSchema struct {
 	recordSchema   *RecordSchema
 	category       decision.FactCategory
 	kind           decision.ValueKind
+	provenance     FactProvenance
 	maxLength      int
 	maxItems       int
 	maxBytes       int
@@ -78,6 +80,10 @@ func NewFactSchema(input FactSchemaInput) (FactSchema, error) {
 	}
 
 	if err := validateFactSources(input.ID, input.AllowedSources); err != nil {
+		return FactSchema{}, err
+	}
+
+	if err := validateFactProvenance("schema.facts."+input.ID+".provenance", input.ID, input.Provenance); err != nil {
 		return FactSchema{}, err
 	}
 
@@ -112,6 +118,7 @@ func NewFactSchema(input FactSchemaInput) (FactSchema, error) {
 		recordSchema:   recordSchema,
 		category:       input.Category,
 		kind:           input.Kind,
+		provenance:     input.Provenance,
 		maxLength:      input.MaxLength,
 		maxItems:       input.MaxItems,
 		maxBytes:       input.MaxBytes,
@@ -142,6 +149,11 @@ func (f FactSchema) Category() decision.FactCategory {
 // Kind returns the required strict value kind.
 func (f FactSchema) Kind() decision.ValueKind {
 	return f.kind
+}
+
+// Provenance returns the declared provenance; FactProvenanceUnspecified means the declaration made no claim.
+func (f FactSchema) Provenance() FactProvenance {
+	return f.provenance
 }
 
 // MaxLength returns the configured text or text-member limit.
@@ -182,7 +194,8 @@ func (f FactSchema) clone() FactSchema {
 
 // valid reports whether the fact schema satisfies its constructor invariant.
 func (f FactSchema) valid() bool {
-	if !identifier.Fact(f.id) || !f.category.IsValid() || !f.kind.IsValid() || len(f.allowedSources) == 0 {
+	if !identifier.Fact(f.id) || !f.category.IsValid() || !f.kind.IsValid() || !f.provenance.IsValid() ||
+		len(f.allowedSources) == 0 {
 		return false
 	}
 

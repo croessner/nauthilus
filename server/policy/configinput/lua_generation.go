@@ -469,7 +469,7 @@ func configuredFactDescriptor(
 		}
 
 		outputs = append(outputs, luaprovider.FactOutputDescriptor{
-			Name: local, Category: output.Category(), Kind: output.Kind(),
+			Name: local, Category: output.Category(), Kind: output.Kind(), Provenance: output.Provenance(),
 			MaxLength: output.MaxLength(), MaxItems: output.MaxItems(), MaxBytes: output.MaxBytes(),
 		})
 	}

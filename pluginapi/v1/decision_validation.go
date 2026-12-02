@@ -183,6 +183,10 @@ func validateDecisionFactOutputs(outputs []DecisionFactOutputDescriptor) error {
 			return invalidDecisionContract("fact outputs", "contains an invalid local name, category, or kind")
 		}
 
+		if !output.Provenance.IsValid() {
+			return invalidDecisionContract("fact outputs", "contains an unknown provenance")
+		}
+
 		if !validDecisionValueBounds(output.Kind, output.MaxLength, output.MaxItems, output.MaxBytes) {
 			return invalidDecisionContract("fact outputs", "contains bounds incompatible with its value kind")
 		}

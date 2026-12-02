@@ -122,19 +122,24 @@ type geoIPDecisionOutputSpec struct {
 	kind pluginapi.DecisionValueKind
 }
 
-// geoIPDecisionFactOutputs returns the exact public generic fact vocabulary.
-func geoIPDecisionFactOutputs() []pluginapi.DecisionFactOutputDescriptor {
+// geoIPDecisionFactOutputs returns the exact public generic fact vocabulary with one binding-wide provenance.
+func geoIPDecisionFactOutputs(provenance pluginapi.FactProvenance) []pluginapi.DecisionFactOutputDescriptor {
 	specifications := geoIPDecisionOutputSpecifications()
 	outputs := make([]pluginapi.DecisionFactOutputDescriptor, 0, len(specifications))
 
 	for _, specification := range specifications {
-		outputs = append(outputs, geoIPDecisionFactOutputDescriptor(specification))
+		outputs = append(outputs, geoIPDecisionFactOutputDescriptor(specification, provenance))
 	}
 
 	return outputs
 }
 
 // geoIPDecisionOutputSpecifications defines each local output once for lookup and descriptor construction.
+//
+// Provenance review: every output is a pure function of the looked-up address and the server's own GeoIP, ASN, and
+// privacy databases. lookup_state, data_age_seconds, data_stale, and privacy_data_* describe server-side database
+// state; ip echoes the input address; all other outputs are database lookups keyed by that address. No output carries
+// client-supplied text, so all outputs share the provenance of the binding input and none is an exception.
 func geoIPDecisionOutputSpecifications() []geoIPDecisionOutputSpec {
 	return []geoIPDecisionOutputSpec{
 		{name: factLookupState, kind: pluginapi.DecisionValueKindString},
@@ -171,12 +176,16 @@ func geoIPDecisionOutputSpecifications() []geoIPDecisionOutputSpec {
 	}
 }
 
-// geoIPDecisionFactOutputDescriptor applies the declared bounds for one output kind.
-func geoIPDecisionFactOutputDescriptor(specification geoIPDecisionOutputSpec) pluginapi.DecisionFactOutputDescriptor {
+// geoIPDecisionFactOutputDescriptor applies the declared bounds and provenance for one output kind.
+func geoIPDecisionFactOutputDescriptor(
+	specification geoIPDecisionOutputSpec,
+	provenance pluginapi.FactProvenance,
+) pluginapi.DecisionFactOutputDescriptor {
 	descriptor := pluginapi.DecisionFactOutputDescriptor{
-		Name:     specification.name,
-		Category: pluginapi.DecisionFactCategoryEnvironment,
-		Kind:     specification.kind,
+		Name:       specification.name,
+		Category:   pluginapi.DecisionFactCategoryEnvironment,
+		Kind:       specification.kind,
+		Provenance: provenance,
 	}
 
 	switch specification.kind {

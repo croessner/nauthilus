@@ -29,6 +29,24 @@ type rawDecisionInput struct {
 	Category pluginapi.DecisionFactCategory `mapstructure:"category"`
 }
 
+// geoIPServerObservedInputFact is the host-normalized client address of an authn request: the client address the
+// calling service observed, or the transport peer. Brute-force protection already keys on this address, and the end
+// user cannot choose it through request fields such as the user agent or a header.
+const geoIPServerObservedInputFact = "nauthilus.request.client.ip"
+
+// outputProvenance returns the provenance the plugin can vouch for on scalar lookup outputs of this input.
+//
+// Lookups inherit the provenance of the address they are keyed by. The plugin can vouch only for the host-resolved
+// client address; any other input fact may come from a Lua or plugin source, or a request field, whose provenance the
+// plugin cannot see, so those outputs make no claim. Record bindings make no claim for the same reason.
+func (i rawDecisionInput) outputProvenance() pluginapi.FactProvenance {
+	if i.Records == nil && i.Fact == geoIPServerObservedInputFact {
+		return pluginapi.FactProvenanceServerObserved
+	}
+
+	return pluginapi.FactProvenanceUnspecified
+}
+
 // decisionBinding owns exact immutable registration metadata independently of lifecycle reloads.
 type decisionBinding struct {
 	descriptor pluginapi.DecisionFactProviderDescriptor
@@ -79,7 +97,7 @@ func compileDecisionBinding(raw rawDecisionBinding) (decisionBinding, error) {
 
 	descriptor := pluginapi.DecisionFactProviderDescriptor{
 		Name: raw.Component, Timeout: pluginapi.MaximumDecisionFactProviderTimeout,
-		Outputs: geoIPDecisionFactOutputs(),
+		Outputs: geoIPDecisionFactOutputs(raw.Input.outputProvenance()),
 		Inputs:  []pluginapi.DecisionFactInputDescriptor{{ID: raw.Input.Fact, Category: raw.Input.Category, Kind: pluginapi.DecisionValueKindString}},
 	}
 	if err := compileDecisionInputOutput(raw, &descriptor); err != nil {

@@ -24,6 +24,7 @@ type AuthnLuaFactDeclarationInput struct {
 	Actions      []string
 	Category     decision.FactCategory
 	Kind         decision.ValueKind
+	Provenance   FactProvenance
 	DeclaredType AttributeType
 }
 
@@ -36,6 +37,7 @@ type AuthnLuaFactDeclaration struct {
 	actions      []policy.Operation
 	category     decision.FactCategory
 	kind         decision.ValueKind
+	provenance   FactProvenance
 	declaredType AttributeType
 }
 
@@ -66,7 +68,7 @@ func NewAuthnLuaFactDeclaration(input AuthnLuaFactDeclarationInput) (AuthnLuaFac
 		return AuthnLuaFactDeclaration{}, fmt.Errorf("invalid authn Lua fact identity %q", input.ID)
 	}
 
-	if _, err = NewFactSchema(authnLuaFactSchemaInput(input.ID, input.Category, input.Kind)); err != nil {
+	if _, err = NewFactSchema(authnLuaFactSchemaInput(input.ID, input.Category, input.Kind, input.Provenance)); err != nil {
 		return AuthnLuaFactDeclaration{}, err
 	}
 
@@ -77,7 +79,8 @@ func NewAuthnLuaFactDeclaration(input AuthnLuaFactDeclarationInput) (AuthnLuaFac
 
 	return AuthnLuaFactDeclaration{
 		details: details, id: input.ID, description: input.Description, stage: stage,
-		actions: actions, category: input.Category, kind: input.Kind, declaredType: declaredType,
+		actions: actions, category: input.Category, kind: input.Kind, provenance: input.Provenance,
+		declaredType: declaredType,
 	}, nil
 }
 
@@ -109,6 +112,11 @@ func (d AuthnLuaFactDeclaration) Category() decision.FactCategory {
 // Kind returns the strict Decision Service value kind.
 func (d AuthnLuaFactDeclaration) Kind() decision.ValueKind {
 	return d.kind
+}
+
+// Provenance returns the declared fact provenance; unspecified means the script made no claim.
+func (d AuthnLuaFactDeclaration) Provenance() FactProvenance {
+	return d.provenance
 }
 
 // DeclaredType retains the Lua emission type when multiple types share one Decision value kind.
@@ -157,7 +165,8 @@ func collectAuthnLuaFactDeclaration(
 	rebuilt, err := NewAuthnLuaFactDeclaration(AuthnLuaFactDeclarationInput{
 		Details: declaration.Details(), ID: declaration.ID(), Description: declaration.Description(),
 		Stage: string(declaration.Stage()), Actions: operationStrings(declaration.Actions()),
-		Category: declaration.Category(), Kind: declaration.Kind(), DeclaredType: declaration.DeclaredType(),
+		Category: declaration.Category(), Kind: declaration.Kind(), Provenance: declaration.Provenance(),
+		DeclaredType: declaration.DeclaredType(),
 	})
 	if err != nil {
 		return err
@@ -191,7 +200,7 @@ func collectAuthnLuaFactDeclaration(
 // authnLuaFactSchemas builds the attribute fact of one declaration plus the facts of its public response details,
 // which the host emits beside the attribute and configured rules may select as attribute_detail response messages.
 func authnLuaFactSchemas(declaration AuthnLuaFactDeclaration) ([]FactSchema, error) {
-	attribute := authnLuaFactSchemaInput(declaration.ID(), declaration.Category(), declaration.Kind())
+	attribute := authnLuaFactSchemaInput(declaration.ID(), declaration.Category(), declaration.Kind(), declaration.Provenance())
 	inputs := append([]FactSchemaInput{attribute}, authnResponseDetailFactSchemaInputs(attribute, declaration.Details())...)
 	facts := make([]FactSchema, 0, len(inputs))
 
@@ -207,9 +216,17 @@ func authnLuaFactSchemas(declaration AuthnLuaFactDeclaration) ([]FactSchema, err
 	return facts, nil
 }
 
-// authnLuaFactSchemaInput applies finite code-owned bounds to registry-script facts.
-func authnLuaFactSchemaInput(id string, category decision.FactCategory, kind decision.ValueKind) FactSchemaInput {
-	return builtinAuthnFactSchemaInput(id, category, kind, decision.FactSourceLua)
+// authnLuaFactSchemaInput applies finite code-owned bounds and the declared provenance to registry-script facts.
+func authnLuaFactSchemaInput(
+	id string,
+	category decision.FactCategory,
+	kind decision.ValueKind,
+	provenance FactProvenance,
+) FactSchemaInput {
+	input := builtinAuthnFactSchemaInput(id, category, kind, decision.FactSourceLua)
+	input.Provenance = provenance
+
+	return input
 }
 
 // authnLuaFactActions owns the closed operation list and applies the documented authenticate default.

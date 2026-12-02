@@ -347,6 +347,10 @@ func assertNoAuthorityFields(t *testing.T, contractType reflect.Type) {
 
 	for index := range contractType.NumField() {
 		field := contractType.Field(index)
+		if declaredFactProvenanceField(contractType, field) {
+			continue
+		}
+
 		name := strings.ToLower(field.Name)
 
 		for _, forbidden := range []string{
@@ -359,6 +363,12 @@ func assertNoAuthorityFields(t *testing.T, contractType reflect.Type) {
 			}
 		}
 	}
+}
+
+// declaredFactProvenanceField exempts only the output declaration claim that mirrors the native descriptor field.
+// It is validated by the host and never carried on emitted values, so runtime authority stays host-assigned.
+func declaredFactProvenanceField(contractType reflect.Type, field reflect.StructField) bool {
+	return contractType == reflect.TypeFor[policyprovider.FactOutputDescriptor]() && field.Name == "Provenance"
 }
 
 // assertFields freezes the complete exported shape of one narrow value type.

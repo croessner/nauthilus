@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	authv1 "github.com/croessner/nauthilus/v4/api/auth/v1"
@@ -228,12 +229,14 @@ type grpcPeerGeoIPCall struct {
 
 // grpcPeerGeoIPProvider mirrors the GeoIP decision binding: it requires one configured string client-IP fact.
 type grpcPeerGeoIPProvider struct {
-	calls     []grpcPeerGeoIPCall
-	inputFact string
-	mu        sync.Mutex
+	asn          atomic.Pointer[int64]
+	calls        []grpcPeerGeoIPCall
+	extraOutputs []pluginapi.DecisionFactOutputDescriptor
+	inputFact    string
+	mu           sync.Mutex
 }
 
-// Descriptor declares the GeoIP environment component for both authn operations.
+// Descriptor declares the GeoIP environment component for both authn operations plus optional extra outputs.
 func (p *grpcPeerGeoIPProvider) Descriptor() pluginapi.DecisionFactProviderDescriptor {
 	return pluginapi.DecisionFactProviderDescriptor{
 		Namespace: policy.AuthnNamespace, Name: "environment", Timeout: pluginapi.MaximumDecisionFactProviderTimeout,
@@ -245,10 +248,10 @@ func (p *grpcPeerGeoIPProvider) Descriptor() pluginapi.DecisionFactProviderDescr
 			ID: p.inputFact, Category: pluginapi.DecisionFactCategoryEnvironment,
 			Kind: pluginapi.DecisionValueKindString,
 		}},
-		Outputs: []pluginapi.DecisionFactOutputDescriptor{{
+		Outputs: append([]pluginapi.DecisionFactOutputDescriptor{{
 			Name: "lookup_state", Category: pluginapi.DecisionFactCategoryEnvironment,
 			Kind: pluginapi.DecisionValueKindString, MaxLength: 64,
-		}},
+		}}, p.extraOutputs...),
 	}
 }
 
@@ -289,7 +292,22 @@ func (p *grpcPeerGeoIPProvider) Collect(
 		return pluginapi.DecisionFactResult{}, err
 	}
 
-	return pluginapi.DecisionFactResult{Facts: []pluginapi.DecisionFactOutput{{Name: "lookup_state", Value: value}}}, nil
+	return pluginapi.DecisionFactResult{Facts: p.withASN([]pluginapi.DecisionFactOutput{{Name: "lookup_state", Value: value}})}, nil
+}
+
+// withASN appends the configured ASN output, if any, to the collected facts.
+func (p *grpcPeerGeoIPProvider) withASN(facts []pluginapi.DecisionFactOutput) []pluginapi.DecisionFactOutput {
+	asn := p.asn.Load()
+	if asn == nil {
+		return facts
+	}
+
+	value, err := pluginapi.NewDecisionValue(pluginapi.DecisionValueInput{Integer: asn})
+	if err != nil {
+		return facts
+	}
+
+	return append(facts, pluginapi.DecisionFactOutput{Name: "asn", Value: value})
 }
 
 // snapshot returns a detached copy of all recorded calls.

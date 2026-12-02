@@ -1122,6 +1122,11 @@ func convertPolicyAttribute(definition pluginapi.AttributeDefinition) (policyreg
 		return policyregistry.AttributeDefinition{}, fmt.Errorf("%w: attribute %s: %w", ErrInvalidPolicyAttribute, id, err)
 	}
 
+	provenance, err := ProjectFactProvenance(definition.Provenance)
+	if err != nil {
+		return policyregistry.AttributeDefinition{}, fmt.Errorf("%w: attribute %s: %w", ErrInvalidPolicyAttribute, id, err)
+	}
+
 	return policyregistry.AttributeDefinition{
 		ID:            id,
 		Description:   definition.Description,
@@ -1132,6 +1137,7 @@ func convertPolicyAttribute(definition pluginapi.AttributeDefinition) (policyreg
 		Category:      category,
 		Type:          valueType,
 		Source:        policyregistry.SourcePlugin,
+		Provenance:    provenance,
 		Details:       details,
 	}, nil
 }

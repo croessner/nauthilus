@@ -1011,6 +1011,30 @@ declared separately through the `after` field on provider instances below
 `policy.namespaces.authn.domain_plans.<plan>.checkpoints.subject_analysis.providers`, using checkpoint-local instance
 names rather than component IDs.
 
+### Fact Provenance
+
+`DecisionFactOutputDescriptor.Provenance` and `AttributeDefinition.Provenance` optionally declare whether a requesting
+client can influence a fact value. The closed vocabulary is `pluginapi.FactProvenance`:
+
+| Value | Constant | Meaning |
+|-------|----------|---------|
+| unset | `FactProvenanceUnspecified` | Default. The declaration makes no claim. |
+| `server_observed` | `FactProvenanceServerObserved` | Derived only from data the server or its trusted callers observed, such as the host-resolved client address and server-side lookups keyed by it. |
+| `request_derived` | `FactProvenanceRequestDerived` | The requesting client can choose or influence the value, such as a user agent, a client identifier, or a request header. |
+
+Descriptor validation rejects any other value, so an unknown provenance fails the plugin load. The host projects the
+value through `pluginregistry.ProjectFactProvenance` into `registry.FactProvenance`, keeps it on the qualified provider
+output, and copies it into the builtin authn schema fact. Two declarations of the same fact that disagree on provenance
+are a schema mismatch. Response-detail facts derived from an attribute never inherit its claim.
+
+Host features that turn a fact value into a security boundary read the compiled declaration at generation build time
+through `(*runtime.TargetCatalog).FactProvenance(target, factID)`, which returns the declared value and whether the
+active target schema declares the fact. The brute-force account affinity accepts only facts declared
+`server_observed`; facts without a claim are rejected. A provider should declare `server_observed` only when the claim
+holds for every configured input: the bundled GeoIP plugin, for example, declares it only for bindings keyed by the
+host-resolved `nauthilus.request.client.ip`. Lua fact declarations carry the same property (see the policy decision
+layer specification).
+
 ### Init
 
 ```go
@@ -1549,6 +1573,9 @@ value-only and local to the configured module instance; the host publishes it as
 in discovery output. `Logger(scope).Debug` is emitted only when the active `server.log.debug_modules` contains `all`,
 `plugin`, `plugin.<module>`, or a matching registered local selector. `Info`, `Warn`, and `Error` records remain governed
 by normal log levels and are not hidden by debug-module selection.
+
+`AttributeDefinition.Provenance` uses the same optional `pluginapi.FactProvenance` vocabulary as decision fact outputs
+(see Fact Provenance). It is copied into the compiled authn schema fact of the attribute.
 
 Native plugin attribute names should use the `plugin.<extension>.<module_or_feature>.<fact>` convention. The helper
 `pluginapi.PluginPolicyAttributeID(extension, moduleOrFeature, fact)` builds validated names such as

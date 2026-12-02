@@ -55,6 +55,30 @@ func (c DecisionFactCategory) IsValid() bool {
 		c == DecisionFactCategoryEnvironment
 }
 
+// FactProvenance declares whether a requesting client can influence the value of a contributed fact.
+//
+// The zero value makes no claim. Host features that turn a fact value into a security boundary, such as the
+// brute-force account affinity, accept only facts declared FactProvenanceServerObserved.
+type FactProvenance string
+
+const (
+	// FactProvenanceUnspecified is the default for outputs and attributes that make no provenance claim.
+	FactProvenanceUnspecified FactProvenance = ""
+
+	// FactProvenanceServerObserved declares a value derived only from data the server or its trusted callers
+	// observed, such as the connection address and server-side lookups keyed by it.
+	FactProvenanceServerObserved FactProvenance = "server_observed"
+
+	// FactProvenanceRequestDerived declares a value the requesting client can choose or influence, such as a user
+	// agent, a client identifier, or a request header.
+	FactProvenanceRequestDerived FactProvenance = "request_derived"
+)
+
+// IsValid reports whether the provenance belongs to the closed vocabulary, including the unspecified default.
+func (p FactProvenance) IsValid() bool {
+	return p == FactProvenanceUnspecified || p == FactProvenanceServerObserved || p == FactProvenanceRequestDerived
+}
+
 // DecisionTargetSelector identifies one exact target namespace and action.
 type DecisionTargetSelector struct {
 	Namespace string
@@ -67,9 +91,11 @@ type DecisionFactOutputDescriptor struct {
 	Name         string
 	Category     DecisionFactCategory
 	Kind         DecisionValueKind
-	MaxLength    int
-	MaxItems     int
-	MaxBytes     int
+	// Provenance optionally declares whether a requesting client can influence the output value.
+	Provenance FactProvenance
+	MaxLength  int
+	MaxItems   int
+	MaxBytes   int
 }
 
 // DecisionFactProviderDescriptor declares one target-aware fact provider capability.

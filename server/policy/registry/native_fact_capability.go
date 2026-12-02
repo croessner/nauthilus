@@ -22,6 +22,7 @@ type NativeFactOutputCapabilityInput struct {
 	Name         string
 	Category     decision.FactCategory
 	Kind         decision.ValueKind
+	Provenance   FactProvenance
 	MaxLength    int
 	MaxItems     int
 	MaxBytes     int
@@ -126,7 +127,8 @@ func nativeFactCapabilityOutputs(
 		output, err := NewProviderFactOutput(ProviderFactOutputInput{
 			RecordSchema: configured.RecordSchema,
 			ID:           factID, Category: configured.Category, Kind: configured.Kind,
-			MaxLength: configured.MaxLength, MaxItems: configured.MaxItems, MaxBytes: configured.MaxBytes,
+			Provenance: configured.Provenance, MaxLength: configured.MaxLength,
+			MaxItems: configured.MaxItems, MaxBytes: configured.MaxBytes,
 		})
 		if err != nil {
 			return nil, err

@@ -235,7 +235,7 @@ func assertGenericLuaProviderShape(t *testing.T, provider registry.ProviderDefin
 
 func TestGenericLuaProviderOutputProjectionRejectsTargetSchemaDrift(t *testing.T) {
 	_, err := Normalize(context.Background(), decodePolicy(t, genericLuaInconsistentSchemaFixture))
-	if err == nil || !strings.Contains(err.Error(), "identical category, kind, and bounds") {
+	if err == nil || !strings.Contains(err.Error(), "identical category, kind, provenance, and bounds") {
 		t.Fatalf("Normalize() error = %v, want exact target schema consistency failure", err)
 	}
 }

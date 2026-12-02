@@ -81,12 +81,22 @@ type FactRequest struct {
 
 // FactOutputDescriptor declares one local fact name and its strict value shape.
 type FactOutputDescriptor struct {
-	Name      string
-	Category  decision.FactCategory
-	Kind      decision.ValueKind
-	MaxLength int
-	MaxItems  int
-	MaxBytes  int
+	Name     string
+	Category decision.FactCategory
+	Kind     decision.ValueKind
+	// Provenance optionally declares whether a requesting client can influence the value, as native outputs do.
+	Provenance registry.FactProvenance
+	MaxLength  int
+	MaxItems   int
+	MaxBytes   int
+}
+
+// providerFactOutput reconstructs the registry capability of this output under one qualified fact identity.
+func (o FactOutputDescriptor) providerFactOutput(id string) (registry.ProviderFactOutput, error) {
+	return registry.NewProviderFactOutput(registry.ProviderFactOutputInput{
+		ID: id, Category: o.Category, Kind: o.Kind, Provenance: o.Provenance,
+		MaxLength: o.MaxLength, MaxItems: o.MaxItems, MaxBytes: o.MaxBytes,
+	})
 }
 
 // FactProviderDescriptor declares one target-aware Lua fact capability.
@@ -382,12 +392,8 @@ func validateFactOutput(output FactOutputDescriptor) error {
 		return invalidDescriptor("fact output %q must be a local name without an authority prefix", output.Name)
 	}
 
-	_, err := registry.NewProviderFactOutput(registry.ProviderFactOutputInput{
-		ID: "lua.provider." + output.Name, Category: output.Category, Kind: output.Kind,
-		MaxLength: output.MaxLength, MaxItems: output.MaxItems, MaxBytes: output.MaxBytes,
-	})
-	if err != nil {
-		return invalidDescriptor("fact output %q has an invalid category, kind, or bounds: %v", output.Name, err)
+	if _, err := output.providerFactOutput("lua.provider." + output.Name); err != nil {
+		return invalidDescriptor("fact output %q has an invalid category, kind, provenance, or bounds: %v", output.Name, err)
 	}
 
 	return nil

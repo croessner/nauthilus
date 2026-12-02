@@ -326,36 +326,9 @@ func mustBoundNativeCapability(
 ) registry.NativeFactProviderCapability {
 	t.Helper()
 
-	targets := make([]decision.Target, 0, len(descriptor.Targets))
-	for _, selector := range descriptor.Targets {
-		target, err := decision.NewTarget(selector.Namespace, selector.Action)
-		if err != nil {
-			t.Fatalf("decision.NewTarget() error = %v", err)
-		}
-
-		targets = append(targets, target)
-	}
-
-	outputs := make([]registry.NativeFactOutputCapabilityInput, 0, len(descriptor.Outputs))
-	for _, output := range descriptor.Outputs {
-		recordSchema, err := pluginregistry.ProjectDecisionRecordSchema(output.RecordSchema)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		outputs = append(outputs, registry.NativeFactOutputCapabilityInput{
-			RecordSchema: recordSchema,
-			Name:         output.Name, Category: decision.FactCategory(output.Category), Kind: decision.ValueKind(output.Kind),
-			MaxLength: output.MaxLength, MaxItems: output.MaxItems, MaxBytes: output.MaxBytes,
-		})
-	}
-
-	capability, err := registry.NewNativeFactProviderCapability(registry.NativeFactProviderCapabilityInput{
-		ModuleName: moduleName, Namespace: descriptor.Namespace, ComponentName: descriptor.Name,
-		Targets: targets, Outputs: outputs, MaximumTimeout: descriptor.Timeout,
-	})
+	capability, err := pluginregistry.ProjectNativeFactProviderCapability(moduleName, descriptor)
 	if err != nil {
-		t.Fatalf("registry.NewNativeFactProviderCapability() error = %v", err)
+		t.Fatalf("pluginregistry.ProjectNativeFactProviderCapability() error = %v", err)
 	}
 
 	return capability

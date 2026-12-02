@@ -158,12 +158,31 @@ func parseAuthnLuaFactDeclaration(table *lua.LTable) (registry.AuthnLuaFactDecla
 		return registry.AuthnLuaFactDeclaration{}, err
 	}
 
+	provenance, err := parseAuthnLuaFactProvenance(table.RawGetString("provenance"))
+	if err != nil {
+		return registry.AuthnLuaFactDeclaration{}, err
+	}
+
 	return registry.NewAuthnLuaFactDeclaration(registry.AuthnLuaFactDeclarationInput{
 		Details: details, ID: luaRegistryRequiredString(table, "id"),
 		Description: luaRegistryOptionalString(table, "description"),
 		Stage:       luaRegistryRequiredString(table, "stage"), Actions: luaRegistryStringList(table.RawGetString("operations")),
-		Category: category, Kind: kind, DeclaredType: declaredType,
+		Category: category, Kind: kind, Provenance: provenance, DeclaredType: declaredType,
 	})
+}
+
+// parseAuthnLuaFactProvenance reads the optional provenance claim; the registry constructor owns value validation.
+func parseAuthnLuaFactProvenance(value lua.LValue) (registry.FactProvenance, error) {
+	if value == lua.LNil {
+		return registry.FactProvenanceUnspecified, nil
+	}
+
+	text, ok := value.(lua.LString)
+	if !ok {
+		return "", fmt.Errorf("%w: authn Lua fact provenance must be a string", registry.ErrInvalidFactProvenance)
+	}
+
+	return registry.FactProvenance(text), nil
 }
 
 // parseAuthnLuaFactType maps the closed registry vocabulary without coercion.

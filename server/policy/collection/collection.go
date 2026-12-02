@@ -260,6 +260,7 @@ func authnLuaFactAttributeDefinition(
 		Category:    category,
 		Type:        declaration.DeclaredType(),
 		Source:      policyregistry.SourceLua,
+		Provenance:  declaration.Provenance(),
 		Details:     declaration.Details(),
 	}, nil
 }

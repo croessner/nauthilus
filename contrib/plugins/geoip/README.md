@@ -249,6 +249,13 @@ policy example.
 - `plugin.geoip.is_hosting_network`
 - `plugin.geoip.is_shared_egress`
 
+Every scalar output declares the plugin API provenance `server_observed` when the binding input is
+`nauthilus.request.client.ip`: all outputs are functions of that address and of the server's own GeoIP, ASN, and privacy
+databases, and none carries client-supplied text. With any other input fact, and for record bindings, the outputs make
+no provenance claim, because the plugin cannot see whether that input is client-influenced. Host features that key a
+security boundary on a fact value, such as the brute-force account affinity on `plugin.geoip.asn`, accept only
+`server_observed` facts.
+
 The authentication example selects the host-normalized `nauthilus.request.client.ip` for `authn/authenticate` and
 `authn/lookup_identity`. It carries the caller-supplied client address when one was sent (labelled untrusted unless it
 matches the transport peer) and otherwise the transport peer that scheduler guards also see, for example the gRPC peer

@@ -151,7 +151,7 @@ func assertAdditiveDecisionRegistrar(t *testing.T) {
 
 func TestDecisionPublicResultFieldsFreezeAuthorityBoundary(t *testing.T) {
 	assertExactExportedFields(t, reflect.TypeFor[DecisionTargetSelector](), []string{"Namespace", "Action"})
-	assertExactExportedFields(t, reflect.TypeFor[DecisionFactOutputDescriptor](), []string{"RecordSchema", "Name", "Category", "Kind", "MaxLength", "MaxItems", "MaxBytes"})
+	assertExactExportedFields(t, reflect.TypeFor[DecisionFactOutputDescriptor](), []string{"RecordSchema", "Name", "Category", "Kind", "Provenance", "MaxLength", "MaxItems", "MaxBytes"})
 	assertExactExportedFields(t, reflect.TypeFor[DecisionFactInputDescriptor](), []string{"Fields", "ID", "Provider", "Category", "Kind"})
 	assertExactExportedFields(t, reflect.TypeFor[DecisionFactInputFieldDescriptor](), []string{"Name", "Kind"})
 	assertExactExportedFields(t, reflect.TypeFor[DecisionFactProviderDescriptor](), []string{"Inputs", "Targets", "Outputs", "Namespace", "Name", "Timeout"})
@@ -299,6 +299,7 @@ func TestValidateDecisionFactProviderDescriptorIsStrict(t *testing.T) {
 		{name: "duplicate output", mutate: func(value *DecisionFactProviderDescriptor) { value.Outputs = append(value.Outputs, value.Outputs[0]) }},
 		{name: "invalid category", mutate: func(value *DecisionFactProviderDescriptor) { value.Outputs[0].Category = "caller" }},
 		{name: "invalid kind", mutate: func(value *DecisionFactProviderDescriptor) { value.Outputs[0].Kind = "json" }},
+		{name: "unknown provenance", mutate: func(value *DecisionFactProviderDescriptor) { value.Outputs[0].Provenance = "client_observed" }},
 		{name: "missing string bound", mutate: func(value *DecisionFactProviderDescriptor) { value.Outputs[0].MaxLength = 0 }},
 		{name: "mixed string bound", mutate: func(value *DecisionFactProviderDescriptor) { value.Outputs[0].MaxBytes = 1 }},
 		{name: "zero timeout", mutate: func(value *DecisionFactProviderDescriptor) { value.Timeout = 0 }},
@@ -310,6 +311,15 @@ func TestValidateDecisionFactProviderDescriptorIsStrict(t *testing.T) {
 
 	if err := ValidateDecisionFactProviderDescriptor(valid); err != nil {
 		t.Fatalf("ValidateDecisionFactProviderDescriptor(valid) error = %v", err)
+	}
+
+	for _, provenance := range []FactProvenance{FactProvenanceServerObserved, FactProvenanceRequestDerived} {
+		candidate := cloneDecisionFactProviderDescriptor(valid)
+		candidate.Outputs[0].Provenance = provenance
+
+		if err := ValidateDecisionFactProviderDescriptor(candidate); err != nil {
+			t.Fatalf("ValidateDecisionFactProviderDescriptor(provenance %q) error = %v", provenance, err)
+		}
 	}
 
 	for _, testCase := range tests {

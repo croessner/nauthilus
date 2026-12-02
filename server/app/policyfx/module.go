@@ -978,38 +978,7 @@ func nativeFactCapabilities(
 				return nil, fmt.Errorf("native fact provider %s descriptor: %w", component.QualifiedName, err)
 			}
 
-			targets := make([]decision.Target, 0, len(descriptor.Targets))
-			for _, target := range descriptor.Targets {
-				projected, err := decision.NewTarget(target.Namespace, target.Action)
-				if err != nil {
-					return nil, err
-				}
-
-				targets = append(targets, projected)
-			}
-
-			outputs := make([]registry.NativeFactOutputCapabilityInput, 0, len(descriptor.Outputs))
-			for _, output := range descriptor.Outputs {
-				recordSchema, err := pluginregistry.ProjectDecisionRecordSchema(output.RecordSchema)
-				if err != nil {
-					return nil, err
-				}
-
-				outputs = append(outputs, registry.NativeFactOutputCapabilityInput{
-					RecordSchema: recordSchema,
-					Name:         output.Name, Category: decision.FactCategory(output.Category),
-					Kind: decision.ValueKind(output.Kind), MaxLength: output.MaxLength,
-					MaxItems: output.MaxItems, MaxBytes: output.MaxBytes,
-				})
-			}
-
-			capability, err := registry.NewNativeFactProviderCapability(
-				registry.NativeFactProviderCapabilityInput{
-					Targets: targets, Outputs: outputs, ModuleName: module.ModuleName(),
-					Namespace: descriptor.Namespace, ComponentName: descriptor.Name,
-					MaximumTimeout: descriptor.Timeout,
-				},
-			)
+			capability, err := pluginregistry.ProjectNativeFactProviderCapability(module.ModuleName(), descriptor)
 			if err != nil {
 				return nil, err
 			}

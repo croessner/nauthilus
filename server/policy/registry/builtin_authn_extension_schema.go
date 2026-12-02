@@ -260,6 +260,7 @@ func extensionProviderFactSchemas(owner string, provider ProviderDefinition) ([]
 			AllowedSources: []decision.FactSource{source},
 			Category:       output.Category(),
 			Kind:           output.Kind(),
+			Provenance:     output.Provenance(),
 			MaxLength:      output.MaxLength(),
 			MaxItems:       output.MaxItems(),
 			MaxBytes:       output.MaxBytes(),
@@ -373,7 +374,7 @@ func addUniqueAuthnExtensionFact(action string, facts map[string]FactSchema, fac
 		ErrFactSchemaMismatch,
 		policy.AuthnNamespace+"/"+action+"/"+builtinAuthnExtensionSchemaVersion+".facts",
 		fact.ID(),
-		"extension fact declarations disagree on source, category, kind, or bounds",
+		"extension fact declarations disagree on source, category, kind, provenance, or bounds",
 	)
 }
 
@@ -458,7 +459,7 @@ func sameFactSchemaShape(left FactSchema, right FactSchema) bool {
 	}
 
 	return left.Category() == right.Category() && left.Kind() == right.Kind() &&
-		left.MaxLength() == right.MaxLength() && left.MaxItems() == right.MaxItems() &&
+		left.Provenance() == right.Provenance() && left.MaxLength() == right.MaxLength() && left.MaxItems() == right.MaxItems() &&
 		left.MaxBytes() == right.MaxBytes() && left.Required() == right.Required() &&
 		slices.Equal(left.AllowedSources(), right.AllowedSources())
 }

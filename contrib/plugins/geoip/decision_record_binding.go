@@ -46,8 +46,9 @@ func compileDecisionInputOutput(raw rawDecisionBinding, descriptor *pluginapi.De
 
 	descriptor.Inputs[0].Kind = pluginapi.DecisionValueKindRecords
 	descriptor.Inputs[0].Fields = fields
+	// The record collection correlates addresses from another provider's records, so it makes no provenance claim.
 	descriptor.Outputs = []pluginapi.DecisionFactOutputDescriptor{{Name: raw.OutputFact, Category: pluginapi.DecisionFactCategoryEnvironment,
-		Kind: pluginapi.DecisionValueKindRecords,
+		Kind: pluginapi.DecisionValueKindRecords, Provenance: pluginapi.FactProvenanceUnspecified,
 	}}
 
 	return nil

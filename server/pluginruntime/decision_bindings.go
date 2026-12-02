@@ -915,7 +915,7 @@ func nativeDecisionFactID(moduleName string, localName string) string {
 	return nativeDecisionProviderPrefix + moduleName + "." + localName
 }
 
-// nativeFactOutputMatches checks exact type, category, and memory bounds.
+// nativeFactOutputMatches checks exact type, category, provenance, and memory bounds.
 func nativeFactOutputMatches(
 	configured policyregistry.ProviderFactOutput,
 	declared pluginapi.DecisionFactOutputDescriptor,
@@ -925,6 +925,11 @@ func nativeFactOutputMatches(
 	configuredRecord := configured.RecordSchema()
 	if err != nil || (declaredRecord == nil) != (configuredRecord == nil) ||
 		(declaredRecord != nil && !declaredRecord.Equivalent(*configuredRecord)) {
+		return false
+	}
+
+	declaredProvenance, err := pluginregistry.ProjectFactProvenance(declared.Provenance)
+	if err != nil || configured.Provenance() != declaredProvenance {
 		return false
 	}
 

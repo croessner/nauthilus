@@ -1235,6 +1235,26 @@ func (c *TargetCatalog) ValidateFacts(target decision.Target, facts decision.Fac
 	return compiled.schema.ValidateFacts(facts)
 }
 
+// FactProvenance reports the declared provenance of one exact fact in the activated schema of target.
+//
+// It is meant for generation build time: host features that key a security boundary on a fact value, such as the
+// brute-force account affinity, reject every fact that is not declared registry.FactProvenanceServerObserved. The
+// boolean is false when the target is not activated or its schema does not declare the fact; a declared fact without
+// a provenance claim returns registry.FactProvenanceUnspecified and true.
+func (c *TargetCatalog) FactProvenance(target decision.Target, id string) (registry.FactProvenance, bool) {
+	compiled, ok := c.Lookup(target)
+	if !ok {
+		return registry.FactProvenanceUnspecified, false
+	}
+
+	definition, ok := compiled.schema.LookupFact(id)
+	if !ok {
+		return registry.FactProvenanceUnspecified, false
+	}
+
+	return definition.Provenance(), true
+}
+
 // Clone returns a deeply detached immutable catalog candidate.
 func (c *TargetCatalog) Clone() *TargetCatalog {
 	if c == nil {

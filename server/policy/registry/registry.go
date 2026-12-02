@@ -134,7 +134,9 @@ type AttributeDefinition struct {
 	Category      AttributeCategory
 	Type          AttributeType
 	Source        AttributeSource
-	Details       map[string]DetailDefinition
+	// Provenance declares whether a requesting client can influence the value; it defaults to unspecified.
+	Provenance FactProvenance
+	Details    map[string]DetailDefinition
 }
 
 // AttributeRegistry stores policy attribute definitions for snapshot building.
@@ -154,6 +156,10 @@ func NewAttributeRegistry() *AttributeRegistry {
 func (r *AttributeRegistry) Register(definition AttributeDefinition) error {
 	if definition.ID == "" {
 		return ErrEmptyAttributeID
+	}
+
+	if err := validateFactProvenance("attributes."+definition.ID+".provenance", definition.ID, definition.Provenance); err != nil {
+		return err
 	}
 
 	r.mu.Lock()

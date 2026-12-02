@@ -279,14 +279,7 @@ func (a DefinitionAdapter) adaptFactOutputs(
 ) ([]registry.ProviderFactOutput, error) {
 	outputs := make([]registry.ProviderFactOutput, 0, len(descriptors))
 	for _, descriptor := range descriptors {
-		output, err := registry.NewProviderFactOutput(registry.ProviderFactOutputInput{
-			ID:        a.factID(descriptor.Name),
-			Category:  descriptor.Category,
-			Kind:      descriptor.Kind,
-			MaxLength: descriptor.MaxLength,
-			MaxItems:  descriptor.MaxItems,
-			MaxBytes:  descriptor.MaxBytes,
-		})
+		output, err := descriptor.providerFactOutput(a.factID(descriptor.Name))
 		if err != nil {
 			return nil, invalidContribution("fact output %q rejected: %v", descriptor.Name, err)
 		}

@@ -23,6 +23,7 @@ func TestDecisionContextAddsCapturedAuthnLuaFactDeclarations(t *testing.T) {
 		Actions:      []string{string(policy.OperationAuthenticate)},
 		Category:     decision.FactCategoryEnvironment,
 		Kind:         decision.ValueKindBoolean,
+		Provenance:   policyregistry.FactProvenanceServerObserved,
 		DeclaredType: policyregistry.AttributeTypeBool,
 		Details: map[string]policyregistry.DetailDefinition{
 			"status_message": {
@@ -64,7 +65,8 @@ func assertCapturedAuthnLuaFactDefinition(
 
 	if definition.ID != declaration.ID() || definition.Source != policyregistry.SourceLua ||
 		definition.Stage != policy.StagePreAuth || definition.Type != policyregistry.AttributeTypeBool ||
-		definition.Category != policyregistry.AttributeCategoryEnvironment {
+		definition.Category != policyregistry.AttributeCategoryEnvironment ||
+		definition.Provenance != declaration.Provenance() {
 		t.Fatalf("captured Lua fact definition = %#v", definition)
 	}
 

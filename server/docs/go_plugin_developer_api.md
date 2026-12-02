@@ -1790,6 +1790,32 @@ target, and requires the declared upstream producer and an explicit scheduler de
 missing fact, different owner, or missing dependency rejects the candidate before request processing. Empty input
 requirements declare no additional schema contract; they never bypass normal admission or record-field filtering.
 
+### Declared fact provenance
+
+`DecisionFactOutputDescriptor.Provenance` and `AttributeDefinition.Provenance` optionally declare whether the requesting
+client can influence a fact value:
+
+```go
+pluginapi.DecisionFactOutputDescriptor{
+    Name:       "asn",
+    Category:   pluginapi.DecisionFactCategoryEnvironment,
+    Kind:       pluginapi.DecisionValueKindInteger,
+    Provenance: pluginapi.FactProvenanceServerObserved,
+}
+```
+
+- `pluginapi.FactProvenanceServerObserved` (`server_observed`): derived only from data the server or its trusted
+  callers observed, such as the host-resolved client address and server-side lookups keyed by it.
+- `pluginapi.FactProvenanceRequestDerived` (`request_derived`): the requesting client can choose or influence the
+  value, such as a user agent, a client identifier, or a request header.
+- Unset (`pluginapi.FactProvenanceUnspecified`): no claim. This is the default.
+
+Any other value fails registration. The host copies the declaration into the compiled schema fact, where
+`(*runtime.TargetCatalog).FactProvenance(target, factID)` reports it at generation build time. Features that key a
+security boundary on a fact value, such as the brute-force account affinity, accept only `server_observed` facts.
+Declare `server_observed` only when the claim holds for every input the operator can configure; otherwise leave it
+unset.
+
 ### Native provider aliases and exact components
 
 A generic Policy `providers` entry may set `component` to select a registered

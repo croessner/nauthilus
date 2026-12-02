@@ -202,7 +202,9 @@ func authnResponseDetailFactSchemaInputs(
 
 	result := make([]FactSchemaInput, 0, 3*len(names))
 	for _, name := range names {
+		// Response details are producer-chosen text, so they never inherit the attribute provenance claim.
 		detailInput := attribute
+		detailInput.Provenance = FactProvenanceUnspecified
 		detailInput.ID = policy.AuthnResponseDetailFactID(attribute.ID, name)
 		detailInput.Kind = decision.ValueKindString
 		detailInput.MaxItems = 0
@@ -262,7 +264,10 @@ func builtinFactSchemaFromAttribute(id string, definition AttributeDefinition) (
 		return FactSchemaInput{}, fmt.Errorf("authn policy fact %s has unsupported source %s", id, definition.Source)
 	}
 
-	return builtinAuthnFactSchemaInput(id, category, kind, source), nil
+	input := builtinAuthnFactSchemaInput(id, category, kind, source)
+	input.Provenance = definition.Provenance
+
+	return input, nil
 }
 
 // builtinFactCategory maps the established category into the strict contract.

@@ -10,6 +10,8 @@ package policyconfig
 import (
 	"fmt"
 	"sort"
+
+	"github.com/croessner/nauthilus/v4/server/policy/registry"
 )
 
 const (
@@ -35,6 +37,7 @@ type StaticFactSchemaConfig struct {
 	Attribute      string                    `mapstructure:"attribute"`
 	Category       string                    `mapstructure:"category"`
 	Type           string                    `mapstructure:"type"`
+	Provenance     string                    `mapstructure:"provenance"`
 	AllowedSources []string                  `mapstructure:"allowed_sources"`
 	MaxLength      int                       `mapstructure:"max_length"`
 	MaxItems       int                       `mapstructure:"max_items"`
@@ -123,6 +126,10 @@ func validateStaticFacts(facts []StaticFactSchemaConfig, path string) error {
 
 		if !validValueKind(fact.Type) {
 			return invalid(factPath+".type", "must be an exact value kind")
+		}
+
+		if !registry.FactProvenance(fact.Provenance).IsValid() {
+			return invalid(factPath+".provenance", "must be server_observed, request_derived, or unset")
 		}
 
 		if err := validateStaticSources(fact.AllowedSources, factPath+".allowed_sources"); err != nil {

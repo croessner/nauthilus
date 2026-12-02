@@ -154,6 +154,8 @@ type AttributeDefinition struct {
 	ProducerCheck string
 	Category      AttributeCategory
 	Type          AttributeType
+	// Provenance optionally declares whether a requesting client can influence the attribute value.
+	Provenance FactProvenance
 }
 
 // PluginPolicyAttributeID builds a validated native policy fact identifier.
