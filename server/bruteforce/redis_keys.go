@@ -62,3 +62,9 @@ func RWPAllowanceRedisKey(prefix string, scopedIP string, identity string) strin
 
 	return sb.String()
 }
+
+// VerificationLeaseRedisKey returns the key of the verification lease of one rule network: the single credential check
+// in flight while the network's bucket is over its limit without an active ban.
+func VerificationLeaseRedisKey(prefix string, network string) string {
+	return prefix + definitions.RedisBFVerificationLeasePrefix + network
+}

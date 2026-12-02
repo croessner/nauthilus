@@ -40,33 +40,38 @@ func newTriggeredFixture(t *testing.T, clientIP string) *preAuthFixture {
 	return fixture
 }
 
+// TestTriggeredBruteForceMergesIndependentWrites pins the write shape of a request that hits an active ban.
 func TestTriggeredBruteForceMergesIndependentWrites(t *testing.T) {
 	fixture := newTriggeredFixture(t, "203.0.113.80")
 	fixture.seedFailures(t, 6)
+
+	rules := fixture.rules()
+
+	// A counted failure re-activated the ban after the seeded one expired.
+	activator := fixture.manager(passwordHistoryCommandAccount)
+	activator.bruteForceName = rules[0].Name
+
+	if banActive, err := activator.setPreResultBruteForceRedis(&rules[0]); err != nil || !banActive {
+		t.Fatalf("activate ban = %t err:%v, want an active ban", banActive, err)
+	}
 
 	// A distinct password is not a repeat, so the blocked account is recorded as affected.
 	bm := fixture.manager(passwordHistoryCommandAccount)
 	bm.password = secret.New("another-wrong-password")
 
 	outcome := fixture.check(bm, true)
-	if !outcome.ruleTriggered {
-		t.Fatalf("check outcome = %+v, want an over-limit rule", outcome)
+	if !outcome.alreadyTriggered {
+		t.Fatalf("check outcome = %+v, want a hit on the active ban", outcome)
 	}
-
-	rules := fixture.rules()
-	checkedCounter := bm.GetBruteForceCounter()[rules[0].Name]
 
 	fixture.recorder.Reset()
 
-	if !bm.ProcessBruteForce(true, false, &rules[0], nil, outcome.message, func() {}) {
-		t.Fatal("over-limit request was not blocked")
+	if !bm.ProcessBruteForce(false, true, &rules[0], nil, outcome.message, func() {}) {
+		t.Fatal("request behind the active ban was not blocked")
 	}
 
 	want := [][]string{
 		{"zadd", "sadd", "zadd"},        // retention deadline, affected account and index without a membership read
-		{"set"},                         // ban key
-		{"zadd"},                        // ban index
-		{"publish"},                     // ban broadcast
 		{"evalsha"},                     // burst gate decides whether this request records the hash
 		{"evalsha", "evalsha"},          // account and IP password-history sets
 		{"scard", "sismember", "scard"}, // password-history load
@@ -74,13 +79,6 @@ func TestTriggeredBruteForceMergesIndependentWrites(t *testing.T) {
 
 	if trips := fixture.recorder.RoundTrips(); !reflect.DeepEqual(trips, want) {
 		t.Fatalf("triggered round trips = %v, want %v", trips, want)
-	}
-
-	fresh := fixture.manager(passwordHistoryCommandAccount)
-	fresh.loadBruteForceBucketCounter(&rules[0])
-
-	if got := bm.GetBruteForceCounter()[rules[0].Name]; got != checkedCounter || got != fresh.GetBruteForceCounter()[rules[0].Name] {
-		t.Fatalf("reused counter = %d, want checked %d and freshly loaded %d", got, checkedCounter, fresh.GetBruteForceCounter()[rules[0].Name])
 	}
 }
 

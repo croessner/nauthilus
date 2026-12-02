@@ -440,6 +440,7 @@ func (s *authnPolicyApplicationService) run(
 			}
 
 			defer execution.release()
+			defer execution.settleBruteForceRequest(ctx)
 
 			if prepareErr = execution.installAuthnLuaFactDeclarations(session, s.internalSessions != nil); prepareErr != nil {
 				return prepareErr

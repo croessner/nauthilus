@@ -573,6 +573,12 @@ type AuthRuntime struct {
 	BFRWPCommitted bool
 	// BruteForceError marks unavailable protection, distinct from an attack.
 	BruteForceError bool
+	// bruteForceVerificationLease is the verification lease key this request holds while its credentials are checked
+	// behind a bucket over its limit without an active ban; it is released when the request ends.
+	bruteForceVerificationLease string
+	// bruteForceVerificationBusy marks a request rejected because another request held the verification lease; it
+	// met no ban and was never verified, so no learning may count it.
+	bruteForceVerificationBusy bool
 
 	// MasterUserMode indicates whether the request is in master user mode.
 	MasterUserMode bool
@@ -2759,8 +2765,9 @@ func (a *AuthState) SaveBruteForceBucketCounterToRedis(rule *config.BruteForceRu
 	bm.SaveBruteForceBucketCounterToRedis(rule)
 }
 
-// SaveBruteForceBucketCountersToRedis persists the brute force bucket counters of several rules.
-// It completes the bruteforce.BucketManager facade; the request path writes through its own bucket manager.
+// SaveBruteForceBucketCountersToRedis persists the brute force bucket counters of several rules and writes the ban of
+// the first bucket the increment leaves over its limit. It completes the bruteforce.BucketManager facade; the request
+// path writes through its own bucket manager.
 func (a *AuthState) SaveBruteForceBucketCountersToRedis(rules []config.BruteForceRule) {
 	bm := a.createBucketManager(a.Ctx())
 	bm.SaveBruteForceBucketCountersToRedis(rules)
@@ -2798,6 +2805,11 @@ func (a *AuthState) ShouldEnforceBucketUpdate() (bool, error) {
 // consumed; facade readers read Redis themselves. The method only completes the bruteforce.BucketManager
 // interface that the With* setters of AuthState return.
 func (a *AuthState) PrefetchPreAuthState(_ []config.BruteForceRule) {}
+
+// GetVerificationState returns no lease on the AuthState facade; only request bucket managers acquire one.
+func (a *AuthState) GetVerificationState() (string, bool) {
+	return "", false
+}
 
 // PrepareNetcalc pre-calculates network CIDRs for brute force rules.
 func (a *AuthState) PrepareNetcalc(rules []config.BruteForceRule) {

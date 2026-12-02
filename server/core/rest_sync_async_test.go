@@ -253,6 +253,7 @@ func TestProcessBruteForceRules_WildcardSkipsBanRead(t *testing.T) {
 	mock.ExpectUnlink(bucketKeys[1]).SetVal(1)
 	mock.ExpectUnlink(tolerationBase + ":P").SetVal(1)
 	mock.ExpectUnlink(tolerationBase + ":N").SetVal(1)
+	mock.ExpectUnlink(bruteforce.VerificationLeaseRedisKey(prefix, network)).SetVal(0)
 
 	hadError, removed, err := processBruteForceRules(ctx, deps, &bf.FlushRuleCmd{
 		IPAddress: "1.2.3.4",
@@ -308,6 +309,7 @@ func TestProcessBruteForceRules_DeduplicatesDerivedTargets(t *testing.T) {
 	mock.ExpectUnlink(bucketKeys[1]).SetVal(1)
 	mock.ExpectUnlink(tolerationBase + ":P").SetVal(1)
 	mock.ExpectUnlink(tolerationBase + ":N").SetVal(1)
+	mock.ExpectUnlink(bruteforce.VerificationLeaseRedisKey(prefix, network)).SetVal(0)
 
 	hadError, removed, err := processBruteForceRules(ctx, deps, &bf.FlushRuleCmd{
 		IPAddress: "1.2.3.4",

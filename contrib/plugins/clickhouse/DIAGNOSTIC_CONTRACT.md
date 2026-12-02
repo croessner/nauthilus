@@ -547,17 +547,21 @@ real customer IPs, or production Redis maintenance commands.
 Goal: answer later, from ClickHouse only, which rule banned which network when, which attempts the counter really
 counted, which counted increment crossed the limit, which later requests only hit the existing ban, and what can no
 longer be said. Login names are claims: they never identify a person or device, and a public IP never identifies a
-customer. The request that writes a ban is rejected before credential verification; behind NAT it can be an uninvolved
-user, so it is never the culprit.
+customer. The ban is written by a counted failure, normally a password the backend rejected; behind NAT that failure
+can still come from any user of the address, so the activating request is evidence, never proof of a culprit.
 
 ### 13.1 Observed semantics (current code)
 
 - Counting happens only in `updateBruteForceBucketsCounter` (core). Sources: failed credential check
-  (`applyBackendResult`, before the Policy answer), legacy pre-auth brute-force reject, protected endpoints, and the
+  (`applyBackendResult`, before the Policy answer) and the
   `authn/brute_force_update` obligation (also selected for RBL / relay-domain / Lua environment learning). Every matching
   rule is incremented by exactly 1 in one pipeline; rules with a shorter period than an already matched rule are skipped.
-- Not counted: success, tempfail, no-auth, list-accounts, disabled protocol, hard IP allowlist, RWP-repeated wrong
-  password of a known account, RWP storage error (then tempfail). Counted although the check was skipped:
+- Only credential evidence counts: a password the backend rejected, or a request rejected before its credentials were
+  checked (active ban, RBL, relay domain, Lua environment) when `brute_force.learning` lists the rejecting control
+  (`brute_force` for ban hits).
+- Not counted: success, a password the backend accepted (also when a later rule denies), an unverified request without
+  learning, tempfail, no-auth, list-accounts, disabled protocol, hard IP allowlist, RWP-repeated wrong password of a
+  known account, RWP storage error (then tempfail). Counted although the check was skipped:
   soft-allowlisted failures (the update path tests only the hard allowlist).
 - The counter key is the bucket: `period:cidr:failed_requests:ipfamily:network` plus the request protocol / OIDC client
   when the rule filters on them and the value is listed. One rule can therefore own several buckets per network, and
@@ -566,15 +570,19 @@ user, so it is never the culprit.
   back up to two periods, weighted. The limit is `failed_requests - 1`, scaled by positive reputation. `exceeded = total
   > limit`. Totals decay between requests and limits move with reputation, so a limit can be crossed several times, also
   while a ban is active, and a ban can follow without a crossing.
-- The ban is written by a later request whose pre-check reads `exceeded` for the first matching rule in config order:
-  `SETNX bf:ban:<network> = <rule> EX <ban_time>`. Only the winner creates the ban; an errored SETNX with an existing
+- The ban is written by the counted failure whose increment leaves the first selected rule in config order over its
+  limit, unless the request already hit a ban or an active toleration applies:
+  `SETNX bf:ban:<network> = <rule> EX <ban_time>`. A pre-check that reads `exceeded` while no ban is active (a ban
+  expired on a still-full window) admits one request at a time to credential verification (verification lease) and
+  writes nothing; requests that do not get the lease are rejected without a ban write and produce no event. Counted
+  racers that lose the `SETNX` after an expiry write `ban_hit` rows with `hit_source = activation_race` although they
+  were verified and counted, not rejected by that ban. Only the winner creates the ban; an errored SETNX with an existing
   key is an unconfirmed activation. A ban is never extended. Rules with the same CIDR share one ban key, and the ban key
   ignores protocol / OIDC scope.
 - Requests that hit an existing ban (Redis EXISTS, or the 300 ms L1 cache that a flush does not invalidate) are
-  rejected and are still counted on the legacy path; on the Policy-owned path a repeated password of a known account is
-  not counted (see 13.7).
+  rejected and not counted unless `brute_force` learning is enabled.
 - Toleration suppresses only new triggers; an existing ban is never tolerated. Nothing is written to Redis.
-- Administrative flushes delete ban keys and also unlink bucket counters and toleration keys.
+- Administrative flushes delete ban keys and also unlink bucket counters, toleration keys, and verification leases.
 
 ### 13.2 Public API and host lanes
 
@@ -590,7 +598,7 @@ lane in `plugin_auth_events_total{outcome, lane}`.
 | `counted` | counted | after the counter pipeline, one per (request, bucket increment) | the increment the counter really applied |
 | `threshold_tolerated` | counted | `blockSuppressedByToleration` true | over limit, ban suppressed; never a ban |
 | `ban_hit` | hits | existing ban found (`redis`, `l1`) or SETNX lost (`activation_race`) | rejected by an existing ban |
-| `ban_activated` | lifecycle | SETNX winner | new ban instance; `ban_ref` = its `event_id`; carries the pre-check `bucket_id`, `window_index`, `window_current`, `window_previous`, `total`, `effective_limit` of the activating rule |
+| `ban_activated` | lifecycle | SETNX winner | new ban instance; `ban_ref` = its `event_id`; carries the `bucket_id`, `window_index`, `window_current`, `window_previous`, `total`, `effective_limit` of the counted increment that left the activating rule over its limit; `request_id` is that counted request |
 | `ban_activation_unconfirmed` | lifecycle | SETNX error but key present | a ban exists whose creator is unknown |
 | `ban_released` | lifecycle | administrative flush deleted a ban key | release with operator reference |
 | `counters_reset` | lifecycle | administrative flush unlinked bucket counters | earlier counted rows no longer feed the counter |
@@ -601,8 +609,9 @@ only), `network`,
 filters, effective ban time), `bucket_id` (sha256 over the window-less bucket key), `bucket_protocol`,
 `bucket_oidc_client`, `period_seconds`, `ban_time_seconds`, `failed_requests`, `window_index`, `weight`,
 `window_current`, `window_previous`, `total`, `effective_limit`, `crossed` (`total - 1 <= effective_limit < total`
-for this increment; a heuristic per increment, not a unique cause), `count_source` (`backend_failure`, `pre_auth_reject`, `protected_endpoint`,
-`policy_update:<feature>`), `ban_active` (tri-state: the request itself hit an existing ban; NULL when the check was
+for this increment; a heuristic per increment, not a unique cause), `count_source` (`backend_failure`,
+`policy_update:<feature>`; rows written by earlier releases can also carry the retired `pre_auth_reject` and
+`protected_endpoint`), `ban_active` (tri-state: the request itself hit an existing ban; NULL when the check was
 skipped), `claimed_username` (volume lane only), `account` and `account_known` (tri-state; NULL when no mapping was
 consulted), `protocol`, `oidc_client_id`, `hit_source`, `stored_rule` (only on lifecycle rows; hits carry the first
 matching candidate rule, which can differ from the activating rule; on `ban_released` rows of a wildcard flush `rule` is
@@ -690,9 +699,8 @@ exercise brute-force bans.
 
 ### 13.7 Findings outside the capture
 
-- Policy-owned brute-force rejects do not set the environment-rejected marker, so the RWP window stores the unverified
-  password and a repeated password of a known account is not counted while banned. Behaviour change; reported, not
-  changed.
+- Resolved: Policy-owned brute-force rejects used to commit the unverified password to the RWP window and count it, so
+  banned clients extended their own ban and showed `rwp = true`. Unverified requests now count only with learning.
 - Soft-allowlisted failures still feed the shared network bucket. Reported, not changed.
 - Lua scripts can write or delete ban keys without events; such bans appear as orphan hits. Redis eviction, restart,
   or failover can end a ban without any event as well.

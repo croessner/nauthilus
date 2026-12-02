@@ -120,8 +120,16 @@ func TestBruteForceScenarios(t *testing.T) {
 		runRWPActiveSkipsAffectedAccountsScenario(t, cfg)
 	})
 
-	t.Run("Scenario 2b: Ban write failure does not trigger", func(t *testing.T) {
+	t.Run("Scenario 2b: Ban write failure of a counted failure reports the error", func(t *testing.T) {
 		runBanWriteFailureScenario(t, cfg)
+	})
+
+	t.Run("Scenario 2c: Over limit without an active ban admits verification", func(t *testing.T) {
+		runOverLimitAdmitsVerificationScenario(t, cfg)
+	})
+
+	t.Run("Scenario 2d: A verification lease error keeps the request blocked", func(t *testing.T) {
+		runVerificationLeaseErrorScenario(t, cfg)
 	})
 }
 
@@ -175,14 +183,56 @@ func triggeredBruteForceScenarios() []triggeredBruteForceScenario {
 	}
 }
 
-// runTriggeredBruteForceScenario verifies a triggered brute-force process path.
+// runTriggeredBruteForceScenario verifies the processing of a request that hits an active ban.
 func runTriggeredBruteForceScenario(t *testing.T, cfg config.File, tc triggeredBruteForceScenario) {
 	t.Helper()
 
 	mock, bm := setupScenarioBucketManager(t, cfg, tc)
 	expectTriggeredProcessRedis(mock, tc.expectAffected)
 
-	assert.True(t, processScenarioBruteForce(cfg, bm))
+	assert.True(t, processScenarioBruteForce(cfg, bm, false, true))
+}
+
+// runOverLimitAdmitsVerificationScenario verifies that a bucket over its limit without an active ban neither rejects
+// the request nor writes a ban before the credentials are verified.
+func runOverLimitAdmitsVerificationScenario(t *testing.T, cfg config.File) {
+	t.Helper()
+
+	mock, bm := setupScenarioBucketManager(t, cfg, triggeredBruteForceScenario{
+		guid: "scen2c", accountName: bruteForceScenarioAccount, password: bruteForceScenarioPass,
+	})
+	mock.Regexp().ExpectHGetAll(".*:P").SetVal(map[string]string{"positive": "0"})
+	mock.Regexp().ExpectHGetAll(".*:N").SetVal(map[string]string{"negative": "0"})
+	expectSlidingWindowTrigger(mock)
+	mock.Regexp().ExpectSetNX(`^nt_bf:verify:1\.2\.3\.4/32$`, "scen2c", 5*time.Second).SetVal(true)
+
+	assert.False(t, processScenarioBruteForce(cfg, bm, true, false))
+
+	lease, busy := bm.GetVerificationState()
+	assert.Equal(t, "nt_bf:verify:1.2.3.4/32", lease)
+	assert.False(t, busy)
+	assert.Empty(t, bm.GetBruteForceName())
+}
+
+// runVerificationLeaseErrorScenario verifies that a lease that cannot be taken keeps the request blocked as busy,
+// without a ban write or any ban-hit side effect.
+func runVerificationLeaseErrorScenario(t *testing.T, cfg config.File) {
+	t.Helper()
+
+	mock, bm := setupScenarioBucketManager(t, cfg, triggeredBruteForceScenario{
+		guid: "scen2d", accountName: bruteForceScenarioAccount, password: bruteForceScenarioPass,
+	})
+	mock.Regexp().ExpectHGetAll(".*:P").SetVal(map[string]string{"positive": "0"})
+	mock.Regexp().ExpectHGetAll(".*:N").SetVal(map[string]string{"negative": "0"})
+	expectSlidingWindowTrigger(mock)
+	mock.Regexp().ExpectSetNX(`^nt_bf:verify:1\.2\.3\.4/32$`, "scen2d", 5*time.Second).SetErr(errors.New("redis write failed"))
+
+	assert.True(t, processScenarioBruteForce(cfg, bm, true, false))
+
+	lease, busy := bm.GetVerificationState()
+	assert.Empty(t, lease)
+	assert.True(t, busy)
+	assert.NoError(t, bm.GetBruteForceError())
 }
 
 // setupScenarioBucketManager creates a bucket manager for a scenario case.
@@ -230,10 +280,6 @@ func expectTriggeredProcessRedis(mock redismock.ClientMock, expectAffected bool)
 	}
 
 	expectSlidingWindowTrigger(mock)
-	mock.Regexp().ExpectSetNX(".*bf:ban:.*", "testbucket", 8*time.Hour).SetVal(true)
-	mock.Regexp().ExpectZAddNX(".*bf:bans:.*", redis.Z{Score: 0, Member: ""}).SetVal(int64(1))
-	mock.Regexp().ExpectPublish(definitions.RedisBFBlocksChannel, ".*").SetVal(1)
-	mock.Regexp().ExpectPublish(definitions.RedisBFBlocksChannel, ".*").SetVal(1)
 	expectBurstLeaderAndPasswordHistory(mock)
 }
 
@@ -253,11 +299,11 @@ func expectBurstLeaderAndPasswordHistory(mock redismock.ClientMock) {
 }
 
 // processScenarioBruteForce invokes ProcessBruteForce with the default test rule.
-func processScenarioBruteForce(cfg config.File, bm bruteforce.BucketManager) bool {
+func processScenarioBruteForce(cfg config.File, bm bruteforce.BucketManager, ruleTriggered, alreadyTriggered bool) bool {
 	rule := cfg.GetBruteForceRules()[0]
 	_, network, _ := net.ParseCIDR(bruteForceScenarioIP + "/32")
 
-	return bm.ProcessBruteForce(true, false, &rule, network, "attack", func() {})
+	return bm.ProcessBruteForce(ruleTriggered, alreadyTriggered, &rule, network, "attack", func() {})
 }
 
 // runRWPActiveSkipsAffectedAccountsScenario verifies PW_HIST without affected-account indexing.
@@ -282,27 +328,27 @@ func runRWPActiveSkipsAffectedAccountsScenario(t *testing.T, cfg config.File) {
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
-// runBanWriteFailureScenario verifies that failed ban writes do not trigger.
+// runBanWriteFailureScenario verifies that a counted failure whose ban write fails reports the error instead of
+// claiming an active ban.
 func runBanWriteFailureScenario(t *testing.T, cfg config.File) {
 	t.Helper()
 
 	mock, bm := setupScenarioBucketManager(t, cfg, triggeredBruteForceScenario{
-		guid:           "scen2b",
-		accountName:    bruteForceScenarioAccount,
-		password:       "new_password",
-		expectAffected: true,
+		guid:        "scen2b",
+		accountName: bruteForceScenarioAccount,
+		password:    "new_password",
 	})
 	expectBanWriteFailureRedis(mock)
 
-	assert.False(t, processScenarioBruteForce(cfg, bm))
+	bm.SaveBruteForceBucketCountersToRedis(cfg.GetBruteForceRules())
+
+	assert.Error(t, bm.GetBruteForceError())
 }
 
-// expectBanWriteFailureRedis configures Redis expectations for a failed ban write.
+// expectBanWriteFailureRedis configures Redis expectations for a counted failure whose ban write fails.
 func expectBanWriteFailureRedis(mock redismock.ClientMock) {
 	mock.Regexp().ExpectHGetAll(".*:P").SetVal(map[string]string{"positive": "0"})
 	mock.Regexp().ExpectHGetAll(".*:N").SetVal(map[string]string{"negative": "0"})
-	mock.Regexp().ExpectSIsMember(".*affected_accounts", bruteForceScenarioAccount).SetVal(false)
-	mock.Regexp().ExpectSAdd(".*affected_accounts", bruteForceScenarioAccount).SetVal(int64(1))
 	expectSlidingWindowTrigger(mock)
 	mock.Regexp().ExpectSetNX(".*bf:ban:.*", "testbucket", 8*time.Hour).SetErr(errors.New("redis write failed"))
 	mock.Regexp().ExpectExists(".*bf:ban:.*").SetVal(int64(0))

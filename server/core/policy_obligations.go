@@ -153,7 +153,9 @@ func (a *AuthState) executeBruteForceUpdateObligation(ctx *gin.Context, request 
 		return true
 	}
 
-	if request.environmentName != "" {
+	// A request rejected only because another request holds the verification lease met no ban; it keeps no
+	// brute-force environment name, just as it is never counted.
+	if request.environmentName != "" && !a.Runtime.bruteForceVerificationBusy {
 		a.Runtime.EnvironmentName = request.environmentName
 	}
 

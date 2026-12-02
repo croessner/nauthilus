@@ -63,6 +63,7 @@ func TestBuiltinStandardAuthEffectsResolveCanonicalIdentitiesAndTypedParameters(
 		t.Fatalf("standard brute-force effects = %d, want 1", len(bruteForceEffects))
 	}
 
+	assertBruteForceDenyLearningGate(t, bruteForceEffects[0])
 	assertStandardAuthEffects(t, target, bruteForceEffects)
 	assertStandardAuthProviderOrder(t, target)
 }
@@ -1308,4 +1309,20 @@ func mustCatalogCheckpointContract(
 	}
 
 	return contract
+}
+
+// assertBruteForceDenyLearningGate pins that the bucket update of a ban hit names the brute_force feature and
+// environment, so it only counts the unverified request when brute_force learning is enabled.
+func assertBruteForceDenyLearningGate(t *testing.T, use registry.EffectUse) {
+	t.Helper()
+
+	for _, key := range []string{policy.ObligationArgFeature, policy.ObligationArgEnvironment} {
+		value, found := use.Parameters().Get(key)
+		text, isString := value.StringValue()
+
+		if !found || !isString || text != policy.LuaActionDispatchBruteForce {
+			t.Fatalf("standard_brute_force_deny %s = %q (found %t), want %q", key, text, found,
+				policy.LuaActionDispatchBruteForce)
+		}
+	}
 }

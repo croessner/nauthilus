@@ -187,6 +187,11 @@ type BucketManager interface {
 	// It returns true if the brute force condition for the specified rule is met and properly handled, false otherwise.
 	ProcessBruteForce(ruleTriggered, alreadyTriggered bool, rule *config.BruteForceRule, network *net.IPNet, message string, setter func()) bool
 
+	// GetVerificationState reports the verification lease key this manager acquired for a request admitted through a
+	// bucket over its limit without an active ban (empty without one; the holder releases it when the request ends),
+	// and whether the request was rejected because another request held that lease.
+	GetVerificationState() (lease string, busy bool)
+
 	// ProcessPWHist processes the password history for a user and returns the associated account name.
 	ProcessPWHist() (accountName string)
 
@@ -261,6 +266,8 @@ type bucketManagerImpl struct {
 	clientIP             string
 	accountName          string
 	bruteForceName       string
+	verificationLease    string
+	verificationBusy     bool
 	environmentName      string
 	protocol             string
 	oidcCID              string
@@ -1265,9 +1272,7 @@ func (bm *bucketManagerImpl) bucketOverLimitResult(facts []BucketPolicyFact, mes
 			result.count = facts[i].Count
 			result.effectiveLimit = facts[i].EffectiveLimit
 			bm.bruteForceName = facts[i].Name
-			*message = "Brute force attack detected"
-
-			stats.GetMetrics().GetBruteForceRejected().WithLabelValues(bm.bruteForceName).Inc()
+			*message = "Brute force bucket over limit"
 		}
 	}
 
@@ -1677,13 +1682,18 @@ func (bm *bucketManagerImpl) processTriggeredBruteForce(
 		return false
 	}
 
-	bm.setTriggeredBruteForceName(rule, alreadyTriggered)
-	bm.updateAffectedAccount()
+	if ruleTriggered {
+		if bm.admitOverLimitVerification(rule, network) {
+			return false
+		}
 
-	if ruleTriggered && !bm.activateBruteForceBan(rule, network) {
-		return false
+		bm.rejectVerificationBusy(rule)
+
+		return true
 	}
 
+	bm.setTriggeredBruteForceName(rule, alreadyTriggered)
+	bm.updateAffectedAccount()
 	bm.recordBlockedPasswordAttempt()
 	logBucketMatchingRule(bm, network, rule, message)
 
@@ -1735,6 +1745,137 @@ func (bm *bucketManagerImpl) setTriggeredBruteForceName(rule *config.BruteForceR
 	}
 
 	bm.bruteForceName = rule.Name
+}
+
+// admitOverLimitVerification lets one request at a time through a bucket that is over its limit while no ban is
+// active, which is the state after a ban expired on a window that still holds the counted failures, and reports whether
+// it did. The request is not evidence: only its verified failure re-activates the ban (see activateCountedBan), while a
+// correct password passes. Otherwise the first request after expiry, usually a legitimate client of the same network,
+// would re-ban it until the window drains, and ban_time would not bound the ban. The verification lease limits the
+// network to one credential check in flight, so a burst of parallel guesses after expiry gets a single verified guess
+// before the ban returns; the others are rejected without writing a ban (see rejectVerificationBusy).
+func (bm *bucketManagerImpl) admitOverLimitVerification(rule *config.BruteForceRule, network *net.IPNet) bool {
+	if !bm.acquireVerificationLease(rule, network) {
+		return false
+	}
+
+	bm.bruteForceName = ""
+
+	_ = level.Info(bm.logger()).Log(
+		definitions.LogKeyGUID, bm.guid,
+		definitions.LogKeyBruteForce, "Bucket over limit without an active ban; verifying credentials",
+		"rule", rule.Name,
+	)
+
+	return true
+}
+
+// verificationLeaseTTL bounds how long one request may hold the credential check of a full bucket without a ban; the
+// holder releases the lease when its request ends.
+const verificationLeaseTTL = 5 * time.Second
+
+// acquireVerificationLease takes the verification lease of the rule network; a store error keeps the request blocked.
+func (bm *bucketManagerImpl) acquireVerificationLease(rule *config.BruteForceRule, network *net.IPNet) bool {
+	if network == nil {
+		resolved, err := bm.getNetwork(rule)
+		if err != nil || resolved == nil {
+			return false
+		}
+
+		network = resolved
+	}
+
+	key := VerificationLeaseRedisKey(bm.cfg().GetServer().GetRedis().GetPrefix(), network.String())
+
+	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(bm.ctx, bm.cfg())
+	defer cancel()
+
+	stats.GetMetrics().GetRedisWriteCounter().Inc()
+
+	acquired, err := bm.redis().GetWriteHandle().SetNX(dCtx, key, bm.guid, verificationLeaseTTL).Result()
+	if err != nil {
+		_ = level.Warn(bm.logger()).Log(
+			definitions.LogKeyGUID, bm.guid,
+			definitions.LogKeyMsg, "Failed to acquire the brute-force verification lease; request stays blocked",
+			definitions.LogKeyError, err,
+		)
+
+		return false
+	}
+
+	if acquired {
+		bm.verificationLease = key
+	}
+
+	return acquired
+}
+
+// rejectVerificationBusy rejects a request whose network's verification lease is held by another request, or could
+// not be taken. It met no ban and was not verified, so it gets none of the ban-hit side effects: no L1 block that would
+// outlive the lease, no affected account, no password-history write, and no brute-force environment name.
+func (bm *bucketManagerImpl) rejectVerificationBusy(rule *config.BruteForceRule) {
+	bm.bruteForceName = rule.Name
+	bm.verificationBusy = true
+
+	stats.GetMetrics().GetBruteForceRejected().WithLabelValues(rule.Name).Inc()
+
+	_ = level.Info(bm.logger()).Log(
+		definitions.LogKeyGUID, bm.guid,
+		definitions.LogKeyBruteForce, "Bucket over limit without an active ban; another request is being verified",
+		"rule", rule.Name,
+	)
+}
+
+// GetVerificationState returns the acquired verification lease key and whether the lease was busy.
+func (bm *bucketManagerImpl) GetVerificationState() (string, bool) {
+	return bm.verificationLease, bm.verificationBusy
+}
+
+// ReleaseVerificationLease deletes a verification lease if guid still holds it.
+func ReleaseVerificationLease(ctx context.Context, cfg config.File, redisClient rediscli.Client, key string, guid string) error {
+	if key == "" || redisClient == nil {
+		return nil
+	}
+
+	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, cfg)
+	defer cancel()
+
+	_, err := rediscli.ExecuteScript(dCtx, redisClient, "UnlockIfTokenMatches", rediscli.LuaScripts["UnlockIfTokenMatches"],
+		[]string{key}, guid)
+
+	return err
+}
+
+// activateCountedBan writes the ban of the first bucket that a counted failure leaves over its limit and reports
+// whether the over-limit state was handled. A ban is written only from counted evidence; an active ban of this request
+// or an active toleration leaves it alone. The counter reply is kept as the rule's fact so the activation event carries
+// the window that crossed the limit, and the account of the activating failure is recorded as affected.
+func (bm *bucketManagerImpl) activateCountedBan(write *bucketCounterWrite, result slidingWindowResult) bool {
+	if banActive := bm.deps.Diagnostic.BanActive; banActive != nil && *banActive {
+		return true
+	}
+
+	if bm.deps.Diagnostic.ThresholdTolerated {
+		return true
+	}
+
+	bm.bucketPolicyFacts = append(bm.bucketPolicyFacts, BucketPolicyFact{
+		Name: write.rule.Name, window: write.window, result: result, counted: true,
+	})
+
+	if bm.blockSuppressedByToleration() {
+		bm.emitFactEvent(pluginapi.BruteForceThresholdTolerated, write.rule, write.network, nil)
+
+		return true
+	}
+
+	bm.bruteForceName = write.rule.Name
+
+	if bm.activateBruteForceBan(write.rule, write.network) {
+		bm.updateAffectedAccount()
+	}
+
+	return true
 }
 
 // activateBruteForceBan writes and broadcasts a newly triggered ban.
@@ -1897,6 +2038,8 @@ func (bm *bucketManagerImpl) SaveBruteForceBucketCountersToRedis(rules []config.
 	})
 
 	// ScriptPipeline counts every executed script as one Redis write.
+	banHandled := false
+
 	for i := range writes {
 		if err := writes[i].call.Err(); err != nil {
 			level.Error(bm.logger()).Log(
@@ -1908,24 +2051,37 @@ func (bm *bucketManagerImpl) SaveBruteForceBucketCountersToRedis(rules []config.
 			continue
 		}
 
-		bm.reportCounterWrite(&writes[i])
+		result, ok := counterWriteResult(&writes[i])
+		if !ok {
+			continue
+		}
+
+		bm.reportCounterWrite(&writes[i], result)
+
+		// Only a counted increment is evidence; a write of a rule this request is already attributed to adds nothing.
+		if !banHandled && writes[i].increment > 0 && result.exceeded {
+			banHandled = bm.activateCountedBan(&writes[i], result)
+		}
 	}
 }
 
+// counterWriteResult decodes the sliding-window reply of one applied counter write.
+func counterWriteResult(write *bucketCounterWrite) (slidingWindowResult, bool) {
+	reply, err := write.call.Result()
+	if err != nil {
+		return slidingWindowResult{}, false
+	}
+
+	return parseSlidingWindowResult(reply, float64(write.rule.FailedRequests)-1)
+}
+
 // reportCounterWrite emits the counted event of one applied increment from the reply the pipeline already returned.
-func (bm *bucketManagerImpl) reportCounterWrite(write *bucketCounterWrite) {
+func (bm *bucketManagerImpl) reportCounterWrite(write *bucketCounterWrite, result slidingWindowResult) {
 	if !bm.diagnosticsEnabled() || write.increment <= 0 {
 		return
 	}
 
-	reply, err := write.call.Result()
-	if err != nil {
-		return
-	}
-
-	if result, ok := parseSlidingWindowResult(reply, float64(write.rule.FailedRequests)-1); ok {
-		bm.emitCountedEvent(write, result)
-	}
+	bm.emitCountedEvent(write, result)
 }
 
 // prepareBucketCounterWrites resolves the sliding-window keys of every rule that can be counted.

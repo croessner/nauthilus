@@ -30,8 +30,10 @@ func (r *recordingEvents) EmitBruteForceEvent(_ context.Context, event pluginapi
 	r.events = append(r.events, event)
 }
 
-// TestConcurrentThresholdRequestsCreateOneBanInstance pins that two requests that both read the exceeded counter
-// create exactly one ban instance: the SETNX winner reports the activation, the loser reports an activation race hit.
+// TestConcurrentThresholdRequestsCreateOneBanInstance pins that two counted failures that both leave the bucket over
+// its limit create exactly one ban instance: the SETNX winner reports the activation, the loser reports an activation
+// race hit. Requests that only meet the full bucket before their verification never write a ban, and only the holder
+// of the verification lease is verified.
 func TestConcurrentThresholdRequestsCreateOneBanInstance(t *testing.T) {
 	fixture := newPreAuthFixture(t, "192.0.2.50")
 	fixture.seedFailures(t, 6)
@@ -40,12 +42,6 @@ func TestConcurrentThresholdRequestsCreateOneBanInstance(t *testing.T) {
 	first, second := fixture.manager(""), fixture.manager("")
 	first.deps.Events, second.deps.Events = recorder, recorder
 
-	for _, manager := range []*bucketManagerImpl{first, second} {
-		if outcome := fixture.check(manager, true); !outcome.ruleTriggered || outcome.alreadyTriggered {
-			t.Fatalf("pre-check outcome = %+v, want an over-limit trigger without an existing ban", outcome)
-		}
-	}
-
 	rules := fixture.rules()
 
 	network, err := first.getNetwork(&rules[0])
@@ -53,19 +49,48 @@ func TestConcurrentThresholdRequestsCreateOneBanInstance(t *testing.T) {
 		t.Fatalf("getNetwork() error = %v", err)
 	}
 
-	for _, manager := range []*bucketManagerImpl{first, second} {
-		if !manager.ProcessBruteForce(true, false, &rules[0], network, "", func() {}) {
-			t.Fatal("ProcessBruteForce() = false, want an enforced ban")
+	for index, manager := range []*bucketManagerImpl{first, second} {
+		if outcome := fixture.check(manager, true); !outcome.ruleTriggered || outcome.alreadyTriggered {
+			t.Fatalf("pre-check outcome = %+v, want an over-limit bucket without an existing ban", outcome)
+		}
+
+		// The first request takes the verification lease; the parallel one is rejected without a ban write.
+		if rejected := manager.ProcessBruteForce(true, false, &rules[0], network, "", func() {}); rejected != (index == 1) {
+			t.Fatalf("request %d rejected = %t, want only the request without the lease rejected", index, rejected)
 		}
 	}
 
-	want := []raceEventShape{
-		{kind: pluginapi.BruteForceBanActivated, bucketID: recorder.events[0].BucketID},
-		{kind: pluginapi.BruteForceBanHit, hitSource: pluginapi.BruteForceHitActivationRace, bucketID: recorder.events[0].BucketID},
+	if len(recorder.events) != 0 {
+		t.Fatalf("pre-checks emitted %+v, want no ban before a verified failure", recorder.events)
 	}
 
-	if got := raceShapesOf(recorder.events); recorder.events[0].BucketID == "" || !slices.Equal(got, want) {
-		t.Fatalf("events = %+v, want one activation and one activation-race hit on one bucket", recorder.events)
+	// Two verified failures of the network are counted concurrently, for example while the bucket crosses its limit.
+	countedFirst, countedSecond := fixture.manager(""), fixture.manager("")
+	countedFirst.deps.Events, countedSecond.deps.Events = recorder, recorder
+
+	for _, manager := range []*bucketManagerImpl{countedFirst, countedSecond} {
+		manager.SaveBruteForceBucketCountersToRedis(rules)
+	}
+
+	banEvents := make([]pluginapi.BruteForceEvent, 0, 2)
+
+	for _, event := range recorder.events {
+		if event.Kind != pluginapi.BruteForceCounted {
+			banEvents = append(banEvents, event)
+		}
+	}
+
+	if len(banEvents) == 0 {
+		t.Fatal("counted failures did not activate a ban")
+	}
+
+	want := []raceEventShape{
+		{kind: pluginapi.BruteForceBanActivated, bucketID: banEvents[0].BucketID},
+		{kind: pluginapi.BruteForceBanHit, hitSource: pluginapi.BruteForceHitActivationRace, bucketID: banEvents[0].BucketID},
+	}
+
+	if got := raceShapesOf(banEvents); banEvents[0].BucketID == "" || !slices.Equal(got, want) {
+		t.Fatalf("events = %+v, want one activation and one activation-race hit on one bucket", banEvents)
 	}
 }
 

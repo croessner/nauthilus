@@ -34,8 +34,6 @@ import (
 const (
 	// CountSourceBackendFailure is a failed credential check.
 	CountSourceBackendFailure = "backend_failure"
-	// CountSourcePreAuthReject is the legacy pre-auth brute-force reject.
-	CountSourcePreAuthReject = "pre_auth_reject"
 	// CountSourcePolicyUpdatePrefix prefixes the Policy brute_force_update obligation with its feature.
 	CountSourcePolicyUpdatePrefix = "policy_update"
 )
@@ -51,6 +49,9 @@ type DiagnosticContext struct {
 	BanActive *bool
 	// CountSource names the decision point that applies increments.
 	CountSource string
+	// ThresholdTolerated reports that the request's pre-check already found its bucket over the limit and tolerated;
+	// the counting path then neither reads the toleration again nor repeats the tolerated event.
+	ThresholdTolerated bool
 }
 
 // slidingWindow is one bucket's epoch-aligned window pair, resolved at a single instant.

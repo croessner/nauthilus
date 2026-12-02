@@ -21,7 +21,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
 	"github.com/gin-gonic/gin"
@@ -61,8 +60,6 @@ func TestFailedRWPAllowanceCommitsSlidingWindowWithoutIncrementingBuckets(t *tes
 	logs := &bytes.Buffer{}
 	auth.deps.Logger = slog.New(slog.NewTextHandler(logs, nil))
 	auth.Runtime.AccountName = auth.Request.Username
-
-	ctx.Set(definitions.CtxRWPResultKey, false)
 
 	mock.MatchExpectationsInOrder(false)
 	rediscli.ClearScriptCache()
@@ -105,7 +102,7 @@ func newRWPPrecheckFixture(t *testing.T) rwpPrecheckFixture {
 	).SetVal(int64(1))
 
 	bm := auth.newBruteForceBucketManager(ctx)
-	auth.cacheBruteForceRWPDecision(ctx, bm)
+	auth.cacheBruteForceRWPDecision(bm)
 
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("redis expectations were not met: %v", err)
@@ -124,8 +121,6 @@ func TestSecondBucketUpdateKeepsFirstRWPVerdict(t *testing.T) {
 	cfg := hardCutBruteForceConfig(t)
 	auth, ctx, mock := newCurrentBehaviorAuthState(t, cfg)
 	auth.Runtime.AccountName = auth.Request.Username
-
-	ctx.Set(definitions.CtxRWPResultKey, false)
 
 	mock.MatchExpectationsInOrder(false)
 	rediscli.ClearScriptCache()

@@ -150,8 +150,8 @@ return 0
 `,
 
 	// RWPSlidingWindowCommit writes the password hash into the RWP sliding window.
-	// This must only be called after confirming that the password was actually wrong
-	// (i.e., not rejected by an environment control before authentication).
+	// It must only be called for a password the backend rejected, or for an unverified request whose rejecting
+	// control is listed in brute_force.learning.
 	// KEYS[1] - The sorted set key
 	// ARGV[1] - The password hash
 	// ARGV[2] - Current timestamp (seconds)

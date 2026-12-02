@@ -153,6 +153,7 @@ in section 3.
 | Brute force | `<prefix>bf:bans:<shard>` (16 shards) | ZSET | none |
 | Brute force | `<prefix>bf:burst:<sha1_hex>` | STRING | 1 s, sliding |
 | Brute force | `<prefix>bf:rwp:allow:<rwp_ip>:<username>\|<protocol>\|<oidc_cid>` | ZSET | `rwp_window` (15m), sliding |
+| Brute force | `<prefix>bf:verify:<network>` | STRING | 5 s, deleted at request end |
 | Brute force | `<prefix>pw_hist:{<account>:<rwp_ip>}:<account>:<rwp_ip>` | SET | negative cache TTL (1h), sliding |
 | Brute force | `<prefix>pw_hist:{<rwp_ip>}:<rwp_ip>` | SET | negative cache TTL (1h), sliding |
 | Brute force | `<prefix>pw_hist_ips:<account>` | SET | negative cache TTL (1h) |
@@ -275,7 +276,8 @@ in section 3.
 Brute-force protection keeps per-rule sliding-window failure counters for
 each client network, one ban key per banned network plus a sharded ban index,
 a one-second burst gate, the repeated-wrong-password (RWP) window, bounded
-password-hash histories, per-address toleration sets, and the
+password-hash histories, per-address toleration sets, a per-network
+verification lease for a bucket over its limit without a ban, and the
 affected-account management state. Most of it is network- or IP-keyed and
 expires through its TTL. The affected-account set and its index have no TTL;
 a background maintainer ages out their members
@@ -303,10 +305,11 @@ Derivations:
 | Key pattern | Type | TTL / lifetime | Code | Purpose |
 |---|---|---|---|---|
 | `<prefix>bf:{<tag>}:<period_s>:<cidr>:<failed_requests>:<ip_proto>:<network>[:<protocol>][:oidc:<client_id>]:win:<window_index>` | STRING | `2 × <period_s>`, set once when `SlidingWindowCounter` creates the key | `getBruteForceBucketBaseKey`, `slidingWindowFor`, `SaveBruteForceBucketCountersToRedis` (`server/bruteforce/bruteforce.go`), `definitions.RedisBruteForceBucketPrefix` | Failed authentications of one rule network in one fixed window. `<period_s>` is `buckets[].period` in whole seconds (at least 1), `<window_index>` is `floor(unix_now / period_s)`. The decision compares `current + previous × (1 − (now mod period)/period)` with `failed_requests − 1`, raised by the positive reputation count. Requests whose password the RWP commit classifies as repeated are not counted. |
-| `<prefix>bf:ban:<network>` | STRING | `buckets[].ban_time` (default 8h, `definitions.DefaultBanTime`), set once by `SET NX EX` | `rediscli.GetBruteForceBanKey` (`server/rediscli/ban_keys.go`), `definitions.RedisBruteForceBanPrefix`; written by `setPreResultBruteForceRedis` | Active ban of one network. The value is the bucket (rule) name. Not scoped by protocol, OIDC client, or rule: rules with the same CIDR share one ban key, and the first rule wins. |
+| `<prefix>bf:ban:<network>` | STRING | `buckets[].ban_time` (default 8h, `definitions.DefaultBanTime`), set once by `SET NX EX` | `rediscli.GetBruteForceBanKey` (`server/rediscli/ban_keys.go`), `definitions.RedisBruteForceBanPrefix`; written by `setPreResultBruteForceRedis` from `activateCountedBan`, when a counted failure leaves a bucket over its limit | Active ban of one network. The value is the bucket (rule) name. Not scoped by protocol, OIDC client, or rule: rules with the same CIDR share one ban key, and the first rule wins. |
 | `<prefix>bf:bans:<shard>` | ZSET | none; members are removed on ban deletion and lazily by the list endpoint | `rediscli.GetBruteForceBanIndexShardKey`, `definitions.RedisBruteForceBanIndexPrefix`; `addBanToIndex` (`ZADD NX`) | Paged listing index of banned networks. `<shard>` is the upper-case hex nibble `0`–`F` of `CRC32-IEEE(<network>) & 0x0F` (`definitions.BanIndexShardCount` = 16). No hash tag, so shards spread across Cluster slots. |
 | `<prefix>bf:burst:<sha1_hex>` | STRING | 1 s, sliding (`IncrementAndExpire`) | `bfBurstKey`, `burstLeaderGate`, `definitions.RedisBFBurstPrefix` | Burst leader gate for blocked requests: the caller that sees count 1 records the password hash. `<sha1_hex>` is SHA-1 of `<protocol or "-">\0<username or account>\0<rwp_ip>\0<oidc_cid>`. Script errors fail open. |
-| `<prefix>bf:rwp:allow:<rwp_ip>:<username>\|<protocol>\|<oidc_cid>` (with an empty username: `...:<rwp_ip>:<account>`) | ZSET | `auth.controls.brute_force.rwp_window` (default 15m), sliding | `bruteforce.RWPAllowanceRedisKey` (`server/bruteforce/redis_keys.go`), `buildRWPKeyAndHash`, `CommitRWPSlidingWindow`, `definitions.RedisBFRWPAllowPrefix`; the identity segment is `accountcache.GetAccountMappingField` (`rwpIdentity`) | Recently confirmed wrong-password hashes for one address and login identity. A hash already in the window is a repeated wrong password and does not increase the bucket counters. |
+| `<prefix>bf:rwp:allow:<rwp_ip>:<username>\|<protocol>\|<oidc_cid>` (with an empty username: `...:<rwp_ip>:<account>`) | ZSET | `auth.controls.brute_force.rwp_window` (default 15m), sliding | `bruteforce.RWPAllowanceRedisKey` (`server/bruteforce/redis_keys.go`), `buildRWPKeyAndHash`, `CommitRWPSlidingWindow`, `definitions.RedisBFRWPAllowPrefix`; the identity segment is `accountcache.GetAccountMappingField` (`rwpIdentity`) | Recently confirmed wrong-password hashes for one address and login identity. A hash already in the window is a repeated wrong password and does not increase the bucket counters. An unverified password (pre-auth rejection) is written only when `brute_force.learning` lists the rejecting control. |
+| `<prefix>bf:verify:<network>` | STRING | 5 s (`SET ... EX 5 NX`), deleted by its holder when the request ends (`UnlockIfTokenMatches`) | `bruteforce.VerificationLeaseRedisKey` (`server/bruteforce/redis_keys.go`), `acquireVerificationLease`, `ReleaseVerificationLease`, `settleBruteForceRequest` (`server/core/bruteforce_affinity.go`), `definitions.RedisBFVerificationLeasePrefix` | Verification lease of a rule network whose bucket is over its limit while no ban is active (a ban expired on a full window). Only the holder has its credentials checked; other requests of the network are rejected without a ban write. `<network>` is the rule network as for `bf:ban:`. |
 | `<prefix>pw_hist:{<account>:<rwp_ip>}:<account>:<rwp_ip>` | SET | `storage.redis.negative_cache_ttl` (default 3600 s), refreshed on every successful add | `bruteforce.PasswordHistoryRedisKey` (`server/bruteforce/redis_keys.go`), `saveFailedPasswordHash`, `definitions.RedisPwHashKey` | Distinct failed password hashes of one account from one address (`passwords_account_seen`, `login_attempts`). Bounded by `auth.pipeline.password_history.max_entries` (default 100). Written only by the burst leader of a blocked request. |
 | `<prefix>pw_hist:{<rwp_ip>}:<rwp_ip>` | SET | same as above | same as above | Distinct failed password hashes from one address across all accounts (`passwords_total_seen`). Same bound. |
 | `<prefix>pw_hist_ips:<account>` | SET | `storage.redis.negative_cache_ttl`, set when a new IP is added | `GetPWHistIPsRedisKey`, `storePasswordHistoryIP`, `definitions.RedisPWHistIPsKey` | Raw client IPs that produced failed logins for a known account. Drives the user flush and affected-account retention. |
@@ -330,6 +333,8 @@ Value layout:
 - `bf:rwp:allow:*`: member `<pw_hash>`, score = Unix seconds of the last
   commit; at most `auth.controls.brute_force.rwp_allowed_unique_hashes`
   members (default 3), oldest removed first.
+- `bf:verify:*`: request GUID of the lease holder, so only the holder's
+  compare-and-delete removes it.
 - `pw_hist:*`: members `<pw_hash>`. `pw_hist_ips:*`: members are raw IPs.
 - `bf:tr:*:P`: member = lower-cased account (or typed username), score =
   Unix seconds of the last success. `bf:tr:*:N`: member =
@@ -343,8 +348,9 @@ Value layout:
 Flush paths (`server/core/rest.go`):
 
 - The **brute-force flush** removes ban keys and their index members, the
-  current and previous bucket windows, and the toleration sets. It does not
-  touch RWP windows: they are keyed by login identity, so finding them by
+  current and previous bucket windows, the toleration sets, and the
+  verification lease of every flushed ban network (`addAddressFlushKeys`). It
+  does not touch RWP windows: they are keyed by login identity, so finding them by
   address alone would need a keyspace scan. They expire through
   `rwp_window`.
 - The **user flush** runs the brute-force flush for every address in the
@@ -917,7 +923,7 @@ three paths:
 | `AddToSetAndExpire` | KEYS[1] set; ARGV member, TTL s | none in Go (only uploaded) | `SADD` and `EXPIRE` together. Bundled Lua plugins upload their own script under the same name. |
 | `RecordTolerationEvent` | KEYS `bf:tr:*:P`, `bf:tr:*:N`; ARGV now, window, `positive`/`negative`, member, negative cap | `recordTolerationEvent` | Adds the event, trims both sets to the window, caps the negative set, and refreshes both TTLs as one unit. |
 | `AddToSetAndExpireLimit` | KEYS[1] `pw_hist:*`; ARGV hash, TTL s, max entries | `saveFailedPasswordHash` | Capacity check, `SADD`, and `EXPIRE` must not interleave, or the bound could be exceeded. |
-| `UnlockIfTokenMatches` | KEYS[1] lock; ARGV expected token | `releaseRefreshLock` (`releaseRefreshLockScript`, run with `redis.NewScript`) | Compare-and-delete lock release. |
+| `UnlockIfTokenMatches` | KEYS[1] lock; ARGV expected token | `releaseRefreshLock` (`releaseRefreshLockScript`, run with `redis.NewScript`), `bruteforce.ReleaseVerificationLease` (`bf:verify:*`, token = request GUID) | Compare-and-delete lock release. |
 | `RWPSlidingWindowCheck` | KEYS[1] `bf:rwp:allow:*`; ARGV hash, now, TTL, max (unused) | `isRepeatingWrongPassword`, pre-auth prefetch | Purges expired members, then tests the hash. It writes (`ZREMRANGEBYSCORE`), so it runs on the write handle. |
 | `RWPSlidingWindowCommit` | same keys; ARGV[4] max unique hashes | `CommitRWPSlidingWindow` | Classifies before mutating, then adds, evicts the oldest, and refreshes the TTL, so parallel failures cannot share a stale verdict. |
 | `SlidingWindowCounter` | KEYS current and previous window; ARGV increment, weight, TTL, base limit, adaptive and static toleration parameters, positive reputation count, RWP floor | bucket check pipeline (read handle, increment 0), `SaveBruteForceBucketCountersToRedis` (write), `loadBruteForceBucketCounter` | Reads both windows, applies the reputation-scaled limit, optionally increments, and sets the TTL only on creation in one step. This is why scripts are also uploaded to read handles. |

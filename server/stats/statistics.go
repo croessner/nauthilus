@@ -274,8 +274,9 @@ type Metrics interface {
 	GetBackchannelCallerAuthTotal() *prometheus.CounterVec
 
 	// GetRWPDecisionsTotal counts repeating-wrong-password verdicts by outcome:
-	// repeated, counted or undecided. Undecided means the store could not answer,
-	// which is the one case that must never be read as an attack.
+	// repeated, counted, undecided, skipped_unverified or skipped_authenticated. Undecided means the store could not
+	// answer, which is the one case that must never be read as an attack. The skipped verdicts are updates that never
+	// reached the RWP window: an unverified password without learning, or a verified correct one.
 	GetRWPDecisionsTotal() *prometheus.CounterVec
 
 	// GetRWPWindowDuration observes how long one RWP sliding-window round-trip takes.
@@ -991,7 +992,8 @@ func (m *metricsImpl) initAuthMetrics() {
 		"Backchannel caller authentication outcomes: accepted, rejected, or unavailable",
 		metricTransportLabel, metricOutcomeLabel)
 	m.rwpDecisionsTotal = newCounterVecMetric("bruteforce_rwp_decisions_total",
-		"Repeating-wrong-password verdicts by outcome: repeated, counted or undecided", metricVerdictLabel)
+		"Repeating-wrong-password verdicts by outcome: repeated, counted, undecided, skipped_unverified or "+
+			"skipped_authenticated", metricVerdictLabel)
 	m.rwpWindowDuration = newHistogramMetric("bruteforce_rwp_window_duration_seconds",
 		"Duration of one repeating-wrong-password sliding-window round-trip",
 		prometheus.ExponentialBuckets(0.001, 1.7, 15))

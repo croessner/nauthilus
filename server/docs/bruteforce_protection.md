@@ -22,9 +22,11 @@ scalability.
 Brute-force protection is integrated into the authentication pipeline at two main points:
 
 1. **Pre-Authentication Check (`CheckBruteForce`):** Evaluates if the current request should be blocked before hitting
-   any authentication backends.
+   any authentication backends. Only an active ban blocks; a bucket over its limit without a ban sends the request to
+   credential verification (see [8](#8-ban-lifecycle)).
 2. **Post-Authentication Update (`UpdateBruteForceBucketsCounter`):** Updates counters and state after an authentication
-   failure.
+   failure. Only credential evidence counts: a password the backend rejected, or an unverified request whose rejecting
+   control is listed in `brute_force.learning`. The counted failure that leaves a bucket over its limit writes the ban.
 
 ### 2.1 Processing Flow (Pre-Auth)
 
@@ -41,42 +43,41 @@ flowchart TD
     PF -- No --> PF_PIPE[PrefetchPreAuthState: one pipeline with RWP check, ban EXISTS and reputation ZCOUNT]
     PF_PIPE --> RWP_EARLY[ShouldEnforceBucketUpdate]
 
-    subgraph RWP_Cache [Early RWP Check & Context Cache]
-        RWP_EARLY --> RWP_STORE[Store RWP Result in gin.Context]
+    subgraph RWP_Cache [Early RWP Check]
+        RWP_EARLY --> RWP_STORE[Keep RWP candidate on the request]
     end
 
     RWP_STORE --> F[CheckRepeatingBruteForcer]
     
     subgraph L1_L2_Check [L1 & L2 Cached Block Check]
         F --> F1{L1 Engine Hit?}
-        F1 -- Block --> F2[Trigger Block]
+        F1 -- Block --> F2[Active Ban]
         F1 -- Allow --> F3[Proceed to Buckets]
         F1 -- Miss --> F4{Redis Pre-Result Hit?}
         F4 -- Yes --> F2
         F4 -- No --> F3
     end
-    
+
+    F2 --> I3
+
     F3 --> G[CheckBucketOverLimit]
-    
+
     subgraph Sliding_Window [Sliding Window Evaluation]
         G --> G1[Execute Lua: SlidingWindowCounter]
         G1 --> G2{Total > Effective Limit?}
-        G2 -- Yes --> F2
         G2 -- No --> H[Proceed with Auth]
+        G2 -- Yes --> G3{Is Tolerated?}
+        G3 -- Yes --> H
+        G3 -- No --> G4{Verification lease of the network free?}
+        G4 -- Yes --> H
+        G4 -- No --> I3
     end
-    
-    F2 --> I[ProcessBruteForce]
-    
-    subgraph Enforcement [Enforcement Logic]
-        I --> I1{RWP?}
-        I1 -- Skip --> H
-        I1 -- Enforce --> I2{Is Tolerated?}
-        I2 -- Yes --> H
-        I2 -- No --> I3[Block Request]
-        I3 --> I4[Broadcast Block via Pub/Sub]
-        I3 --> I5[Cache Block in L2 Redis]
+
+    subgraph Enforcement [Ban Hit Side Effects]
+        I3[Block Request] --> I4[Record affected account and blocked password hash]
+        I3 --> I5[Cache Block in L1]
     end
-    
+
     H --> J[Authentication Backend]
 ```
 
@@ -93,7 +94,10 @@ flowchart TD
     U_PROTO -- No --> U_DONE
     U_PROTO -- Yes --> U_WL{IP Whitelisted?}
     U_WL -- Yes --> U_DONE
-    U_WL -- No --> U_BM[Create BucketManager]
+    U_WL -- No --> U_EV{Credential evidence?}
+    U_EV -- Correct password --> U_DONE
+    U_EV -- Unverified, no learning --> U_DONE
+    U_EV -- Wrong password or learning --> U_BM[Create BucketManager]
     U_BM --> U_COMMIT[Atomically classify and commit failed hash]
     U_COMMIT --> U_REPEAT{Previously recorded repeat?}
     U_REPEAT -- Yes --> U_SKIP[Process password history without bucket increment]
@@ -110,7 +114,10 @@ U_SELECT --> U_NEXT
 end
 
 U_NEXT --> U_SAVE[SaveBruteForceBucketCountersToRedis: one reputation ZCOUNT, one SlidingWindowCounter pipeline with a normal +1 increment per rule]
-U_SAVE --> U_DONE
+U_SAVE --> U_EXC{First bucket left over its limit, no ban on this request, not tolerated?}
+U_EXC -- Yes --> U_BAN[SET ban NX EX, index, broadcast]
+U_EXC -- No --> U_DONE
+U_BAN --> U_DONE
 U_SKIP --> U_DONE
 ```
 
@@ -122,7 +129,10 @@ The `BucketManager` is the central engine of the system. It handles the evaluati
 
 * `CheckRepeatingBruteForcer`: Checks L1 and L2 for existing block decisions.
 * `CheckBucketOverLimit`: Executes the Sliding Window Lua script to evaluate rate limits.
-* `ProcessBruteForce`: Decides whether to actually enforce a block based on secondary logic (RWP, Toleration).
+* `ProcessBruteForce`: Applies the side effects of a request that hits an active ban. A bucket over its limit without a
+  ban only admits the request to credential verification (or reports a tolerated threshold); it never writes a ban.
+* `SaveBruteForceBucketCountersToRedis`: Increments the counters of a counted failure and writes the ban of the first
+  bucket the failure leaves over its limit.
 
 ### 3.2 L1 Cache Engine (`server/bruteforce/l1`)
 
@@ -156,21 +166,31 @@ RWP is an allowance that prevents a client repeatedly retrying the same stale pa
 brute-force buckets. It does not block by itself; password spraying and other distinct-password attacks continue
 through normal brute-force enforcement.
 
-* **Data Structure:** Redis Sorted Set `bf:rwp:allow:<scoped_ip>:<account>`.
+* **Data Structure:** Redis Sorted Set `bf:rwp:allow:<scoped_ip>:<login_identity>` (the account-mapping field of the
+  typed login; the account name for requests without a username).
 * **Configuration:**
     * `brute_force.rwp_allowed_unique_hashes`: The maximum number of remembered wrong password hashes within the
       window (default: 3).
     * `brute_force.rwp_window`: The sliding window duration (default: 15 minutes).
     * `brute_force.affected_accounts.retention` (default: 24h) and `brute_force.affected_accounts.cleanup_enabled`
       (default: true) control the affected-account lifecycle, see [8.1](#81-affected-account-lifecycle).
+* **Key identity:** The key segment is the account-mapping field of the typed login (username, protocol, OIDC client),
+  so the window is addressable before authentication. A commit without a resolved account is written, but its verdict
+  is always "not a repeat".
+* **Credential evidence:** Only a password the backend rejected is committed and counted. A request rejected before
+  its credentials were checked (behind an active ban, by RBL, by a relay-domain or Lua environment control) is
+  committed and counted only when `brute_force.learning` lists the rejecting control (`brute_force` for ban hits); the
+  window then damps a client that retries one password. A password the backend accepted is never committed or counted,
+  even when a later environment rule denies the request. Skipped updates show up as
+  `bruteforce_rwp_decisions_total{verdict="skipped_unverified"}` and `{verdict="skipped_authenticated"}`.
 * **Logic:** Uses two Lua scripts: `RWPSlidingWindowCheck` (check) and `RWPSlidingWindowCommit` (commit). The check
   never records the password hash, but it trims expired window entries with `ZREMRANGEBYSCORE` and therefore runs on
   the write handle.
   The check runs early in `CheckBruteForce` and produces an allowance candidate, but does **not** record the hash
   or yet know whether the password is wrong. Successful authentication clears that candidate. After a genuine
   authentication failure, `UpdateBruteForceBucketsCounter` logs the active allowance and commits the hash even when
-  bucket increments are skipped. Environment-control rejections (e.g., RBL), where the password was never verified,
-  do not commit unless `bruteforce.learning` explicitly includes the triggering control.
+  bucket increments are skipped. Rejections where the password was never verified follow the credential-evidence rule
+  above.
   Only a hash already recorded for this account and scoped IP qualifies as a repeat. Every newly encountered
   failed password increments the matching aggregate buckets, including the first failure for a known account.
   The commit atomically classifies the hash against current Redis state, then records it. A pre-authentication
@@ -246,13 +266,13 @@ that client are serialized, and under concurrent load callers wait in its queue.
 
 ## 4. Sequence Diagram
 
-This diagram shows the interaction between components during a blocked request.
+This diagram shows the interaction between components when a counted failure activates a ban and the next request is
+blocked.
 
 ```mermaid
 sequenceDiagram
     participant C as Auth Pipeline
     participant BM as BucketManager
-    participant Ctx as gin.Context
     participant L1 as L1 Engine
     participant R as Redis (L2)
     participant PS as Redis Pub/Sub
@@ -263,26 +283,26 @@ sequenceDiagram
     Note over BM, R: One pre-authentication pipeline
     BM ->> R: EVALSHA (RWPSlidingWindowCheck) + EXISTS (Ban Keys) + ZCOUNT (Reputation)
     R -->> BM: Enforce=true, 0 (no active ban), positive
-    BM ->> Ctx: Set(CtxRWPResultKey, true)
     Note over BM, R: Rule evaluation reuses the prefetched values
     BM->>R: EVALSHA (SlidingWindowCounter via Pipeline)
-    R-->>BM: Total > Limit
-    BM->>BM: ProcessBruteForce(triggered=true)
-    BM->>BM: checkEnforceBruteForceComputation()
-    BM ->> R: EVAL (RWP)
-    R-->>BM: Enforce
-    BM ->> R: SET banKey NX EX (Ban with TTL)
-    BM ->> R: ZADD NX (Ban Index ZSET Shard)
-    BM->>PS: PUBLISH (bf:blocks, block_msg)
-    BM->>L1: Set(BurstKey, Blocked)
-    BM-->>C: Blocked
-    Note over C, R: Post-Auth update (on auth failure)
+    R-->>BM: Total <= Limit
+    BM-->>C: Allowed (verify credentials)
+    Note over C, R: Post-Auth update (verified wrong password)
     C ->> BM: UpdateBruteForceBucketsCounter()
     BM ->> R: EVAL (RWPSlidingWindowCommit)
     R -->> BM: distinct failure (enforce)
     BM ->> R: ZCOUNT (Reputation)
     BM ->> R: EVALSHA (SlidingWindowCounter, increment=1, one per selected rule via Pipeline)
-    R -->> BM: OK
+    R -->> BM: Total > Limit (exceeded)
+    BM ->> R: SET banKey NX EX (Ban with TTL)
+    BM ->> R: ZADD NX (Ban Index ZSET Shard)
+    BM->>PS: PUBLISH (bf:blocks, block_msg)
+    Note over C, R: Next request from the network
+    C->>BM: CheckBruteForce()
+    BM ->> R: EXISTS (Ban Keys)
+    R -->> BM: 1 (active ban)
+    BM->>L1: Set(BurstKey, Blocked)
+    BM-->>C: Blocked
 ```
 
 ## 5. Redis Key Reference
@@ -294,7 +314,8 @@ All keys are prefixed with the configured Redis prefix.
 | `bf:cnt:{rule}:{net}:win:{timestamp}` | String | Sliding window counter for a specific rule and network.                                                           |
 | `bf:ban:{network}`                    | String | Per-network ban key. Value = bucket name. Has TTL = `ban_time` (default 8h). Written with `SET NX EX`.            |
 | `bf:bans:X` (X = 0–F)                 | ZSet   | Sharded ban index (16 shards). Member = network, Score = Unix timestamp.                                          |
-| `bf:rwp:allow:{scoped_ip}:{account}`  | ZSet   | Stores hashes of unique wrong passwords with timestamps for RWP detection.                                        |
+| `bf:rwp:allow:{scoped_ip}:{login}`    | ZSet   | Stores hashes of unique wrong passwords with timestamps for RWP detection; `login` is the account-mapping field.  |
+| `bf:verify:<network>`                 | String | Verification lease of a network whose bucket is over its limit without a ban. 5 s TTL, released at request end. |
 | `bf:tr:{ip}:P`                        | ZSet   | Distinct accounts with a success, scored by time.                                                                 |
 | `bf:tr:{ip}:N`                        | ZSet   | One member per counted failed attempt, scored by time.                                                            |
 | `affected_accounts`                   | Set    | Accounts with a counted failed login or a blocked request. No key TTL; members age out per account (8.1). |
@@ -316,6 +337,9 @@ Located in `server/app/loopsfx/bruteforce_sync_service.go`, this service runs as
 ## 7. Configuration: `ban_time`
 
 Each brute force rule can optionally specify a `ban_time` duration. If not set, the default of **8 hours** is used.
+`ban_time` bounds the ban, not the counting window: when a ban expires while the window still holds the counted
+failures, requests from the network are verified again, a correct password passes, and the next verified failure
+re-activates the ban at once.
 
 ```yaml
 brute_force:
@@ -329,12 +353,21 @@ brute_force:
 
 ## 8. Ban Lifecycle
 
-1. **Trigger:** When `ProcessBruteForce` detects a threshold breach, it writes:
+1. **Trigger:** When a counted failure leaves a bucket over its limit (and no active toleration applies), the
+   counting path writes:
     - `SET bf:ban:{network} {bucket_name} NX EX {ban_time_seconds}` — only if no ban exists yet (`NX`).
    - `ZADD NX bf:bans:{shard} {unix_timestamp} {network}` — best-effort index update.
+   A request that only meets a full bucket before its verification never writes a ban: it is verified, and only its
+   own verified failure re-activates the ban. One verification lease per network (`bf:verify:<network>`, `SET NX`,
+   5 s, released when the request ends; a backend check slower than 5 s lets the next request in) keeps a single
+   credential check in flight, so a burst of parallel guesses after an expiry gets one verified guess before the ban
+   returns. The other requests are rejected, but they met no ban and were not verified: no ban write, no ban-hit event,
+   no L1 block, no affected account, no password history, and no count even with `brute_force` learning. Busy shared
+   addresses therefore still see some rejections while their bucket stays full.
 2. **Check:** `CheckRepeatingBruteForcer` and `IsIPAddressBlocked` pipeline `EXISTS bf:ban:{network}` per candidate.
 3. **Expiry:** Redis TTL auto-expires the ban key. The ZSET index entry is lazily cleaned on next listing.
-4. **Manual Flush:** The Flush API deletes the ban key (`DEL`) and removes the ZSET entry (`ZREM`).
+4. **Manual Flush:** The Flush API deletes the ban key (`DEL`) and removes the ZSET entry (`ZREM`), together with
+   the bucket windows, the toleration sets, and the verification lease of the address.
 5. **Listing:** The `/api/v1/bruteforce/list` endpoint pipelines `ZRANGE WITHSCORES` across all 16 ZSET shards,
    then pipelines `GET` + `TTL` on each ban key to build the response with `network`, `bucket`, `ban_time`, `ttl`,
    and `banned_at`.

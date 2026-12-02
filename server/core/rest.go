@@ -1722,6 +1722,19 @@ func addRWPAllowanceKeys(userKeys config.StringSet, prefix string, scopedIP stri
 	}
 }
 
+// addAddressFlushKeys adds the per-address state that is not a bucket: the verification lease of every flushed ban
+// network.
+func addAddressFlushKeys(plan *bruteForceFlushPlan, cfg config.File) {
+	prefix := cfg.GetServer().GetRedis().GetPrefix()
+	keys := make([]string, 0, len(plan.banTargets))
+
+	for _, target := range plan.banTargets {
+		keys = append(keys, bruteforce.VerificationLeaseRedisKey(prefix, target.network))
+	}
+
+	plan.addUnlinkKeys(keys)
+}
+
 // rwpScopedIPs returns the raw address and, when IP scoping changes it, its RWP-scoped form. The raw form
 // covers state written before the scoping was configured.
 func rwpScopedIPs(scoper ipscoper.IPScoper, ip string) []string {
@@ -2433,7 +2446,9 @@ func (plan *bruteForceFlushPlan) addBanTarget(target bruteForceBanFlushTarget) {
 	}
 }
 
-func (plan *bruteForceFlushPlan) addBucketKeys(keys []string) {
+// addUnlinkKeys adds keys that the flush unlinks in one pipeline: bucket windows, toleration sets, and verification
+// leases.
+func (plan *bruteForceFlushPlan) addUnlinkKeys(keys []string) {
 	for _, key := range keys {
 		if key == "" {
 			continue
@@ -2457,7 +2472,7 @@ func collectBruteForceFlushTargets(plan *bruteForceFlushPlan, bm bruteforce.Buck
 	})
 
 	bucketKeys := bm.GetBucketKeys(rule)
-	plan.addBucketKeys(bucketKeys)
+	plan.addUnlinkKeys(bucketKeys)
 
 	for _, key := range bucketKeys {
 		if _, found := plan.bucketTargets[key]; !found && key != "" {
@@ -2768,9 +2783,10 @@ func processBruteForceRules(ctx *gin.Context, deps restAdminDeps, cmd *bf.FlushR
 		}
 	}
 
-	// Phase 4: always drop the toleration keys of the scoped IP in the same pipeline
+	// Phase 4: always drop the toleration keys of the scoped IP and the verification leases in the same pipeline
 	scopedTol := ipscoper.NewIPScoper().WithCfg(cfg).Scope(ipscoper.ScopeTolerations, cmd.IPAddress)
-	plan.addBucketKeys(tolerate.RedisKeys(cfg.GetServer().GetRedis().GetPrefix(), scopedTol))
+	plan.addUnlinkKeys(tolerate.RedisKeys(cfg.GetServer().GetRedis().GetPrefix(), scopedTol))
+	addAddressFlushKeys(plan, cfg)
 
 	removed, err = executeBruteForceFlushPlan(ctx.Request.Context(), deps, guid, plan)
 	reportBruteForceFlush(ctx.Request.Context(), deps, plan, removed)

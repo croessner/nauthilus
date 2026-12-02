@@ -171,7 +171,7 @@ func (a *AuthState) CheckBruteForce(ctx *gin.Context) (blockClientIP bool) {
 
 	// One pipeline fetches the RWP precheck, the cached bans and the reputation before any decision.
 	bm.PrefetchPreAuthState(activeRules)
-	a.cacheBruteForceRWPDecision(ctx, bm)
+	a.cacheBruteForceRWPDecision(bm)
 
 	if a.Runtime.BruteForceError {
 		return true
@@ -263,6 +263,8 @@ func (a *AuthState) runBruteForceRuleCheck(
 	triggered := bm.ProcessBruteForce(eval.ruleTriggered, eval.alreadyTriggered, &eval.rules[eval.ruleNumber], eval.network, eval.message, func() {
 		a.applyTriggeredBruteForceRuntime(bm)
 	})
+	a.Runtime.bruteForceVerificationLease, a.Runtime.bruteForceVerificationBusy = bm.GetVerificationState()
+
 	if err := bm.GetBruteForceError(); err != nil {
 		a.markBruteForceError(err)
 		return true, eval.ruleTriggered
@@ -396,10 +398,9 @@ func (a *AuthState) markBruteForceError(err error) {
 	a.recordTempFailError(err)
 }
 
-// cacheBruteForceRWPDecision stores the repeating-wrong-password precheck for later reuse.
-func (a *AuthState) cacheBruteForceRWPDecision(ctx *gin.Context, bm bruteforce.BucketManager) {
+// cacheBruteForceRWPDecision stores the repeating-wrong-password precheck as the request's RWP candidate.
+func (a *AuthState) cacheBruteForceRWPDecision(bm bruteforce.BucketManager) {
 	if needEnforce, err := bm.ShouldEnforceBucketUpdate(); err == nil {
-		ctx.Set(definitions.CtxRWPResultKey, needEnforce)
 		a.Runtime.BFRWP = !needEnforce
 	} else {
 		a.markBruteForceError(err)
@@ -605,18 +606,10 @@ func bruteForceBucketFactsRepeat(facts []bruteforce.BucketPolicyFact) bool {
 	return false
 }
 
-// commitRWPIfAllowed commits the RWP sliding window write unless an environment control rejected the request
-// without learning being active for that environment control. In that case, the password was never verified,
-// so recording it in the RWP window would be incorrect. A successful commit marks the request as committed.
-func (a *AuthState) commitRWPIfAllowed(ctx *gin.Context, bm bruteforce.BucketManager, learningSource string) (bool, error) {
-	if ctx.GetBool(definitions.CtxEnvironmentRejectedKey) {
-		bfCfg := a.cfg().GetBruteForce()
-
-		if !bruteForceLearningEnabled(bfCfg, learningSource, a.Runtime.EnvironmentName) {
-			return false, nil
-		}
-	}
-
+// commitRWPSlidingWindow commits the request's password to the RWP sliding window and marks the request as
+// committed. Callers reach it only for evidence bruteForceEvidenceCounts accepted, so an unverified password is
+// recorded only when learning opted in.
+func (a *AuthState) commitRWPSlidingWindow(bm bruteforce.BucketManager) (bool, error) {
 	repeated, err := bm.CommitRWPSlidingWindow()
 	if err == nil {
 		a.Runtime.BFRWPCommitted = true
@@ -695,7 +688,8 @@ func policyBruteForceCountSource(featureName string) string {
 }
 
 // updateBruteForceBucketsCounter updates buckets with optional policy learning-source context. countSource names the
-// decision point for diagnostic counted events.
+// decision point for diagnostic counted events. Only credential evidence that bruteForceEvidenceCounts accepts reaches
+// the RWP window and the buckets.
 func (a *AuthState) updateBruteForceBucketsCounter(ctx *gin.Context, learningSource string, countSource string) {
 	tr := monittrace.New("nauthilus/auth")
 	uctx, uspan := tr.Start(ctx.Request.Context(), "auth.bruteforce.update",
@@ -728,13 +722,18 @@ func (a *AuthState) updateBruteForceBucketsCounter(ctx *gin.Context, learningSou
 		return
 	}
 
+	if !a.bruteForceEvidenceCounts(learningSource, countSource) {
+		return
+	}
+
 	matchedPeriod := a.matchedBruteForceUpdatePeriod(uspan)
 	bm := a.newBruteForceUpdateBucketManager(ctx, bruteforce.DiagnosticContext{
 		CountSource: countSource, BanActive: a.Runtime.BruteForceBanActive,
+		ThresholdTolerated: a.Runtime.BruteForceToleration.SuppressedBlock,
 	})
 
 	// The commit classifies the confirmed failure atomically; precheck hints are not authoritative.
-	repeated, err := a.commitRWPIfAllowed(ctx, bm, learningSource)
+	repeated, err := a.commitRWPSlidingWindow(bm)
 	if err != nil {
 		a.skipUndecidedRWPCount(err)
 
@@ -742,7 +741,6 @@ func (a *AuthState) updateBruteForceBucketsCounter(ctx *gin.Context, learningSou
 	}
 
 	a.Runtime.BFRWP = repeated
-	ctx.Set(definitions.CtxRWPResultKey, !a.Runtime.BFRWP)
 
 	if a.Runtime.BFRWP {
 		stats.GetMetrics().GetRWPDecisionsTotal().WithLabelValues("repeated").Inc()
@@ -878,4 +876,9 @@ func (a *AuthState) saveBruteForceBucketCounters(ctx *gin.Context, bm bruteforce
 
 	// All selected counters share one reputation read and one script pipeline.
 	bm.SaveBruteForceBucketCountersToRedis(selected)
+
+	// A failed ban write leaves an over-limit network open; answer like any unavailable protection.
+	if err := bm.GetBruteForceError(); err != nil {
+		a.markBruteForceError(err)
+	}
 }

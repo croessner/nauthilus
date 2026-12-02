@@ -26,6 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
 
@@ -157,8 +158,9 @@ func TestTerminalPostActionsCompleteEveryAuthenticateOnce(t *testing.T) {
 		{name: "ban hit answered by builtin rule", banned: true, optIn: true, wantCompleted: 1,
 			wantDecision: core.AuthDecisionFail, wantStage: "pre_auth", wantRule: "standard_brute_force_deny",
 			wantMarker: "auth.outcome.brute_force_reject", wantSources: []string{exchange.FeatureBruteForce}},
-		{name: "ban hit with repeating wrong password", banned: true, knownAccount: true, optIn: true,
-			repeats: 1, wantCompleted: 1, wantRWP: true, wantDecision: core.AuthDecisionFail, wantStage: "pre_auth",
+		// A request behind the ban was never verified, so a retried password is no repeating wrong password.
+		{name: "ban hit retrying one password is not RWP", banned: true, knownAccount: true, optIn: true,
+			repeats: 1, wantCompleted: 1, wantRWP: false, wantDecision: core.AuthDecisionFail, wantStage: "pre_auth",
 			wantRule: "standard_brute_force_deny", wantMarker: "auth.outcome.brute_force_reject",
 			wantSources: []string{exchange.FeatureBruteForce}},
 		{name: "ban hit over HTTP", banned: true, optIn: true, httpTransport: true, wantCompleted: 1,
@@ -267,17 +269,31 @@ func newTerminalCompletionRequester(
 	configured, state := nativeAuthGenerationCandidateFromFixture(t, fixture, probe)
 	enableTerminalCompletionBruteForce(t, configured)
 
-	runtime := newNativeAuthGenerationRuntime(t, configured, state)
-	redisClient := newTerminalCompletionRedis(t, configured, testCase)
-	application := newNativeAuthApplicationWithDeps(t, configured, runtime.service, verifier,
-		slog.New(slog.NewTextHandler(io.Discard, nil)), func(deps *core.AuthDeps) {
-			deps.Redis = redisClient
-			deps.Tolerate = tolerate.NewTolerateWithDeps(configured, deps.Logger, redisClient, 0)
-		})
+	redisClient, _ := newTerminalCompletionRedis(t, configured, testCase)
+	application := newTerminalCompletionApplication(t, configured, state, verifier, redisClient)
 
 	return func() *core.AuthOutcome {
 		return answerTerminalCompletion(t, testCase, application)
 	}
+}
+
+// newTerminalCompletionApplication builds the generation runtime and the authentication application on redisClient.
+func newTerminalCompletionApplication(
+	t *testing.T,
+	configured *config.FileSettings,
+	state *pluginloader.State,
+	verifier core.PasswordVerifier,
+	redisClient rediscli.Client,
+) core.AuthApplicationService {
+	t.Helper()
+
+	runtime := newNativeAuthGenerationRuntime(t, configured, state)
+
+	return newNativeAuthApplicationWithDeps(t, configured, runtime.service, verifier,
+		slog.New(slog.NewTextHandler(io.Discard, nil)), func(deps *core.AuthDeps) {
+			deps.Redis = redisClient
+			deps.Tolerate = tolerate.NewTolerateWithDeps(configured, deps.Logger, redisClient, 0)
+		})
 }
 
 // answerTerminalCompletion answers one request over the case's transport and completes its finalization gate.
@@ -383,12 +399,13 @@ func enableTerminalCompletionBruteForce(t *testing.T, configured *config.FileSet
 	}
 }
 
-// newTerminalCompletionRedis starts miniredis with the brute-force scripts and optionally an active ban.
+// newTerminalCompletionRedis starts miniredis with the brute-force scripts and optionally an active ban; it returns the
+// client and the storage for direct seeding and inspection.
 func newTerminalCompletionRedis(
 	t *testing.T,
 	configured *config.FileSettings,
 	testCase terminalCompletionCase,
-) rediscli.Client {
+) (rediscli.Client, *miniredis.Miniredis) {
 	t.Helper()
 
 	// Script upload reads the process-wide configuration.
@@ -421,7 +438,7 @@ func newTerminalCompletionRedis(
 			terminalCompletionUsername)
 	}
 
-	return client
+	return client, storage
 }
 
 // drainTerminalCompletions collects executed completions until the expected count arrives and a quiet period

@@ -3684,7 +3684,11 @@ auth:
           fsm_event_marker: auth.fsm.event.pre_auth_deny
           response_marker: auth.response.fail
           obligations:
+            # Counts the unverified request only when brute_force learning is enabled.
             - id: auth.obligation.brute_force.update
+              args:
+                feature: brute_force
+                environment: brute_force
             - id: auth.obligation.lua_action.dispatch
               args:
                 action: brute_force
@@ -4135,7 +4139,7 @@ For `authenticate`/`pre_auth`, rows 10 and 20 are evaluated at the built-in chec
 | Order | Operation | Stage | Rule | Required checks | Condition | Decision | FSM marker | Response marker | Required side effects |
 |---:|---|---|---|---|---|---|---|---|---|
 | 10 | `authenticate` | `pre_auth` | `standard_brute_force_error_tempfail` | `brute_force` | `auth.brute_force.error is true` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail` | none beyond current error accounting |
-| 20 | `authenticate` | `pre_auth` | `standard_brute_force_deny` | `brute_force` | `auth.brute_force.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | `auth.obligation.brute_force.update`; `auth.obligation.lua_action.dispatch(action=brute_force)`; `auth.obligation.lua_post_action.enqueue(action=brute_force)` if configured |
+| 20 | `authenticate` | `pre_auth` | `standard_brute_force_deny` | `brute_force` | `auth.brute_force.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | `auth.obligation.brute_force.update(feature=brute_force, environment=brute_force)`, which counts the unverified request only with `brute_force` learning; `auth.obligation.lua_action.dispatch(action=brute_force)`; `auth.obligation.lua_post_action.enqueue(action=brute_force)` if configured |
 | 30 | `authenticate`, `lookup_identity` | `pre_auth` | `standard_tls_enforcement` | `tls_encryption` | `auth.tls.secure is false` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail.no_tls` | `auth.obligation.lua_action.dispatch(action=tls_encryption)` if configured |
 | 40 | `authenticate` | `pre_auth` | `standard_relay_domain_error_tempfail` | `relay_domains` | `auth.relay_domain.error is true` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail` | none |
 | 50 | `authenticate` | `pre_auth` | `standard_relay_domain_reject` | `relay_domains` | `auth.relay_domain.present is true` and `auth.relay_domain.known is false` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | `auth.obligation.brute_force.update(feature=relay_domains, environment=relay_domains)`; `auth.obligation.lua_action.dispatch(action=relay_domains)` if configured |

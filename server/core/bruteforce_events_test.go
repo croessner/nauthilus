@@ -134,14 +134,17 @@ func (w *bruteForceEventWorld) request(t *testing.T, username, account, password
 	return auth, ctx
 }
 
-// failedLogin runs the pre-check and, like the request paths, counts a failure or a rejected request.
+// failedLogin runs the pre-check and, like the request paths, counts a verified failure or runs the bucket update
+// obligation of the builtin brute-force deny rule for a rejected request.
 func (w *bruteForceEventWorld) failedLogin(t *testing.T, username, account, password, clientIP string) bool {
 	t.Helper()
 
 	auth, ctx := w.request(t, username, account, password, clientIP)
 
 	if auth.CheckBruteForce(ctx) {
-		auth.updateBruteForceBucketsCounter(ctx, "", bruteforce.CountSourcePreAuthReject)
+		auth.executeBruteForceUpdateObligation(ctx, bruteForceUpdateObligation{
+			featureName: definitions.ControlBruteForce, environmentName: definitions.ControlBruteForce,
+		})
 
 		return true
 	}
@@ -152,8 +155,9 @@ func (w *bruteForceEventWorld) failedLogin(t *testing.T, username, account, pass
 }
 
 // TestBruteForceEventsSeparateCountedContributorsFromAffectedRequests reproduces the shared-IP diagnosis gap: behind
-// one public IP, counted failures of several claimed names, the ban written by a later request, and requests that only
-// hit the ban must stay distinguishable, with no invented identity for an unknown login name.
+// one public IP, counted failures of several claimed names, the ban written by the failure that crossed the limit, and
+// requests that only hit the ban must stay distinguishable, with no invented identity for an unknown login name.
+// Requests behind the ban are never counted: their passwords were not verified.
 func TestBruteForceEventsSeparateCountedContributorsFromAffectedRequests(t *testing.T) {
 	world := newBruteForceEventWorld(t)
 
@@ -161,7 +165,8 @@ func TestBruteForceEventsSeparateCountedContributorsFromAffectedRequests(t *test
 	world.failedLogin(t, "ceo@foreign.test", "", "guess-2", natClientIP)
 	world.failedLogin(t, "bob@example.test", "bob@example.test", "bob-wrong-3", natClientIP)
 
-	counted := world.events.take()
+	recorded := world.events.take()
+	counted := countedEvents(recorded)
 	assertCountedSequence(t, counted, []string{"alice@example.test", "ceo@foreign.test", "bob@example.test"})
 
 	if counted[1].AccountKnown != nil || counted[1].Account != "" {
@@ -172,33 +177,27 @@ func TestBruteForceEventsSeparateCountedContributorsFromAffectedRequests(t *test
 		t.Fatalf("crossed = %v, want only the third increment", crossed)
 	}
 
-	if !world.failedLogin(t, "carol@example.test", "carol@example.test", "carol-correct", natClientIP) {
-		t.Fatal("over-limit request was not rejected")
+	activation, found := findEventKind(recorded, pluginapi.BruteForceBanActivated)
+	if !found {
+		t.Fatalf("the failure that crossed the limit did not activate the ban: %+v", recorded)
 	}
 
-	activation := world.events.take()
-	assertActivation(t, activation[0], 3)
-	assertRequestEvent(t, activation[1], requestEventShape{
-		kind: pluginapi.BruteForceCounted, countSource: bruteforce.CountSourcePreAuthReject, banActive: "false",
-	})
+	assertActivation(t, activation, 3, int64(time.Hour.Seconds()))
 
-	if !world.failedLogin(t, "dave@example.test", "dave@example.test", "dave-correct", natClientIP) {
-		t.Fatal("request behind the banned network was not rejected")
+	for _, name := range []string{"carol@example.test", "dave@example.test"} {
+		if !world.failedLogin(t, name, name, "correct", natClientIP) {
+			t.Fatalf("%s behind the banned network was not rejected", name)
+		}
+
+		affected := world.events.take()
+		if len(affected) != 1 {
+			t.Fatalf("affected request events = %+v, want exactly one ban hit", affected)
+		}
+
+		assertRequestEvent(t, affected[0], requestEventShape{
+			kind: pluginapi.BruteForceBanHit, hitSource: pluginapi.BruteForceHitRedis, claimed: name, banActive: "true",
+		})
 	}
-
-	affected := world.events.take()
-	if len(affected) != 2 {
-		t.Fatalf("affected request events = %+v, want a ban hit and a counted event", affected)
-	}
-
-	assertRequestEvent(t, affected[0], requestEventShape{
-		kind: pluginapi.BruteForceBanHit, hitSource: pluginapi.BruteForceHitRedis, claimed: "dave@example.test",
-		banActive: "true",
-	})
-	assertRequestEvent(t, affected[1], requestEventShape{
-		kind: pluginapi.BruteForceCounted, claimed: "dave@example.test",
-		countSource: bruteforce.CountSourcePreAuthReject, banActive: "true",
-	})
 }
 
 // requestEventShape is the comparable projection of one request-scoped event that scenario tests assert on.
@@ -382,7 +381,8 @@ func TestBruteForceEventsIPv6NetworkSharesBucket(t *testing.T) {
 	}
 }
 
-// banNetwork counts three failures and lets a fourth request write the ban; it returns the activation event.
+// banNetwork counts three failures, the third of which writes the ban, checks that a fourth request is rejected, and
+// returns the activation event.
 func banNetwork(t *testing.T, world *bruteForceEventWorld, label string) pluginapi.BruteForceEvent {
 	t.Helper()
 
@@ -390,16 +390,31 @@ func banNetwork(t *testing.T, world *bruteForceEventWorld, label string) plugina
 		world.failedLogin(t, fmt.Sprintf("%s-%d@example.test", label, index), "", fmt.Sprintf("%s-pw-%d", label, index), natClientIP)
 	}
 
-	world.events.take()
-
-	if !world.failedLogin(t, label+"-trigger@example.test", "", label+"-pw", natClientIP) {
-		t.Fatalf("%s: over-limit request was not rejected", label)
+	activation, found := findEventKind(world.events.take(), pluginapi.BruteForceBanActivated)
+	if !found {
+		t.Fatalf("%s: the failure that crossed the limit did not activate the ban", label)
 	}
 
-	events := world.events.take()
-	assertActivation(t, events[0], 3)
+	assertActivation(t, activation, 3, int64(world.cfg.BruteForce.Buckets[0].BanTime.Seconds()))
 
-	return events[0]
+	if !world.failedLogin(t, label+"-trigger@example.test", "", label+"-pw", natClientIP) {
+		t.Fatalf("%s: request behind the new ban was not rejected", label)
+	}
+
+	world.events.take()
+
+	return activation
+}
+
+// findEventKind returns the first recorded event of kind.
+func findEventKind(events []pluginapi.BruteForceEvent, kind pluginapi.BruteForceEventKind) (pluginapi.BruteForceEvent, bool) {
+	for _, event := range events {
+		if event.Kind == kind {
+			return event, true
+		}
+	}
+
+	return pluginapi.BruteForceEvent{}, false
 }
 
 // assertCountedSequence checks counted events of one bucket window in increment order.
@@ -451,12 +466,12 @@ func countedBucketShapeOf(event pluginapi.BruteForceEvent, bucketID string) coun
 }
 
 // assertActivation checks one ban activation carrying the pre-check counter that fed the decision.
-func assertActivation(t *testing.T, event pluginapi.BruteForceEvent, current int64) {
+func assertActivation(t *testing.T, event pluginapi.BruteForceEvent, current int64, banTimeSeconds int64) {
 	t.Helper()
 
 	if event.Kind != pluginapi.BruteForceBanActivated || event.Network != natRuleNetwork || event.StoredRule != natRuleName ||
 		event.Current == nil || *event.Current != current || event.ExpiresAt == nil || event.ClaimedUsername != "" ||
-		event.Account != "" || event.RuleFingerprint == "" || event.BanTimeSeconds != int64(time.Hour.Seconds()) {
+		event.Account != "" || event.RuleFingerprint == "" || event.BanTimeSeconds != banTimeSeconds {
 		t.Fatalf("activation = %+v, want ban of %s with pre-check current %d and no claimed identity", event, natRuleNetwork, current)
 	}
 }
@@ -492,6 +507,19 @@ func TestBruteForceEventsToleratedThresholdIsNeverABan(t *testing.T) {
 		t.Fatalf("tolerated events = %+v, want threshold_tolerated first", events)
 	}
 
+	// The counted failure of the same request must not report the tolerated threshold a second time.
+	tolerated := 0
+
+	for _, event := range events {
+		if event.Kind == pluginapi.BruteForceThresholdTolerated {
+			tolerated++
+		}
+	}
+
+	if tolerated != 1 {
+		t.Fatalf("tolerated events of one request = %d, want 1", tolerated)
+	}
+
 	for _, event := range events {
 		if event.Kind == pluginapi.BruteForceBanActivated || event.Kind == pluginapi.BruteForceBanHit {
 			t.Fatalf("tolerated request produced %s", event.Kind)
@@ -507,8 +535,8 @@ func TestBruteForceEventsToleratedThresholdIsNeverABan(t *testing.T) {
 const bruteForceFixturePath = "../../contrib/plugins/clickhouse/testdata/diagnostic_contract/bruteforce_events.json"
 
 // TestBruteForceEventsMatchContractFixture pins the complete event sequence of the shared-IP scenario: three counted
-// contributors (one unknown claimed name), the ban written by a later request, one affected request, an
-// administrative release, and a counter reset. Set NAUTHILUS_UPDATE_FIXTURES=1 to rewrite the fixture.
+// contributors (one unknown claimed name), the ban written by the failure that crossed the limit, two affected
+// requests that are not counted, an administrative release, and a counter reset. Set NAUTHILUS_UPDATE_FIXTURES=1 to rewrite the fixture.
 func TestBruteForceEventsMatchContractFixture(t *testing.T) {
 	world := newBruteForceEventWorld(t)
 
@@ -596,7 +624,7 @@ func assertBruteForceFixture(t *testing.T, got []pluginapi.BruteForceEvent) {
 }
 
 // TestBruteForceEventsMultipleRulesAndProtocolScope pins one counted event per incremented bucket, protocol-scoped
-// bucket identity, and the first over-limit rule in config order writing the ban.
+// bucket identity, and the failure that leaves the first rule in config order over its limit writing the ban.
 func TestBruteForceEventsMultipleRulesAndProtocolScope(t *testing.T) {
 	world := newBruteForceEventWorld(t,
 		config.BruteForceRule{
@@ -616,15 +644,13 @@ func TestBruteForceEventsMultipleRulesAndProtocolScope(t *testing.T) {
 	}
 
 	world.failedLogin(t, "bob@example.test", "", "pw-2", natClientIP)
-	world.events.take()
 
-	if !world.failedLogin(t, "carol@example.test", "", "pw-3", natClientIP) {
-		t.Fatal("over-limit request was not rejected")
+	activation, found := findEventKind(world.events.take(), pluginapi.BruteForceBanActivated)
+	if !found || activation.Rule != "imap-host" || activation.Network != natClientIP+"/32" {
+		t.Fatalf("activation = %+v, want the scoped /32 rule first in config order", activation)
 	}
 
-	events := world.events.take()
-	if events[0].Kind != pluginapi.BruteForceBanActivated || events[0].Rule != "imap-host" ||
-		events[0].Network != natClientIP+"/32" {
-		t.Fatalf("activation = %+v, want the scoped /32 rule first in config order", events[0])
+	if !world.failedLogin(t, "carol@example.test", "", "pw-3", natClientIP) {
+		t.Fatal("request behind the new ban was not rejected")
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"net"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,9 +179,23 @@ func (f *preAuthFixture) seedFailures(t *testing.T, failures int) {
 		t.Fatalf("seed RWP window: %v", err)
 	}
 
+	// The failure that crossed the limit wrote a ban; seeded scenarios model a full bucket whose ban expired.
+	f.expireBans()
+
 	// Counted failures are negative toleration events, so the seeded successes do not tolerate the address.
 	f.seedReputation(3)
 	f.seedTolerationEvents(1, "failure", failures)
+}
+
+// expireBans removes every ban key and the process-wide L1 decisions, as after the ban TTL ran out.
+func (f *preAuthFixture) expireBans() {
+	for _, key := range f.storage.Keys() {
+		if strings.Contains(key, "bf:ban") {
+			f.storage.Del(key)
+		}
+	}
+
+	l1.GetEngine().Clear()
 }
 
 // preAuthPrefetchScenario describes one pre-authentication state with its expected round trips.

@@ -500,7 +500,7 @@ columns of a fresh table.
 | 24 | `total` | `Nullable(Float64)` | `Total` | Weighted total. |
 | 25 | `effective_limit` | `Nullable(Float64)` | `Limit` | Effective limit. |
 | 26 | `crossed` | `Nullable(Bool)` | `Crossed` | `total - 1 <= effective_limit < total` for this increment (heuristic). |
-| 27 | `count_source` | `LowCardinality(String)` | `CountSource` | `backend_failure`, `pre_auth_reject`, `protected_endpoint`, `policy_update:<feature>`. |
+| 27 | `count_source` | `LowCardinality(String)` | `CountSource` | `backend_failure`, `policy_update:<feature>`; rows of older releases can also carry the retired `pre_auth_reject` and `protected_endpoint`. `policy_update` counts an unverified request only when `brute_force.learning` lists the rejecting control. |
 | 28 | `ban_active` | `Nullable(Bool)` | `BanActive` | The request itself hit an existing ban; NULL when not checked. |
 | 29 | `claimed_username` | `String` | `ClaimedUsername` | Login name as entered; a claim that can contain secrets typed by users. |
 | 30 | `account` | `String` | `Account` | Account from a consulted mapping. |

@@ -22,7 +22,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/policy"
 	policycollection "github.com/croessner/nauthilus/v4/server/policy/collection"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
@@ -44,8 +43,6 @@ func TestUndecidedRWPVerdictDoesNotCountAsBruteForce(t *testing.T) {
 	logs := &bytes.Buffer{}
 	auth.deps.Logger = slog.New(slog.NewTextHandler(logs, nil))
 	auth.Runtime.AccountName = auth.Request.Username
-
-	ctx.Set(definitions.CtxRWPResultKey, false)
 
 	mock.MatchExpectationsInOrder(false)
 	rediscli.ClearScriptCache()

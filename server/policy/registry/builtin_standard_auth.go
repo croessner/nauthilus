@@ -990,14 +990,10 @@ func builtinAllBooleanExpression(children ...PolicyExpression) (PolicyExpression
 	return NewPolicyExpression(PolicyExpressionInput{Kind: ExpressionKindAll, Children: children})
 }
 
-// builtinBruteForceDenyEffects selects only the generation-owned bucket update.
+// builtinBruteForceDenyEffects selects the bucket update of a ban hit, gated by brute_force learning.
 func builtinBruteForceDenyEffects() ([]EffectUse, error) {
-	update, err := NewEffectUse(builtinBruteForceEffect, nil)
-	if err != nil {
-		return nil, err
-	}
-
-	return []EffectUse{update}, nil
+	// A request behind a ban was never verified; the update counts it only when brute_force learning opts in.
+	return builtinLearningActionEffects(policy.LuaActionDispatchBruteForce)
 }
 
 // builtinLearningActionEffects constructs the current learning update.

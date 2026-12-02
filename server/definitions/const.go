@@ -1082,6 +1082,10 @@ const (
 	// RedisBFRWPAllowPrefix represents the prefix used for repeating wrong password allowance in Redis.
 	RedisBFRWPAllowPrefix = "bf:rwp:allow:"
 
+	// RedisBFVerificationLeasePrefix prefixes the verification lease of one network whose bucket is over its limit
+	// while no ban is active (`bf:verify:<network>`).
+	RedisBFVerificationLeasePrefix = "bf:verify:"
+
 	// RedisBruteForceBucketPrefix is the prefix of brute-force bucket window keys. The bucket builder
 	// continues it with the `{<network>[|p=<protocol>][|oidc=<client_id>]}` hash tag.
 	RedisBruteForceBucketPrefix = "bf:"
@@ -1222,13 +1226,9 @@ const (
 	// CtxSecureDataKey is used as a key to store the CookieManager instance for secure IDP data in the context.
 	CtxSecureDataKey = "secure_data"
 
-	// CtxRWPResultKey stores the RWP (Repeating Wrong Password) enforcement check result
-	// from CheckBruteForce for reuse in UpdateBruteForceBucketsCounter, avoiding redundant Redis calls.
-	CtxRWPResultKey = "rwp_result"
-
 	// CtxEnvironmentRejectedKey indicates that an environment control or source (RBL, TLS, relay domain, Lua)
-	// rejected the request before password authentication could take place.
-	// When set to true, RWP must not record the password hash because the password was never verified.
+	// rejected the request before password authentication could take place. It feeds the request stage flags that
+	// Lua and native plugins see; brute-force accounting decides from the host credential verdict instead.
 	CtxEnvironmentRejectedKey = "environment_rejected"
 
 	// CtxAuthMethodKey stores a request-scoped authentication method override for access logs.
