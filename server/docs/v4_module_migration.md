@@ -53,6 +53,111 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.2.3: Verified Brute-Force Evidence And The Account-Affinity Pass-Through
+
+Nauthilus 4.2.3 is a patch release on the v4 line. The module path,
+`pluginapi.APIVersion`, and the configuration roots are unchanged. Every new
+configuration key is optional; a configuration that does not set them behaves
+as before, apart from the corrected brute-force counting below. Private native
+plugins must be rebuilt against this source, as for every release.
+
+### Upgrade effects
+
+- **Brute-force counting.** A failed request counts into the buckets and
+  commits its password to the repeating-wrong-password (RWP) window only when
+  the backend rejected the password. An unverified request, for example one
+  denied by a pre-auth control, counts only when `brute_force.learning` lists
+  the rejecting control, and a correct password never counts. Retries blocked
+  by an active ban therefore no longer extend the ban or show `rwp=true`; the
+  built-in brute-force deny rule counts them only with `brute_force` learning.
+- **Ban re-activation.** When a ban expires while its bucket is still full,
+  the network is verified again: a correct password passes, and the next
+  verified failure re-activates the ban at once. One verification lease per
+  network (`auth.controls.brute_force.verification_lease_ttl`, default `5s`)
+  keeps a single credential check in flight; parallel requests in that moment
+  are rejected without ban-hit side effects.
+- **Provider order.** Providers of one dependency level now run in
+  declaration order, as the Policy specification requires, instead of sorted
+  by instance name. The built-in `authenticate` plan runs environment, TLS,
+  relay-domain, and RBL checks before the password backend; operator plans
+  follow their YAML order within a level.
+- **Metrics.** New families `bruteforce_affinity_decisions_total`,
+  `bruteforce_affinity_matches_total`, `bruteforce_affinity_records_total`,
+  `bruteforce_affinity_budget_total`, `bruteforce_verification_lease_total`,
+  and `bruteforce_ban_activations_total`. A Prometheus setup that keeps only
+  selected metric families must add them to its keep list.
+
+### Account-affinity pass-through
+
+- Opt-in `auth.controls.brute_force.affinity` lets a login through an active
+  ban to its credential check when the same login authenticated successfully
+  from the same network before. Per-login and per-network failure budgets
+  bound what an attacker on that network can try; every other request stays
+  blocked without a credential check, so a ban gives no password oracle for
+  logins that never succeeded there.
+- `affinity.facts` keys the pass-through on a server-observed integer or
+  string fact, such as `plugin.geoip.asn`, optionally gated by a named
+  condition (`when`). Each fact value has its own failure budget, shared by
+  all logins that know the value. The load fails for a fact that is not
+  declared, not scalar, not `server_observed`, or produced after the point
+  where the affinity is decided.
+- The known-network prefixes are `ip_scoping.affinity_ipv4_cidr` (default 24)
+  and `ip_scoping.affinity_ipv6_cidr` (default 56); every IP scoping context,
+  including these, comes from one scoping table, and Lua
+  `scoped_ip("affinity", ip)` and the plugin helper return the same network.
+- The optional provider `authn/builtin/brute_force_affinity` decides a ban hit
+  that waits for its facts at its own slot; without it, the first backend
+  decides the hit before any credential work. No password is verified behind
+  an undecided or enforced ban.
+- Visibility: Policy attribute `auth.brute_force.pass_through`, log field
+  `bf_affinity`, and the metrics above. The user flush removes the known
+  networks, fact values, and budgets of the flushed login.
+- See `server/docs/bruteforce_protection.md`, section 8.2, for the complete
+  rules, budgets, and known limits.
+
+### Policy
+
+- `policy.namespaces.<namespace>.conditions` declares reusable named
+  conditions in the normal condition language. Host features reference them
+  by name, for example `affinity.facts[].when`. A missing fact stays unknown,
+  and an unknown name never matches.
+- `policy.namespaces.<namespace>.condition_sets.integers` adds integer sets,
+  referenced as `@integer.<name>` by `in` and `not_in`, for example for ASNs.
+  The reference prefix now fixes the fact kind: `@integer.` on a string fact
+  or `@string.` on an integer fact fails validation instead of never matching.
+- Plugin API fact output descriptors and Lua `register_attribute` accept an
+  optional `provenance` (`server_observed`, `request_derived`, or unset). The
+  GeoIP plugin declares `server_observed` for its scalar outputs when its
+  input is `nauthilus.request.client.ip`.
+
+### Fixes
+
+- Safari 27 security-key logins failed at `/login/webauthn/finish`, because
+  Safari returns an unrequested `appid` extension output. Unrequested `appid`
+  and `appidExclude` outputs are now dropped before parsing; every other
+  unsolicited output stays rejected.
+- A rejected security-key assertion or sign-count rollback answers the
+  browser with one generic localized message instead of the raw library
+  text. The log keeps the full reason, and both paths count
+  `idp_mfa_operations_total{login,webauthn,fail}`.
+- The user flush reported the removed brute-force keys of the last address
+  only; it now reports those of every address.
+- A canceled or expired plugin HTTP call is labelled `canceled` or `timeout`
+  instead of `error`. Failed Policy plugin calls log a bounded
+  `plugin_error_class` and the request `session`; GeoIP logs
+  `geoip lookup failed` with `stage` and `error_class`.
+- A support log events page that ended at a quiet window part is filled from
+  the older parts instead of answering one line per page.
+- The dead legacy pre-auth brute-force entry points were removed.
+
+**Action:**
+
+- Add the new metric families to a Prometheus keep list, if one is used.
+- Review custom Policy rules that deny on `auth.brute_force.repeating`: with
+  the affinity enabled, deny on `auth.brute_force.triggered` instead, because
+  `repeating` still describes the banned network of an admitted request.
+- Enable the affinity only deliberately; it is off by default.
+
 ## v4.2.2: Exact Support Log Windows And Long Windows In Parts
 
 Nauthilus 4.2.2 is a patch release on the v4 line. The module path,
