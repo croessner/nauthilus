@@ -1865,7 +1865,6 @@ async function runWebAuthnTamperedAssertion(browser, webAuthnCredentials) {
       body.response = body.response || {};
       body.response.signature = tamperBase64URLValue(body.response.signature);
     },
-    /signature|verification|invalid|error/i,
   );
 }
 
@@ -1878,7 +1877,6 @@ async function runWebAuthnWrongChallenge(browser, webAuthnCredentials) {
     (body) => mutateWebAuthnClientData(body, (clientData) => {
       clientData.challenge = base64URL(crypto.randomBytes(32));
     }),
-    /challenge|verification|invalid|error/i,
   );
 }
 
@@ -1891,7 +1889,6 @@ async function runWebAuthnWrongOrigin(browser, webAuthnCredentials) {
     (body) => mutateWebAuthnClientData(body, (clientData) => {
       clientData.origin = 'https://evil.example.test';
     }),
-    /origin|verification|invalid|error/i,
   );
 }
 
@@ -1906,11 +1903,10 @@ async function runWebAuthnUnknownCredential(browser, webAuthnCredentials) {
       body.id = credentialID;
       body.rawId = credentialID;
     },
-    /credential|verification|invalid|error/i,
   );
 }
 
-async function runWebAuthnTamperCase(browser, webAuthnCredentials, label, okName, mutateBody, pattern) {
+async function runWebAuthnTamperCase(browser, webAuthnCredentials, label, okName, mutateBody) {
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
   const authenticator = await installVirtualAuthenticator(page);
@@ -1945,7 +1941,7 @@ async function runWebAuthnTamperCase(browser, webAuthnCredentials, label, okName
 
       assert.equal(finishResponse.status(), 400, `${okName} must fail closed`);
       await page.waitForSelector('#webauthn-error:not(.hidden)', {timeout: 15000});
-      await expectWebAuthnError(page, pattern);
+      await expectWebAuthnRejected(page);
     }));
 
   console.log(`ok ${okName}`);
@@ -2028,7 +2024,7 @@ async function runWebAuthnSignCountRollback(browser, webAuthnCredentials) {
 
       assert.equal(finishResponse.status(), 400, 'stale WebAuthn sign count must fail closed');
       await page.waitForSelector('#webauthn-error:not(.hidden)', {timeout: 15000});
-      await expectWebAuthnError(page, /sign count|rollback|invalid|error/i);
+      await expectWebAuthnRejected(page);
     }));
 
   console.log('ok oidc-webauthn-sign-count-rollback');
@@ -3396,6 +3392,16 @@ async function expectWebAuthnError(page, pattern) {
   const text = await page.locator('#error-text').innerText();
 
   assert.match(text, pattern);
+}
+
+// The server answers every rejected login assertion, including a sign-count rollback, with one generic localized
+// message; verification details stay in the log and must never reach the browser.
+const webAuthnLoginRejectedText = 'The security key could not be verified. Please try again.';
+
+async function expectWebAuthnRejected(page) {
+  const text = await page.locator('#error-text').innerText();
+
+  assert.equal(text.trim(), webAuthnLoginRejectedText);
 }
 
 async function traceCookieSizes(page, label) {
