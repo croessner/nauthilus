@@ -53,6 +53,58 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.2.4: A Ban Resets The Bucket That Triggered It
+
+Nauthilus 4.2.4 is a patch release on the v4 line. The module path,
+`pluginapi.APIVersion`, and the configuration roots are unchanged. No
+configuration key is added. Private native plugins must be rebuilt against
+this source, as for every release.
+
+### Upgrade effects
+
+- **Ban lifetime and bucket quota.** The bucket whose counted failure wrote a
+  ban is sealed until the ban ends: it is not incremented meanwhile, its
+  expiry is not refreshed, and no new window counters appear, also under
+  parallel requests and an account-affinity pass-through. Its current and
+  previous window counters expire no later than the ban, so after the ban the
+  bucket starts over with a fresh quota even when its `period` is longer than
+  `ban_time`. An active ban is never extended. Other buckets keep their own
+  windows; when one of them is still full after the ban, it re-activates the
+  ban through the verification described for 4.2.3.
+- **Ban hits never count.** A request rejected by an active ban never had its
+  password verified, so it never increments a bucket or commits to the
+  repeating-wrong-password window, whatever `brute_force.learning` says. A
+  wrong password that an account affinity let through counts into the other
+  matching buckets, but not into the sealed one.
+- **Retired `brute_force` learning.** The builtin `standard_brute_force_deny`
+  rules no longer carry the `authn/brute_force_update` obligation, and
+  `brute_force` in `auth.controls.brute_force.learning` has no effect. The
+  value is still accepted and logs `deprecated configuration parameter` at
+  load time; a later major release rejects it. The other learning sources
+  (`lua`, `rbl`, `relay_domains`) are unchanged. Ban hits no longer reach the
+  update, so `bruteforce_rwp_decisions_total{verdict="skipped_unverified"}`
+  no longer counts them.
+- **Flush.** The brute-force flush also deletes the bucket seals
+  (`<bucket base key>:seal`), so the flushed buckets count again at once.
+- **Metrics.** New family `bruteforce_bucket_seal_total{outcome}` with the
+  outcomes `sealed`, `expired`, `error`, and `suppressed` (a counter write
+  that a seal stopped). A Prometheus setup that keeps only selected metric
+  families must add it to its keep list.
+- **Redis.** Two new scripts, `BruteForceBanActivate` and
+  `BruteForceBucketSeal`; the ban write now returns its end and owner as Redis
+  sees them. Roll all instances to this release together: an older instance
+  ignores the seal and keeps counting into a sealed bucket until it is
+  replaced.
+
+**Action:**
+
+- Remove `brute_force` from `auth.controls.brute_force.learning`.
+- Remove an `authn/brute_force_update` obligation from a custom deny rule on
+  `nauthilus.auth.brute_force.triggered` at the `pre_auth` checkpoint; it no
+  longer counts anything.
+- Add `bruteforce_bucket_seal_total` to a Prometheus keep list, if one is
+  used.
+
 ## v4.2.3: Verified Brute-Force Evidence And The Account-Affinity Pass-Through
 
 Nauthilus 4.2.3 is a patch release on the v4 line. The module path,
@@ -68,23 +120,10 @@ plugins must be rebuilt against this source, as for every release.
   the backend rejected the password. An unverified request, for example one
   denied by a pre-auth control, counts only when `brute_force.learning` lists
   the rejecting control, and a correct password never counts. Retries blocked
-  by an active ban therefore no longer extend the ban or show `rwp=true`, and
-  they never count.
-- **Retired `brute_force` learning.** Because a request rejected by an active
-  ban never counts, the builtin `standard_brute_force_deny` rule no longer
-  carries the `authn/brute_force_update` obligation, and `brute_force` in
-  `auth.controls.brute_force.learning` has no effect. The value is still
-  accepted and logs `deprecated configuration parameter` at load time; remove
-  it. A later major release rejects it. The other learning sources (`rbl`,
-  `relay_domains`, `lua`) are unchanged. Ban hits no longer reach the update,
-  so `bruteforce_rwp_decisions_total{verdict="skipped_unverified"}` no longer
-  counts them where `brute_force` learning was configured.
-- **Ban lifetime and bucket quota.** The bucket that triggers a ban is sealed
-  until the ban ends: it is not incremented meanwhile, and its window counters
-  expire with the ban, so after the ban it starts over with a fresh quota even
-  when its `period` is longer than `ban_time`. Other buckets keep their windows.
-- **Ban re-activation.** When a ban ends while a bucket without a seal is still
-  full, the network is verified again: a correct password passes, and the next
+  by an active ban therefore no longer extend the ban or show `rwp=true`; the
+  built-in brute-force deny rule counts them only with `brute_force` learning.
+- **Ban re-activation.** When a ban expires while its bucket is still full,
+  the network is verified again: a correct password passes, and the next
   verified failure re-activates the ban at once. One verification lease per
   network (`auth.controls.brute_force.verification_lease_ttl`, default `5s`)
   keeps a single credential check in flight; parallel requests in that moment
