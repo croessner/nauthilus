@@ -187,10 +187,12 @@ func (f *preAuthFixture) seedFailures(t *testing.T, failures int) {
 	f.seedTolerationEvents(1, "failure", failures)
 }
 
-// expireBans removes every ban key and the process-wide L1 decisions, as after the ban TTL ran out.
+// expireBans removes every ban key, every bucket seal and the process-wide L1 decisions. It models a full bucket whose
+// ban ended without a seal, for example a ban written before bucket seals existed or one whose seal write failed: a
+// sealed bucket would have lost its counters together with the ban.
 func (f *preAuthFixture) expireBans() {
 	for _, key := range f.storage.Keys() {
-		if strings.Contains(key, "bf:ban") {
+		if strings.Contains(key, "bf:ban") || strings.HasSuffix(key, bucketSealSuffix) {
 			f.storage.Del(key)
 		}
 	}

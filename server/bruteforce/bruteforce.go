@@ -151,6 +151,10 @@ type BucketManager interface {
 	// GetBucketKeys returns all Redis keys associated with a brute force rule (e.g. for flushing).
 	GetBucketKeys(rule *config.BruteForceRule) []string
 
+	// GetBucketSealKey returns the key that freezes the rule's bucket while the ban it triggered is active, so a flush
+	// can let the bucket count again.
+	GetBucketSealKey(rule *config.BruteForceRule) string
+
 	// GetSlidingWindowKeys returns the current and previous window keys for a rule.
 	GetSlidingWindowKeys(rule *config.BruteForceRule, network *net.IPNet) (currentKey, prevKey string, weight float64)
 
@@ -259,6 +263,7 @@ type bucketManagerImpl struct {
 	pendingBanHit        *pendingBanHit
 	deps                 BucketManagerDeps
 	ctx                  context.Context
+	now                  func() time.Time
 	scoper               ipscoper.IPScoper
 	parsedIP             net.IP
 	guid                 string
@@ -435,6 +440,15 @@ func (bm *bucketManagerImpl) getSlidingWindowKeys(rule *config.BruteForceRule, n
 	return window.currentKey, window.prevKey, window.weight
 }
 
+// clock returns the instant that resolves bucket windows; tests replace it to cross windows deterministically.
+func (bm *bucketManagerImpl) clock() time.Time {
+	if bm.now != nil {
+		return bm.now()
+	}
+
+	return time.Now()
+}
+
 // slidingWindowFor resolves keys, weight, and window index of one bucket at a single instant.
 func (bm *bucketManagerImpl) slidingWindowFor(rule *config.BruteForceRule, network *net.IPNet) slidingWindow {
 	if rule == nil || network == nil {
@@ -444,13 +458,13 @@ func (bm *bucketManagerImpl) slidingWindowFor(rule *config.BruteForceRule, netwo
 	baseKey := bm.getBruteForceBucketBaseKey(rule, network)
 	period := bucketWindowSeconds(rule.Period)
 
-	now := time.Now().Unix()
+	now := bm.clock().Unix()
 	currentWindow := now / period
 
 	return slidingWindow{
 		baseKey:    baseKey,
-		currentKey: fmt.Sprintf("%s:win:%d", baseKey, currentWindow),
-		prevKey:    fmt.Sprintf("%s:win:%d", baseKey, currentWindow-1),
+		currentKey: bucketWindowKey(baseKey, currentWindow),
+		prevKey:    bucketWindowKey(baseKey, currentWindow-1),
 		weight:     1.0 - (float64(now%period) / float64(period)),
 		index:      currentWindow,
 	}
@@ -1400,7 +1414,7 @@ func (bm *bucketManagerImpl) readBucketPolicyCounters(
 
 	logger := bm.logger()
 
-	scriptSHA, errUpload := rediscli.UploadScript(bm.ctx, bm.redis(), "SlidingWindowCounter", rediscli.LuaScripts["SlidingWindowCounter"])
+	scriptSHA, errUpload := rediscli.UploadScript(bm.ctx, bm.redis(), slidingWindowCounterScriptName, rediscli.LuaScripts[slidingWindowCounterScriptName])
 	if errUpload != nil {
 		_ = level.Error(logger).Log(
 			definitions.LogKeyGUID, bm.guid,
@@ -1426,9 +1440,9 @@ func (bm *bucketManagerImpl) readBucketPolicyCounters(
 			definitions.LogKeyMsg, "Pipeline NOSCRIPT on read handle, re-uploading script to all nodes",
 		)
 
-		rediscli.InvalidateScript("SlidingWindowCounter")
+		rediscli.InvalidateScript(slidingWindowCounterScriptName)
 
-		scriptSHA, errUpload = rediscli.UploadScript(bm.ctx, bm.redis(), "SlidingWindowCounter", rediscli.LuaScripts["SlidingWindowCounter"])
+		scriptSHA, errUpload = rediscli.UploadScript(bm.ctx, bm.redis(), slidingWindowCounterScriptName, rediscli.LuaScripts[slidingWindowCounterScriptName])
 		if errUpload == nil {
 			cmds, errP = bm.execBucketCounterPipeline(cands, windows, rules, scriptSHA, adaptiveEnabled, minPct, maxPct, scaleFactor, staticPct, positive)
 		}
@@ -1919,7 +1933,7 @@ func (bm *bucketManagerImpl) activateCountedBan(write *bucketCounterWrite, resul
 
 	bm.bruteForceName = write.rule.Name
 
-	if bm.activateBruteForceBan(write.rule, write.network) {
+	if bm.activateBruteForceBan(write) {
 		observeBanActivation(write.rule.Name, banActivationKind(write, result))
 		bm.updateAffectedAccount()
 	}
@@ -1937,10 +1951,13 @@ func banActivationKind(write *bucketCounterWrite, result slidingWindowResult) st
 	return BanActivationCounted
 }
 
-// activateBruteForceBan writes and broadcasts a newly triggered ban.
-func (bm *bucketManagerImpl) activateBruteForceBan(rule *config.BruteForceRule, network *net.IPNet) bool {
-	banActive, err := bm.setPreResultBruteForceRedis(rule)
-	if err != nil || !banActive {
+// activateBruteForceBan writes and broadcasts the ban triggered by write; the ban write also seals the bucket of write
+// until the ban's end. An existing ban is never extended.
+func (bm *bucketManagerImpl) activateBruteForceBan(write *bucketCounterWrite) bool {
+	rule, network := write.rule, write.network
+
+	ban, err := bm.setPreResultBruteForceRedis(rule, write.window)
+	if err != nil || !ban.active {
 		bm.lastError = err
 		return false
 	}
@@ -2089,8 +2106,9 @@ func (bm *bucketManagerImpl) SaveBruteForceBucketCountersToRedis(rules []config.
 			// to maintain script logic.
 			limit := int64(write.rule.FailedRequests) - 1
 
+			// The seal key suppresses the increment while the ban this bucket triggered is active.
 			write.call = pipeline.EvalSha(pctx, pipe, slidingWindowCounterScriptName,
-				[]string{write.window.currentKey, write.window.prevKey},
+				write.window.counterKeys(),
 				write.increment, write.window.weight, ttl, limit,
 				adaptiveEnabled, minPct, maxPct, scaleFactor, staticPct, positive, rwpFloor)
 		}
@@ -2115,10 +2133,17 @@ func (bm *bucketManagerImpl) SaveBruteForceBucketCountersToRedis(rules []config.
 			continue
 		}
 
+		if !writes[i].countsIncrement(result) {
+			bm.reportSuppressedCounterWrite(&writes[i], result)
+
+			continue
+		}
+
 		bm.reportCounterWrite(&writes[i], result)
 
-		// Only a counted increment is evidence; a write of a rule this request is already attributed to adds nothing.
-		if !banHandled && writes[i].increment > 0 && result.exceeded {
+		// Only a counted increment is evidence; a write of a rule this request is already attributed to adds nothing,
+		// and a sealed bucket whose own ban is active took none.
+		if !banHandled && result.exceeded {
 			banHandled = bm.activateCountedBan(&writes[i], result)
 		}
 	}
@@ -2136,11 +2161,25 @@ func counterWriteResult(write *bucketCounterWrite) (slidingWindowResult, bool) {
 
 // reportCounterWrite emits the counted event of one applied increment from the reply the pipeline already returned.
 func (bm *bucketManagerImpl) reportCounterWrite(write *bucketCounterWrite, result slidingWindowResult) {
-	if !bm.diagnosticsEnabled() || write.increment <= 0 {
+	if !bm.diagnosticsEnabled() {
 		return
 	}
 
 	bm.emitCountedEvent(write, result)
+}
+
+// reportSuppressedCounterWrite records an increment that a sealed bucket refused; a write without an increment needs
+// no record.
+func (bm *bucketManagerImpl) reportSuppressedCounterWrite(write *bucketCounterWrite, result slidingWindowResult) {
+	if write.increment <= 0 || !result.sealed {
+		return
+	}
+
+	observeBucketSeal(BucketSealSuppressed)
+
+	util.DebugModuleWithCfg(bm.ctx, bm.cfg(), bm.logger(), definitions.DbgBf,
+		definitions.LogKeyGUID, bm.guid, definitions.LogKeyMsg, "Bucket is sealed by its active ban; increment skipped",
+		"rule", write.rule.Name)
 }
 
 // prepareBucketCounterWrites resolves the sliding-window keys of every rule that can be counted.
@@ -2315,7 +2354,7 @@ func (bm *bucketManagerImpl) DeleteIPBruteForceRedis(rule *config.BruteForceRule
 	prefix := bm.cfg().GetServer().GetRedis().GetPrefix()
 
 	if ruleName == "*" {
-		return bm.deleteBruteForceBanKey(logger, prefix, banKey, networkStr), nil
+		return bm.deleteRuleBan(logger, rule, prefix, banKey, networkStr), nil
 	}
 
 	current, err := bm.currentBruteForceBanName(banKey)
@@ -2324,10 +2363,20 @@ func (bm *bucketManagerImpl) DeleteIPBruteForceRedis(rule *config.BruteForceRule
 	}
 
 	if current == ruleName {
-		return bm.deleteBruteForceBanKey(logger, prefix, banKey, networkStr), nil
+		return bm.deleteRuleBan(logger, rule, prefix, banKey, networkStr), nil
 	}
 
 	return removedKey, nil
+}
+
+// deleteRuleBan deletes the ban key of rule and, when it was removed, the seal of rule's bucket with it.
+func (bm *bucketManagerImpl) deleteRuleBan(logger *slog.Logger, rule *config.BruteForceRule, prefix, banKey, networkStr string) string {
+	removed := bm.deleteBruteForceBanKey(logger, prefix, banKey, networkStr)
+	if removed != "" {
+		bm.releaseBucketSeal(logger, rule)
+	}
+
+	return removed
 }
 
 // ruleMatchesDeleteContext reports whether the current request context can delete a rule ban.
@@ -2948,7 +2997,7 @@ func (bm *bucketManagerImpl) loadBruteForceBucketCounter(rule *config.BruteForce
 	ttl := 2 * bucketWindowSeconds(rule.Period)
 	limit := int64(rule.FailedRequests) - 1
 
-	res, err := rediscli.ExecuteScript(dCtx, bm.redis(), "SlidingWindowCounter", rediscli.LuaScripts["SlidingWindowCounter"],
+	res, err := rediscli.ExecuteScript(dCtx, bm.redis(), slidingWindowCounterScriptName, rediscli.LuaScripts[slidingWindowCounterScriptName],
 		[]string{currentKey, prevKey},
 		0, weight, ttl, limit,
 		adaptiveEnabled, minPct, maxPct, scaleFactor, staticPct, positive)
@@ -2984,9 +3033,12 @@ func (bm *bucketManagerImpl) loadBruteForceBucketCounter(rule *config.BruteForce
 }
 
 // setPreResultBruteForceRedis stores a brute force ban in Redis as a dedicated per-network key with TTL.
-// It uses SET NX EX to avoid race conditions in multi-instance deployments and maintains a sharded ZSET index.
-// It returns whether a ban is active (created or already present) and any error encountered.
-func (bm *bucketManagerImpl) setPreResultBruteForceRedis(rule *config.BruteForceRule) (bool, error) {
+// It uses SET NX PX in one script to avoid race conditions in multi-instance deployments, reads back the ban's end and
+// owner, and maintains a sharded ZSET index. Right after the ban write it seals the bucket of window, the window of the
+// crossing write, when the active ban belongs to this request's bucket name (also when a lost reply was retried or a
+// concurrent crossing of the same rule won); a zero window seals nothing. It returns whether a ban is active (created
+// or already present), whether this request created it, its end, and any error encountered.
+func (bm *bucketManagerImpl) setPreResultBruteForceRedis(rule *config.BruteForceRule, window slidingWindow) (banWrite, error) {
 	tr := monittrace.New("nauthilus/bruteforce")
 
 	ctx, sp := tr.Start(bm.ctx, "bruteforce.set_pre_result", attribute.String("rule", rule.Name))
@@ -3003,20 +3055,17 @@ func (bm *bucketManagerImpl) setPreResultBruteForceRedis(rule *config.BruteForce
 			definitions.LogKeyError, err,
 		)
 
-		return false, err
+		return banWrite{}, err
 	}
 
 	networkStr := network.String()
 	banKey := rediscli.GetBruteForceBanKey(prefix, networkStr)
-	banTTL := rule.GetBanTime()
-
-	defer stats.GetMetrics().GetRedisWriteCounter().Inc()
 
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, bm.cfg())
 	defer cancel()
 
-	// SET NX EX: only set if no active ban exists for this network (multi-instance safe).
-	set, err := bm.redis().GetWriteHandle().SetNX(dCtx, banKey, bm.bruteForceName, banTTL).Result()
+	// SET NX PX: only set if no active ban exists for this network (multi-instance safe).
+	ban, err := bm.writeBan(dCtx, banKey, rule.GetBanTime().Milliseconds())
 	if err != nil {
 		level.Error(logger).Log(
 			definitions.LogKeyGUID, bm.guid,
@@ -3024,19 +3073,25 @@ func (bm *bucketManagerImpl) setPreResultBruteForceRedis(rule *config.BruteForce
 			definitions.LogKeyError, err,
 		)
 
+		// An unconfirmed ban has no known end, so its bucket is not sealed.
 		banActive, verifyErr := bm.verifyBanKeyAfterSetError(ctx, logger, banKey, err)
 		if banActive {
 			bm.emitBanActivatedEvent(pluginapi.BruteForceBanActivationUnconfirmed, rule, network, time.Now())
 		}
 
-		return banActive, verifyErr
+		return banWrite{active: banActive}, verifyErr
 	}
 
-	if !set {
+	// Seal first, so the gap in which a counter write still lands unsuppressed stays as short as possible.
+	if ban.sealableBy(bm.bruteForceName) {
+		bm.sealTriggeringBucket(ctx, rule, window, ban.endMillis)
+	}
+
+	if !ban.created {
 		// Ban already exists: a concurrent request created it; this request only hits it.
 		bm.emitBanHitEvent(rule, network, pluginapi.BruteForceHitActivationRace)
 
-		return true, nil
+		return ban, nil
 	}
 
 	bm.emitBanActivatedEvent(pluginapi.BruteForceBanActivated, rule, network, time.Now())
@@ -3044,7 +3099,7 @@ func (bm *bucketManagerImpl) setPreResultBruteForceRedis(rule *config.BruteForce
 	// Best-effort: add network to sharded ZSET index.
 	bm.addBanToIndex(dCtx, prefix, networkStr, logger)
 
-	return true, nil
+	return ban, nil
 }
 
 // verifyBanKeyAfterSetError checks whether a ban key exists despite a failed SETNX.

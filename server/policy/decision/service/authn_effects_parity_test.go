@@ -33,7 +33,9 @@ import (
 	"github.com/croessner/nauthilus/v4/server/policy/report"
 )
 
-func TestAuthnStandardAuthBruteForceExecutesOnlyBucketUpdate(t *testing.T) {
+// TestAuthnStandardAuthBruteForceDenyExecutesNoEffects pins the retired brute_force learning: a ban hit was never
+// verified and is never counted, so the builtin deny selects no bucket update and runs no effect.
+func TestAuthnStandardAuthBruteForceDenyExecutesNoEffects(t *testing.T) {
 	log := &authnEffectOrderLog{}
 	source := &recordingAuthnDecisionSource{standard: standardAuthBruteForceReport()}
 	evaluator, target := mustAuthnEffectRuntime(t, log)
@@ -45,17 +47,12 @@ func TestAuthnStandardAuthBruteForceExecutesOnlyBucketUpdate(t *testing.T) {
 		t.Fatalf("brute-force effect = %q, want deny", outcome.response.Effect())
 	}
 
-	wantOrder := []string{fmt.Sprintf("sync:%s:1", policy.AuthnProviderBruteForce)}
-	if got := log.entries(); !reflect.DeepEqual(got, wantOrder) {
-		t.Fatalf("effect order = %v, want %v", got, wantOrder)
+	if got := log.entries(); len(got) != 0 {
+		t.Fatalf("effect order = %v, want none", got)
 	}
 
-	wantStates := []effectsupervisor.State{
-		effectsupervisor.StateAttempted,
-		effectsupervisor.StateSucceeded,
-	}
-	if got := effectReportStates(outcome.report.runtime.effects); !reflect.DeepEqual(got, wantStates) {
-		t.Fatalf("partial effect states = %v, want %v", got, wantStates)
+	if got := effectReportStates(outcome.report.runtime.effects); len(got) != 0 {
+		t.Fatalf("partial effect states = %v, want none", got)
 	}
 
 	captured := source.capturedDecision()
@@ -63,11 +60,9 @@ func TestAuthnStandardAuthBruteForceExecutesOnlyBucketUpdate(t *testing.T) {
 		t.Fatalf("captured authn selection = %#v, want standard brute-force decision", captured)
 	}
 
-	wantObligations := []string{policy.EffectBruteForceUpdate}
-	if got := authnEffectRequestIDs(captured.Obligations); !reflect.DeepEqual(got, wantObligations) {
-		t.Fatalf("captured authn obligation IDs = %v, want %v", got, wantObligations)
+	if got := authnEffectRequestIDs(captured.Obligations); len(got) != 0 {
+		t.Fatalf("captured authn obligation IDs = %v, want none", got)
 	}
-
 }
 
 func TestBuiltinStandardAuthCatalogPreservesSemanticPrecedence(t *testing.T) {
@@ -233,19 +228,21 @@ func assertAuthnRuntimeFailureCause(t *testing.T, test authnRuntimeFailureCase) 
 	defer cancel()
 
 	syncOverrides, postOverrides := authnRuntimeFailureBindings(test.mode, cancel)
-	evaluator, target := mustAuthnEffectRuntimeWithOverrides(
+	evaluator, target := mustAuthnEffectRuntimeWithPolicy(
 		t,
 		&authnEffectOrderLog{},
+		authnCatalogExtensionAttributes(),
 		syncOverrides,
 		postOverrides,
 	)
-	outcome := evaluateAuthnSourceCheckpointWithContext(
+	outcome := evaluateAuthnSourceNamedCheckpointWithContext(
 		ctx,
 		t,
 		evaluator,
 		target,
-		&recordingAuthnDecisionSource{standard: standardAuthBruteForceReport()},
+		newSuppliedAuthnDecisionSource(t, standardAuthRBLRejectFacts(), true),
 		&recordingEffectAcceptor{},
+		string(policy.StageAuthDecision),
 	)
 
 	if outcome.response.Effect() != decision.EffectIndeterminate ||
@@ -557,7 +554,15 @@ func mustAuthnResponseLanguage(t *testing.T, input registry.PolicyResponseLangua
 	return language
 }
 
-// standardAuthBruteForceReport returns facts that select the established three-effect deny.
+// standardAuthRBLRejectFacts returns facts that select the RBL deny, a rule that still carries the bucket update.
+func standardAuthRBLRejectFacts() []authnCatalogBooleanFact {
+	return []authnCatalogBooleanFact{
+		authnNauthilusBooleanFact(policy.AuthnFactRBLThresholdReached, decision.FactCategoryEnvironment, true),
+		authnBackendBooleanFact(policy.AuthnFactAuthenticated, true),
+	}
+}
+
+// standardAuthBruteForceReport returns facts that select the builtin brute-force deny.
 func standardAuthBruteForceReport() *report.DecisionReport {
 	policyReport := report.NewDecisionReport()
 	policyReport.Operation = policy.OperationAuthenticate
@@ -611,10 +616,7 @@ func authnTerminalPreAuthEffectCases() []authnTerminalPreAuthEffectCase {
 		},
 		{
 			name: "RBL deny", wantRule: "standard_rbl_reject",
-			facts: []authnCatalogBooleanFact{
-				authnNauthilusBooleanFact(policy.AuthnFactRBLThresholdReached, decision.FactCategoryEnvironment, true),
-				authenticated,
-			},
+			facts:      standardAuthRBLRejectFacts(),
 			wantEffect: decision.EffectDeny, wantOrder: learningOnly,
 		},
 		{

@@ -63,9 +63,11 @@ func (a *AuthState) bruteForceCredentialEvidence(countSource string) bruteForceC
 // bruteForceEvidenceCounts decides whether a brute-force update may touch the RWP window and the buckets. Only a
 // rejected password is evidence. A correct password never is. An unverified password counts only when the operator
 // opted in through brute_force.learning for the feature or environment that rejected it; the RWP window then damps a
-// client that keeps retrying the same password. A request rejected only because another request held the verification
-// lease never counts: it met no ban, and counting it would re-ban the network the lease keeps open. Skipped updates
-// clear the request's RWP allowance, because no allowance was used.
+// client that keeps retrying the same password. A request rejected because of an active ban never counts, whatever
+// learning says: its password may be correct, and counting it would refill the buckets the ban is meant to drain. A
+// request rejected only because another request held the verification lease never counts either: it met no ban, and
+// counting it would re-ban the network the lease keeps open. Skipped updates clear the request's RWP allowance,
+// because no allowance was used.
 func (a *AuthState) bruteForceEvidenceCounts(learningSource string, countSource string) bool {
 	switch a.bruteForceCredentialEvidence(countSource) {
 	case bruteForceCredentialWrong:
@@ -75,7 +77,7 @@ func (a *AuthState) bruteForceEvidenceCounts(learningSource string, countSource 
 
 		return false
 	default:
-		if !a.Runtime.bruteForceVerificationBusy &&
+		if !a.Runtime.bruteForceVerificationBusy && !a.rejectedByActiveBan() &&
 			bruteForceLearningEnabled(a.cfg().GetBruteForce(), learningSource, a.Runtime.EnvironmentName) {
 			return true
 		}
@@ -91,4 +93,13 @@ func (a *AuthState) skipBruteForceEvidence(verdict string) {
 	a.Runtime.BFRWP = false
 
 	stats.GetMetrics().GetRWPDecisionsTotal().WithLabelValues(verdict).Inc()
+}
+
+// rejectedByActiveBan reports whether the pre-auth check found an active ban that this request did not pass through by
+// account affinity, so the ban rejected it before any credential check. A ban hit still waiting for the affinity gate
+// counts as rejected by the ban as well: it was not admitted, and not counting only ever undercounts.
+func (a *AuthState) rejectedByActiveBan() bool {
+	banActive := a.Runtime.BruteForceBanActive
+
+	return banActive != nil && *banActive && !a.Runtime.BruteForcePassThrough
 }

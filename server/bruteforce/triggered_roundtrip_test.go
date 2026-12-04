@@ -51,8 +51,8 @@ func TestTriggeredBruteForceMergesIndependentWrites(t *testing.T) {
 	activator := fixture.manager(passwordHistoryCommandAccount)
 	activator.bruteForceName = rules[0].Name
 
-	if banActive, err := activator.setPreResultBruteForceRedis(&rules[0]); err != nil || !banActive {
-		t.Fatalf("activate ban = %t err:%v, want an active ban", banActive, err)
+	if ban, err := activator.setPreResultBruteForceRedis(&rules[0], slidingWindow{}); err != nil || !ban.active {
+		t.Fatalf("activate ban = %+v err:%v, want an active ban", ban, err)
 	}
 
 	// A distinct password is not a repeat, so the blocked account is recorded as affected.

@@ -68,10 +68,23 @@ plugins must be rebuilt against this source, as for every release.
   the backend rejected the password. An unverified request, for example one
   denied by a pre-auth control, counts only when `brute_force.learning` lists
   the rejecting control, and a correct password never counts. Retries blocked
-  by an active ban therefore no longer extend the ban or show `rwp=true`; the
-  built-in brute-force deny rule counts them only with `brute_force` learning.
-- **Ban re-activation.** When a ban expires while its bucket is still full,
-  the network is verified again: a correct password passes, and the next
+  by an active ban therefore no longer extend the ban or show `rwp=true`, and
+  they never count.
+- **Retired `brute_force` learning.** Because a request rejected by an active
+  ban never counts, the builtin `standard_brute_force_deny` rule no longer
+  carries the `authn/brute_force_update` obligation, and `brute_force` in
+  `auth.controls.brute_force.learning` has no effect. The value is still
+  accepted and logs `deprecated configuration parameter` at load time; remove
+  it. A later major release rejects it. The other learning sources (`rbl`,
+  `relay_domains`, `lua`) are unchanged. Ban hits no longer reach the update,
+  so `bruteforce_rwp_decisions_total{verdict="skipped_unverified"}` no longer
+  counts them where `brute_force` learning was configured.
+- **Ban lifetime and bucket quota.** The bucket that triggers a ban is sealed
+  until the ban ends: it is not incremented meanwhile, and its window counters
+  expire with the ban, so after the ban it starts over with a fresh quota even
+  when its `period` is longer than `ban_time`. Other buckets keep their windows.
+- **Ban re-activation.** When a ban ends while a bucket without a seal is still
+  full, the network is verified again: a correct password passes, and the next
   verified failure re-activates the ban at once. One verification lease per
   network (`auth.controls.brute_force.verification_lease_ttl`, default `5s`)
   keeps a single credential check in flight; parallel requests in that moment

@@ -286,7 +286,7 @@ func expectTriggeredProcessRedis(mock redismock.ClientMock, expectAffected bool)
 // expectSlidingWindowTrigger configures the shared over-limit bucket script result.
 func expectSlidingWindowTrigger(mock redismock.ClientMock) {
 	mock.ExpectScriptLoad(rediscli.LuaScripts["SlidingWindowCounter"]).SetVal("sha-sw")
-	mock.Regexp().ExpectEvalSha("sha-sw", []string{".*", ".*"}, ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*").
+	mock.Regexp().ExpectEvalSha("sha-sw", []string{".*", ".*", ".*:seal$"}, ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*").
 		SetVal([]any{"10", int64(1), "4"})
 }
 
@@ -350,7 +350,9 @@ func expectBanWriteFailureRedis(mock redismock.ClientMock) {
 	mock.Regexp().ExpectHGetAll(".*:P").SetVal(map[string]string{"positive": "0"})
 	mock.Regexp().ExpectHGetAll(".*:N").SetVal(map[string]string{"negative": "0"})
 	expectSlidingWindowTrigger(mock)
-	mock.Regexp().ExpectSetNX(".*bf:ban:.*", "testbucket", 8*time.Hour).SetErr(errors.New("redis write failed"))
+	mock.ExpectScriptLoad(rediscli.LuaScripts["BruteForceBanActivate"]).SetVal("sha-ban")
+	mock.Regexp().ExpectEvalSha("sha-ban", []string{".*bf:ban:.*"}, "testbucket", "28800000").
+		SetErr(errors.New("redis write failed"))
 	mock.Regexp().ExpectExists(".*bf:ban:.*").SetVal(int64(0))
 }
 

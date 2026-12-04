@@ -3368,6 +3368,11 @@ func (f *FileSettings) warnDeprecatedConfig() {
 
 	// IDP remember_me_ttl moved from per-client/per-SP settings to a global IDP setting.
 	warnDeprecatedIDPRememberMe(f.GetIDP())
+
+	// Brute force: brute_force learning is retired because ban rejections are never counted.
+	for _, warning := range f.GetBruteForce().retiredLearningWarnings() {
+		safeWarn("msg", "deprecated configuration parameter", "warning", warning)
+	}
 }
 
 // warnUnsupportedConfig logs warnings for unsupported configuration parameters.

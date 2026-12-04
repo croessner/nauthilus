@@ -134,18 +134,14 @@ func (w *bruteForceEventWorld) request(t *testing.T, username, account, password
 	return auth, ctx
 }
 
-// failedLogin runs the pre-check and, like the request paths, counts a verified failure or runs the bucket update
-// obligation of the builtin brute-force deny rule for a rejected request.
+// failedLogin runs the pre-check and, like the request paths, counts a verified failure. A request rejected by an
+// active ban ends there: the builtin brute-force deny rule carries no bucket update.
 func (w *bruteForceEventWorld) failedLogin(t *testing.T, username, account, password, clientIP string) bool {
 	t.Helper()
 
 	auth, ctx := w.request(t, username, account, password, clientIP)
 
 	if auth.CheckBruteForce(ctx) {
-		auth.executeBruteForceUpdateObligation(ctx, bruteForceUpdateObligation{
-			featureName: definitions.ControlBruteForce, environmentName: definitions.ControlBruteForce,
-		})
-
 		return true
 	}
 

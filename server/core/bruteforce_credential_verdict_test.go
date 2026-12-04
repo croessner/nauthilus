@@ -11,6 +11,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,8 +31,9 @@ const (
 	officePassword = "office-correct"
 )
 
-// blockedObligationRetry runs one request behind an active ban the way the Policy runtime does: the pre-auth check
-// rejects it before any credential check, then the deny rule's brute_force_update obligation runs.
+// blockedObligationRetry runs one request behind an active ban the way a custom policy that attaches a
+// brute_force_update obligation to the ban hit would: the pre-auth check rejects it before any credential check, then
+// the obligation runs. The builtin deny rule carries no such obligation.
 func (w *bruteForceEventWorld) blockedObligationRetry(
 	t *testing.T,
 	account string,
@@ -112,37 +114,6 @@ func TestBlockedRetriesDoNotFeedBuckets(t *testing.T) {
 	}
 }
 
-// TestBruteForceLearningCountsBlockedRetriesOncePerWindow pins the opt-in: with brute_force learning, blocked retries
-// count again, damped by the RWP window so a polling client counts once per window.
-func TestBruteForceLearningCountsBlockedRetriesOncePerWindow(t *testing.T) {
-	tests := []struct {
-		name       string
-		obligation bruteForceUpdateObligation
-	}{
-		{name: "argument-free obligation", obligation: bruteForceUpdateObligation{}},
-		{name: "brute_force feature", obligation: bruteForceUpdateObligation{
-			featureName: definitions.ControlBruteForce, environmentName: definitions.ControlBruteForce,
-		}},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			world := newBruteForceEventWorld(t)
-			world.cfg.BruteForce.Learning = []*config.RuntimeModule{mustCurrentBehaviorModule(t, definitions.ControlBruteForce)}
-
-			banNetwork(t, world, "attacker")
-
-			for range 4 {
-				world.blockedObligationRetry(t, officeLogin, tt.obligation)
-			}
-
-			if counted := countedEvents(world.events.take()); len(counted) != 1 {
-				t.Fatalf("learning counted %d increments, want exactly one per RWP window: %+v", len(counted), counted)
-			}
-		})
-	}
-}
-
 // TestVerifiedSuccessNeverCountsThroughLearning pins that a host-verified correct password is never brute-force
 // evidence, even when an environment control denies the request after the backend and learns from it.
 func TestVerifiedSuccessNeverCountsThroughLearning(t *testing.T) {
@@ -200,14 +171,51 @@ func newExpiringBanWorld(t *testing.T) *bruteForceEventWorld {
 	})
 }
 
-// expireBan lets the ban key run out while the counting window keeps its failures.
+// expireBan removes the ban and the bucket seals while the counting window keeps its failures. It models a full bucket
+// whose ban ended without a seal, for example a ban written before bucket seals existed or one whose seal write
+// failed; a sealed bucket loses its counters together with its ban (see TestExpiredBanStartsTheTriggeringBucketOver).
 func (w *bruteForceEventWorld) expireBan() {
-	w.storage.FastForward(2 * time.Minute)
+	for _, key := range w.storage.Keys() {
+		if strings.Contains(key, "bf:ban:") || strings.HasSuffix(key, ":seal") {
+			w.storage.Del(key)
+		}
+	}
+
 	l1.GetEngine().Clear()
 }
 
-// TestExpiredBanOnFullBucketAdmitsVerification reproduces the endless re-ban: after the ban expired on a still-full
-// bucket, a request is verified instead of re-banning the network; a correct password passes, and only a verified
+// TestExpiredBanStartsTheTriggeringBucketOver reproduces the repeated ban of a long window with a short ban: once the
+// ban ran out, the bucket that triggered it starts over, so the next request is neither verified under a lease nor
+// re-banned by a single new failure.
+func TestExpiredBanStartsTheTriggeringBucketOver(t *testing.T) {
+	world := newExpiringBanWorld(t)
+	banNetwork(t, world, "attacker")
+
+	world.storage.FastForward(2 * time.Minute)
+	l1.GetEngine().Clear()
+
+	auth, ctx := world.request(t, officeLogin, officeLogin, officePassword, natClientIP)
+	if auth.CheckBruteForce(ctx) {
+		t.Fatal("request after ban expiry was rejected")
+	}
+
+	if lease, busy := auth.Runtime.bruteForceVerificationLease, auth.Runtime.bruteForceVerificationBusy; lease != "" || busy {
+		t.Fatalf("request after ban expiry met an over-limit bucket: lease=%q busy=%t", lease, busy)
+	}
+
+	auth.settleBruteForceRequest(ctx.Request.Context(), definitions.AuthResultOK)
+
+	if world.failedLogin(t, "attacker-next@example.test", "", "attacker-next-pw", natClientIP) {
+		t.Fatal("first failure after ban expiry was rejected")
+	}
+
+	if events := world.events.take(); hasEventKind(events, pluginapi.BruteForceBanActivated) {
+		t.Fatalf("first failure after ban expiry re-banned the network with old failures: %+v", events)
+	}
+}
+
+// TestExpiredBanOnFullBucketAdmitsVerification reproduces the endless re-ban of a full bucket without a seal: after its
+// ban ended, a request is verified instead of re-banning the network; a correct password passes, and only a verified
 // failure re-activates the ban.
 func TestExpiredBanOnFullBucketAdmitsVerification(t *testing.T) {
 	world := newExpiringBanWorld(t)
@@ -276,7 +284,7 @@ func TestExpiredBanBurstGetsOneVerification(t *testing.T) {
 	}
 }
 
-// failingBanWriteHook fails the SET NX that writes a ban key.
+// failingBanWriteHook fails the ban activation script that writes a ban key.
 type failingBanWriteHook struct{}
 
 // DialHook keeps the default dialer.
@@ -287,7 +295,7 @@ func (failingBanWriteHook) DialHook(next redis.DialHook) redis.DialHook {
 // ProcessHook rejects ban writes.
 func (failingBanWriteHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
-		if cmd.Name() == "set" && len(cmd.Args()) > 1 && strings.Contains(fmt.Sprint(cmd.Args()[1]), "bf:ban:") {
+		if isBanWrite(cmd) {
 			cmd.SetErr(stderrors.New("injected ban write failure"))
 
 			return cmd.Err()
@@ -295,6 +303,17 @@ func (failingBanWriteHook) ProcessHook(next redis.ProcessHook) redis.ProcessHook
 
 		return next(ctx, cmd)
 	}
+}
+
+// isBanWrite reports whether cmd writes a ban key: a plain SET or a script call that names one.
+func isBanWrite(cmd redis.Cmder) bool {
+	if cmd.Name() != "set" && cmd.Name() != "evalsha" && cmd.Name() != "eval" {
+		return false
+	}
+
+	return slices.ContainsFunc(cmd.Args()[1:], func(arg any) bool {
+		return strings.Contains(fmt.Sprint(arg), "bf:ban:")
+	})
 }
 
 // ProcessPipelineHook keeps pipelines unchanged.

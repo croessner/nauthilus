@@ -72,6 +72,16 @@ func TestConcurrentThresholdRequestsCreateOneBanInstance(t *testing.T) {
 		manager.SaveBruteForceBucketCountersToRedis(rules)
 	}
 
+	// The first activation sealed the bucket, so the second increment was suppressed. A writer that crossed the limit
+	// before that seal meets the existing ban instead and reports an activation race.
+	racer := fixture.manager("")
+	racer.deps.Events = recorder
+	racer.bruteForceName = rules[0].Name
+
+	if ban, err := racer.setPreResultBruteForceRedis(&rules[0], slidingWindow{}); err != nil || !ban.active || ban.created {
+		t.Fatalf("racing activation = %+v, %v; want a hit on the existing ban", ban, err)
+	}
+
 	banEvents := make([]pluginapi.BruteForceEvent, 0, 2)
 
 	for _, event := range recorder.events {

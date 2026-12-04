@@ -123,6 +123,19 @@ func installAuthnCandidateServices(
 	})
 }
 
+// stageAuthnCandidateRBLRejection makes the injected request an RBL hit, whose builtin deny still carries the bucket
+// update, so effect-mode tests have a synchronous effect to observe. The builtin brute-force deny carries none.
+func stageAuthnCandidateRBLRejection(
+	execution *authnCandidateExecution,
+	executeEffect func(report.EffectRequest) effectsupervisor.Result,
+) {
+	execution.preAuthReady = true
+	execution.preAuthResult = definitions.AuthResultFail
+	execution.auth.Runtime.EnvironmentName = definitions.ControlRBL
+	execution.auth.recordPolicyRBL(execution.ginCtx, true, nil)
+	execution.executeEffect = executeEffect
+}
+
 func TestAuthnCandidateSynchronousFailureClearsStaleLocalization(t *testing.T) {
 	cfg := newCurrentBehaviorConfig(t, definitions.ControlBruteForce)
 	db, _ := redismock.NewClientMock()
@@ -134,16 +147,12 @@ func TestAuthnCandidateSynchronousFailureClearsStaleLocalization(t *testing.T) {
 	host := &authnCandidateInjectedHost{
 		base: base,
 		configure: func(execution *authnCandidateExecution) {
-			execution.preAuthReady = true
-			execution.auth.Security.BruteForceName = "localized_sync_failure"
-			execution.auth.Runtime.EnvironmentName = definitions.ControlBruteForce
 			execution.auth.Runtime.StatusMessage = "localized success"
 			execution.auth.Runtime.StatusMessageI18NKey = "auth.success"
 			execution.auth.Runtime.ResponseLanguage = "de"
-			execution.auth.recordPolicyBruteForce(execution.ginCtx, true)
-			execution.executeEffect = func(report.EffectRequest) effectsupervisor.Result {
+			stageAuthnCandidateRBLRejection(execution, func(report.EffectRequest) effectsupervisor.Result {
 				return effectsupervisor.Failed("synchronous_failure")
-			}
+			})
 		},
 	}
 	acceptor := &authnCandidateAcceptAll{}
@@ -373,15 +382,11 @@ func TestAuthnCandidateObserveSuppressesStandardEffectsWithoutChangingDeny(t *te
 	host := &authnCandidateInjectedHost{
 		base: base,
 		configure: func(execution *authnCandidateExecution) {
-			execution.preAuthReady = true
-			execution.auth.Security.BruteForceName = "candidate_observe_block"
-			execution.auth.Runtime.EnvironmentName = definitions.ControlBruteForce
-			execution.auth.recordPolicyBruteForce(execution.ginCtx, true)
-			execution.executeEffect = func(report.EffectRequest) effectsupervisor.Result {
+			stageAuthnCandidateRBLRejection(execution, func(report.EffectRequest) effectsupervisor.Result {
 				effectCalls.Add(1)
 
 				return effectsupervisor.Succeeded()
-			}
+			})
 		},
 	}
 	runtime := newAuthnCandidateDecisionServiceWithModel(
@@ -433,15 +438,11 @@ func TestAuthnCandidateUsesCapturedModeWithoutAmbientAuthority(t *testing.T) {
 				t.Fatalf("captured generation = %#v mode=%q, want generation 701 enforce", generation, mode)
 			}
 
-			execution.preAuthReady = true
-			execution.auth.Security.BruteForceName = "captured_generation_block"
-			execution.auth.Runtime.EnvironmentName = definitions.ControlBruteForce
-			execution.auth.recordPolicyBruteForce(execution.ginCtx, true)
-			execution.executeEffect = func(report.EffectRequest) effectsupervisor.Result {
+			stageAuthnCandidateRBLRejection(execution, func(report.EffectRequest) effectsupervisor.Result {
 				effectCalls.Add(1)
 
 				return effectsupervisor.Succeeded()
-			}
+			})
 		},
 	}
 	captured := &authnCandidatePolicyModel{
@@ -809,9 +810,10 @@ func assertAuthnCandidateDefaultBruteForceResult(
 		t.Fatalf("configured final unexpectedly selected = %#v", selected)
 	}
 
-	if current.finalReady || syncCalls.Load() != 1 {
+	// The ban hit was never verified and is never counted, so the deny runs no bucket update.
+	if current.finalReady || syncCalls.Load() != 0 {
 		t.Fatalf(
-			"backend/sync execution = %t/%d, want false/1",
+			"backend/sync execution = %t/%d, want false/0",
 			current.finalReady, syncCalls.Load(),
 		)
 	}

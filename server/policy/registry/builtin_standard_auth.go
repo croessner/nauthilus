@@ -383,13 +383,6 @@ func builtinFixedStandardAuthRuleInputs() ([]builtinAuthRuleInput, error) {
 	authLookup := []string{builtinActionAuthenticate, builtinActionLookupIdentity}
 	listAccounts := []string{builtinActionListAccounts}
 
-	bruteForceEffects, err := builtinBruteForceDenyEffects()
-	if err != nil {
-		return nil, err
-	}
-
-	var tlsEffects []EffectUse
-
 	relayEffects, err := builtinLearningActionEffects(policy.LuaActionDispatchRelayDomains)
 	if err != nil {
 		return nil, err
@@ -408,7 +401,7 @@ func builtinFixedStandardAuthRuleInputs() ([]builtinAuthRuleInput, error) {
 		return nil, err
 	}
 
-	rules := builtinFixedBruteForceAndTLSRuleInputs(authenticate, lookup, bruteForceEffects, tlsEffects)
+	rules := builtinFixedBruteForceAndTLSRuleInputs(authenticate, lookup)
 	rules = append(rules, builtinFixedRelayAndRBLRuleInputs(
 		authenticate,
 		lookup,
@@ -421,20 +414,17 @@ func builtinFixedStandardAuthRuleInputs() ([]builtinAuthRuleInput, error) {
 	return rules, nil
 }
 
-// builtinFixedBruteForceAndTLSRuleInputs preserves the earliest protection precedence.
-func builtinFixedBruteForceAndTLSRuleInputs(
-	authenticate []string,
-	lookup []string,
-	bruteForceEffects []EffectUse,
-	tlsEffects []EffectUse,
-) []builtinAuthRuleInput {
+// builtinFixedBruteForceAndTLSRuleInputs preserves the earliest protection precedence. None of these rules carries a
+// bucket update: a request denied by an active ban or by TLS enforcement never had its password verified, and a ban
+// hit is never counted, so brute_force learning is retired.
+func builtinFixedBruteForceAndTLSRuleInputs(authenticate []string, lookup []string) []builtinAuthRuleInput {
 	return []builtinAuthRuleInput{
 		builtinBooleanRule("standard_brute_force_error_tempfail", builtinCheckpointPreAuth, policy.StagePreAuth,
 			authenticate, policy.AuthnFactBruteForceError, true, decision.EffectIndeterminate,
 			"auth.outcome.brute_force_error", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFail, nil),
 		builtinBooleanRule("standard_brute_force_deny", builtinCheckpointPreAuth, policy.StagePreAuth,
 			authenticate, policy.AuthnFactBruteForceTriggered, true, decision.EffectDeny,
-			"auth.outcome.brute_force_reject", policy.FSMEventMarkerPreAuthDeny, policy.ResponseMarkerFail, bruteForceEffects),
+			"auth.outcome.brute_force_reject", policy.FSMEventMarkerPreAuthDeny, policy.ResponseMarkerFail, nil),
 		// The affinity gate enforces a ban hit that waited for its facts at the decision checkpoint; it presents as
 		// the pre-auth outcome it replaces.
 		builtinBooleanRule("standard_brute_force_error_tempfail", builtinCheckpointDecision, policy.StagePreAuth,
@@ -442,13 +432,13 @@ func builtinFixedBruteForceAndTLSRuleInputs(
 			"auth.outcome.brute_force_error", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFail, nil),
 		builtinBooleanRule("standard_brute_force_deny", builtinCheckpointDecision, policy.StagePreAuth,
 			authenticate, policy.AuthnFactBruteForceTriggered, true, decision.EffectDeny,
-			"auth.outcome.brute_force_reject", policy.FSMEventMarkerPreAuthDeny, policy.ResponseMarkerFail, bruteForceEffects),
+			"auth.outcome.brute_force_reject", policy.FSMEventMarkerPreAuthDeny, policy.ResponseMarkerFail, nil),
 		builtinBooleanRule("standard_tls_enforcement", builtinCheckpointDecision, policy.StagePreAuth,
 			authenticate, policy.AuthnFactTLSSecure, false, decision.EffectIndeterminate,
-			"auth.outcome.tls_required", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFailNoTLS, tlsEffects),
+			"auth.outcome.tls_required", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFailNoTLS, nil),
 		builtinBooleanRule("standard_tls_enforcement", builtinCheckpointPreAuth, policy.StagePreAuth,
 			lookup, policy.AuthnFactTLSSecure, false, decision.EffectIndeterminate,
-			"auth.outcome.tls_required", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFailNoTLS, tlsEffects),
+			"auth.outcome.tls_required", policy.FSMEventMarkerPreAuthTempFail, policy.ResponseMarkerTempFailNoTLS, nil),
 	}
 }
 
@@ -1002,12 +992,6 @@ func builtinBooleanCondition(factID string, expected bool) PolicyExpression {
 // builtinAllBooleanExpression combines exact boolean children.
 func builtinAllBooleanExpression(children ...PolicyExpression) (PolicyExpression, error) {
 	return NewPolicyExpression(PolicyExpressionInput{Kind: ExpressionKindAll, Children: children})
-}
-
-// builtinBruteForceDenyEffects selects the bucket update of a ban hit, gated by brute_force learning.
-func builtinBruteForceDenyEffects() ([]EffectUse, error) {
-	// A request behind a ban was never verified; the update counts it only when brute_force learning opts in.
-	return builtinLearningActionEffects(policy.LuaActionDispatchBruteForce)
 }
 
 // builtinLearningActionEffects constructs the current learning update.

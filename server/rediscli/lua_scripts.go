@@ -314,6 +314,9 @@ return 1
 	// KEYS:
 	//   [1] = current window key
 	//   [2] = previous window key
+	//   [3] = bucket seal key (optional, same hash slot). While it exists the bucket's ban is active: the script
+	//         neither increments nor creates or re-expires a window counter, so the bucket cannot refill during its
+	//         ban, also not in a new window.
 	// ARGV:
 	//   [1] = increment value (e.g. 1 to increase, 0 to only check)
 	//   [2] = weight for previous window (float, 0.0 to 1.0)
@@ -329,10 +332,11 @@ return 1
 	//          this floor, the counter is raised to (rwp_floor - 1) before the normal increment.
 	//          This compensates for attempts that were tolerated during the RWP grace period.
 	// Returns:
-	//   {tostring(total), exceeded, tostring(effective_limit)}
+	//   {tostring(total), exceeded, tostring(effective_limit), current_cnt, prev_cnt, sealed}
 	"SlidingWindowCounter": `
 local current_key = KEYS[1]
 local prev_key = KEYS[2]
+local seal_key = KEYS[3]
 
 local increment = tonumber(ARGV[1])
 local weight = tonumber(ARGV[2])
@@ -362,23 +366,31 @@ end
 local current_cnt = tonumber(redis.call("GET", current_key) or 0)
 local is_new_key = (current_cnt == 0)
 
--- RWP catch-up: if the bucket is below the RWP floor, bring it up to (floor - 1)
--- so the subsequent normal +1 increment lands exactly at the floor value.
--- This compensates for the attempts that were tolerated during RWP grace.
-if rwp_floor > 0 and current_cnt < rwp_floor then
-    local delta = rwp_floor - 1 - current_cnt
-    if delta > 0 then
-        current_cnt = redis.call("INCRBY", current_key, delta)
+-- A sealed bucket triggered the ban that is still active; it keeps its counters and their fixed expiry untouched.
+local sealed = 0
+if seal_key and redis.call("EXISTS", seal_key) == 1 then
+    sealed = 1
+end
+
+if sealed == 0 then
+    -- RWP catch-up: if the bucket is below the RWP floor, bring it up to (floor - 1)
+    -- so the subsequent normal +1 increment lands exactly at the floor value.
+    -- This compensates for the attempts that were tolerated during RWP grace.
+    if rwp_floor > 0 and current_cnt < rwp_floor then
+        local delta = rwp_floor - 1 - current_cnt
+        if delta > 0 then
+            current_cnt = redis.call("INCRBY", current_key, delta)
+        end
     end
-end
 
-if increment > 0 then
-    current_cnt = redis.call("INCRBY", current_key, increment)
-end
+    if increment > 0 then
+        current_cnt = redis.call("INCRBY", current_key, increment)
+    end
 
--- Set expiry when the key was freshly created during this call
-if is_new_key and current_cnt > 0 then
-    redis.call("EXPIRE", current_key, ttl)
+    -- Set expiry when the key was freshly created during this call
+    if is_new_key and current_cnt > 0 then
+        redis.call("EXPIRE", current_key, ttl)
+    end
 end
 
 local prev_cnt = tonumber(redis.call("GET", prev_key) or 0)
@@ -390,6 +402,64 @@ if limit >= 0 and total > limit then
 end
 
 -- current_cnt and prev_cnt let diagnostics prove which increments fed a decision; readers ignore extra elements.
-return {tostring(total), exceeded, tostring(limit), current_cnt, prev_cnt}
+return {tostring(total), exceeded, tostring(limit), current_cnt, prev_cnt, sealed}
+`,
+
+	// BruteForceBanActivate writes the ban of one network unless a ban is already active and returns the ban's end as
+	// Redis sees it, so the bucket seal can share that exact instant instead of adding the ban time again. An existing
+	// ban is never extended. The stored bucket name lets a caller whose reply was lost and retried recognize its own
+	// ban.
+	// KEYS[1] - The ban key of the network
+	// ARGV[1] - The name of the bucket that triggered the ban
+	// ARGV[2] - The ban time in milliseconds
+	// Returns: {created (1 or 0), ban end in Unix milliseconds or 0 when the ban has no expiry, stored bucket name}
+	"BruteForceBanActivate": `
+local created = 0
+if redis.call("SET", KEYS[1], ARGV[1], "NX", "PX", ARGV[2]) then
+    created = 1
+end
+
+local stored = redis.call("GET", KEYS[1]) or ""
+local pttl = redis.call("PTTL", KEYS[1])
+local now = redis.call("TIME")
+local ban_end = 0
+
+if pttl > 0 then
+    ban_end = tonumber(now[1]) * 1000 + math.floor(tonumber(now[2]) / 1000) + pttl
+end
+
+return {created, ban_end, stored}
+`,
+
+	// BruteForceBucketSeal bounds the bucket that triggered a ban by the ban's end. It writes the seal key, which keeps
+	// SlidingWindowCounter from refilling the bucket, and moves the expiry of every given window counter that would
+	// outlive the ban to the ban's end. Counters that expire earlier keep their shorter lifetime. All keys share the
+	// bucket's hash tag, so the seal and the bounds are applied atomically in one Cluster slot. Reading TIME before the
+	// writes relies on script effects replication (the default since Redis 5, the only mode since Redis 7).
+	// KEYS[1] - The bucket seal key
+	// KEYS[2..n] - The window counter keys of the bucket
+	// ARGV[1] - The ban end in Unix milliseconds
+	// Returns: 1 when the bucket was sealed, 0 when the ban already ended
+	"BruteForceBucketSeal": `
+local ban_end = tonumber(ARGV[1])
+local now_parts = redis.call("TIME")
+local now = tonumber(now_parts[1]) * 1000 + math.floor(tonumber(now_parts[2]) / 1000)
+
+if not ban_end or ban_end <= now then
+    return 0
+end
+
+redis.call("SET", KEYS[1], ARGV[1])
+redis.call("PEXPIREAT", KEYS[1], ban_end)
+
+for index = 2, #KEYS do
+    local pttl = redis.call("PTTL", KEYS[index])
+
+    if pttl == -1 or (pttl >= 0 and now + pttl > ban_end) then
+        redis.call("PEXPIREAT", KEYS[index], ban_end)
+    end
+end
+
+return 1
 `,
 }

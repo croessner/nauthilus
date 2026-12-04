@@ -30,7 +30,7 @@ The most important target constraints are:
 1. the public configuration model is now `runtime`, `observability`, `storage`, `auth`, `identity`;
 2. historical roots such as `brute_force`, `realtime_blackhole_lists`, `relay_domains`, `cleartext_networks`, `lua`, `ldap`, and `idp` are **not** the public configuration surface anymore;
 3. the policy block must therefore **not** introduce a new top-level root such as `policy_engine`;
-4. `brute_force.learning` is still part of the current public model as `auth.controls.brute_force.learning`;
+4. `brute_force.learning` is still part of the current public model as `auth.controls.brute_force.learning`; its `brute_force` value is retired (accepted with a deprecation warning, no effect) because a request rejected by an active ban is never counted;
 5. brute-force enforcement currently does **not** have a dedicated brute-force-specific `AuthResult` or dedicated auth-FSM event, so the target model must add a first-class pre-auth policy/FSM path instead of keeping brute force as an exception;
 6. synchronous Lua actions currently execute as mechanism-owned side effects after environment-control or brute-force triggers, but the target model must make such decision-dependent side effects policy-owned obligations;
 7. new configuration in Nauthilus must now integrate with the canonical `mapstructure` schema, structured `ConfigProblem` reporting, and `-d` / `-n` / `-P` config dump behavior.
@@ -3621,7 +3621,6 @@ auth:
       ip_allowlist: [127.0.0.0/8, ::1]
       buckets: []
       learning:
-        - brute_force
         - lua
         - relay_domains
         - rbl
@@ -3783,11 +3782,7 @@ auth:
           fsm_event_marker: auth.fsm.event.pre_auth_deny
           response_marker: auth.response.fail
           obligations:
-            # Counts the unverified request only when brute_force learning is enabled.
-            - id: auth.obligation.brute_force.update
-              args:
-                feature: brute_force
-                environment: brute_force
+            # No bucket update: a request rejected by an active ban was not verified and is never counted.
             - id: auth.obligation.lua_action.dispatch
               args:
                 action: brute_force
@@ -4238,7 +4233,7 @@ For `authenticate`/`pre_auth`, rows 10 and 20 are evaluated at the built-in chec
 | Order | Operation | Stage | Rule | Required checks | Condition | Decision | FSM marker | Response marker | Required side effects |
 |---:|---|---|---|---|---|---|---|---|---|
 | 10 | `authenticate` | `pre_auth` | `standard_brute_force_error_tempfail` | `brute_force` | `auth.brute_force.error is true` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail` | none beyond current error accounting |
-| 20 | `authenticate` | `pre_auth` | `standard_brute_force_deny` | `brute_force` | `auth.brute_force.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | `auth.obligation.brute_force.update(feature=brute_force, environment=brute_force)`, which counts the unverified request only with `brute_force` learning; `auth.obligation.lua_action.dispatch(action=brute_force)`; `auth.obligation.lua_post_action.enqueue(action=brute_force)` if configured |
+| 20 | `authenticate` | `pre_auth` | `standard_brute_force_deny` | `brute_force` | `auth.brute_force.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | no bucket update: a request rejected by an active ban is never counted; `auth.obligation.lua_action.dispatch(action=brute_force)`; `auth.obligation.lua_post_action.enqueue(action=brute_force)` if configured |
 | 30 | `authenticate`, `lookup_identity` | `pre_auth` | `standard_tls_enforcement` | `tls_encryption` | `auth.tls.secure is false` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail.no_tls` | `auth.obligation.lua_action.dispatch(action=tls_encryption)` if configured |
 | 40 | `authenticate` | `pre_auth` | `standard_relay_domain_error_tempfail` | `relay_domains` | `auth.relay_domain.error is true` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail` | none |
 | 50 | `authenticate` | `pre_auth` | `standard_relay_domain_reject` | `relay_domains` | `auth.relay_domain.present is true` and `auth.relay_domain.known is false` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | `auth.obligation.brute_force.update(feature=relay_domains, environment=relay_domains)`; `auth.obligation.lua_action.dispatch(action=relay_domains)` if configured |
@@ -4249,7 +4244,7 @@ For `authenticate`/`pre_auth`, rows 10 and 20 are evaluated at the built-in chec
 | 100 | `authenticate` | `pre_auth` | `standard_lua_environment_<name>_abort` | named Lua environment source | `auth.lua.environment.<name>.abort is true` | `neutral` | `auth.fsm.event.pre_auth_ok` | none | `skip_remaining_stage_checks` |
 | 110 | all | `pre_auth` | implicit pre-auth pass | active pre-auth plan | no prior first-match terminal result | `neutral` | `auth.fsm.event.pre_auth_ok` | none | continue to the operation-specific next stage |
 | 190 | `authenticate` | `auth_decision` (presented as `pre_auth`) | `standard_brute_force_error_tempfail` | `brute_force_affinity` | `auth.brute_force.error is true` | `tempfail` | `auth.fsm.event.pre_auth_tempfail` | `auth.response.tempfail` | none beyond current error accounting |
-| 195 | `authenticate` | `auth_decision` (presented as `pre_auth`) | `standard_brute_force_deny` | `brute_force_affinity` | `auth.brute_force.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | `auth.obligation.brute_force.update(feature=brute_force, environment=brute_force)`, which counts the unverified request only with `brute_force` learning; `auth.obligation.lua_action.dispatch(action=brute_force)`; `auth.obligation.lua_post_action.enqueue(action=brute_force)` if configured |
+| 195 | `authenticate` | `auth_decision` (presented as `pre_auth`) | `standard_brute_force_deny` | `brute_force_affinity` | `auth.brute_force.triggered is true` | `deny` | `auth.fsm.event.pre_auth_deny` | `auth.response.fail` | no bucket update: a request rejected by an active ban is never counted; `auth.obligation.lua_action.dispatch(action=brute_force)`; `auth.obligation.lua_post_action.enqueue(action=brute_force)` if configured |
 | 200 | `authenticate`, `lookup_identity` | `auth_decision` | `standard_backend_tempfail` | backend plan | `auth.backend.tempfail is true` | `tempfail` | `auth.fsm.event.auth_tempfail` | `auth.response.tempfail` | none |
 | 210 | `authenticate`, `lookup_identity` | `auth_decision` | `standard_empty_username` | backend plan | `auth.backend.empty_username is true` | `tempfail` | `auth.fsm.event.auth_empty_user` | `auth.response.tempfail` | preserve current empty-username accounting |
 | 220 | `authenticate` | `auth_decision` | `standard_empty_password` | backend plan | `auth.backend.empty_password is true` | `deny` | `auth.fsm.event.auth_empty_pass` | `auth.response.fail` | preserve current empty-password accounting |

@@ -148,7 +148,7 @@ func TestDecidedAuthFailureStillDeniesNormally(t *testing.T) {
 	mock.ExpectScriptLoad(rediscli.LuaScripts["SlidingWindowCounter"]).SetVal("sha-bucket")
 	mock.Regexp().ExpectEvalSha(
 		"sha-bucket",
-		[]string{".*bf:.*", ".*bf:.*"},
+		[]string{".*bf:.*", ".*bf:.*", ".*bf:.*:seal$"},
 		".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*", ".*",
 	).SetVal(int64(1))
 

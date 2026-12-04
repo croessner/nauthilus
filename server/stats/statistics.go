@@ -304,6 +304,11 @@ type Metrics interface {
 	// or verified_reactivation (a verified failure on a bucket that stayed over its limit after its ban ended).
 	GetBanActivationsTotal() *prometheus.CounterVec
 
+	// GetBucketSealTotal counts the seals of buckets that triggered a ban, by outcome: sealed (the bucket ends with
+	// its ban), expired (the ban had already ended on the bucket's Redis node), error (the seal could not be written)
+	// or suppressed (an increment skipped a sealed bucket).
+	GetBucketSealTotal() *prometheus.CounterVec
+
 	// GetRWPWindowDuration observes how long one RWP sliding-window round-trip takes.
 	GetRWPWindowDuration() prometheus.Histogram
 
@@ -479,6 +484,7 @@ type metricsImpl struct {
 	affinityBudgetTotal            *prometheus.CounterVec
 	verificationLeaseTotal         *prometheus.CounterVec
 	banActivationsTotal            *prometheus.CounterVec
+	bucketSealTotal                *prometheus.CounterVec
 	rwpWindowDuration              prometheus.Histogram
 	tolerationDecisionsTotal       *prometheus.CounterVec
 	tolerationPercent              prometheus.Histogram
@@ -675,6 +681,11 @@ func (m *metricsImpl) GetVerificationLeaseTotal() *prometheus.CounterVec {
 // GetBanActivationsTotal returns the banActivationsTotal field.
 func (m *metricsImpl) GetBanActivationsTotal() *prometheus.CounterVec {
 	return m.banActivationsTotal
+}
+
+// GetBucketSealTotal returns the bucketSealTotal field.
+func (m *metricsImpl) GetBucketSealTotal() *prometheus.CounterVec {
+	return m.bucketSealTotal
 }
 
 // GetRWPDecisionsTotal returns the rwpDecisionsTotal field.
@@ -1059,6 +1070,8 @@ func (m *metricsImpl) initBruteForceAffinityMetrics() {
 		"Verification leases of buckets over their limit without an active ban, by outcome", metricOutcomeLabel)
 	m.banActivationsTotal = newCounterVecMetric("bruteforce_ban_activations_total",
 		"Written brute-force bans by bucket and activation kind", metricBucketLabel, metricKindLabel)
+	m.bucketSealTotal = newCounterVecMetric("bruteforce_bucket_seal_total",
+		"Seals of buckets that triggered a ban, by outcome: sealed, expired, error or suppressed", metricOutcomeLabel)
 }
 
 // initAuthMetrics registers protocol and legacy brute-force counters.

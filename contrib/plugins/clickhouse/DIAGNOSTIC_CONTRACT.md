@@ -554,11 +554,12 @@ can still come from any user of the address, so the activating request is eviden
 
 - Counting happens only in `updateBruteForceBucketsCounter` (core). Sources: failed credential check
   (`applyBackendResult`, before the Policy answer) and the
-  `authn/brute_force_update` obligation (also selected for RBL / relay-domain / Lua environment learning). Every matching
+  `authn/brute_force_update` obligation (selected for RBL / relay-domain / Lua environment learning; the builtin
+  brute-force deny carries none). Every matching
   rule is incremented by exactly 1 in one pipeline; rules with a shorter period than an already matched rule are skipped.
 - Only credential evidence counts: a password the backend rejected, or a request rejected before its credentials were
-  checked (active ban, RBL, relay domain, Lua environment) when `brute_force.learning` lists the rejecting control
-  (`brute_force` for ban hits).
+  checked by RBL, a relay domain or a Lua environment when `brute_force.learning` lists the rejecting control. A request
+  rejected because of an active ban never counts; `brute_force` learning is retired and has no effect.
 - Not counted: success, a password the backend accepted (also when a later rule denies), an unverified request without
   learning, tempfail, no-auth, list-accounts, disabled protocol, hard IP allowlist, RWP-repeated wrong password of a
   known account, RWP storage error (then tempfail). Counted although the check was skipped:
@@ -572,19 +573,22 @@ can still come from any user of the address, so the activating request is eviden
   while a ban is active, and a ban can follow without a crossing.
 - The ban is written by the counted failure whose increment leaves the first selected rule in config order over its
   limit, unless the request already hit a ban or an active toleration applies:
-  `SETNX bf:ban:<network> = <rule> EX <ban_time>`. A pre-check that reads `exceeded` while no ban is active (a ban
-  expired on a still-full window) admits one request at a time to credential verification (verification lease) and
+  `SET bf:ban:<network> = <rule> NX PX <ban_time>`. The request that created the ban seals the triggering bucket: no
+  increment of that bucket is applied until the ban ends (no `counted` row), and its window counters expire with the
+  ban, so the next window after the ban starts from zero. A pre-check that reads `exceeded` while no ban is active (a
+  full bucket without a seal) admits one request at a time to credential verification (verification lease) and
   writes nothing; requests that do not get the lease are rejected without a ban write and produce no event. Counted
   racers that lose the `SETNX` after an expiry write `ban_hit` rows with `hit_source = activation_race` although they
   were verified and counted, not rejected by that ban. Only the winner creates the ban; an errored SETNX with an existing
   key is an unconfirmed activation. A ban is never extended. Rules with the same CIDR share one ban key, and the ban key
   ignores protocol / OIDC scope.
 - Requests that hit an existing ban (Redis EXISTS, or the 300 ms L1 cache that a flush does not invalidate) are
-  rejected and not counted unless `brute_force` learning is enabled. With the account-affinity pass-through, a login
-  with a known network is verified instead; its `ban_hit` row is still written.
+  rejected and never counted. With the account-affinity pass-through, a login with a known network is verified
+  instead; its `ban_hit` row is still written, and its verified failure counts into every matching bucket except the
+  sealed one.
 - Toleration suppresses only new triggers; an existing ban is never tolerated. Nothing is written to Redis.
-- Administrative flushes delete ban keys and also unlink bucket counters, toleration keys, verification leases, and
-  the affinity network budget of the address.
+- Administrative flushes delete ban keys and also unlink bucket counters and seals, toleration keys, verification
+  leases, and the affinity network budget of the address.
 
 ### 13.2 Public API and host lanes
 

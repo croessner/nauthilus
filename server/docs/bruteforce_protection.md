@@ -26,7 +26,9 @@ Brute-force protection is integrated into the authentication pipeline at two mai
    credential verification (see [8](#8-ban-lifecycle)).
 2. **Post-Authentication Update (`UpdateBruteForceBucketsCounter`):** Updates counters and state after an authentication
    failure. Only credential evidence counts: a password the backend rejected, or an unverified request whose rejecting
-   control is listed in `brute_force.learning`. The counted failure that leaves a bucket over its limit writes the ban.
+   control is listed in `brute_force.learning`. A request rejected because of an active ban never counts, whatever
+   `brute_force.learning` says. The counted failure that leaves a bucket over its limit writes the ban and seals that
+   bucket until the ban ends (see [8](#8-ban-lifecycle)).
 
 ### 2.1 Processing Flow (Pre-Auth)
 
@@ -98,7 +100,7 @@ flowchart TD
     U_WL -- Yes --> U_DONE
     U_WL -- No --> U_EV{Credential evidence?}
     U_EV -- Correct password --> U_DONE
-    U_EV -- Unverified, no learning --> U_DONE
+    U_EV -- Unverified, no learning or rejected by an active ban --> U_DONE
     U_EV -- Wrong password or learning --> U_BM[Create BucketManager]
     U_BM --> U_COMMIT[Atomically classify and commit failed hash]
     U_COMMIT --> U_REPEAT{Previously recorded repeat?}
@@ -115,9 +117,9 @@ U_PERIOD -- No --> U_NEXT[Next Rule]
 U_SELECT --> U_NEXT
 end
 
-U_NEXT --> U_SAVE[SaveBruteForceBucketCountersToRedis: one reputation ZCOUNT, one SlidingWindowCounter pipeline with a normal +1 increment per rule]
+U_NEXT --> U_SAVE[SaveBruteForceBucketCountersToRedis: one reputation ZCOUNT, one SlidingWindowCounter pipeline with a normal +1 increment per rule; a sealed bucket skips it]
 U_SAVE --> U_EXC{First bucket left over its limit, no ban on this request, not tolerated?}
-U_EXC -- Yes --> U_BAN[SET ban NX EX, index, broadcast]
+U_EXC -- Yes --> U_BAN[SET ban NX PX, seal the triggering bucket, index, broadcast]
 U_EXC -- No --> U_DONE
 U_BAN --> U_DONE
 U_SKIP --> U_DONE
@@ -154,8 +156,10 @@ windows.
   `EstimatedCount = current_window_count + (previous_window_count * (1 - fraction_of_current_window_elapsed))`.
 * **Lua Implementation:** Encapsulated in the `SlidingWindowCounter` script within `server/rediscli/lua_scripts.go`. It
   also handles **Adaptive Toleration** by scaling the `base_limit` based on the IP's reputation. It returns
-  `{total, exceeded, effective_limit, current_window_count, previous_window_count}`; the two window counts feed the
-  diagnostic brute-force events (`contrib/plugins/clickhouse/DIAGNOSTIC_CONTRACT.md` section 13).
+  `{total, exceeded, effective_limit, current_window_count, previous_window_count, sealed}`; the two window counts feed
+  the diagnostic brute-force events (`contrib/plugins/clickhouse/DIAGNOSTIC_CONTRACT.md` section 13). Counter writes
+  pass the bucket's seal key as a third key; while it exists the script applies no increment and creates or re-expires
+  no window counter, and `sealed` is 1.
 * **Toleration accounting:** every authenticate request whose answered result is backed by a host-verified credential
   outcome records one positive (success) or negative (rejected credential) toleration observation for the client IP.
   Positives count distinct accounts, negatives count failed attempts regardless of the account, both within
@@ -180,11 +184,16 @@ through normal brute-force enforcement.
   so the window is addressable before authentication. A commit without a resolved account is written, but its verdict
   is always "not a repeat".
 * **Credential evidence:** Only a password the backend rejected is committed and counted. A request rejected before
-  its credentials were checked (behind an active ban, by RBL, by a relay-domain or Lua environment control) is
-  committed and counted only when `brute_force.learning` lists the rejecting control (`brute_force` for ban hits); the
-  window then damps a client that retries one password. A password the backend accepted is never committed or counted,
+  its credentials were checked by RBL, a relay-domain or a Lua environment control is committed and counted only when
+  `brute_force.learning` lists the rejecting control; the window then damps a client that retries one password. A
+  request rejected because of an active ban is never committed or counted: its password may be correct. The builtin
+  brute-force deny rule therefore carries no bucket update, and the `brute_force` value of `brute_force.learning` is
+  retired: it is still accepted, has no effect, and logs a deprecation warning at load time. A login that an account affinity lets through a ban is verified and counts like any other
+  request, except into the sealed bucket whose ban it passed. A password the backend accepted is never committed or counted,
   even when a later environment rule denies the request. Skipped updates show up as
-  `bruteforce_rwp_decisions_total{verdict="skipped_unverified"}` and `{verdict="skipped_authenticated"}`.
+  `bruteforce_rwp_decisions_total{verdict="skipped_unverified"}` and `{verdict="skipped_authenticated"}`; a request
+  rejected by an active ban runs no update and shows up in neither, unless a custom policy attaches a
+  `brute_force_update` obligation to it.
 * **Logic:** Uses two Lua scripts: `RWPSlidingWindowCheck` (check) and `RWPSlidingWindowCommit` (commit). The check
   never records the password hash, but it trims expired window entries with `ZREMRANGEBYSCORE` and therefore runs on
   the write handle.
@@ -314,7 +323,8 @@ All keys are prefixed with the configured Redis prefix.
 | Pattern                               | Type   | Description                                                                                                       |
 |:--------------------------------------|:-------|:------------------------------------------------------------------------------------------------------------------|
 | `bf:cnt:{rule}:{net}:win:{timestamp}` | String | Sliding window counter for a specific rule and network.                                                           |
-| `bf:ban:{network}`                    | String | Per-network ban key. Value = bucket name. Has TTL = `ban_time` (default 8h). Written with `SET NX EX`.            |
+| `bf:{tag}:…:seal`                     | String | Seal of the bucket that triggered the active ban: same base key and hash tag as its window counters. Value and expiry = the ban's end (Unix ms, `PEXPIREAT`). |
+| `bf:ban:{network}`                    | String | Per-network ban key. Value = bucket name. Has TTL = `ban_time` (default 8h). Written with `SET NX PX` (`BruteForceBanActivate`). |
 | `bf:bans:X` (X = 0–F)                 | ZSet   | Sharded ban index (16 shards). Member = network, Score = Unix timestamp.                                          |
 | `bf:rwp:allow:{scoped_ip}:{login}`    | ZSet   | Stores hashes of unique wrong passwords with timestamps for RWP detection; `login` is the account-mapping field.  |
 | `bf:aff:{login}`                      | ZSet   | Known networks of one login (affinity pass-through). Member = network, score = last verified success.          |
@@ -345,9 +355,10 @@ Located in `server/app/loopsfx/bruteforce_sync_service.go`, this service runs as
 ## 7. Configuration: `ban_time`
 
 Each brute force rule can optionally specify a `ban_time` duration. If not set, the default of **8 hours** is used.
-`ban_time` bounds the ban, not the counting window: when a ban expires while the window still holds the counted
-failures, requests from the network are verified again, a correct password passes, and the next verified failure
-re-activates the ban at once.
+`ban_time` bounds the ban and the quota of the bucket that triggered it: the window counters of that bucket end with
+the ban, so after the ban the bucket starts over with a fresh quota, even when its `period` is much longer than
+`ban_time`. Other buckets keep their own windows. A bucket that is still over its limit without an active ban, for
+example another bucket that filled up during the ban, is verified request by request (see [8](#8-ban-lifecycle)).
 
 ```yaml
 brute_force:
@@ -363,20 +374,35 @@ brute_force:
 
 1. **Trigger:** When a counted failure leaves a bucket over its limit (and no active toleration applies), the
    counting path writes:
-    - `SET bf:ban:{network} {bucket_name} NX EX {ban_time_seconds}` — only if no ban exists yet (`NX`).
-   - `ZADD NX bf:bans:{shard} {unix_timestamp} {network}` — best-effort index update.
-   A request that only meets a full bucket before its verification never writes a ban: it is verified, and only its
-   own verified failure re-activates the ban. One verification lease per network (`bf:verify:<network>`, `SET NX`,
+    - `SET bf:ban:{network} {bucket_name} NX PX {ban_time_ms}` — only if no ban exists yet (`NX`). The
+      `BruteForceBanActivate` script returns whether it created the ban and the ban's end in Redis time. An existing
+      ban is never extended.
+    - **Bucket seal** (right after the ban write, when the active ban carries this request's bucket name; that also
+      covers a retried activation whose first reply was lost and a concurrent crossing of the same rule): the
+      `BruteForceBucketSeal` script writes the bucket's seal key with the ban's end and moves the expiry of the
+      bucket's window counters (the windows before, at and after the window of the crossing write) to that end when
+      they would outlive it. Sealing is idempotent for one ban end; a ban of another bucket name never seals it. Counters that expire earlier keep their shorter
+      lifetime. While the seal exists, `SlidingWindowCounter` neither increments the bucket nor creates or re-expires
+      a window counter, so concurrent requests, affinity pass-throughs and window changes cannot refill it. The seal
+      only covers the triggering bucket; rules with identical bucket parameters share that bucket and therefore its
+      seal. A seal write error, or an unconfirmed ban write whose end is unknown, is logged and counted but does not
+      undo the ban; the bucket then keeps its counters. Delete bans through the Flush API or `DeleteIPBruteForceRedis`,
+      which also remove the seal: a seal left behind by a manual `DEL` keeps the bucket frozen until the deleted ban
+      would have ended.
+    - `ZADD NX bf:bans:{shard} {unix_timestamp} {network}` — best-effort index update.
+   A request that only meets a full bucket without an active ban never writes a ban: it is verified, and only its
+   own verified failure activates the ban. One verification lease per network (`bf:verify:<network>`, `SET NX`,
    `verification_lease_ttl`, default 5 s, released when the request ends; a backend check slower than the lease lets
    the next request in) keeps a single
-   credential check in flight, so a burst of parallel guesses after an expiry gets one verified guess before the ban
-   returns. The other requests are rejected, but they met no ban and were not verified: no ban write, no ban-hit event,
-   no L1 block, no affected account, no password history, and no count even with `brute_force` learning. Busy shared
+   credential check in flight, so a burst of parallel guesses gets one verified guess before the ban returns. The other requests are rejected, but they met no ban and were not verified: no ban write, no ban-hit event,
+   no L1 block, no affected account, no password history, and no count. Busy shared
    addresses therefore still see some rejections while their bucket stays full.
 2. **Check:** `CheckRepeatingBruteForcer` and `IsIPAddressBlocked` pipeline `EXISTS bf:ban:{network}` per candidate.
-3. **Expiry:** Redis TTL auto-expires the ban key. The ZSET index entry is lazily cleaned on next listing.
+3. **Expiry:** Redis TTL auto-expires the ban key and, at the same instant, the seal and the bounded window counters
+   of the triggering bucket. The ZSET index entry is lazily cleaned on next listing.
 4. **Manual Flush:** The Flush API deletes the ban key (`DEL`) and removes the ZSET entry (`ZREM`), together with
-   the bucket windows, the toleration sets, the verification lease, and the affinity network budget of the address.
+   the bucket windows and seals, the toleration sets, the verification lease, and the affinity network budget of the
+   address.
 5. **Listing:** The `/api/v1/bruteforce/list` endpoint pipelines `ZRANGE WITHSCORES` across all 16 ZSET shards,
    then pipelines `GET` + `TTL` on each ban key to build the response with `network`, `bucket`, `ban_time`, `ttl`,
    and `banned_at`.
@@ -529,6 +555,9 @@ helper return the same network the affinity stores.
   * `bruteforce_verification_lease_total{outcome}`: `acquired`, `busy`, `error`, `released`, `release_failed`.
   * `bruteforce_ban_activations_total{bucket,kind}`: `counted` for a new ban, `verified_reactivation` for a ban
     re-activated by a verified failure on a full bucket.
+  * `bruteforce_bucket_seal_total{outcome}`: `sealed` when a triggering bucket was bounded by its ban, `expired` when
+    the ban had already ended on the bucket's Redis node, `error` when that seal could not be written, `suppressed` for
+    every increment a sealed bucket skipped.
 
   A Prometheus setup that keeps only selected metric families must add these to its keep list.
 * **Store errors** keep the request blocked.
@@ -592,6 +621,11 @@ callback have already run at that point; a retry is idempotent.
 ## 9. CROSSSLOT & Cluster Considerations
 
 - **Ban keys** (`bf:ban:{network}`) are individual String keys — no CROSSSLOT issues with `GET`/`SET`/`DEL`.
+- **Bucket seals** share the hash tag of their bucket's window counters, so the seal script and the counter script are
+  slot-local and atomic. The ban key lives in another slot: the ban and the seal are two steps, never one atomic
+  write. A counter write that lands between them is still bounded by the seal; a crash between them leaves an
+  unsealed bucket that keeps its counters, as before seals existed. Both scripts compare against the absolute ban end
+  from the ban's own Redis node, so clock skew between Redis nodes shifts the end of the bucket bound by that skew.
 - **ZSET shards** (`bf:bans:0` to `bf:bans:F`) are distributed across cluster slots. Listing uses pipelining
   instead of multi-key Lua to avoid CROSSSLOT errors.
 - **Affected accounts:** the set, its retention ZSET, and the maintenance state share one slot (hash tag of the set

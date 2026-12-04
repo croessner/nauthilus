@@ -63,17 +63,19 @@ type slidingWindow struct {
 	index      int64
 }
 
-// slidingWindowResult is the decoded SlidingWindowCounter reply.
+// slidingWindowResult is the decoded SlidingWindowCounter reply. sealed reports that the bucket's own ban was active,
+// so the script applied no increment.
 type slidingWindowResult struct {
 	current  *int64
 	previous *int64
 	total    float64
 	limit    float64
 	exceeded bool
+	sealed   bool
 }
 
-// parseSlidingWindowResult decodes the counter reply {total, exceeded, limit, current, previous}; replies of older
-// scripts without the window counts leave current and previous nil.
+// parseSlidingWindowResult decodes the counter reply {total, exceeded, limit, current, previous, sealed}; replies of
+// older scripts without the window counts leave current and previous nil, and without the seal flag report unsealed.
 func parseSlidingWindowResult(result any, fallbackLimit float64) (slidingWindowResult, bool) {
 	parts, ok := result.([]any)
 	if !ok || len(parts) < 2 {
@@ -101,6 +103,11 @@ func parseSlidingWindowResult(result any, fallbackLimit float64) (slidingWindowR
 	if len(parts) >= 5 {
 		decoded.current = int64Part(parts[3])
 		decoded.previous = int64Part(parts[4])
+	}
+
+	if len(parts) >= 6 {
+		sealed, _ := parts[5].(int64)
+		decoded.sealed = sealed == 1
 	}
 
 	return decoded, true

@@ -281,6 +281,19 @@ func (b *BruteForceSection) LearnFromControl(input string) bool {
 	return false
 }
 
+// retiredLearningWarnings reports learning sources that are still accepted but have no effect. A request rejected by
+// an active ban never had its password verified, so it is never counted and brute_force learning is retired.
+func (b *BruteForceSection) retiredLearningWarnings() []string {
+	if !b.LearnFromControl(definitions.ControlBruteForce) {
+		return nil
+	}
+
+	return []string{
+		"auth.controls.brute_force.learning: '" + definitions.ControlBruteForce + "' is retired and has no effect; " +
+			"requests rejected by an active ban are never counted; remove the entry",
+	}
+}
+
 // GetToleratePercent retrieves the ToleratePercent value from the BruteForceSection instance. Returns 0 if the receiver is nil.
 func (b *BruteForceSection) GetToleratePercent() uint8 {
 	if b == nil {

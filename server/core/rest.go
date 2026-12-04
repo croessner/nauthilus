@@ -2474,8 +2474,8 @@ func (plan *bruteForceFlushPlan) addBanTarget(target bruteForceBanFlushTarget) {
 	}
 }
 
-// addUnlinkKeys adds keys that the flush unlinks in one pipeline: bucket windows, toleration sets, verification
-// leases, and affinity budgets.
+// addUnlinkKeys adds keys that the flush unlinks in one pipeline: bucket windows and seals, toleration sets,
+// verification leases, and affinity budgets.
 func (plan *bruteForceFlushPlan) addUnlinkKeys(keys []string) {
 	for _, key := range keys {
 		if key == "" {
@@ -2501,6 +2501,9 @@ func collectBruteForceFlushTargets(plan *bruteForceFlushPlan, bm bruteforce.Buck
 
 	bucketKeys := bm.GetBucketKeys(rule)
 	plan.addUnlinkKeys(bucketKeys)
+
+	// A flushed bucket starts over, so it must not stay frozen by the seal of the ban it triggered.
+	plan.addUnlinkKeys([]string{bm.GetBucketSealKey(rule)})
 
 	for _, key := range bucketKeys {
 		if _, found := plan.bucketTargets[key]; !found && key != "" {

@@ -28,26 +28,33 @@ const (
 	retiredLuaPostActionEffect = "authn/" + "lua_post_action_enqueue"
 )
 
-func TestBuiltinStandardAuthPolicySetOwnsExecutableRules(t *testing.T) {
+// contributedStandardAuthRules returns the catalog-owned executable rules of the builtin authn/standard_auth policy set.
+func contributedStandardAuthRules(t *testing.T) []PolicyRule {
+	t.Helper()
+
 	contribution, err := NewBuiltinTargetContributor().Contribute(context.Background())
 	if err != nil {
 		t.Fatalf("Contribute() error = %v", err)
 	}
 
-	var standard PolicySetDefinition
-
 	for _, policySet := range contribution.PolicySets() {
 		if policySet.ID().String() == BuiltinStandardAuthPolicySet {
-			standard = policySet
+			rules := policySet.Rules()
+			if len(rules) == 0 {
+				t.Fatal("authn/standard_auth has no catalog-owned executable rules")
+			}
 
-			break
+			return rules
 		}
 	}
 
-	rules := standard.Rules()
-	if len(rules) == 0 {
-		t.Fatal("authn/standard_auth has no catalog-owned executable rules")
-	}
+	t.Fatal("authn/standard_auth policy set is missing")
+
+	return nil
+}
+
+func TestBuiltinStandardAuthPolicySetOwnsExecutableRules(t *testing.T) {
+	rules := contributedStandardAuthRules(t)
 
 	want := map[string]struct{}{
 		"standard_brute_force_deny":        {},
@@ -68,6 +75,30 @@ func TestBuiltinStandardAuthPolicySetOwnsExecutableRules(t *testing.T) {
 
 	if len(want) != 0 {
 		t.Fatalf("authn/standard_auth missing executable rules: %v", want)
+	}
+}
+
+// TestBuiltinBruteForceDenyCarriesNoBucketUpdate pins the retired brute_force learning: a request denied by an active
+// ban never had its password verified and is never counted, so the builtin deny rules carry no bucket update.
+func TestBuiltinBruteForceDenyCarriesNoBucketUpdate(t *testing.T) {
+	denyRules := 0
+
+	for _, rule := range contributedStandardAuthRules(t) {
+		if rule.Name() != "standard_brute_force_deny" {
+			continue
+		}
+
+		denyRules++
+
+		for _, effect := range rule.Effects() {
+			if effect.ID() == builtinBruteForceEffect {
+				t.Errorf("standard_brute_force_deny at %q carries %q", rule.Checkpoint(), effect.ID())
+			}
+		}
+	}
+
+	if denyRules == 0 {
+		t.Fatal("authn/standard_auth has no standard_brute_force_deny rule")
 	}
 }
 

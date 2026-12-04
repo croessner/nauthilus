@@ -2632,6 +2632,17 @@ func (a *AuthState) GetBucketKeys(rule *config.BruteForceRule) []string {
 	return bm.GetBucketKeys(rule)
 }
 
+// GetBucketSealKey returns the seal key of a brute force rule's bucket.
+func (a *AuthState) GetBucketSealKey(rule *config.BruteForceRule) string {
+	if a == nil {
+		return ""
+	}
+
+	bm := a.createBucketManager(a.Ctx())
+
+	return bm.GetBucketSealKey(rule)
+}
+
 // GetSlidingWindowKeys returns the current and previous window keys for a rule.
 func (a *AuthState) GetSlidingWindowKeys(rule *config.BruteForceRule, network *net.IPNet) (currentKey, prevKey string, weight float64) {
 	if a == nil {
