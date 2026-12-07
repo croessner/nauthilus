@@ -42,7 +42,23 @@ func (v sealedCredentialValidator) validateIdentity() error {
 		return nil
 	}
 
-	identity := v.configured.GetIDP()
+	if err := v.validateIdentitySection(v.configured.GetIDP()); err != nil {
+		return err
+	}
+
+	tenants := v.configured.GetTenantSet()
+	for _, name := range tenants.Names() {
+		tenant, _ := tenants.Lookup(name)
+		if err := v.validateIdentitySection(tenant.IDP()); err != nil {
+			return fmt.Errorf("%s.%s: %w", tenantsPath, name, err)
+		}
+	}
+
+	return nil
+}
+
+// validateIdentitySection parses the OIDC and SAML credentials of one identity section.
+func (v sealedCredentialValidator) validateIdentitySection(identity *IDPSection) error {
 	if err := v.validateOIDC(identity.OIDC); err != nil {
 		return err
 	}

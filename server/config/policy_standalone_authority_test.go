@@ -26,7 +26,7 @@ import (
 )
 
 func TestPolicyCutoverInstallsProductionRootAuthority(t *testing.T) {
-	wantRoots := []string{"runtime", "observability", "storage", "auth", "identity", "plugins", "policy"}
+	wantRoots := []string{"runtime", "observability", "storage", "auth", "identity", "plugins", "tenancy", "tenants", "policy"}
 	settingsType := reflect.TypeFor[FileSettings]()
 	gotRoots := make([]string, 0, len(wantRoots))
 

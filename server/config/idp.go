@@ -350,6 +350,8 @@ type IDPSection struct {
 	TermsOfServiceURL    string        `mapstructure:"terms_of_service_url"`
 	PrivacyPolicyURL     string        `mapstructure:"privacy_policy_url"`
 	PasswordForgottenURL string        `mapstructure:"password_forgotten_url"`
+	// tenant names the tenant of a materialized tenant section; empty for the global section.
+	tenant string `mapstructure:"-"`
 }
 
 func (i *IDPSection) String() string {

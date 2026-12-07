@@ -86,6 +86,9 @@ type ServerSection struct {
 
 	TrustedProxies []string `mapstructure:"trusted_proxies" validate:"omitempty,dive,ip|cidr"`
 
+	// HTTPListeners holds the named listeners of runtime.servers.http.listeners; empty means one implicit listener.
+	HTTPListeners map[string]*RuntimeHTTPListenerSection `mapstructure:"-" validate:"-"`
+
 	// RunAsUser specifies the unprivileged user to switch to after startup.
 	RunAsUser string `mapstructure:"run_as_user" validate:"omitempty"`
 	// RunAsGroup specifies the unprivileged group to switch to after startup.

@@ -399,6 +399,9 @@ type FileSettings struct {
 	Auth             *AuthSection                     `mapstructure:"auth" validate:"omitempty"`
 	Identity         *IdentitySection                 `mapstructure:"identity" validate:"omitempty"`
 	Plugins          *PluginsSection                  `mapstructure:"plugins" validate:"omitempty"`
+	Tenancy          *TenancySection                  `mapstructure:"tenancy" validate:"omitempty"`
+	Tenants          map[string]*TenantSection        `mapstructure:"tenants" validate:"omitempty,dive"`
+	tenantSet        *TenantSet                       `mapstructure:"-" validate:"-"`
 	Policy           policyconfig.PolicyConfig        `mapstructure:"policy" validate:"-"`
 
 	Server                  *ServerSection           `mapstructure:"-" validate:"-"`
@@ -2017,7 +2020,7 @@ func checkAddress(address string) error {
 
 // validateAddress ensures the server address is set and valid, defaulting to HTTPAddress if unset. Returns an error if invalid.
 func (f *FileSettings) validateAddress() error {
-	if f == nil || f.Server == nil {
+	if f == nil || f.Server == nil || f.Server.HasExplicitHTTPListeners() {
 		return nil
 	}
 
@@ -2491,6 +2494,7 @@ func (f *FileSettings) validate() (err error) {
 		f.validatePolicySoftAllowlists,
 		f.validateBruteForce,
 		f.validatePassDBBackends,
+		f.validateHTTPListeners,
 		f.validateAddress,
 		f.validateTLSSettings,
 		f.validateRemoteAuthorityClients,
@@ -2520,17 +2524,12 @@ func (f *FileSettings) validate() (err error) {
 		f.setDefaultSecuritySettings,
 		f.setDefaultFrontendSettings,
 		f.setDefaultIDPSettings,
-		f.validateIDPMFASettings,
-		f.validateIDPOIDCCustomScopes,
+		f.validateIdentityProtocols,
 		f.warnIDPOIDCScopeFindings,
-		f.validateIDPOIDCGrantAuthSettings,
-		f.validateIDPOIDCIntrospectionSettings,
-		f.validateIDPOIDCTokenIntrospectionSettings,
-		f.validateIDPOIDCDynamicClientRegistration,
 		f.validateIDPOIDCHostedResources,
 		f.validateMCPServer,
-		f.validateIDPSAMLSigningSettings,
-		f.validateIDPSAML2SLOSettings,
+		f.materializeTenants,
+		f.validateListenerAddressCollisions,
 		f.validateLuaHooks,
 		f.setDefaultTrustedProxies,
 		f.validateSecurityTxt,

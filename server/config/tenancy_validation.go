@@ -1,0 +1,180 @@
+// Copyright (C) 2026 Christian Rößner
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+package config
+
+import (
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+)
+
+// identityProtocolValidators returns the OIDC, SAML and MFA checks that apply to every identity section, global
+// or tenant. Keeping one list guarantees that tenant sections are validated exactly like the global one.
+func (f *FileSettings) identityProtocolValidators() []func() error {
+	return []func() error{
+		f.validateIDPMFASettings,
+		f.validateIDPOIDCCustomScopes,
+		f.validateIDPOIDCGrantAuthSettings,
+		f.validateIDPOIDCIntrospectionSettings,
+		f.validateIDPOIDCTokenIntrospectionSettings,
+		f.validateIDPOIDCDynamicClientRegistration,
+		f.validateIDPSAMLSigningSettings,
+		f.validateIDPSAML2SLOSettings,
+	}
+}
+
+// validateIdentityProtocols runs the shared identity checks on the global identity section.
+func (f *FileSettings) validateIdentityProtocols() error {
+	for _, validator := range f.identityProtocolValidators() {
+		if err := validator(); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateTenantIdentity runs the shared identity checks on a tenant section and the tenant-only rules.
+func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error {
+	probe := &FileSettings{Server: f.Server, IDP: tenant.identity, developerMode: f.developerMode}
+
+	if err := probe.validateIdentityProtocols(); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+
+	identity := tenant.identity
+
+	if identity.OIDC.Enabled {
+		if err := f.validateTenantIssuer(path+".identity.oidc.issuer", identity.OIDC.Issuer, tenant.domains); err != nil {
+			return err
+		}
+
+		if err := validateTenantClientIDs(path+".identity.oidc.clients", identity.OIDC.Clients); err != nil {
+			return err
+		}
+	}
+
+	if identity.SAML2.Enabled && strings.TrimSpace(identity.SAML2.EntityID) == "" {
+		return NewValidationProblem(path+".identity.saml.entity_id", "is required when SAML is enabled for the tenant")
+	}
+
+	return validateTenantRPID(path+".identity.webauthn.rp_id", identity.WebAuthn.RPID, tenant.domains)
+}
+
+// validateTenantIssuer requires an absolute issuer URL on a tenant host. Plain HTTP is accepted in developer mode
+// only, matching the global DCR rules.
+func (f *FileSettings) validateTenantIssuer(path string, issuer string, domains []string) error {
+	if issuer == "" {
+		return NewValidationProblem(path, "is required when OIDC is enabled for the tenant")
+	}
+
+	parsed, err := url.Parse(issuer)
+	if err != nil || parsed.Host == "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
+		return NewValidationProblem(path, "must be an absolute URL without query, fragment or user info")
+	}
+
+	if parsed.Scheme != uriSchemeHTTPS && (parsed.Scheme != uriSchemeHTTP || !f.developerMode) {
+		return NewValidationProblem(path, "must use https")
+	}
+
+	if !slices.Contains(domains, NormalizeTenantHost(parsed.Host)) {
+		return NewValidationProblem(path, fmt.Sprintf("host %q is not one of the tenant domains", parsed.Hostname()))
+	}
+
+	return nil
+}
+
+// validateTenantClientIDs requires unique client IDs inside one tenant.
+func validateTenantClientIDs(path string, clients []OIDCClient) error {
+	seen := make(map[string]struct{}, len(clients))
+
+	for index := range clients {
+		clientID := clients[index].ClientID
+		if clientID == "" {
+			return NewValidationProblem(fmt.Sprintf("%s[%d].client_id", path, index), "is required")
+		}
+
+		if _, duplicate := seen[clientID]; duplicate {
+			return NewValidationProblem(fmt.Sprintf("%s[%d].client_id", path, index), fmt.Sprintf("duplicate client_id %q", clientID))
+		}
+
+		seen[clientID] = struct{}{}
+	}
+
+	return nil
+}
+
+// validateTenantRPID requires the relying-party ID to equal a tenant domain or to be a parent domain of one.
+func validateTenantRPID(path string, rpID string, domains []string) error {
+	rpID = NormalizeTenantHost(rpID)
+	if rpID == "" {
+		return nil
+	}
+
+	for _, domain := range domains {
+		if domain == rpID || strings.HasSuffix(domain, "."+rpID) {
+			return nil
+		}
+	}
+
+	return NewValidationProblem(path, fmt.Sprintf("%q is neither a tenant domain nor a parent domain of one", rpID))
+}
+
+// validateTenantUniqueness rejects issuers and SAML entity IDs shared between tenants or with the global section.
+func (f *FileSettings) validateTenantUniqueness(set *TenantSet) error {
+	issuers := make(map[string]string)
+	entities := make(map[string]string)
+
+	global := f.GetIDP()
+	if global.OIDC.Enabled && global.OIDC.Issuer != "" {
+		issuers[strings.TrimSuffix(global.OIDC.Issuer, "/")] = DefaultTenantName
+	}
+
+	if global.SAML2.Enabled && global.SAML2.EntityID != "" {
+		entities[global.SAML2.EntityID] = DefaultTenantName
+	}
+
+	for _, name := range set.names {
+		identity := set.byName[name].identity
+		path := tenantsPath + "." + name + ".identity"
+
+		if identity.OIDC.Enabled {
+			if err := claimUnique(issuers, strings.TrimSuffix(identity.OIDC.Issuer, "/"), name, path+".oidc.issuer"); err != nil {
+				return err
+			}
+		}
+
+		if identity.SAML2.Enabled {
+			if err := claimUnique(entities, identity.SAML2.EntityID, name, path+".saml.entity_id"); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+// claimUnique records value for owner or reports the tenant that already uses it.
+func claimUnique(owners map[string]string, value string, owner string, path string) error {
+	if previous, exists := owners[value]; exists {
+		return NewValidationProblem(path, fmt.Sprintf("%q is already used by tenant %q", value, previous))
+	}
+
+	owners[value] = owner
+
+	return nil
+}
