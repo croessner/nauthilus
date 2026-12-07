@@ -701,6 +701,7 @@ func (h *SAMLHandler) samlPostPageData(ctx *gin.Context) gin.H {
 		templateDataConfirmYes:          frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Yes"),
 		templateDataConfirmNo:           frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Cancel"),
 		templateDataIDPClientName:       "",
+		templateDataTenant:              h.deps.Cfg.GetIDP().TenantName(),
 	}
 	if h.deps != nil && h.deps.LangManager != nil {
 		data = BasePageData(ctx, h.deps.Cfg, h.deps.LangManager)

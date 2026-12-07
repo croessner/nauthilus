@@ -1299,9 +1299,10 @@ func TestLoggedOutRoute_DoesNotSetSecureDataCookie(t *testing.T) {
 }
 
 // TestIDPHeaderExposesPageMetadata renders the real page header, so custom template scripts can read the
-// client name of the page from a meta tag.
+// client name and the tenant of the page from meta tags.
 func TestIDPHeaderExposesPageMetadata(t *testing.T) {
 	clientCase := basePageIDPClientNameTests()[0]
+	acme, _ := config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}).Lookup("acme")
 
 	cases := []struct {
 		name        string
@@ -1313,7 +1314,12 @@ func TestIDPHeaderExposesPageMetadata(t *testing.T) {
 			name:        "client name",
 			cfg:         clientCase.cfg,
 			sessionData: clientCase.sessionData,
-			want:        []string{`<meta content="Client One" name="idp-client-name">`},
+			want:        []string{`<meta content="Client One" name="idp-client-name">`, `<meta content="default" name="idp-tenant">`},
+		},
+		{
+			name: "named tenant",
+			cfg:  acme.View(&config.FileSettings{IDP: &config.IDPSection{}}),
+			want: []string{`<meta content="acme" name="idp-tenant">`},
 		},
 	}
 

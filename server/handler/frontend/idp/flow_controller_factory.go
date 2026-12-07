@@ -45,6 +45,7 @@ const (
 	templateDataLanguagePassive     = "LanguagePassive"
 	templateDataLanguageTag         = "LanguageTag"
 	templateDataName                = "Name"
+	templateDataTenant              = "Tenant"
 
 	mfaMethodRecovery = "recovery"
 	mfaMethodTOTP     = "totp"

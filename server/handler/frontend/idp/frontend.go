@@ -645,6 +645,7 @@ func basePageDataForSession(
 		templateDataConfirmNo:     frontend.GetLocalized(ctx, cfg, nil, "Cancel"),
 		"Logout":                  frontend.GetLocalized(ctx, cfg, nil, "Logout"),
 		templateDataIDPClientName: idpClientName,
+		templateDataTenant:        cfg.GetIDP().TenantName(),
 		"SelfServiceHomeEndpoint": localizedMFARootPath(ctx, definitions.MFARoot+"/register/home"),
 	}
 

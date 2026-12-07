@@ -234,6 +234,8 @@ as before, and are bound to the relying party of their next successful login.
 ## Limitations
 
 - Templates and languages are shared. Only links, the TOTP issuer and the WebAuthn display name are per tenant.
+  Every IdP page names its tenant in `<meta name="idp-tenant">` (`default` for the default tenant) next to
+  `<meta name="idp-client-name">`, so scripts in customized templates can give each tenant its own look and feel.
 - Management bearer tokens (backchannel, gRPC caller auth) are validated by the default tenant's IdP.
 - Custom hooks learn their tenant but keep the global configuration and Redis prefix; a hook that keeps per-tenant
   data must qualify it with `request.tenant` itself.
