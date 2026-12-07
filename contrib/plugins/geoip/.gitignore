@@ -1,3 +1,4 @@
 build/
 *.so
 *.so.minisig
+*.so.mldsa

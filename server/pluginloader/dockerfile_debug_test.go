@@ -192,3 +192,30 @@ func TestDockerfileDebugLeavesReputationWorkerToStableImage(t *testing.T) {
 		t.Fatal("Dockerfile must build and ship the reputation-worker")
 	}
 }
+
+// TestDockerfilesSignBundledPluginsWithMLDSAWhenKeyPresent keeps the optional ML-DSA signature next to the Ed25519
+// signature in both images; a failing signing step must fail the build.
+func TestDockerfilesSignBundledPluginsWithMLDSAWhenKeyPresent(t *testing.T) {
+	expectedSnippets := map[string]string{
+		"--mount=type=secret,id=plugin_mldsa_signing_private_key":       "BuildKit ML-DSA signing secret mount",
+		"if [ -s /run/secrets/plugin_mldsa_signing_private_key ]; then": "optional ML-DSA secret check",
+		"--format mldsa": "ML-DSA signature format",
+		"--signature /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa":         "bundled plugin ML-DSA signature output",
+		"--private-key-file /run/secrets/plugin_mldsa_signing_private_key":        "ML-DSA signing key input",
+		"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa":          "runtime-readable bundled plugin ML-DSA signature",
+		"set -e; \\\n    if [ \"${REQUIRE_PLUGIN_SIGNATURE}\" = \"true\" ]; then": "fail-fast signing step",
+	}
+
+	for _, name := range []string{"Dockerfile", "Dockerfile.debug"} {
+		content, err := os.ReadFile("../../" + name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+
+		for expected, label := range expectedSnippets {
+			if !strings.Contains(string(content), expected) {
+				t.Fatalf("%s must include %s", name, label)
+			}
+		}
+	}
+}

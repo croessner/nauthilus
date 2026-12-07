@@ -743,9 +743,10 @@ func clonePluginSection(plugins *config.PluginsSection) *config.PluginsSection {
 		Trust: config.PluginTrustSection{
 			Signers: append([]config.PluginTrustSigner(nil), plugins.Trust.Signers...),
 		},
-		AllowedDirs:        append([]string(nil), plugins.AllowedDirs...),
-		Modules:            make([]config.PluginModule, 0, len(plugins.Modules)),
-		VerificationPolicy: plugins.VerificationPolicy,
+		AllowedDirs:              append([]string(nil), plugins.AllowedDirs...),
+		Modules:                  make([]config.PluginModule, 0, len(plugins.Modules)),
+		RequiredSignatureFormats: slices.Clone(plugins.RequiredSignatureFormats),
+		VerificationPolicy:       plugins.VerificationPolicy,
 	}
 	for _, module := range plugins.Modules {
 		cloned.Modules = append(cloned.Modules, clonePluginModule(module))
@@ -759,6 +760,7 @@ func clonePluginModule(module config.PluginModule) config.PluginModule {
 	cloned := module
 	cloned.AllowCapabilities = append([]pluginapi.Capability(nil), module.AllowCapabilities...)
 	cloned.Hooks = clonePluginHookAuthorizations(module.Hooks)
+	cloned.Signatures = slices.Clone(module.Signatures)
 	cloned.Compatibility = clonePluginCompatibility(module.Compatibility)
 	cloned.Config = cloneConfigMap(module.Config)
 

@@ -17,6 +17,7 @@ import (
 const (
 	testFlagArtifact       = "--artifact"
 	testFlagComment        = "--comment"
+	testFlagFormat         = "--format"
 	testFlagPrivateKeyFile = "--private-key-file"
 	testSignerID           = "build_key"
 )
@@ -188,4 +189,92 @@ func writePublicKeyForPrivateKey(t *testing.T, root string, privateKeyPath strin
 	}
 
 	return path
+}
+
+// TestRunMLDSAKeygenPublicKeyAndSignRoundTrip generates an ML-DSA key, derives its public key and signs an artifact
+// with the CLI; the default .mldsa signature must verify with a trusted mldsa signer.
+func TestRunMLDSAKeygenPublicKeyAndSignRoundTrip(t *testing.T) {
+	pluginDir := t.TempDir()
+	artifact := filepath.Join(pluginDir, "geoip.so")
+
+	if err := os.WriteFile(artifact, []byte("geoip plugin"), 0o600); err != nil {
+		t.Fatalf("write artifact fixture: %v", err)
+	}
+
+	keygen := runForTest(t, commandKeygen, testFlagFormat, config.PluginSignatureFormatMLDSA)
+	if !strings.Contains(keygen, "NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_ID=") {
+		t.Fatalf("keygen output must contain the ML-DSA key id, got:\n%s", keygen)
+	}
+
+	privateKeyPath := filepath.Join(pluginDir, "plugin-mldsa-signing-key.b64")
+	writeFileForTest(t, privateKeyPath, outputValue(t, keygen, "NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_B64="))
+
+	publicKey := runForTest(t, commandPublicKey, testFlagFormat, config.PluginSignatureFormatMLDSA, testFlagPrivateKeyFile, privateKeyPath)
+	publicKeyPath := filepath.Join(pluginDir, "build-mldsa.pub")
+	writeFileForTest(t, publicKeyPath, publicKey[strings.Index(publicKey, "untrusted comment: "):])
+
+	runForTest(t, commandSign, testFlagFormat, config.PluginSignatureFormatMLDSA, testFlagArtifact, artifact, testFlagPrivateKeyFile, privateKeyPath)
+
+	_, err := pluginloader.NewVerifier(pluginloader.WithArtifactReader(os.ReadFile)).Verify(&config.PluginsSection{
+		AllowedDirs:              []string{pluginDir},
+		VerificationPolicy:       config.PluginVerificationPolicySignatureRequired,
+		RequiredSignatureFormats: []string{config.PluginSignatureFormatMLDSA},
+		Trust: config.PluginTrustSection{Signers: []config.PluginTrustSigner{
+			{ID: testSignerID, Format: config.PluginSignatureFormatMLDSA, PublicKeyFile: publicKeyPath},
+		}},
+		Modules: []config.PluginModule{{
+			Name:      "geoip",
+			Path:      artifact,
+			Signature: config.PluginSignatureFormatMLDSA + ":" + artifact + ".mldsa",
+			Signer:    testSignerID,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("Verify() error = %v", err)
+	}
+}
+
+func TestRunRejectsUnknownFormat(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+
+	if err := run([]string{commandKeygen, testFlagFormat, "rsa"}, &stdout, &stderr); err == nil {
+		t.Fatal("run() error = nil, want unknown format failure")
+	}
+}
+
+// runForTest runs one CLI command and returns its standard output.
+func runForTest(t *testing.T, args ...string) string {
+	t.Helper()
+
+	var stdout, stderr bytes.Buffer
+
+	if err := run(args, &stdout, &stderr); err != nil {
+		t.Fatalf("run(%v) error = %v, stderr=%s", args, err, stderr.String())
+	}
+
+	return stdout.String()
+}
+
+// outputValue returns the value of a KEY=value line of CLI output.
+func outputValue(t *testing.T, output string, prefix string) string {
+	t.Helper()
+
+	for line := range strings.Lines(output) {
+		if value, ok := strings.CutPrefix(line, prefix); ok {
+			return strings.TrimSpace(value)
+		}
+	}
+
+	t.Fatalf("output lacks %q:\n%s", prefix, output)
+
+	return ""
+}
+
+// writeFileForTest writes one fixture file.
+func writeFileForTest(t *testing.T, path string, content string) {
+	t.Helper()
+
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write fixture %s: %v", path, err)
+	}
 }

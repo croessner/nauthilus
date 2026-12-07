@@ -69,8 +69,11 @@ type VerifierOption func(*Verifier)
 
 // VerifiedModule describes a module whose loader-owned artifact checks completed.
 type VerifiedModule struct {
-	Module            config.PluginModule
+	Module config.PluginModule
+	// Signer is the trusted signer of the primary signature; Signers lists the signers of every verified
+	// signature in configuration order.
 	Signer            *config.PluginTrustSigner
+	Signers           []*config.PluginTrustSigner
 	VerificationError error
 	ArtifactPath      string
 	SignaturePath     string
@@ -196,18 +199,24 @@ func (v Verifier) verifyModule(
 		return VerifiedModule{}, err
 	}
 
-	signaturePath, signer, err := v.verifySignature(plugins, module, artifactPath, artifactContent)
+	signaturePaths, signers, err := v.verifySignatures(plugins, module, signedArtifact{path: artifactPath, content: artifactContent})
 	if err != nil {
 		return VerifiedModule{}, err
 	}
 
-	return VerifiedModule{
+	verified := VerifiedModule{
 		Module:         *module,
-		Signer:         signer,
+		Signers:        signers,
 		ArtifactPath:   artifactPath,
-		SignaturePath:  signaturePath,
 		ArtifactDigest: digest,
-	}, nil
+	}
+
+	if len(signers) > 0 {
+		verified.Signer = signers[0]
+		verified.SignaturePath = signaturePaths[0]
+	}
+
+	return verified, nil
 }
 
 // verifyChecksum verifies SHA-256 metadata when policy or configured fields require it.
@@ -228,18 +237,46 @@ func (v Verifier) verifyChecksum(policy string, module *config.PluginModule, act
 	return nil
 }
 
-// verifySignature verifies configured minisign/signify-style detached signatures.
-func (v Verifier) verifySignature(
+// verifySignatures verifies every configured detached signature of a module; one failing signature fails the
+// module. It returns the verified signature files and signers in configuration order, primary first.
+func (v Verifier) verifySignatures(
 	plugins *config.PluginsSection,
 	module *config.PluginModule,
-	artifactPath string,
-	artifactContent []byte,
-) (string, *config.PluginTrustSigner, error) {
-	if plugins.EffectiveVerificationPolicy() == config.PluginVerificationPolicyOff || module.Signature == "" {
-		return "", nil, nil
+	artifact signedArtifact,
+) ([]string, []*config.PluginTrustSigner, error) {
+	if plugins.EffectiveVerificationPolicy() == config.PluginVerificationPolicyOff {
+		return nil, nil, nil
 	}
 
-	signatureRef, err := config.ParsePluginSignatureRef(module.Signature)
+	entries := module.SignatureEntries()
+	paths := make([]string, 0, len(entries))
+	signers := make([]*config.PluginTrustSigner, 0, len(entries))
+
+	for _, entry := range entries {
+		path, signer, err := v.verifySignature(plugins, entry, artifact)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		paths = append(paths, path)
+		signers = append(signers, signer)
+	}
+
+	return paths, signers, nil
+}
+
+// verifySignature verifies one detached signature with its trusted signer through the scheme of its format.
+func (v Verifier) verifySignature(
+	plugins *config.PluginsSection,
+	entry config.PluginModuleSignature,
+	artifact signedArtifact,
+) (string, *config.PluginTrustSigner, error) {
+	signatureRef, err := config.ParsePluginSignatureRef(entry.Signature)
+	if err != nil {
+		return "", nil, err
+	}
+
+	scheme, err := signatureSchemeFor(signatureRef.Format)
 	if err != nil {
 		return "", nil, err
 	}
@@ -249,48 +286,47 @@ func (v Verifier) verifySignature(
 		return "", nil, err
 	}
 
-	signer, ok := plugins.SignerByID(module.Signer)
+	signer, ok := plugins.SignerByID(entry.Signer)
 	if !ok || signer == nil {
-		return signaturePath, nil, fmt.Errorf("%w: trusted signer %q not configured", ErrSignatureVerificationFailed, module.Signer)
+		return "", nil, fmt.Errorf("%w: trusted signer %q not configured", ErrSignatureVerificationFailed, entry.Signer)
 	}
 
-	publicKey, err := v.loadDetachedPublicKey(*signer)
+	publicKey, err := v.loadSignerPublicKey(*signer)
 	if err != nil {
-		return signaturePath, signer, err
+		return "", nil, err
 	}
+	defer clear(publicKey)
 
-	if err := v.verifyDetachedSignature(
-		signatureRef.Format,
-		artifactPath,
-		artifactContent,
-		signaturePath,
-		signatureRef.Path,
-		publicKey,
-	); err != nil {
-		return signaturePath, signer, err
+	signature, err := v.artifactReader()(signatureRef.Path)
+	if err != nil {
+		return "", nil, fmt.Errorf("read plugin signature %q: %w", signaturePath, err)
+	}
+	defer clear(signature)
+
+	if err = scheme.verify(artifact, publicKey, signature); err != nil {
+		return "", nil, err
 	}
 
 	return signaturePath, signer, nil
 }
 
-// loadDetachedPublicKey reads the trusted signer key from inline text or the verifier snapshot.
-func (v Verifier) loadDetachedPublicKey(signer config.PluginTrustSigner) (detachedPublicKey, error) {
+// loadSignerPublicKey reads the trusted signer key text from inline configuration or the verifier snapshot.
+func (v Verifier) loadSignerPublicKey(signer config.PluginTrustSigner) ([]byte, error) {
 	if signer.PublicKey != "" {
-		return parseDetachedPublicKey([]byte(signer.PublicKey))
+		return []byte(signer.PublicKey), nil
 	}
 
 	keyPath, err := canonicalFilePath(signer.PublicKeyFile)
 	if err != nil {
-		return detachedPublicKey{}, err
+		return nil, err
 	}
 
 	raw, err := v.artifactReader()(signer.PublicKeyFile)
 	if err != nil {
-		return detachedPublicKey{}, fmt.Errorf("read plugin signer public key %q: %w", keyPath, err)
+		return nil, fmt.Errorf("read plugin signer public key %q: %w", keyPath, err)
 	}
-	defer clear(raw)
 
-	return parseDetachedPublicKey(raw)
+	return raw, nil
 }
 
 // parseDetachedPublicKey decodes a minisign/signify public key payload.
@@ -308,41 +344,6 @@ func parseDetachedPublicKey(raw []byte) (detachedPublicKey, error) {
 		keyID: append([]byte{}, blob[2:2+detachedSignatureKeyIDSize]...),
 		key:   append(ed25519.PublicKey{}, blob[2+detachedSignatureKeyIDSize:]...),
 	}, nil
-}
-
-// verifyDetachedSignature dispatches verification by configured signature format.
-func (v Verifier) verifyDetachedSignature(
-	format string,
-	artifactPath string,
-	artifactContent []byte,
-	signaturePath string,
-	signatureSourcePath string,
-	publicKey detachedPublicKey,
-) error {
-	raw, err := v.artifactReader()(signatureSourcePath)
-	if err != nil {
-		return fmt.Errorf("read plugin signature %q: %w", signaturePath, err)
-	}
-	defer clear(raw)
-
-	switch format {
-	case config.PluginSignatureFormatMinisign:
-		signature, err := parseMinisignSignature(raw)
-		if err != nil {
-			return err
-		}
-
-		return verifyMinisignSignature(artifactPath, artifactContent, publicKey, signature)
-	case config.PluginSignatureFormatSignify:
-		signature, err := parseSignifySignature(raw)
-		if err != nil {
-			return err
-		}
-
-		return verifyPrimaryDetachedSignature(artifactPath, artifactContent, publicKey, signature)
-	default:
-		return fmt.Errorf("%w: unsupported signature format %q", ErrSignatureVerificationFailed, format)
-	}
 }
 
 // parseMinisignSignature decodes a minisign signature and trusted-comment signature.
@@ -692,7 +693,7 @@ func (v Verifier) logVerificationStart(plugins *config.PluginsSection, module *c
 		"plugin_path", module.Path,
 		"plugin_verification_policy", plugins.EffectiveVerificationPolicy(),
 		"plugin_checksum_configured", module.Checksum != "",
-		"plugin_signature_configured", module.Signature != "",
+		"plugin_signature_configured", len(module.SignatureEntries()) > 0,
 		"plugin_signer", module.Signer,
 	)
 }
@@ -709,9 +710,21 @@ func (v Verifier) logVerificationSuccess(plugins *config.PluginsSection, module 
 		"plugin_path", module.ArtifactPath,
 		"plugin_verification_policy", plugins.EffectiveVerificationPolicy(),
 		"plugin_checksum_configured", module.Module.Checksum != "",
-		"plugin_signature_configured", module.Module.Signature != "",
+		"plugin_signature_configured", len(module.Module.SignatureEntries()) > 0,
 		"plugin_signer", module.Module.Signer,
+		"plugin_signature_formats", verifiedSignatureFormats(module.Signers),
 	)
+}
+
+// verifiedSignatureFormats lists the formats of the verified signatures for bounded logging.
+func verifiedSignatureFormats(signers []*config.PluginTrustSigner) []string {
+	formats := make([]string, 0, len(signers))
+
+	for _, signer := range signers {
+		formats = append(formats, signer.Format)
+	}
+
+	return formats
 }
 
 // logVerificationFailure emits a bounded per-module verification failure record.

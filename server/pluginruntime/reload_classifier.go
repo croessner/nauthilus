@@ -200,6 +200,8 @@ func restartOnlySectionChange(current *config.PluginsSection, next *config.Plugi
 		return "opaque identifier tagger"
 	case current.VerificationPolicy != next.VerificationPolicy:
 		return "verification policy"
+	case !slices.Equal(current.RequiredSignatureFormats, next.RequiredSignatureFormats):
+		return "required signature formats"
 	case !slices.Equal(current.AllowedDirs, next.AllowedDirs):
 		return "allowed directories"
 	case !sameSigners(current.Trust.Signers, next.Trust.Signers):
@@ -222,6 +224,7 @@ func restartOnlyModuleChange(current config.PluginModule, next config.PluginModu
 		current.Checksum != next.Checksum ||
 		current.Signature != next.Signature ||
 		current.Signer != next.Signer ||
+		!slices.Equal(current.Signatures, next.Signatures) ||
 		current.StopTimeout != next.StopTimeout ||
 		current.PositivePasswordCache != next.PositivePasswordCache ||
 		current.Optional != next.Optional {

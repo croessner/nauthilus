@@ -104,6 +104,71 @@ signature file, signer reference, signer format, signer key ID, and trusted sign
 `public_key_file`. Minisign signatures also verify the trusted-comment signature. Signatures are operational provenance
 checks for trusted in-process code; they do not sandbox plugin behavior.
 
+### Signature formats
+
+| Format     | Algorithm                         | Signature file       | Notes                                           |
+|------------|-----------------------------------|----------------------|-------------------------------------------------|
+| `minisign` | Ed25519 over BLAKE2b-512 (or raw) | `<artifact>.minisig` | Also verifies the trusted-comment signature.    |
+| `signify`  | Ed25519                           | any path             | No trusted comment.                             |
+| `mldsa`    | ML-DSA-87 (FIPS 204)              | `<artifact>.mldsa`   | Post-quantum; signs digest and trusted comment. |
+
+The `mldsa` format signs `SHA-512(artifact) || trusted comment` with ML-DSA-87 (NIST security category 5, the CNSA 2.0
+level) under the context string `nauthilus-plugin-artifact-v1`, so one signature binds the artifact and its trusted
+comment. Signing is hedged (randomized) as FIPS 204 recommends. The key ID is the first 8 bytes of SHA-256 over the
+public key encoding, the same derivation as for the Ed25519 build keys.
+
+An `mldsa` public key file has one `untrusted comment:` line followed by base64 of `"M8" || key id (8 bytes) ||
+ML-DSA-87 public key (2592 bytes)`. An `.mldsa` signature file has an `untrusted comment:` line, base64 of
+`"M8" || key id || ML-DSA-87 signature (4627 bytes)`, and a single `trusted comment:` line. The private key is the base64
+encoded 32-byte ML-DSA seed.
+
+### Several signatures per module
+
+A module may carry more than one detached signature. The `signature`/`signer` pair stays the primary signature;
+`signatures` lists further signatures, each with its own trusted signer:
+
+```yaml
+plugins:
+  verification_policy: signature_required
+  required_signature_formats: [minisign, mldsa]
+  allowed_dirs:
+    - /usr/local/lib/nauthilus/plugins
+  trust:
+    signers:
+      - {id: build-2026, format: minisign, public_key_file: /usr/share/nauthilus/plugin-keys/build-2026.pub}
+      - {id: build-2026-pq, format: mldsa, public_key_file: /usr/share/nauthilus/plugin-keys/build-2026-mldsa.pub}
+  modules:
+    - name: geoip
+      path: /usr/local/lib/nauthilus/plugins/geoip.so
+      signature: minisign:/usr/local/lib/nauthilus/plugins/geoip.so.minisig
+      signer: build-2026
+      signatures:
+        - signature: mldsa:/usr/local/lib/nauthilus/plugins/geoip.so.mldsa
+          signer: build-2026-pq
+```
+
+Every configured signature must verify; one failing signature rejects the module (fail closed). Each entry must reference
+a trusted signer of the same format, and no signature file may be listed twice.
+
+`required_signature_formats` names the formats every module must carry a signature of. It requires
+`verification_policy: signature_required`, and each format may be listed once. Without it any one supported format is
+enough.
+
+### Migrating to ML-DSA signatures
+
+Move from Ed25519 to ML-DSA in three steps, each a configuration change followed by a restart:
+
+1. Accept either: publish `.mldsa` signatures next to the `.minisig` files, add the `mldsa` trusted signer, and add the
+   `mldsa` entry under each module's `signatures`. Leave `required_signature_formats` unset. Ed25519-only modules keep
+   loading.
+2. Require both: set `required_signature_formats: [minisign, mldsa]` once every module carries both signatures. A module
+   with only one of them is rejected at configuration validation.
+3. Require ML-DSA only: set `required_signature_formats: [mldsa]`. The Ed25519 signature may then be dropped; make the
+   `mldsa` entry the primary `signature`/`signer` pair or keep it in `signatures`.
+
+Step 2 keeps the Ed25519 signature as a second, independent check during the transition: a module loads only when both
+signatures verify.
+
 ## Artifact Staging Directory
 
 Nauthilus does not open a plugin from its configured `path`. At startup the loader creates a private directory
@@ -180,7 +245,8 @@ through `server.log.level` and `server.log.debug_modules`.
 
 The artifacts are copied into `/usr/local/lib/nauthilus/plugins/` and are world-readable by the unprivileged runtime
 user. When `REQUIRE_PLUGIN_SIGNATURE=true`, every bundled plugin is signed during the image build and the detached
-`.minisig` files are copied beside the `.so` artifacts with the same runtime-readable mode.
+`.minisig` files are copied beside the `.so` artifacts with the same runtime-readable mode. When the ML-DSA build key is
+available as well, each plugin also gets an `.mldsa` signature beside it.
 
 The stable and debug Docker builds can sign bundled native plugins during the image build. The build uses the repo-owned
 `nauthilus-plugin-sign` helper and a BuildKit secret so the Ed25519 signing seed is not written into image layers. Stable
@@ -194,7 +260,22 @@ GOEXPERIMENT=runtimesecret go run ./server/pluginloader/cmd/nauthilus-plugin-sig
 ```
 
 Store the printed `NAUTHILUS_PLUGIN_SIGNING_KEY_B64` value as a GitHub Actions repository secret. The printed public key
-is not secret; configure it as a trusted signer and point the module at the bundled detached signature:
+is not secret; configure it as a trusted signer and point the module at the bundled detached signature.
+
+For post-quantum signatures, generate an ML-DSA-87 key the same way and store the printed
+`NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_B64` value as a second repository secret:
+
+```sh
+GOEXPERIMENT=runtimesecret go run ./server/pluginloader/cmd/nauthilus-plugin-sign keygen --format mldsa --comment "nauthilus plugin build key 2026 ml-dsa"
+```
+
+The ML-DSA secret is optional: without it the images carry Ed25519 signatures only. With it, the build signs every
+bundled plugin with both keys and fails if either signing step fails. The BuildKit secret ids are
+`plugin_signing_private_key` and `plugin_mldsa_signing_private_key`. `public-key` and `sign` take the same
+`--format minisign|mldsa` flag (default `minisign`); `sign --format mldsa` writes `<artifact>.mldsa` unless `--signature`
+names another path.
+
+Trusted signer and module configuration for the Ed25519 build key:
 
 ```yaml
 plugins:
@@ -744,9 +825,9 @@ These changes require a process restart:
 - keys that a plugin reports as restart-bound, such as `decision_bindings` in `geoip`
 - adding or removing modules
 - replacing a `.so` artifact
-- changing module `name`, `type`, `path`, `checksum`, `signature`, `signer`, `optional`, `stop_timeout`,
-  `allow_capabilities`, `hooks`, or `compatibility`
-- changing `plugins.verification_policy`
+- changing module `name`, `type`, `path`, `checksum`, `signature`, `signer`, `signatures`, `optional`,
+  `stop_timeout`, `allow_capabilities`, `hooks`, or `compatibility`
+- changing `plugins.verification_policy` or `plugins.required_signature_formats`
 - changing `plugins.allowed_dirs`
 - changing `plugins.trust.signers`
 - changing API version or loader contract fields

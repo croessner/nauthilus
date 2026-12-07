@@ -1,8 +1,10 @@
 # Signed distribution plugin metadata.
 #
-# The signature is verified before plugin.Open using the trusted signer public key.
+# Both signatures are verified before plugin.Open using the trusted signer public keys: the Ed25519 minisign
+# signature and the post-quantum ML-DSA-87 signature. required_signature_formats rejects modules that lack either.
 plugins:
   verification_policy: signature_required
+  required_signature_formats: [minisign, mldsa]
   allowed_dirs:
     - /usr/local/lib/nauthilus/plugins
   trust:
@@ -10,12 +12,18 @@ plugins:
       - id: nauthilus-plugin-build-key-2026
         format: minisign
         public_key_file: /usr/share/nauthilus/plugin-keys/build-2026.pub
+      - id: nauthilus-plugin-build-key-2026-mldsa
+        format: mldsa
+        public_key_file: /usr/share/nauthilus/plugin-keys/build-2026-mldsa.pub
   modules:
     - name: geoip
       type: go
       path: /usr/local/lib/nauthilus/plugins/geoip.so
       signature: minisign:/usr/local/lib/nauthilus/plugins/geoip.so.minisig
       signer: nauthilus-plugin-build-key-2026
+      signatures:
+        - signature: mldsa:/usr/local/lib/nauthilus/plugins/geoip.so.mldsa
+          signer: nauthilus-plugin-build-key-2026-mldsa
       optional: false
       config:
         decision_bindings:

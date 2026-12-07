@@ -257,6 +257,42 @@ func TestRunnerReconfigureSectionChangeReportsOnceWithoutModule(t *testing.T) {
 	assertReloadResults(t, observer, map[string]ReloadResult{"": ReloadResultRestartRequired})
 }
 
+// TestRunnerReconfigureSignatureChangesRequireRestart treats a changed module signature list and changed required
+// signature formats as restart-bound, because both decide which artifacts the loader trusts.
+func TestRunnerReconfigureSignatureChangesRequireRestart(t *testing.T) {
+	cases := map[string]struct {
+		mutate     func(*config.PluginsSection)
+		wantModule string
+	}{
+		"module signatures": {
+			mutate: func(plugins *config.PluginsSection) {
+				plugins.Modules[0].Signatures = []config.PluginModuleSignature{{Signature: "mldsa:/plugins/a.so.mldsa", Signer: "pq"}}
+			},
+			wantModule: reloadModuleA,
+		},
+		"required signature formats": {
+			mutate: func(plugins *config.PluginsSection) {
+				plugins.RequiredSignatureFormats = []string{config.PluginSignatureFormatMLDSA}
+			},
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			observer := &recordingObserver{}
+			runner := newReloadTestRunner(t, observer, &reloadRecorder{calls: &reloadCalls{}, name: reloadModuleA})
+			candidate := reloadCandidate([]string{reloadModuleA})
+			tc.mutate(candidate.Plugins)
+
+			if err := runner.Reconfigure(t.Context(), candidate); !errors.Is(err, ErrRestartRequired) {
+				t.Fatalf("Reconfigure() error = %v, want restart required", err)
+			}
+
+			assertReloadResults(t, observer, map[string]ReloadResult{tc.wantModule: ReloadResultRestartRequired})
+		})
+	}
+}
+
 func TestRunnerReconfigurePluginDeclaredRestartBoundKey(t *testing.T) {
 	calls := &reloadCalls{}
 	observer := &recordingObserver{}

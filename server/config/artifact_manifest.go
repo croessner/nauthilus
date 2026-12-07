@@ -394,14 +394,7 @@ func artifactRequiredPluginPaths(plugins *PluginsSection) []string {
 		}
 
 		paths = append(paths, module.Path)
-		if module.Signature == "" {
-			continue
-		}
-
-		reference, err := ParsePluginSignatureRef(module.Signature)
-		if err == nil {
-			paths = append(paths, reference.Path)
-		}
+		paths = append(paths, module.SignaturePaths()...)
 	}
 
 	return paths
@@ -420,14 +413,7 @@ func artifactOptionalPluginPaths(plugins *PluginsSection) []string {
 		}
 
 		paths = append(paths, module.Path)
-		if module.Signature == "" {
-			continue
-		}
-
-		reference, err := ParsePluginSignatureRef(module.Signature)
-		if err == nil {
-			paths = append(paths, reference.Path)
-		}
+		paths = append(paths, module.SignaturePaths()...)
 	}
 
 	return paths

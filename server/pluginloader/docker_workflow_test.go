@@ -6,7 +6,10 @@ import (
 	"testing"
 )
 
-const dockerWorkflowPluginSigningSecret = "NAUTHILUS_PLUGIN_SIGNING_KEY_B64"
+const (
+	dockerWorkflowPluginSigningSecret      = "NAUTHILUS_PLUGIN_SIGNING_KEY_B64"
+	dockerWorkflowPluginMLDSASigningSecret = "NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_B64"
+)
 
 // TestDockerBuildPushUsesNativeRunnersForDefaultMultiarch prevents slow QEMU-only release image builds.
 func TestDockerBuildPushUsesNativeRunnersForDefaultMultiarch(t *testing.T) {
@@ -79,6 +82,33 @@ func TestDockerFeaturesBuildRequiresSignedPlugins(t *testing.T) {
 	for expected, label := range expectedSnippets {
 		if !strings.Contains(workflow, expected) {
 			t.Fatalf("docker-features workflow must include %s", label)
+		}
+	}
+}
+
+// TestDockerWorkflowsPassOptionalMLDSASigningSecret forwards the optional ML-DSA build key to BuildKit.
+func TestDockerWorkflowsPassOptionalMLDSASigningSecret(t *testing.T) {
+	expected := map[string][]string{
+		"docker-build-push.yaml": {
+			dockerWorkflowPluginMLDSASigningSecret + ":\n        required: false",
+			"PLUGIN_MLDSA_SIGNING_PRIVATE_KEY: ${{ secrets." + dockerWorkflowPluginMLDSASigningSecret + " }}",
+			"plugin_mldsa_signing_private_key=PLUGIN_MLDSA_SIGNING_PRIVATE_KEY",
+		},
+		"docker-stable-build.yaml": {
+			dockerWorkflowPluginMLDSASigningSecret + ":\n        required: false",
+		},
+	}
+
+	for name, snippets := range expected {
+		content, err := os.ReadFile("../../.github/workflows/" + name)
+		if err != nil {
+			t.Fatalf("read %s: %v", name, err)
+		}
+
+		for _, snippet := range snippets {
+			if strings.Count(string(content), snippet) == 0 {
+				t.Fatalf("%s must include %q", name, snippet)
+			}
 		}
 	}
 }

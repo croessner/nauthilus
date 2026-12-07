@@ -39,21 +39,35 @@ RUN NATIVE_ARTIFACT_LDFLAGS="$(go run -mod=vendor ./scripts/native_artifact_fing
       GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -mod=vendor -tags="netgo ${BUILD_TAGS}" -buildmode=plugin -trimpath "${NATIVE_PGO_FLAG}" -ldflags="${NATIVE_ARTIFACT_LDFLAGS}" -o /usr/local/lib/nauthilus/plugins/${plugin}.so .; \
     done
 
+# The Ed25519 signature is mandatory for signed builds; the ML-DSA-87 signature is added when its key is present.
 RUN --mount=type=secret,id=plugin_signing_private_key \
+    --mount=type=secret,id=plugin_mldsa_signing_private_key \
+    set -e; \
     if [ "${REQUIRE_PLUGIN_SIGNATURE}" = "true" ]; then \
-      test -s /run/secrets/plugin_signing_private_key && \
+      test -s /run/secrets/plugin_signing_private_key; \
       for plugin in ${BUNDLED_NATIVE_PLUGINS}; do \
         go run -mod=vendor ./server/pluginloader/cmd/nauthilus-plugin-sign sign \
           --artifact /usr/local/lib/nauthilus/plugins/${plugin}.so \
           --signature /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig \
           --private-key-file /run/secrets/plugin_signing_private_key; \
       done; \
+      if [ -s /run/secrets/plugin_mldsa_signing_private_key ]; then \
+        for plugin in ${BUNDLED_NATIVE_PLUGINS}; do \
+          go run -mod=vendor ./server/pluginloader/cmd/nauthilus-plugin-sign sign --format mldsa \
+            --artifact /usr/local/lib/nauthilus/plugins/${plugin}.so \
+            --signature /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa \
+            --private-key-file /run/secrets/plugin_mldsa_signing_private_key; \
+        done; \
+      fi; \
     fi
 
 RUN for plugin in ${BUNDLED_NATIVE_PLUGINS}; do \
       chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so; \
       if [ -f /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig ]; then \
         chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig; \
+      fi; \
+      if [ -f /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa ]; then \
+        chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa; \
       fi; \
     done
 

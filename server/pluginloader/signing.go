@@ -32,11 +32,16 @@ func DefaultPluginSigningKeyID(publicKey ed25519.PublicKey) ([]byte, error) {
 		return nil, fmt.Errorf("plugin signing public key has %d bytes, want %d", len(publicKey), ed25519.PublicKeySize)
 	}
 
-	sum := sha256.Sum256(publicKey)
+	return pluginSigningKeyID(publicKey), nil
+}
+
+// pluginSigningKeyID derives a key id from the first bytes of the SHA-256 digest of a public key encoding.
+func pluginSigningKeyID(publicKeyEncoding []byte) []byte {
+	sum := sha256.Sum256(publicKeyEncoding)
 	keyID := make([]byte, detachedSignatureKeyIDSize)
 	copy(keyID, sum[:detachedSignatureKeyIDSize])
 
-	return keyID, nil
+	return keyID
 }
 
 // ParsePluginSigningPrivateKey decodes a base64 Ed25519 seed or private key for build-time signing.
@@ -76,18 +81,20 @@ func FormatPluginPublicKey(publicKey ed25519.PublicKey, keyID []byte, comment st
 		return nil, err
 	}
 
+	return formatPluginPublicKeyFile(comment, defaultPluginPublicKeyComment, detachedPublicKeyBlob(keyID, publicKey))
+}
+
+// formatPluginPublicKeyFile renders a public key file: one untrusted comment line and the base64 key payload.
+func formatPluginPublicKeyFile(comment string, defaultComment string, blob []byte) ([]byte, error) {
 	if strings.ContainsAny(comment, "\r\n") {
 		return nil, fmt.Errorf("plugin public key comment must be a single line")
 	}
 
 	if strings.TrimSpace(comment) == "" {
-		comment = defaultPluginPublicKeyComment
+		comment = defaultComment
 	}
 
-	return []byte(
-		minisignCommentPrefix + comment + "\n" +
-			base64.StdEncoding.EncodeToString(detachedPublicKeyBlob(keyID, publicKey)) + "\n",
-	), nil
+	return []byte(minisignCommentPrefix + comment + "\n" + base64.StdEncoding.EncodeToString(blob) + "\n"), nil
 }
 
 // FormatMinisignSignature builds a minisign-style detached signature for an artifact.
@@ -100,12 +107,8 @@ func FormatMinisignSignature(artifactPath string, privateKey ed25519.PrivateKey,
 		return nil, err
 	}
 
-	if strings.TrimSpace(trustedComment) == "" {
-		return nil, fmt.Errorf("plugin signature trusted comment is empty")
-	}
-
-	if strings.ContainsAny(trustedComment, "\r\n") {
-		return nil, fmt.Errorf("plugin signature trusted comment must be a single line")
+	if err := validateTrustedComment(trustedComment); err != nil {
+		return nil, err
 	}
 
 	digest, err := artifactBLAKE2b512(artifactPath)
@@ -114,7 +117,7 @@ func FormatMinisignSignature(artifactPath string, privateKey ed25519.PrivateKey,
 	}
 
 	artifactSignature := ed25519.Sign(privateKey, digest)
-	signatureBlob := detachedSignatureBlob(detachedSignatureAlgorithmHashed, keyID, artifactSignature)
+	signatureBlob := taggedDetachedBlob(detachedSignatureAlgorithmHashed, keyID, artifactSignature)
 	globalSignature := ed25519.Sign(privateKey, append(append([]byte{}, artifactSignature...), []byte(trustedComment)...))
 
 	return []byte(
@@ -132,8 +135,26 @@ func WriteMinisignSignatureFile(artifactPath string, signaturePath string, priva
 		return err
 	}
 
+	return writePluginSignatureFile(signaturePath, signature)
+}
+
+// writePluginSignatureFile stores a detached signature with owner-only permissions.
+func writePluginSignatureFile(signaturePath string, signature []byte) error {
 	if err := os.WriteFile(signaturePath, signature, 0o600); err != nil {
 		return fmt.Errorf("write plugin signature %q: %w", signaturePath, err)
+	}
+
+	return nil
+}
+
+// validateTrustedComment checks that a trusted comment is a non-empty single line.
+func validateTrustedComment(trustedComment string) error {
+	if strings.TrimSpace(trustedComment) == "" {
+		return fmt.Errorf("plugin signature trusted comment is empty")
+	}
+
+	if strings.ContainsAny(trustedComment, "\r\n") {
+		return fmt.Errorf("plugin signature trusted comment must be a single line")
 	}
 
 	return nil
@@ -169,20 +190,16 @@ func validateDetachedKeyID(keyID []byte) error {
 	return nil
 }
 
-// detachedPublicKeyBlob returns the binary payload used inside public key files.
+// detachedPublicKeyBlob returns the binary payload used inside Ed25519 public key files.
 func detachedPublicKeyBlob(keyID []byte, publicKey ed25519.PublicKey) []byte {
-	blob := []byte(detachedSignatureAlgorithmRaw)
-	blob = append(blob, keyID...)
-	blob = append(blob, publicKey...)
-
-	return blob
+	return taggedDetachedBlob(detachedSignatureAlgorithmRaw, keyID, publicKey)
 }
 
-// detachedSignatureBlob returns the binary payload used inside detached signature files.
-func detachedSignatureBlob(algorithm string, keyID []byte, signature []byte) []byte {
-	blob := []byte(algorithm)
+// taggedDetachedBlob returns the binary payload of key and signature files: algorithm tag, key id, then payload.
+func taggedDetachedBlob(algorithm string, keyID []byte, payload []byte) []byte {
+	blob := make([]byte, 0, len(algorithm)+len(keyID)+len(payload))
+	blob = append(blob, algorithm...)
 	blob = append(blob, keyID...)
-	blob = append(blob, signature...)
 
-	return blob
+	return append(blob, payload...)
 }

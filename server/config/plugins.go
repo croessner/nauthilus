@@ -49,6 +49,8 @@ const (
 	PluginSignatureFormatMinisign = "minisign"
 	// PluginSignatureFormatSignify names signify-style detached signatures.
 	PluginSignatureFormatSignify = "signify"
+	// PluginSignatureFormatMLDSA names post-quantum ML-DSA-87 detached signatures.
+	PluginSignatureFormatMLDSA = "mldsa"
 )
 
 var (
@@ -64,7 +66,9 @@ type PluginsSection struct {
 	Trust                  PluginTrustSection            `mapstructure:"trust" validate:"omitempty"`
 	AllowedDirs            []string                      `mapstructure:"allowed_dirs" validate:"omitempty,dive"`
 	Modules                []PluginModule                `mapstructure:"modules" validate:"omitempty,dive"`
-	VerificationPolicy     string                        `mapstructure:"verification_policy" validate:"omitempty"`
+	// RequiredSignatureFormats names the signature formats every module must carry a verified signature of.
+	RequiredSignatureFormats []string `mapstructure:"required_signature_formats" validate:"omitempty,dive"`
+	VerificationPolicy       string   `mapstructure:"verification_policy" validate:"omitempty"`
 }
 
 // PluginTrustSection contains trusted signing identities for plugin artifacts.
@@ -85,6 +89,7 @@ type PluginModule struct {
 	Config                map[string]any            `mapstructure:"config" validate:"omitempty" configschema:"opaque"`
 	AllowCapabilities     []pluginapi.Capability    `mapstructure:"allow_capabilities" validate:"omitempty,dive"`
 	Hooks                 []PluginHookAuthorization `mapstructure:"hooks" validate:"omitempty,dive"`
+	Signatures            []PluginModuleSignature   `mapstructure:"signatures" validate:"omitempty,dive"`
 	Compatibility         PluginCompatibility       `mapstructure:"compatibility" validate:"omitempty"`
 	Name                  string                    `mapstructure:"name" validate:"omitempty"`
 	Type                  string                    `mapstructure:"type" validate:"omitempty"`
@@ -257,6 +262,10 @@ func (v *pluginConfigValidator) validate() error {
 		return err
 	}
 
+	if err := v.validateRequiredSignatureFormats(); err != nil {
+		return err
+	}
+
 	if err := v.validateAllowedDirs(); err != nil {
 		return err
 	}
@@ -418,7 +427,7 @@ func validatePluginCompatibility(
 		return newPluginValidationProblem(path+".compatibility", "requires plugin signature verification")
 	}
 
-	if module.Signature == "" || module.Signer == "" {
+	if len(module.SignatureEntries()) == 0 {
 		return newPluginValidationProblem(path+".compatibility", "requires a configured signature and trusted signer")
 	}
 
@@ -505,41 +514,6 @@ func (v *pluginConfigValidator) validateModuleChecksum(path string, module *Plug
 	return nil
 }
 
-// validateModuleSignature checks detached signature syntax and signer references.
-func (v *pluginConfigValidator) validateModuleSignature(path string, module *PluginModule) error {
-	if module.Signature == "" {
-		if v.plugins.VerificationPolicy == PluginVerificationPolicySignatureRequired {
-			return newPluginValidationProblem(path+".signature", "is required by plugins.verification_policy")
-		}
-
-		if module.Signer != "" {
-			return newPluginValidationProblem(path+".signer", "requires a signature")
-		}
-
-		return nil
-	}
-
-	signatureRef, err := ParsePluginSignatureRef(module.Signature)
-	if err != nil {
-		return newPluginValidationProblem(path+".signature", err.Error())
-	}
-
-	if module.Signer == "" {
-		return newPluginValidationProblem(path+".signer", "is required when signature is configured")
-	}
-
-	signer, ok := v.signers[module.Signer]
-	if !ok {
-		return newPluginValidationProblem(path+".signer", "does not reference a trusted signer")
-	}
-
-	if signer.Format != signatureRef.Format {
-		return newPluginValidationProblem(path+".signer", "format does not match signature")
-	}
-
-	return nil
-}
-
 // validatePluginSignerKeySource checks that a signer has exactly one public key source.
 func validatePluginSignerKeySource(path string, signer PluginTrustSigner) error {
 	hasInlineKey := signer.PublicKey != ""
@@ -617,7 +591,7 @@ func validatePluginStopTimeout(path string, timeout time.Duration) error {
 
 // isSupportedPluginSignatureFormat reports whether the signature format is modeled.
 func isSupportedPluginSignatureFormat(format string) bool {
-	return slices.Contains([]string{PluginSignatureFormatMinisign, PluginSignatureFormatSignify}, format)
+	return slices.Contains([]string{PluginSignatureFormatMinisign, PluginSignatureFormatSignify, PluginSignatureFormatMLDSA}, format)
 }
 
 // pathWithinDirectory checks containment for already-clean paths.

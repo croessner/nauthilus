@@ -150,7 +150,7 @@ func discoveryModule(instance ModuleInstance) DiscoveryModule {
 		FailureStep:          moduleFailureStep(instance.RegistrationError),
 		Optional:             instance.Optional,
 		ChecksumConfigured:   instance.Module.Checksum != "",
-		SignatureConfigured:  instance.Module.Signature != "",
+		SignatureConfigured:  len(instance.Module.SignatureEntries()) > 0,
 		SignatureVerified:    instance.VerifiedSigner != "",
 	}
 	if module.Name == "" {

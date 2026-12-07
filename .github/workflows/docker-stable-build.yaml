@@ -23,6 +23,8 @@ name: Stable Docker Build Reusable
         required: true
       NAUTHILUS_PLUGIN_SIGNING_KEY_B64:
         required: true
+      NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_B64:
+        required: false
 
 permissions:
   contents: read

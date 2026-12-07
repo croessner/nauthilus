@@ -446,7 +446,7 @@ func writeSignifyFixture(t *testing.T, root string, artifact string) (string, st
 		t.Fatalf("read artifact fixture: %v", err)
 	}
 
-	signatureBlob := detachedSignatureBlob("Ed", keyID, ed25519.Sign(privateKey, content))
+	signatureBlob := taggedDetachedBlob("Ed", keyID, ed25519.Sign(privateKey, content))
 
 	publicKeyText, err := FormatPluginPublicKey(publicKey, keyID, "signify public key")
 	if err != nil {

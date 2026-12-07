@@ -67,6 +67,8 @@ name: Docker Build Push Reusable
         required: true
       NAUTHILUS_PLUGIN_SIGNING_KEY_B64:
         required: false
+      NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_B64:
+        required: false
 
 permissions:
   contents: read
@@ -133,6 +135,7 @@ jobs:
         uses: docker/build-push-action@d08e5c354a6adb9ed34480a06d141179aa583294
         env:
           PLUGIN_SIGNING_PRIVATE_KEY: ${{ secrets.NAUTHILUS_PLUGIN_SIGNING_KEY_B64 }}
+          PLUGIN_MLDSA_SIGNING_PRIVATE_KEY: ${{ secrets.NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_B64 }}
         with:
           context: >-
             ./${{ inputs.checkout_path }}/${{ inputs.context_path }}
@@ -145,6 +148,7 @@ jobs:
           build-args: ${{ inputs.build_args }}
           secret-envs: |
             plugin_signing_private_key=PLUGIN_SIGNING_PRIVATE_KEY
+            plugin_mldsa_signing_private_key=PLUGIN_MLDSA_SIGNING_PRIVATE_KEY
           annotations: ${{ inputs.annotations }}
           labels: ${{ inputs.labels }}
 
@@ -280,6 +284,7 @@ jobs:
         uses: docker/build-push-action@d08e5c354a6adb9ed34480a06d141179aa583294
         env:
           PLUGIN_SIGNING_PRIVATE_KEY: ${{ secrets.NAUTHILUS_PLUGIN_SIGNING_KEY_B64 }}
+          PLUGIN_MLDSA_SIGNING_PRIVATE_KEY: ${{ secrets.NAUTHILUS_PLUGIN_MLDSA_SIGNING_KEY_B64 }}
         with:
           context: >-
             ./${{ inputs.checkout_path }}/${{ inputs.context_path }}
@@ -292,5 +297,6 @@ jobs:
           build-args: ${{ inputs.build_args }}
           secret-envs: |
             plugin_signing_private_key=PLUGIN_SIGNING_PRIVATE_KEY
+            plugin_mldsa_signing_private_key=PLUGIN_MLDSA_SIGNING_PRIVATE_KEY
           annotations: ${{ inputs.annotations }}
           labels: ${{ inputs.labels }}
