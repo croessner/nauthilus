@@ -285,10 +285,11 @@ func TestPluginPositiveCacheOptInRequiresRestart(t *testing.T) {
 func TestPluginPositiveCachePurge(t *testing.T) {
 	f := newPluginCacheFixture(t, true)
 	auth := f.auth(t, backendTestPassword)
-	// Pure plugin configuration has no LDAP/Lua protocol list; purge must still find its namespace.
+	// Pure plugin configuration has no LDAP/Lua protocol list; purge must still find its namespace. The purge reads
+	// the account mappings of every tenant with one scan of the user hash.
 	f.mock.MatchExpectationsInOrder(false)
-	f.mock.Regexp().ExpectHGet(".*", ".*").SetVal(backendTestAccount)
-	f.mock.Regexp().ExpectHGet(".*", ".*").SetVal(backendTestAccount)
+	f.mock.ExpectHScan(rediscli.GetUserHashKey(f.cfg.Server.Redis.Prefix, backendTestAccount), 0, backendTestAccount+"|*", 512).
+		SetVal([]string{}, 0)
 	f.mock.ExpectDel(f.cacheKey()).SetVal(1)
 	(authservice.DefaultCacheService{}).Purge(auth, backendTestAccount)
 
