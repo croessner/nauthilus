@@ -20,7 +20,7 @@ func TestFrontendHandlerDepsCarryPluginRunner(t *testing.T) {
 	runner := pluginruntime.NewRunner(nil)
 	runtime := httpServerRuntime{store: &contextStore{pluginRunner: runner}, logger: slog.Default()}
 
-	if deps := frontendHandlerDeps(runtime); deps.PluginRunner != runner {
+	if deps := frontendHandlerDeps(runtime, runtime.cfg); deps.PluginRunner != runner {
 		t.Fatalf("frontend deps PluginRunner = %p, want process runner %p", deps.PluginRunner, runner)
 	}
 }

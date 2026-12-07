@@ -29,39 +29,39 @@ func idpSetupFailureRuntime() httpServerRuntime {
 }
 
 func TestBuildHTTPSetupCallbacksFailsWhenIDPCannotBeBuilt(t *testing.T) {
-	_, err := buildHTTPSetupCallbacks(idpSetupFailureRuntime(), httpServerStartOptions{})
+	_, err := buildHTTPRouteSetups(idpSetupFailureRuntime(), httpServerStartOptions{})
 	if err == nil {
-		t.Fatal("buildHTTPSetupCallbacks() error = nil, want the IDP initialization failure")
+		t.Fatal("buildHTTPRouteSetups() error = nil, want the IDP initialization failure")
 	}
 
 	if !strings.Contains(err.Error(), "canonical IDP browser runtime initialization failed") {
-		t.Fatalf("buildHTTPSetupCallbacks() error = %q, want the browser runtime failure", err)
+		t.Fatalf("buildHTTPRouteSetups() error = %q, want the browser runtime failure", err)
 	}
 }
 
 func TestBuildHTTPSetupCallbacksKeepsRestartServingWithoutIDP(t *testing.T) {
-	callbacks, err := buildHTTPSetupCallbacks(idpSetupFailureRuntime(), httpServerStartOptions{
+	routes, err := buildHTTPRouteSetups(idpSetupFailureRuntime(), httpServerStartOptions{
 		continueHTTPOnIDPSetupError: true,
 	})
 	if err != nil {
-		t.Fatalf("buildHTTPSetupCallbacks() error = %v, want nil on the restart path", err)
+		t.Fatalf("buildHTTPRouteSetups() error = %v, want nil on the restart path", err)
 	}
 
-	if callbacks.idp != nil {
+	if routes.IDPForTenant != nil {
 		t.Fatal("IDP routes were registered although the IDP could not be built")
 	}
 
-	if callbacks.health == nil || callbacks.metrics == nil || callbacks.backchannel == nil {
+	if routes.Health == nil || routes.Metrics == nil || routes.Backchannel == nil {
 		t.Fatal("restart path dropped the routes that do not depend on the IDP")
 	}
 }
 
-func TestBuildIDPSetupCallbackSkipsDisabledFrontend(t *testing.T) {
+func TestBuildIDPRouteSetupsSkipsDisabledFrontend(t *testing.T) {
 	runtime := idpSetupFailureRuntime()
 	runtime.cfg = &config.FileSettings{Server: &config.ServerSection{}}
 
-	callback, err := buildIDPSetupCallback(runtime)
+	callback, err := buildIDPRouteSetups(runtime)
 	if err != nil || callback != nil {
-		t.Fatalf("buildIDPSetupCallback() = (%v, %v), want no routes and no error", callback != nil, err)
+		t.Fatalf("buildIDPRouteSetups() = (%v, %v), want no routes and no error", callback != nil, err)
 	}
 }

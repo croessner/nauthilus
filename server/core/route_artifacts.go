@@ -33,12 +33,17 @@ type FrontendAsset struct {
 // RouteArtifacts owns every parsed or copied file dependency used by inbound routes.
 type RouteArtifacts struct {
 	frontendTemplates *template.Template
-	httpClientCAs     *x509.CertPool
 	grpcClientCAs     *x509.CertPool
-	httpCertificate   *tls.Certificate
 	grpcCertificate   *tls.Certificate
+	httpIdentities    map[string]httpListenerIdentity
 	staticFiles       map[string][]byte
 	frontendAssets    []FrontendAsset
+}
+
+// httpListenerIdentity is the sealed TLS identity and optional client trust pool of one HTTP listener.
+type httpListenerIdentity struct {
+	certificate *tls.Certificate
+	clientCAs   *x509.CertPool
 }
 
 // PrepareRouteArtifacts parses all listener identities, trust roots, templates, and public files from one sealed source.
@@ -47,9 +52,11 @@ func PrepareRouteArtifacts(configured config.File, snapshot *config.ArtifactSnap
 		return nil, fmt.Errorf("prepare route artifacts: config and sealed snapshot are required")
 	}
 
-	result := &RouteArtifacts{staticFiles: make(map[string][]byte)}
-	if err := result.prepareHTTP(configured.GetServer().GetTLS(), snapshot); err != nil {
-		return nil, err
+	result := &RouteArtifacts{staticFiles: make(map[string][]byte), httpIdentities: make(map[string]httpListenerIdentity)}
+	for _, listener := range configured.GetServer().GetHTTPListeners() {
+		if err := result.prepareHTTP(listener, snapshot); err != nil {
+			return nil, err
+		}
 	}
 
 	if err := result.prepareGRPC(configured, snapshot); err != nil {
@@ -67,29 +74,41 @@ func PrepareRouteArtifacts(configured config.File, snapshot *config.ArtifactSnap
 	return result, nil
 }
 
-// prepareHTTP parses the inbound HTTP identity and optional client trust pool.
-func (a *RouteArtifacts) prepareHTTP(section *config.TLS, snapshot *config.ArtifactSnapshot) error {
-	if section == nil || !section.IsEnabled() {
+// prepareHTTP parses the inbound HTTP identity and optional client trust pool of one listener.
+func (a *RouteArtifacts) prepareHTTP(listener *config.HTTPListener, snapshot *config.ArtifactSnapshot) error {
+	section := listener.TLS()
+	if !section.IsEnabled() {
 		return nil
 	}
+
+	path := httpListenerTLSPath(listener)
 
 	certificate, err := readSealedKeyPair(snapshot, section.GetCert(), section.GetKey())
 	if err != nil {
-		return fmt.Errorf("prepare runtime.servers.http.tls certificate: %w", err)
+		return fmt.Errorf("prepare %s certificate: %w", path, err)
 	}
 
-	a.httpCertificate = &certificate
+	identity := httpListenerIdentity{certificate: &certificate}
 
-	if section.GetCAFile() == "" {
-		return nil
+	if section.GetCAFile() != "" {
+		identity.clientCAs, err = readSealedCertPool(snapshot, section.GetCAFile())
+		if err != nil {
+			return fmt.Errorf("prepare %s.ca_file: %w", path, err)
+		}
 	}
 
-	a.httpClientCAs, err = readSealedCertPool(snapshot, section.GetCAFile())
-	if err != nil {
-		return fmt.Errorf("prepare runtime.servers.http.tls.ca_file: %w", err)
-	}
+	a.httpIdentities[listener.Name()] = identity
 
 	return nil
+}
+
+// httpListenerTLSPath names the configuration path of a listener TLS block in error messages.
+func httpListenerTLSPath(listener *config.HTTPListener) string {
+	if listener.Name() == config.DefaultHTTPListenerName {
+		return "runtime.servers.http.tls"
+	}
+
+	return "runtime.servers.http.listeners." + listener.Name() + ".tls"
 }
 
 // prepareGRPC parses the inbound gRPC identity and optional client trust pool.
@@ -271,22 +290,32 @@ func (a *RouteArtifacts) ReadFile(path string) ([]byte, error) {
 	return bytes.Clone(content), nil
 }
 
-// HTTPServerCertificate returns a detached listener identity.
+// HTTPServerCertificate returns the detached identity of the implicit default listener.
 func (a *RouteArtifacts) HTTPServerCertificate() (tls.Certificate, error) {
-	if a == nil || a.httpCertificate == nil {
-		return tls.Certificate{}, fmt.Errorf("prepared HTTP TLS identity is unavailable")
-	}
-
-	return cloneTLSCertificate(*a.httpCertificate), nil
+	return a.HTTPServerCertificateFor(config.DefaultHTTPListenerName)
 }
 
-// HTTPClientCAs returns a detached inbound HTTP trust pool.
+// HTTPServerCertificateFor returns the detached identity of one listener.
+func (a *RouteArtifacts) HTTPServerCertificateFor(listener string) (tls.Certificate, error) {
+	if a == nil || a.httpIdentities[listener].certificate == nil {
+		return tls.Certificate{}, fmt.Errorf("prepared HTTP TLS identity of listener %s is unavailable", listener)
+	}
+
+	return cloneTLSCertificate(*a.httpIdentities[listener].certificate), nil
+}
+
+// HTTPClientCAs returns the detached inbound trust pool of the implicit default listener.
 func (a *RouteArtifacts) HTTPClientCAs() *x509.CertPool {
-	if a == nil || a.httpClientCAs == nil {
+	return a.HTTPClientCAsFor(config.DefaultHTTPListenerName)
+}
+
+// HTTPClientCAsFor returns the detached inbound trust pool of one listener.
+func (a *RouteArtifacts) HTTPClientCAsFor(listener string) *x509.CertPool {
+	if a == nil || a.httpIdentities[listener].clientCAs == nil {
 		return nil
 	}
 
-	return a.httpClientCAs.Clone()
+	return a.httpIdentities[listener].clientCAs.Clone()
 }
 
 // GRPCServerTLSConfig builds one detached gRPC listener configuration from sealed material.

@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
@@ -47,8 +48,6 @@ import (
 	"github.com/gin-contrib/pprof"
 	"github.com/gin-gonic/gin"
 	"github.com/pires/go-proxyproto"
-	"github.com/quic-go/quic-go"
-	"github.com/quic-go/quic-go/http3"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
 	"go.opentelemetry.io/otel"
 	"golang.org/x/net/http2"
@@ -112,6 +111,8 @@ type DefaultRouterComposer struct {
 	routeArtifacts *RouteArtifacts
 	requestLimit   *mdlimit.Counter
 	rateLimit      *mdlimit.IPRateLimiter
+	// listener restricts the composed engine to the route groups of one listener; nil serves every role.
+	listener *config.HTTPListener
 }
 
 // NewDefaultRouterComposer provides the exported NewDefaultRouterComposer function.
@@ -121,6 +122,18 @@ func NewDefaultRouterComposer(deps HTTPDeps) DefaultRouterComposer {
 		accountCache: deps.AccountCache, routeArtifacts: deps.RouteArtifacts, requestLimit: deps.RequestLimit,
 		rateLimit: deps.RateLimit,
 	}
+}
+
+// ForListener returns a composer whose engines serve only the route groups of listener.
+func (c DefaultRouterComposer) ForListener(listener *config.HTTPListener) RouterComposer {
+	c.listener = listener
+
+	return c
+}
+
+// serves reports whether the composed engine serves the given listener role.
+func (c DefaultRouterComposer) serves(role string) bool {
+	return c.listener == nil || c.listener.HasRole(role)
 }
 
 // ComposeEngine creates a fresh gin.Engine without any default middleware.
@@ -140,7 +153,7 @@ func (c DefaultRouterComposer) ComposeEngine() *gin.Engine {
 // ApplyEarlyMiddlewares registers pprof (if enabled), the concurrency limiter,
 // and the structured logging middleware. The order is preserved as in the legacy code.
 func (c DefaultRouterComposer) ApplyEarlyMiddlewares(r *gin.Engine) {
-	if c.cfg.GetServer().GetInsights().IsPprofEnabled() {
+	if c.cfg.GetServer().GetInsights().IsPprofEnabled() && c.serves(config.HTTPListenerRolePprof) {
 		pprof.Register(r)
 	}
 
@@ -237,49 +250,42 @@ func (c DefaultRouterComposer) ApplyCoreMiddlewares(r *gin.Engine) {
 }
 
 // RegisterRoutes wires health and metrics routes, then (if enabled) the frontend
-// routes (IDP) and finally the backchannel routes. The
-// order is kept to preserve exact behavior of the legacy implementation.
+// routes (IDP) and finally the backchannel routes. Route groups whose listener role
+// the engine does not serve are skipped. The order is kept to preserve exact
+// behavior of the legacy implementation.
 func (c DefaultRouterComposer) RegisterRoutes(r *gin.Engine,
 	setupHealth func(*gin.Engine),
 	setupMetrics func(*gin.Engine),
 	setupIDP func(*gin.Engine),
 	setupBackchannel func(*gin.Engine),
 ) {
-	if setupHealth != nil {
+	if setupHealth != nil && c.serves(config.HTTPListenerRoleHealth) {
 		setupHealth(r)
 	}
 
-	if setupMetrics != nil {
+	if setupMetrics != nil && c.serves(config.HTTPListenerRoleMetrics) {
 		setupMetrics(r)
 	}
 
 	rb := approuter.NewRouter(c.cfg, c.routeArtifacts)
 	rb.Engine = r
-	rb.WithSecurityTxt()
 
-	if c.cfg.GetServer().Frontend.Enabled {
-		if c.routeArtifacts == nil {
-			panic("prepared frontend route artifacts are unavailable")
-		}
-
-		templates, err := c.routeArtifacts.FrontendTemplates()
-		if err != nil {
-			panic(err)
-		}
-
-		r.SetHTMLTemplate(templates)
-
-		if setupIDP != nil {
-			rb.WithIDPOpenAPI()
-		}
-
-		rb.WithFrontend(setupIDP)
+	if c.serves(config.HTTPListenerRoleIDP) || c.serves(config.HTTPListenerRoleAuth) {
+		rb.WithSecurityTxt()
 	}
 
-	rb.WithBackchannel(setupBackchannel)
+	if c.cfg.GetServer().Frontend.Enabled && c.serves(config.HTTPListenerRoleIDP) {
+		c.registerFrontend(r, rb, setupIDP)
+	}
+
+	serveAuth := c.serves(config.HTTPListenerRoleAuth)
+	if serveAuth {
+		rb.WithBackchannel(setupBackchannel)
+	}
 
 	r.NoRoute(func(ctx *gin.Context) {
-		if custom.DispatchAlias(ctx) {
+		// Custom hook aliases belong to the auth role; engines without it never dispatch them.
+		if serveAuth && custom.DispatchAlias(ctx) {
 			return
 		}
 
@@ -291,6 +297,26 @@ func (c DefaultRouterComposer) RegisterRoutes(r *gin.Engine,
 
 		ctx.String(http.StatusNotFound, "404 - Page Not Found")
 	})
+}
+
+// registerFrontend installs the sealed templates and the IdP routes of an engine with the idp role.
+func (c DefaultRouterComposer) registerFrontend(r *gin.Engine, rb *approuter.Router, setupIDP func(*gin.Engine)) {
+	if c.routeArtifacts == nil {
+		panic("prepared frontend route artifacts are unavailable")
+	}
+
+	templates, err := c.routeArtifacts.FrontendTemplates()
+	if err != nil {
+		panic(err)
+	}
+
+	r.SetHTMLTemplate(templates)
+
+	if setupIDP != nil {
+		rb.WithIDPOpenAPI()
+	}
+
+	rb.WithFrontend(setupIDP)
 }
 
 // defaultTemplateFuncMap returns the template helpers required by frontend HTML templates.
@@ -334,9 +360,9 @@ func NewDefaultHTTPServerFactory(deps HTTPDeps) DefaultHTTPServerFactory {
 	return DefaultHTTPServerFactory{cfg: deps.Cfg, logger: deps.Logger, env: deps.Env, redis: deps.Redis}
 }
 
-// New constructs a configured *http.Server* with HTTP/2 enabled and sensible
+// New constructs a configured *http.Server* for one listener address with HTTP/2 enabled and sensible
 // timeouts. Idle timeout honors the configured keep-alive settings.
-func (f DefaultHTTPServerFactory) New(router *gin.Engine) *http.Server {
+func (f DefaultHTTPServerFactory) New(handler http.Handler, address string) *http.Server {
 	keepAliveConfig := f.cfg.GetServer().GetKeepAlive()
 
 	idleTimeout := time.Minute
@@ -352,8 +378,8 @@ func (f DefaultHTTPServerFactory) New(router *gin.Engine) *http.Server {
 	}
 
 	srv := &http.Server{
-		Addr:              f.cfg.GetServer().Address,
-		Handler:           conncause.RequestHandler(router),
+		Addr:              address,
+		Handler:           conncause.RequestHandler(handler),
 		IdleTimeout:       idleTimeout,
 		ReadTimeout:       10 * time.Second,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -366,16 +392,12 @@ func (f DefaultHTTPServerFactory) New(router *gin.Engine) *http.Server {
 			definitions.LogKeyMsg, "Failed to configure HTTP/2 server",
 			definitions.LogKeyError, err,
 		)
-	} else {
-		level.Info(f.logger).Log(
-			definitions.LogKeyMsg, "HTTP/2 server configured successfully",
-		)
 	}
 
 	return srv
 }
 
-// HAProxyListenerProvider provides PROXY v2 listener when enabled.
+// HAProxyListenerProvider binds listener sockets and wraps them for PROXY v2 when enabled.
 type HAProxyListenerProvider struct {
 	cfg    config.File
 	logger *slog.Logger
@@ -388,24 +410,24 @@ func NewHAProxyListenerProvider(deps HTTPDeps) HAProxyListenerProvider {
 	return HAProxyListenerProvider{cfg: deps.Cfg, logger: deps.Logger, env: deps.Env, redis: deps.Redis}
 }
 
-// Get returns a PROXY v2 aware listener if the support is enabled in the
-// configuration, otherwise it returns nil.
-func (p HAProxyListenerProvider) Get() *proxyproto.Listener {
-	if !p.cfg.GetServer().IsHAproxyProtocolEnabled() {
-		return nil
+// Listen binds the TCP socket of one listener synchronously. With PROXY protocol enabled the socket is wrapped so
+// every connection must carry a PROXY v2 header. Bind errors are returned instead of terminating the process.
+func (p HAProxyListenerProvider) Listen(listener *config.HTTPListener) (net.Listener, error) {
+	stream, err := net.Listen("tcp", listener.Address())
+	if err != nil {
+		return nil, fmt.Errorf("bind HTTP listener %s on %s: %w", listener.Name(), listener.Address(), err)
 	}
 
-	listener, err := net.Listen("tcp", p.cfg.GetServer().GetListenAddress())
-	if err != nil {
-		panic(err)
+	if !p.cfg.GetServer().IsHAproxyProtocolEnabled() {
+		return stream, nil
 	}
 
 	return &proxyproto.Listener{
-		Listener: listener,
+		Listener: stream,
 		ConnPolicy: func(_ proxyproto.ConnPolicyOptions) (proxyproto.Policy, error) {
 			return proxyproto.REQUIRE, nil
 		},
-	}
+	}, nil
 }
 
 // DefaultTLSConfigurator constructs tls.Config according to settings.
@@ -425,47 +447,32 @@ func NewDefaultTLSConfigurator(deps HTTPDeps) DefaultTLSConfigurator {
 	}
 }
 
-// Build assembles a *tls.Config* honoring configured CA, cipher suites,
-// minimum TLS version, NextProtos, and InsecureSkipVerify. If a CA is set,
-// it is used for both RootCAs and optional client verification (VerifyClientCertIfGiven).
-func (c DefaultTLSConfigurator) Build() *tls.Config {
-	if !c.cfg.GetServer().GetTLS().IsEnabled() {
-		return nil
+// Build assembles the *tls.Config* of one listener honoring its CA, cipher suites, minimum TLS version,
+// NextProtos and InsecureSkipVerify. If a CA is set, it is used for both RootCAs and optional client verification
+// (VerifyClientCertIfGiven). It returns nil for listeners without TLS.
+func (c DefaultTLSConfigurator) Build(listener *config.HTTPListener) (*tls.Config, error) {
+	settings := listener.TLS()
+	if !settings.IsEnabled() {
+		return nil, nil
 	}
 
 	if c.routeArtifacts == nil {
-		panic("prepared HTTP TLS route artifacts are unavailable")
+		return nil, fmt.Errorf("prepared HTTP TLS route artifacts are unavailable")
 	}
 
-	certificate, err := c.routeArtifacts.HTTPServerCertificate()
+	certificate, err := c.routeArtifacts.HTTPServerCertificateFor(listener.Name())
 	if err != nil {
-		panic(err)
+		return nil, err
 	}
 
-	caCertPool := c.routeArtifacts.HTTPClientCAs()
-	minTLSVersion := config.TLSMinVersionValue(c.cfg.GetServer().GetTLS().GetMinTLSVersion())
-
-	preferredCiphers := c.cfg.GetServer().GetTLS().GetCipherSuites()
-
-	knownCipherSuites := config.TLSCipherSuiteValues(preferredCiphers)
-	cipherSuites := make([]uint16, 0, len(knownCipherSuites))
-	cipherSuites = append(cipherSuites, knownCipherSuites...)
-
-	if len(knownCipherSuites) != len(preferredCiphers) {
-		for _, cipherString := range preferredCiphers {
-			if _, ok := config.TLSCipherSuiteValue(cipherString); !ok {
-				_ = level.Warn(c.logger).Log(definitions.LogKeyMsg, fmt.Sprintf("Cipher suite %s not found", cipherString))
-			}
-		}
-	}
-
+	caCertPool := c.routeArtifacts.HTTPClientCAsFor(listener.Name())
 	tlsConfig := &tls.Config{
 		Certificates:       []tls.Certificate{certificate},
 		NextProtos:         []string{"h3", "h2", "http/1.1"},
-		MinVersion:         minTLSVersion,
+		MinVersion:         config.TLSMinVersionValue(settings.GetMinTLSVersion()),
 		RootCAs:            caCertPool,
-		CipherSuites:       cipherSuites,
-		InsecureSkipVerify: c.cfg.GetServer().GetTLS().GetSkipVerify(),
+		CipherSuites:       c.cipherSuites(settings.GetCipherSuites()),
+		InsecureSkipVerify: settings.GetSkipVerify(),
 	}
 
 	if caCertPool != nil {
@@ -473,7 +480,26 @@ func (c DefaultTLSConfigurator) Build() *tls.Config {
 		tlsConfig.ClientAuth = tls.VerifyClientCertIfGiven
 	}
 
-	return tlsConfig
+	return tlsConfig, nil
+}
+
+// cipherSuites maps the configured cipher names and warns about unknown ones.
+func (c DefaultTLSConfigurator) cipherSuites(preferredCiphers []string) []uint16 {
+	knownCipherSuites := config.TLSCipherSuiteValues(preferredCiphers)
+	cipherSuites := make([]uint16, 0, len(knownCipherSuites))
+	cipherSuites = append(cipherSuites, knownCipherSuites...)
+
+	if len(knownCipherSuites) == len(preferredCiphers) {
+		return cipherSuites
+	}
+
+	for _, cipherString := range preferredCiphers {
+		if _, ok := config.TLSCipherSuiteValue(cipherString); !ok {
+			_ = level.Warn(c.logger).Log(definitions.LogKeyMsg, fmt.Sprintf("Cipher suite %s not found", cipherString))
+		}
+	}
+
+	return cipherSuites
 }
 
 // DefaultServerSignals provides default channels for HTTP and HTTP/3 lifecycle notifications.
@@ -497,18 +523,18 @@ func NewDefaultServerSignals(enableHTTP3 bool) *DefaultServerSignals {
 }
 
 // HTTPDone returns the channel that signals completion of the HTTP/1.1+2
-// server lifecycle (graceful shutdown finished).
+// server lifecycle (graceful shutdown of every listener finished).
 func (s *DefaultServerSignals) HTTPDone() chan Done {
 	return s.httpDone
 }
 
 // HTTP3Done returns the channel that signals completion of the HTTP/3 server
-// lifecycle (graceful shutdown finished). It may be nil if HTTP/3 is disabled.
+// lifecycle (every HTTP/3 server closed). It may be nil if HTTP/3 is disabled.
 func (s *DefaultServerSignals) HTTP3Done() chan Done {
 	return s.http3Done
 }
 
-// DefaultTransportRunner starts HTTP/1.1+2 and optional HTTP/3, with graceful shutdown.
+// DefaultTransportRunner serves bound listeners with HTTP/1.1+2 and optional HTTP/3 and shuts them down gracefully.
 type DefaultTransportRunner struct {
 	cfg    config.File
 	logger *slog.Logger
@@ -521,105 +547,101 @@ func NewDefaultTransportRunner(deps HTTPDeps) DefaultTransportRunner {
 	return DefaultTransportRunner{cfg: deps.Cfg, logger: deps.Logger, env: deps.Env, redis: deps.Redis}
 }
 
-// Serve launches the HTTP/1.1+2 server (and optionally HTTP/3) and manages
-// graceful shutdown on context cancellation. Termination signals are forwarded
-// via the provided ServerSignals implementation to decouple consumers from globals.
-func (r DefaultTransportRunner) Serve(ctx context.Context, srv *http.Server, proxy *proxyproto.Listener, signals ServerSignals) {
-	// Graceful shutdown for HTTP/1.1/2
-	go func() {
-		<-ctx.Done()
+// Serve starts every bound listener and manages graceful shutdown on context cancellation. The done signals fire
+// once, after every listener has stopped, so shutdown waiters stay independent of the listener count.
+func (r DefaultTransportRunner) Serve(ctx context.Context, listeners []*BoundListener, signals ServerSignals) {
+	var (
+		httpServers sync.WaitGroup
+		h3Servers   sync.WaitGroup
+	)
 
-		// Do not derive the shutdown context from ctx: ctx is already canceled here and would
-		// make the shutdown deadline immediately expire, preventing the listener from closing.
-		waitCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
+	for _, bound := range listeners {
+		httpServers.Go(func() { r.shutdownOnCancel(ctx, bound) })
 
-		_ = srv.Shutdown(waitCtx)
+		go r.serveStream(bound)
 
-		if signals != nil && signals.HTTPDone() != nil {
-			select {
-			case signals.HTTPDone() <- Done{}:
-			default:
-			}
+		if bound.h3 != nil {
+			h3Servers.Go(func() { r.serveHTTP3(ctx, bound) })
 		}
+	}
+
+	go func() {
+		httpServers.Wait()
+		notifyDone(signalChannel(signals, false))
 	}()
 
-	if r.cfg.GetServer().IsHTTP3Enabled() {
-		// Serve HTTP/1.1+2 concurrently
-		go func() {
-			serveHTTPInternal(r.logger, srv, proxy, r.cfg.GetServer().GetTLS().IsEnabled())
-		}()
-
-		h3 := &http3.Server{
-			Addr:       srv.Addr,
-			Handler:    srv.Handler,
-			TLSConfig:  srv.TLSConfig,
-			QUICConfig: &quic.Config{},
-		}
-
-		go func() {
-			<-ctx.Done()
-
-			_ = h3.Close()
-
-			if signals != nil && signals.HTTP3Done() != nil {
-				select {
-				case signals.HTTP3Done() <- Done{}:
-				default:
-				}
-			}
-		}()
-
-		if err := h3.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logAndExit(r.logger, "HTTP/3 server error", err)
-		}
-
-		return
-	}
-
-	// Only HTTP/1.1+2
-	serveHTTPInternal(r.logger, srv, proxy, r.cfg.GetServer().GetTLS().IsEnabled())
+	go func() {
+		h3Servers.Wait()
+		notifyDone(signalChannel(signals, true))
+	}()
 }
 
-// serveHTTPInternal runs HTTP/1.1+2 with the already prepared server TLS identity.
-func serveHTTPInternal(logger *slog.Logger, srv *http.Server, proxy *proxyproto.Listener, tlsEnabled bool) {
-	listener, err := httpBaseListener(srv.Addr, proxy, tlsEnabled)
-	if err != nil {
-		logAndExit(logger, "HTTP/1.1 and HTTP/2 server error", err)
+// shutdownOnCancel gracefully stops the HTTP/1.1+2 server of one listener once ctx is canceled.
+func (r DefaultTransportRunner) shutdownOnCancel(ctx context.Context, bound *BoundListener) {
+	<-ctx.Done()
 
-		return
-	}
+	// Do not derive the shutdown context from ctx: ctx is already canceled here and would
+	// make the shutdown deadline immediately expire, preventing the listener from closing.
+	waitCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 
+	_ = bound.server.Shutdown(waitCtx)
+}
+
+// serveStream runs HTTP/1.1+2 on the pre-bound stream socket of one listener.
+func (r DefaultTransportRunner) serveStream(bound *BoundListener) {
 	// The cause listener sits below TLS and above PROXY protocol, so it sees raw transport errors.
-	listener = conncause.NewListener(listener)
+	stream := conncause.NewListener(bound.stream)
 
-	if tlsEnabled {
-		err = srv.ServeTLS(listener, "", "")
+	var err error
+
+	if bound.server.TLSConfig != nil {
+		err = bound.server.ServeTLS(stream, "", "")
 	} else {
-		err = srv.Serve(listener)
+		err = bound.server.Serve(stream)
 	}
 
 	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logAndExit(logger, "HTTP/1.1 and HTTP/2 server error", err)
+		logAndExit(r.logger, "HTTP/1.1 and HTTP/2 server error on listener "+bound.listener.Name(), err)
 	}
 }
 
-// httpBaseListener returns the PROXY protocol listener when configured, otherwise a TCP listener
-// on addr. An empty addr falls back to the standard HTTP or HTTPS port like net/http does.
-func httpBaseListener(addr string, proxy *proxyproto.Listener, tlsEnabled bool) (net.Listener, error) {
-	if proxy != nil {
-		return proxy, nil
+// serveHTTP3 runs HTTP/3 on the pre-bound UDP socket of one listener until ctx is canceled.
+func (r DefaultTransportRunner) serveHTTP3(ctx context.Context, bound *BoundListener) {
+	go func() {
+		<-ctx.Done()
+
+		_ = bound.h3.Close()
+	}()
+
+	if err := bound.h3.Serve(bound.packet); err != nil && !errors.Is(err, http.ErrServerClosed) && ctx.Err() == nil {
+		logAndExit(r.logger, "HTTP/3 server error on listener "+bound.listener.Name(), err)
+	}
+}
+
+// signalChannel returns the HTTP or HTTP/3 done channel of signals, nil when absent.
+func signalChannel(signals ServerSignals, http3 bool) chan Done {
+	if signals == nil {
+		return nil
 	}
 
-	if addr == "" {
-		addr = ":http"
-
-		if tlsEnabled {
-			addr = ":https"
-		}
+	if http3 {
+		return signals.HTTP3Done()
 	}
 
-	return net.Listen("tcp", addr)
+	return signals.HTTPDone()
+}
+
+// notifyDone sends one non-blocking completion signal.
+func notifyDone(done chan Done) {
+	if done == nil {
+		return
+	}
+
+	select {
+	case done <- Done{}:
+	default:
+	}
 }
 
 // DefaultHTTPApp orchestrates all components and preserves exact behavior.
@@ -639,7 +661,7 @@ type DefaultHTTPApp struct {
 
 // NewDefaultHTTPApp constructs the default HTTP application facade that wires
 // together the default implementations for bootstrapping, router composition,
-// server factory, proxy listener provider, TLS configuration, and transport runner.
+// server factory, listener binding, TLS configuration, and transport runner.
 func NewDefaultHTTPApp(deps HTTPDeps) *DefaultHTTPApp {
 	return &DefaultHTTPApp{
 		cfg:    deps.Cfg,
@@ -656,54 +678,31 @@ func NewDefaultHTTPApp(deps HTTPDeps) *DefaultHTTPApp {
 	}
 }
 
-// Start bootstraps dependencies (WebAuthn, Gin logging, sessions), composes
-// the Gin engine, registers routes via the provided callbacks, builds the HTTP
-// server (incl. HTTP/2), configures TLS if enabled, prepares optional PROXY v2,
-// and finally hands off to the TransportRunner to serve traffic.
-//
-// The setup* callbacks are optional; if non-nil, they are invoked to register
-// respective routes on the engine. Signals are used to decouple shutdown
-// coordination from global channels.
-func (a *DefaultHTTPApp) Start(ctx context.Context,
-	setupHealth func(*gin.Engine),
-	setupMetrics func(*gin.Engine),
-	setupIDP func(*gin.Engine),
-	setupBackchannel func(*gin.Engine),
-	signals ServerSignals,
-) {
+// Start bootstraps dependencies (WebAuthn, Gin logging), builds one handler per configured listener with the route
+// groups of its roles, binds every listener socket synchronously and finally hands the bound listeners to the
+// TransportRunner. A bind or setup error is returned before any listener serves, so the caller can fail startup
+// before privileges are dropped.
+func (a *DefaultHTTPApp) Start(ctx context.Context, routes RouteSetups, signals ServerSignals) error {
 	// Keep auth protect middleware as before
 	mdauth.SetProtectMiddleware(func(cfg config.File, logger *slog.Logger) gin.HandlerFunc {
 		return ProtectEndpointMiddleware(cfg, logger)
 	})
 
 	if err := a.Bootstrap.InitWebAuthn(); err != nil {
-		// The legacy code exits on error; keep that behavior
-		os.Exit(-1)
-
-		return
+		return fmt.Errorf("initialize WebAuthn: %w", err)
 	}
 
 	a.Bootstrap.InitGinLogging()
+	logProxyHTTP3(a.cfg, a.logger)
 
-	router := a.RouterComposer.ComposeEngine()
-	a.RouterComposer.ApplyEarlyMiddlewares(router)
-
-	// Create server before applying the router builder so address/timeouts are set early (parity with old code)
-	srv := a.HTTPServerFactory.New(router)
-
-	a.RouterComposer.ApplyCoreMiddlewares(router)
-	a.RouterComposer.RegisterRoutes(router, setupHealth, setupMetrics, setupIDP, setupBackchannel)
-
-	proxy := a.ProxyProvider.Get()
-	if proxy != nil {
-		logProxyHTTP3(a.cfg, a.logger)
+	bound, err := a.bindListeners(routes)
+	if err != nil {
+		return err
 	}
 
-	if a.cfg.GetServer().GetTLS().IsEnabled() {
-		srv.TLSConfig = a.TLSConfigurator.Build()
-	}
+	a.TransportRunner.Serve(ctx, bound, signals)
 
-	a.TransportRunner.Serve(ctx, srv, proxy, signals)
+	return nil
 }
 
 // Helper: customWriter logs Gin output using slog at configured level via the wrapper.
@@ -742,7 +741,7 @@ func logAndExit(logger *slog.Logger, message string, err error) {
 
 // Helper: warn about PROXY protocol + HTTP/3 unsupported combination.
 func logProxyHTTP3(cfg config.File, logger *slog.Logger) {
-	if cfg.GetServer().IsHTTP3Enabled() && cfg.GetServer().IsHAproxyProtocolEnabled() {
+	if cfg.GetServer().IsHTTP3Enabled() && cfg.GetServer().IsHAproxyProtocolEnabled() && cfg.GetServer().AnyHTTPListenerTLSEnabled() {
 		level.Warn(logger).Log(definitions.LogKeyMsg, "PROXY protocol not supported for HTTP/3")
 	}
 }

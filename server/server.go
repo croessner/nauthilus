@@ -32,7 +32,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	coreauth "github.com/croessner/nauthilus/v4/server/core/auth"
-	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/core/language"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	handlerbackchannel "github.com/croessner/nauthilus/v4/server/handler/backchannel"
@@ -357,20 +356,13 @@ type httpServerRuntime struct {
 	rateLimit *mdlimit.IPRateLimiter
 }
 
-type httpSetupCallbacks struct {
-	health      func(*gin.Engine)
-	metrics     func(*gin.Engine)
-	idp         func(*gin.Engine)
-	backchannel func(*gin.Engine)
-}
-
 func startHTTPServerWithOptions(ctx context.Context, store *contextStore, options httpServerStartOptions) error {
 	runtime, err := prepareHTTPServerRuntime(ctx, store)
 	if err != nil {
 		return err
 	}
 
-	callbacks, err := buildHTTPSetupCallbacks(runtime, options)
+	routes, err := buildHTTPRouteSetups(runtime, options)
 	if err != nil {
 		return err
 	}
@@ -394,7 +386,10 @@ func startHTTPServerWithOptions(ctx context.Context, store *contextStore, option
 		return err
 	}
 
-	go app.Start(runtime.store.server.ctx, callbacks.health, callbacks.metrics, callbacks.idp, callbacks.backchannel, runtime.signals)
+	// Start binds every listener synchronously, so bind errors surface here, before privileges are dropped.
+	if err := app.Start(runtime.store.server.ctx, routes, runtime.signals); err != nil {
+		return fmt.Errorf("start HTTP listeners: %w", err)
+	}
 
 	return nil
 }
@@ -506,8 +501,10 @@ func validateHTTPServerStartStore(store *contextStore) (config.File, config.Envi
 	cfg := snap.File
 
 	env := store.env
-	if err := validateDeveloperModeBindAddress(env.GetDevMode(), cfg.GetServer().GetListenAddress()); err != nil {
-		return nil, nil, nil, err
+	for _, listener := range cfg.GetServer().GetHTTPListeners() {
+		if err := validateDeveloperModeBindAddress(env.GetDevMode(), listener.Address()); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 
 	if err := handlerbackchannel.ValidateAuthConfiguration(cfg, env.GetDevMode()); err != nil {
@@ -551,24 +548,27 @@ func logHTTPServerStart(logger *slog.Logger) {
 	)
 }
 
-func buildHTTPSetupCallbacks(runtime httpServerRuntime, options httpServerStartOptions) (httpSetupCallbacks, error) {
-	idpCallback, err := buildIDPSetupCallback(runtime)
+// buildHTTPRouteSetups builds the route-group callbacks of every listener engine.
+func buildHTTPRouteSetups(runtime httpServerRuntime, options httpServerStartOptions) (core.RouteSetups, error) {
+	idpForTenant, err := buildIDPRouteSetups(runtime)
 	if err != nil {
 		if !options.continueHTTPOnIDPSetupError {
-			return httpSetupCallbacks{}, err
+			return core.RouteSetups{}, err
 		}
 
 		_ = level.Error(runtime.logger).Log(
 			definitions.LogKeyMsg, "IDP routes are not registered",
 			definitions.LogKeyError, err.Error(),
 		)
+
+		idpForTenant = nil
 	}
 
-	return httpSetupCallbacks{
-		health:      buildHealthSetupCallback(runtime),
-		metrics:     buildMetricsSetupCallback(runtime),
-		idp:         idpCallback,
-		backchannel: buildBackchannelSetupCallback(runtime),
+	return core.RouteSetups{
+		Health:       buildHealthSetupCallback(runtime),
+		Metrics:      buildMetricsSetupCallback(runtime),
+		Backchannel:  buildBackchannelSetupCallback(runtime),
+		IDPForTenant: idpForTenant,
 	}, nil
 }
 
@@ -584,17 +584,44 @@ func buildMetricsSetupCallback(runtime httpServerRuntime) func(*gin.Engine) {
 	}
 }
 
-// buildIDPSetupCallback composes the IDP browser runtime and frontend. An enabled frontend with an enabled OIDC or
-// SAML2 IDP that cannot be built is an error: serving without its login routes would hide a configuration fault.
-func buildIDPSetupCallback(runtime httpServerRuntime) (func(*gin.Engine), error) {
+// buildIDPRouteSetups builds one IdP route bundle per tenant: the default tenant from the global configuration and
+// every named tenant from its tenant view. An enabled frontend with an enabled OIDC or SAML2 IDP that cannot be built
+// is an error: serving without its login routes would hide a configuration fault.
+func buildIDPRouteSetups(runtime httpServerRuntime) (func(tenant string) func(*gin.Engine), error) {
 	if !runtime.cfg.GetServer().Frontend.Enabled {
 		return nil, nil
 	}
 
-	deps := frontendHandlerDeps(runtime)
+	names := append([]string{config.DefaultTenantName}, config.TenantsOf(runtime.cfg).Names()...)
+	bundles := make(map[string]func(*gin.Engine), len(names))
 
-	if !runtime.cfg.GetIDP().OIDC.Enabled && !runtime.cfg.GetIDP().SAML2.Enabled {
-		logMissingInternalIDP(runtime)
+	for _, name := range names {
+		tenant, _ := config.ResolveTenant(runtime.cfg, name)
+
+		register, err := buildTenantIDPRoutes(runtime, tenant)
+		if err != nil {
+			return nil, fmt.Errorf("tenant %s: %w", name, err)
+		}
+
+		bundles[name] = register
+	}
+
+	return func(tenant string) func(*gin.Engine) {
+		return bundles[tenant]
+	}, nil
+}
+
+// buildTenantIDPRoutes composes the IDP browser runtime, frontend and protocol handlers of one tenant once. The
+// returned callback only registers routes, so it can be applied to the engines of several listeners without
+// repeating side effects such as the signing-key rotation job.
+func buildTenantIDPRoutes(runtime httpServerRuntime, tenant *config.Tenant) (func(*gin.Engine), error) {
+	view := tenant.View(runtime.cfg)
+	deps := frontendHandlerDeps(runtime, view)
+
+	if !view.GetIDP().OIDC.Enabled && !view.GetIDP().SAML2.Enabled {
+		if tenant.IsDefault() {
+			logMissingInternalIDP(runtime)
+		}
 
 		return nil, nil
 	}
@@ -609,14 +636,42 @@ func buildIDPSetupCallback(runtime httpServerRuntime) (func(*gin.Engine), error)
 		return nil, fmt.Errorf("canonical IDP frontend initialization failed: %w", err)
 	}
 
+	nauthilusIDP := idp.NewNauthilusIDP(deps)
+
+	var (
+		oidcHandler *handleridp.OIDCHandler
+		samlHandler *handleridp.SAMLHandler
+	)
+
+	if view.GetIDP().OIDC.Enabled {
+		nauthilusIDP.GetKeyManager().StartRotationJob(runtime.store.server.ctx)
+
+		oidcHandler = handleridp.NewOIDCHandler(deps, nauthilusIDP, frontendHandler)
+		frontendHandler.SetCanonicalOIDCDeviceLoginContinuer(oidcHandler.ContinueDeviceLoginCanonical)
+	}
+
+	if view.GetIDP().SAML2.Enabled {
+		samlHandler = handleridp.NewSAMLHandler(deps, nauthilusIDP)
+	}
+
 	return func(e *gin.Engine) {
-		registerIDPRoutes(e, runtime, deps, canonicalRuntime, frontendHandler)
+		frontendHandler.Register(e)
+
+		if oidcHandler != nil {
+			oidcHandler.Register(e, canonicalRuntime)
+		}
+
+		if samlHandler != nil {
+			samlHandler.Register(e, canonicalRuntime)
+		}
 	}, nil
 }
 
-func frontendHandlerDeps(runtime httpServerRuntime) *handlerdeps.Deps {
+// frontendHandlerDeps returns the IdP handler dependencies bound to one tenant configuration view. The config
+// provider stays global: the authentication pipeline reads the global configuration plus the request tenant.
+func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerdeps.Deps {
 	deps := &handlerdeps.Deps{
-		Cfg:            runtime.cfg,
+		Cfg:            view,
 		CfgProvider:    runtime.store.cfgProvider,
 		Env:            runtime.env,
 		Logger:         runtime.logger,
@@ -642,31 +697,6 @@ func logMissingInternalIDP(runtime httpServerRuntime) {
 			definitions.LogKeyMsg,
 			"Frontend is enabled, but internal IDP (OIDC/SAML2) is not enabled. Login routes will not be registered",
 		)
-	}
-}
-
-func registerIDPRoutes(
-	e *gin.Engine,
-	runtime httpServerRuntime,
-	deps *handlerdeps.Deps,
-	canonicalRuntime *cookie.CanonicalRuntime,
-	frontendHandler *handleridp.FrontendHandler,
-) {
-	nauthilusIDP := idp.NewNauthilusIDP(deps)
-	if runtime.cfg.GetIDP().OIDC.Enabled {
-		nauthilusIDP.GetKeyManager().StartRotationJob(runtime.store.server.ctx)
-	}
-
-	frontendHandler.Register(e)
-
-	if runtime.cfg.GetIDP().OIDC.Enabled {
-		oidcHandler := handleridp.NewOIDCHandler(deps, nauthilusIDP, frontendHandler)
-		frontendHandler.SetCanonicalOIDCDeviceLoginContinuer(oidcHandler.ContinueDeviceLoginCanonical)
-		oidcHandler.Register(e, canonicalRuntime)
-	}
-
-	if runtime.cfg.GetIDP().SAML2.Enabled {
-		handleridp.NewSAMLHandler(deps, nauthilusIDP).Register(e, canonicalRuntime)
 	}
 }
 
@@ -754,7 +784,7 @@ func validateDeveloperModeBindAddress(devMode bool, listenAddress string) error 
 
 	host, _, err := net.SplitHostPort(listenAddress)
 	if err != nil {
-		return fmt.Errorf("developer mode requires loopback listen address (127.0.0.1 or ::1), invalid runtime.servers.http.address %q: %w", listenAddress, err)
+		return fmt.Errorf("developer mode requires loopback listen address (127.0.0.1 or ::1), invalid HTTP listener address %q: %w", listenAddress, err)
 	}
 
 	if host == definitions.Localhost4 || host == definitions.Localhost6 {
