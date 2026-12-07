@@ -29,6 +29,7 @@ DEFAULT_TIMEOUT = 15.0
 
 ACCOUNT_RESOLUTION_MAPPING = "account_mapping"
 TENANT_OPTION = "--tenant"
+WEBAUTHN_DEVICES_PATH = "/api/v1/mfa-backchannel/webauthn/devices"
 TENANT_FLUSH_HELP = "restrict the flush to one tenant (default: every tenant)"
 
 REPUTATION_KINDS = ("ip", "network", "asn", "dns_domain", "account", "service")
@@ -1108,6 +1109,53 @@ def oidc_sessions_delete(client: NauthilusClient, args: argparse.Namespace) -> R
     return client.delete(f"/api/v1/oidc/sessions/{user_id}")
 
 
+def webauthn_device_body(args: argparse.Namespace) -> dict[str, Any]:
+    """Build the identity and backend selection shared by WebAuthn device requests."""
+
+    return compact({"username": args.user, "backend": args.backend, "backend_name": args.backend_name})
+
+
+def webauthn_devices_list(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """List the registered WebAuthn devices of one identity."""
+
+    return client.post(WEBAUTHN_DEVICES_PATH + "/list", body=webauthn_device_body(args))
+
+
+def webauthn_devices_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Delete one WebAuthn device of an identity, or all of them."""
+
+    body = webauthn_device_body(args)
+    if args.all:
+        body["all"] = True
+    else:
+        body["device_id"] = args.device_id
+
+    return client.delete(WEBAUTHN_DEVICES_PATH, body=body)
+
+
+def add_mfa_commands(subcommands: Any) -> None:
+    """Register the MFA device administration commands."""
+
+    mfa = subcommands.add_parser("mfa", help="MFA device administration")
+    mfa_sub = mfa.add_subparsers(dest="mfa_command", required=True)
+    webauthn = mfa_sub.add_parser("webauthn", help="WebAuthn devices of one identity")
+    webauthn_sub = webauthn.add_subparsers(dest="webauthn_command", required=True)
+
+    devices_list = webauthn_sub.add_parser("list", help="list the registered devices of a user")
+    devices_delete = webauthn_sub.add_parser("delete", help="delete one device of a user, or all of them")
+    for parser in (devices_list, devices_delete):
+        parser.add_argument("user")
+        parser.add_argument("--backend", choices=("lua", "ldap"), help="MFA backend type (server default: lua)")
+        parser.add_argument("--backend-name", help="named backend instance (server default: the default backend)")
+
+    selection = devices_delete.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--device-id", help="device id from 'mfa webauthn list'")
+    selection.add_argument("--all", action="store_true", help="delete every device of the user")
+
+    devices_list.set_defaults(func=webauthn_devices_list)
+    devices_delete.set_defaults(func=webauthn_devices_delete)
+
+
 def raw_request(client: NauthilusClient, args: argparse.Namespace) -> Response:
     """Send a raw request to a backchannel endpoint."""
 
@@ -2111,6 +2159,8 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_delete.add_argument("user_id")
     sessions_delete.add_argument("--token", help="delete only this access token/session key")
     sessions_delete.set_defaults(func=oidc_sessions_delete)
+
+    add_mfa_commands(subcommands)
 
     auth = subcommands.add_parser("auth", help="auth endpoint helpers")
     auth_sub = auth.add_subparsers(dest="auth_command", required=True)

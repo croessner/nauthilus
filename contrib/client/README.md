@@ -78,6 +78,21 @@ a listing shows only that tenant's password-history addresses. Without
 ./nauthilus-admin.py bruteforce list --account alice@example.test --tenant acme
 ```
 
+`mfa webauthn` manages the WebAuthn devices of one user through the MFA
+backchannel. `list` shows each device with its `id`, name, last use, sign
+count and authenticator metadata; `delete` removes one device by `--device-id`
+or every device with `--all` (exactly one of both is required). `--backend`
+(`lua` or `ldap`) and `--backend-name` select the MFA backend; the server
+defaults to the default Lua backend. Listing needs the
+`nauthilus:webauthn_read` scope, deleting `nauthilus:webauthn_write` (or
+`nauthilus:admin` for both).
+
+```sh
+./nauthilus-admin.py mfa webauthn list alice@example.test
+./nauthilus-admin.py mfa webauthn delete alice@example.test --device-id 5Wq0...
+./nauthilus-admin.py mfa webauthn delete alice@example.test --all --backend ldap
+```
+
 Repeated `--resolve` flags replace `NAUTHILUS_RESOLVE`; without CLI overrides,
 the process environment takes precedence over the env file. Comma-separated
 environment values remain supported.

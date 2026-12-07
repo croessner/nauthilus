@@ -57,6 +57,9 @@ func (h *Handler) Register(router gin.IRouter) {
 	group.POST("/webauthn/credential", webauthnWrite, h.SaveWebAuthnCredential)
 	group.PUT("/webauthn/credential", webauthnWrite, h.UpdateWebAuthnCredential)
 	group.DELETE("/webauthn/credential", webauthnWrite, h.DeleteWebAuthnCredential)
+
+	group.POST("/webauthn/devices/list", webauthnRead, h.ListWebAuthnDevices)
+	group.DELETE("/webauthn/devices", webauthnWrite, h.DeleteWebAuthnDevices)
 }
 
 type backendRequest struct {
@@ -230,8 +233,39 @@ func (r webauthnRequest) getBackendName() string            { return r.BackendNa
 func (r webauthnRequest) getUsername() string               { return r.Username }
 func (r webauthnRequest) getExternalSessionID() string      { return r.ExternalSessionID }
 
-// executeMFAOp binds JSON, validates the payload, resolves the backend, and executes the operation.
+// bindMFARequest binds and validates the JSON payload and admits its identity in the selected backend. It answers the
+// request itself and reports false when the caller must stop.
 // The validate function performs payload-specific checks (return error message or empty string).
+func bindMFARequest[T mfaPayload](
+	h *Handler,
+	ctx *gin.Context,
+	validate func(T) string,
+) (T, core.BackendManager, *core.AuthState, bool) {
+	var payload T
+
+	if err := ctx.ShouldBindJSON(&payload); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: mfaBackchannelInvalidJSON})
+
+		return payload, nil, nil, false
+	}
+
+	if msg := validate(payload); msg != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: msg})
+
+		return payload, nil, nil, false
+	}
+
+	mgr, authState, err := h.resolveBackend(ctx, payload.getBackend(), payload.getBackendName(), payload.getUsername(), payload.getExternalSessionID())
+	if err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
+
+		return payload, nil, nil, false
+	}
+
+	return payload, mgr, authState, true
+}
+
+// executeMFAOp binds and admits the request through bindMFARequest and executes the operation.
 // The operate function receives the resolved backend manager, auth state, and the original payload.
 func executeMFAOp[T mfaPayload](
 	h *Handler,
@@ -239,24 +273,8 @@ func executeMFAOp[T mfaPayload](
 	validate func(T) string,
 	operate func(core.BackendManager, *core.AuthState, T) error,
 ) {
-	var payload T
-
-	if err := ctx.ShouldBindJSON(&payload); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: mfaBackchannelInvalidJSON})
-
-		return
-	}
-
-	if msg := validate(payload); msg != "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: msg})
-
-		return
-	}
-
-	mgr, authState, err := h.resolveBackend(ctx, payload.getBackend(), payload.getBackendName(), payload.getUsername(), payload.getExternalSessionID())
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
-
+	payload, mgr, authState, ok := bindMFARequest(h, ctx, validate)
+	if !ok {
 		return
 	}
 

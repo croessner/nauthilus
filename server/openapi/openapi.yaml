@@ -38,6 +38,11 @@ tags:
   - name: OIDCSessions
     x-displayName: /api/v1/oidc/sessions
     description: Backchannel OIDC session administration endpoints.
+  - name: WebAuthnDevices
+    x-displayName: /api/v1/mfa-backchannel/webauthn/devices
+    description: >-
+      Backchannel WebAuthn device administration for one identity in its MFA backend. The identity travels in the JSON
+      body, never in the URL.
   - name: Policy
     x-displayName: /api/v1/policy/decisions
     description: Unary Policy decision evaluation endpoint.
@@ -1106,6 +1111,83 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/Error"
+  /api/v1/mfa-backchannel/webauthn/devices/list:
+    post:
+      tags:
+        - WebAuthnDevices
+      operationId: listWebAuthnDevices
+      summary: List the registered WebAuthn devices of one identity.
+      description: >-
+        Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material.
+        The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebAuthnDeviceRequest"
+      responses:
+        "200":
+          description: Registered devices of the identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebAuthnDeviceList"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Error"
+  /api/v1/mfa-backchannel/webauthn/devices:
+    delete:
+      tags:
+        - WebAuthnDevices
+      operationId: deleteWebAuthnDevices
+      summary: Delete one registered WebAuthn device of an identity, or all of them.
+      description: >-
+        Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true,
+        so a missing device id never deletes every device.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebAuthnDeviceRequest"
+      responses:
+        "200":
+          description: The selected devices were deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebAuthnDeviceDeletion"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The identity has no device with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: >-
+            The backend failed. When deleting every device, deleted counts the devices removed before the failure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebAuthnDeviceDeletionFailure"
   /api/v1/support/authentication-attempts/search:
     post:
       tags:
@@ -4440,6 +4522,103 @@ components:
           format: date-time
         mfa_completed:
           type: boolean
+    WebAuthnDeviceRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+      properties:
+        username:
+          type: string
+          minLength: 1
+        backend:
+          type: string
+          enum: [lua, ldap]
+          description: MFA backend type; defaults to lua.
+        backend_name:
+          type: string
+          description: Named backend instance; defaults to the default backend.
+        external_session_id:
+          type: string
+        device_id:
+          type: string
+          description: >-
+            Deletion only. Unpadded base64url credential ID of the device to delete. Listing refuses it with 400.
+        all:
+          type: boolean
+          description: Deletion only. Delete every device of the identity. Listing refuses it with 400.
+    WebAuthnDeviceList:
+      type: object
+      required:
+        - username
+        - devices
+      properties:
+        username:
+          type: string
+        devices:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebAuthnDevice"
+    WebAuthnDevice:
+      type: object
+      required:
+        - id
+        - sign_count
+        - backup_eligible
+        - backup_state
+        - clone_warning
+      properties:
+        id:
+          type: string
+          description: Unpadded base64url encoding of the WebAuthn credential ID.
+        name:
+          type: string
+        last_used:
+          type: string
+          format: date-time
+          description: Absent for a device that was never used to log in.
+        aaguid:
+          type: string
+          description: Authenticator model in UUID notation; absent when the authenticator did not attest it.
+        attestation_type:
+          type: string
+        transports:
+          type: array
+          items:
+            type: string
+        sign_count:
+          type: integer
+          format: int64
+          minimum: 0
+        backup_eligible:
+          type: boolean
+        backup_state:
+          type: boolean
+        clone_warning:
+          type: boolean
+    WebAuthnDeviceDeletion:
+      type: object
+      required:
+        - status
+        - deleted
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        deleted:
+          type: integer
+          minimum: 0
+    WebAuthnDeviceDeletionFailure:
+      type: object
+      required:
+        - error
+        - deleted
+      properties:
+        error:
+          type: string
+        deleted:
+          type: integer
+          minimum: 0
     PageInfo:
       type: object
       required:

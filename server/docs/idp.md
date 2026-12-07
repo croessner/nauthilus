@@ -678,6 +678,26 @@ The IdP includes a dedicated view for managing registered WebAuthn devices:
 The "Last Used" timestamp is updated automatically upon every successful WebAuthn login and stored in the persistent
 backend (LDAP or Lua).
 
+### 4.2 WebAuthn Device Administration API
+
+Operators manage the devices of one identity through the backchannel, without a browser session:
+
+- **`POST /api/v1/mfa-backchannel/webauthn/devices/list`** (scope `nauthilus:webauthn_read` or `nauthilus:admin`)
+  returns `{"username": ..., "devices": [...]}`. Each device carries `id`, `name`, `last_used` (absent when never
+  used), `sign_count`, `aaguid`, `attestation_type`, `transports`, `backup_eligible`, `backup_state` and
+  `clone_warning`. Key material is never returned.
+- **`DELETE /api/v1/mfa-backchannel/webauthn/devices`** (scope `nauthilus:webauthn_write` or `nauthilus:admin`)
+  deletes one device (`"device_id": "<id>"`) or every device (`"all": true`) and answers
+  `{"status": "ok", "deleted": <n>}`. The request must name exactly one of both, so a missing device ID never
+  deletes every device. An unknown device ID answers 404. If the backend fails while deleting every device, the
+  500 response reports the devices deleted before the failure.
+
+Both take the identity in the JSON body (`username`, optional `backend` `lua`/`ldap` and `backend_name`), so it
+never appears in URLs or access logs. The identity is admitted through the same application lookup as the other
+MFA backchannel operations, and the operation runs only against the exact backend that admitted it. The device
+ID is the unpadded base64url encoding of the WebAuthn credential ID, the same ID the browser portal shows. The
+standalone admin client wraps both as `mfa webauthn list` and `mfa webauthn delete`.
+
 ## 5. Protocol-Specific Flows
 
 RFC 7662 allows clients to query the IdP to determine the active state of an OAuth 2.0 token and to determine

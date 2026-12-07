@@ -1762,6 +1762,39 @@ func (e SupportHistoryWindowStatusWindow) Valid() bool {
 	}
 }
 
+// Defines values for WebAuthnDeviceDeletionStatus.
+const (
+	Ok WebAuthnDeviceDeletionStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the WebAuthnDeviceDeletionStatus enum.
+func (e WebAuthnDeviceDeletionStatus) Valid() bool {
+	switch e {
+	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WebAuthnDeviceRequestBackend.
+const (
+	Ldap WebAuthnDeviceRequestBackend = "ldap"
+	Lua  WebAuthnDeviceRequestBackend = "lua"
+)
+
+// Valid indicates whether the value is a known member of the WebAuthnDeviceRequestBackend enum.
+func (e WebAuthnDeviceRequestBackend) Valid() bool {
+	switch e {
+	case Ldap:
+		return true
+	case Lua:
+		return true
+	default:
+		return false
+	}
+}
+
 // AsyncAcceptedPayload defines model for AsyncAcceptedPayload.
 type AsyncAcceptedPayload struct {
 	JobId string `json:"jobId"`
@@ -3122,6 +3155,66 @@ type SupportHistoryWindowStatusStatus string
 // SupportHistoryWindowStatusWindow defines model for SupportHistoryWindowStatus.Window.
 type SupportHistoryWindowStatusWindow string
 
+// WebAuthnDevice defines model for WebAuthnDevice.
+type WebAuthnDevice struct {
+	// Aaguid Authenticator model in UUID notation; absent when the authenticator did not attest it.
+	Aaguid          *string `json:"aaguid,omitempty"`
+	AttestationType *string `json:"attestation_type,omitempty"`
+	BackupEligible  bool    `json:"backup_eligible"`
+	BackupState     bool    `json:"backup_state"`
+	CloneWarning    bool    `json:"clone_warning"`
+
+	// Id Unpadded base64url encoding of the WebAuthn credential ID.
+	Id string `json:"id"`
+
+	// LastUsed Absent for a device that was never used to log in.
+	LastUsed   *time.Time `json:"last_used,omitempty"`
+	Name       *string    `json:"name,omitempty"`
+	SignCount  int64      `json:"sign_count"`
+	Transports *[]string  `json:"transports,omitempty"`
+}
+
+// WebAuthnDeviceDeletion defines model for WebAuthnDeviceDeletion.
+type WebAuthnDeviceDeletion struct {
+	Deleted int                          `json:"deleted"`
+	Status  WebAuthnDeviceDeletionStatus `json:"status"`
+}
+
+// WebAuthnDeviceDeletionStatus defines model for WebAuthnDeviceDeletion.Status.
+type WebAuthnDeviceDeletionStatus string
+
+// WebAuthnDeviceDeletionFailure defines model for WebAuthnDeviceDeletionFailure.
+type WebAuthnDeviceDeletionFailure struct {
+	Deleted int    `json:"deleted"`
+	Error   string `json:"error"`
+}
+
+// WebAuthnDeviceList defines model for WebAuthnDeviceList.
+type WebAuthnDeviceList struct {
+	Devices  []WebAuthnDevice `json:"devices"`
+	Username string           `json:"username"`
+}
+
+// WebAuthnDeviceRequest defines model for WebAuthnDeviceRequest.
+type WebAuthnDeviceRequest struct {
+	// All Deletion only. Delete every device of the identity. Listing refuses it with 400.
+	All *bool `json:"all,omitempty"`
+
+	// Backend MFA backend type; defaults to lua.
+	Backend *WebAuthnDeviceRequestBackend `json:"backend,omitempty"`
+
+	// BackendName Named backend instance; defaults to the default backend.
+	BackendName *string `json:"backend_name,omitempty"`
+
+	// DeviceId Deletion only. Unpadded base64url credential ID of the device to delete. Listing refuses it with 400.
+	DeviceId          *string `json:"device_id,omitempty"`
+	ExternalSessionId *string `json:"external_session_id,omitempty"`
+	Username          string  `json:"username"`
+}
+
+// WebAuthnDeviceRequestBackend MFA backend type; defaults to lua.
+type WebAuthnDeviceRequestBackend string
+
 // PageLimit defines model for PageLimit.
 type PageLimit = int
 
@@ -3234,6 +3327,12 @@ type DeleteReputationOverrideJSONRequestBody = ReputationOverrideDeleteRequest
 
 // PutReputationOverrideJSONRequestBody defines body for PutReputationOverride for application/json ContentType.
 type PutReputationOverrideJSONRequestBody = ReputationOverridePutRequest
+
+// DeleteWebAuthnDevicesJSONRequestBody defines body for DeleteWebAuthnDevices for application/json ContentType.
+type DeleteWebAuthnDevicesJSONRequestBody = WebAuthnDeviceRequest
+
+// ListWebAuthnDevicesJSONRequestBody defines body for ListWebAuthnDevices for application/json ContentType.
+type ListWebAuthnDevicesJSONRequestBody = WebAuthnDeviceRequest
 
 // EvaluatePolicyDecisionJSONRequestBody defines body for EvaluatePolicyDecision for application/json ContentType.
 type EvaluatePolicyDecisionJSONRequestBody = PolicyDecisionRequest
@@ -4257,6 +4356,42 @@ type ClientInterface interface {
 	// Corresponds with PUT /api/v1/custom/reputation/override (the `PutReputationOverride` operationId).
 	PutReputationOverride(ctx context.Context, body PutReputationOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteWebAuthnDevicesWithBody Delete one registered WebAuthn device of an identity, or all of them.
+	//
+	// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+	DeleteWebAuthnDevicesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWebAuthnDevices Delete one registered WebAuthn device of an identity, or all of them.
+	//
+	// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+	DeleteWebAuthnDevices(ctx context.Context, body DeleteWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWebAuthnDevicesWithBody List the registered WebAuthn devices of one identity.
+	//
+	// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+	ListWebAuthnDevicesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWebAuthnDevices List the registered WebAuthn devices of one identity.
+	//
+	// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+	ListWebAuthnDevices(ctx context.Context, body ListWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteOIDCSessions Delete all OIDC sessions for a user.
 	//
 	// Corresponds with DELETE /api/v1/oidc/sessions/{user_id} (the `DeleteOIDCSessions` operationId).
@@ -4697,6 +4832,82 @@ func (c *Client) PutReputationOverrideWithBody(ctx context.Context, contentType 
 // Corresponds with PUT /api/v1/custom/reputation/override (the `PutReputationOverride` operationId).
 func (c *Client) PutReputationOverride(ctx context.Context, body PutReputationOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutReputationOverrideRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWebAuthnDevicesWithBody Delete one registered WebAuthn device of an identity, or all of them.
+//
+// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+func (c *Client) DeleteWebAuthnDevicesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWebAuthnDevicesRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWebAuthnDevices Delete one registered WebAuthn device of an identity, or all of them.
+//
+// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+func (c *Client) DeleteWebAuthnDevices(ctx context.Context, body DeleteWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWebAuthnDevicesRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWebAuthnDevicesWithBody List the registered WebAuthn devices of one identity.
+//
+// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+func (c *Client) ListWebAuthnDevicesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWebAuthnDevicesRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWebAuthnDevices List the registered WebAuthn devices of one identity.
+//
+// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+func (c *Client) ListWebAuthnDevices(ctx context.Context, body ListWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWebAuthnDevicesRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5433,6 +5644,86 @@ func NewPutReputationOverrideRequestWithBody(server string, contentType string, 
 	return req, nil
 }
 
+// NewDeleteWebAuthnDevicesRequest calls the generic DeleteWebAuthnDevices builder with application/json body
+func NewDeleteWebAuthnDevicesRequest(server string, body DeleteWebAuthnDevicesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDeleteWebAuthnDevicesRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewDeleteWebAuthnDevicesRequestWithBody constructs an http.Request for the DeleteWebAuthnDevices method, with any body, and a specified content type
+func NewDeleteWebAuthnDevicesRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/mfa-backchannel/webauthn/devices")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListWebAuthnDevicesRequest calls the generic ListWebAuthnDevices builder with application/json body
+func NewListWebAuthnDevicesRequest(server string, body ListWebAuthnDevicesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewListWebAuthnDevicesRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewListWebAuthnDevicesRequestWithBody constructs an http.Request for the ListWebAuthnDevices method, with any body, and a specified content type
+func NewListWebAuthnDevicesRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/mfa-backchannel/webauthn/devices/list")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDeleteOIDCSessionsRequest constructs an http.Request for the DeleteOIDCSessions method
 func NewDeleteOIDCSessionsRequest(server string, userId string) (*http.Request, error) {
 	var err error
@@ -5955,6 +6246,42 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /api/v1/custom/reputation/override (the `PutReputationOverride` operationId).
 	PutReputationOverrideWithResponse(ctx context.Context, body PutReputationOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*PutReputationOverrideResponse, error)
+
+	// DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
+	//
+	// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+	DeleteWebAuthnDevicesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeleteWebAuthnDevicesResponse, error)
+
+	// DeleteWebAuthnDevicesWithResponse Delete one registered WebAuthn device of an identity, or all of them.
+	//
+	// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+	DeleteWebAuthnDevicesWithResponse(ctx context.Context, body DeleteWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*DeleteWebAuthnDevicesResponse, error)
+
+	// ListWebAuthnDevicesWithBodyWithResponse List the registered WebAuthn devices of one identity.
+	//
+	// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+	ListWebAuthnDevicesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ListWebAuthnDevicesResponse, error)
+
+	// ListWebAuthnDevicesWithResponse List the registered WebAuthn devices of one identity.
+	//
+	// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+	ListWebAuthnDevicesWithResponse(ctx context.Context, body ListWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*ListWebAuthnDevicesResponse, error)
 
 	// DeleteOIDCSessionsWithResponse Delete all OIDC sessions for a user.
 	//
@@ -6998,6 +7325,151 @@ func (r PutReputationOverrideResponse) ContentType() string {
 	return ""
 }
 
+type DeleteWebAuthnDevicesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebAuthnDeviceDeletion
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ErrorResponse
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *WebAuthnDeviceDeletionFailure
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteWebAuthnDevicesResponse) GetJSON200() *WebAuthnDeviceDeletion {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DeleteWebAuthnDevicesResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteWebAuthnDevicesResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteWebAuthnDevicesResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteWebAuthnDevicesResponse) GetJSON404() *ErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r DeleteWebAuthnDevicesResponse) GetJSON500() *WebAuthnDeviceDeletionFailure {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWebAuthnDevicesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWebAuthnDevicesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWebAuthnDevicesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWebAuthnDevicesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWebAuthnDevicesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebAuthnDeviceList
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWebAuthnDevicesResponse) GetJSON200() *WebAuthnDeviceList {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListWebAuthnDevicesResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListWebAuthnDevicesResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListWebAuthnDevicesResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r ListWebAuthnDevicesResponse) GetJSON500() *Error {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWebAuthnDevicesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWebAuthnDevicesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWebAuthnDevicesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWebAuthnDevicesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteOIDCSessionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7928,6 +8400,66 @@ func (c *ClientWithResponses) PutReputationOverrideWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParsePutReputationOverrideResponse(rsp)
+}
+
+// DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
+//
+// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+func (c *ClientWithResponses) DeleteWebAuthnDevicesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeleteWebAuthnDevicesResponse, error) {
+	rsp, err := c.DeleteWebAuthnDevicesWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWebAuthnDevicesResponse(rsp)
+}
+
+// DeleteWebAuthnDevicesWithResponse Delete one registered WebAuthn device of an identity, or all of them.
+//
+// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/mfa-backchannel/webauthn/devices (the `DeleteWebAuthnDevices` operationId).
+func (c *ClientWithResponses) DeleteWebAuthnDevicesWithResponse(ctx context.Context, body DeleteWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*DeleteWebAuthnDevicesResponse, error) {
+	rsp, err := c.DeleteWebAuthnDevices(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWebAuthnDevicesResponse(rsp)
+}
+
+// ListWebAuthnDevicesWithBodyWithResponse List the registered WebAuthn devices of one identity.
+//
+// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+func (c *ClientWithResponses) ListWebAuthnDevicesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ListWebAuthnDevicesResponse, error) {
+	rsp, err := c.ListWebAuthnDevicesWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWebAuthnDevicesResponse(rsp)
+}
+
+// ListWebAuthnDevicesWithResponse List the registered WebAuthn devices of one identity.
+//
+// Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material. The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/mfa-backchannel/webauthn/devices/list (the `ListWebAuthnDevices` operationId).
+func (c *ClientWithResponses) ListWebAuthnDevicesWithResponse(ctx context.Context, body ListWebAuthnDevicesJSONRequestBody, reqEditors ...RequestEditorFn) (*ListWebAuthnDevicesResponse, error) {
+	rsp, err := c.ListWebAuthnDevices(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWebAuthnDevicesResponse(rsp)
 }
 
 // DeleteOIDCSessionsWithResponse Delete all OIDC sessions for a user.
@@ -8897,6 +9429,121 @@ func ParsePutReputationOverrideResponse(rsp *http.Response) (*PutReputationOverr
 			headers.CacheControl = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWebAuthnDevicesResponse parses an HTTP response from a DeleteWebAuthnDevicesWithResponse call
+func ParseDeleteWebAuthnDevicesResponse(rsp *http.Response) (*DeleteWebAuthnDevicesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWebAuthnDevicesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebAuthnDeviceDeletion
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest WebAuthnDeviceDeletionFailure
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWebAuthnDevicesResponse parses an HTTP response from a ListWebAuthnDevicesWithResponse call
+func ParseListWebAuthnDevicesResponse(rsp *http.Response) (*ListWebAuthnDevicesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWebAuthnDevicesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebAuthnDeviceList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
 	}
 
 	return response, nil

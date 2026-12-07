@@ -17,7 +17,6 @@ package idp
 
 import (
 	"bytes"
-	"encoding/base64"
 	stderrors "errors"
 	"maps"
 	"net/http"
@@ -2224,7 +2223,7 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 				lastUsed = cred.LastUsed.Format("2006-01-02 15:04:05")
 			}
 
-			encodedID := base64.RawURLEncoding.EncodeToString(cred.ID)
+			encodedID := mfa.WebAuthnDeviceID(cred.ID)
 			devices = append(devices, device{
 				Name:           name,
 				ID:             encodedID,
@@ -2299,7 +2298,7 @@ func (h *FrontendHandler) webAuthnDeviceID(ctx *gin.Context) ([]byte, bool) {
 		return nil, false
 	}
 
-	decodedID, err := base64.RawURLEncoding.DecodeString(id)
+	decodedID, err := mfa.ParseWebAuthnDeviceID(id)
 	if err != nil {
 		h.renderErrorModal(ctx, "Invalid device ID")
 

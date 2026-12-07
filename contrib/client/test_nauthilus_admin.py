@@ -56,6 +56,31 @@ class ManagementClientTest(unittest.TestCase):
                 self.assertEqual(send.call_args.args, (method, ADMIN.DEFAULT_URL + path))
                 self.assertEqual(json.loads(send.call_args.kwargs["body"]), body)
 
+    def test_webauthn_device_commands_send_the_identity_in_the_body(self):
+        devices = "/api/v1/mfa-backchannel/webauthn/devices"
+        cases = [
+            (["mfa", "webauthn", "list", "alice"], "POST", devices + "/list", {"username": "alice"}),
+            (["mfa", "webauthn", "list", "alice", "--backend", "ldap", "--backend-name", "corp"], "POST",
+             devices + "/list", {"username": "alice", "backend": "ldap", "backend_name": "corp"}),
+            (["mfa", "webauthn", "delete", "alice", "--device-id", "AQ"], "DELETE", devices,
+             {"username": "alice", "device_id": "AQ"}),
+            (["mfa", "webauthn", "delete", "alice", "--all"], "DELETE", devices, {"username": "alice", "all": True}),
+        ]
+        for argv, method, path, body in cases:
+            with self.subTest(argv=argv):
+                args = ADMIN.build_parser().parse_args(["--bearer-token", "synthetic", *argv])
+                client = ADMIN.NauthilusClient(ADMIN.build_config(args))
+                with patch.object(client, "_send", return_value=ADMIN.Response(200, "OK", {}, b"{}", {})) as send:
+                    args.func(client, args)
+                self.assertEqual(send.call_args.args, (method, ADMIN.DEFAULT_URL + path))
+                self.assertEqual(json.loads(send.call_args.kwargs["body"]), body)
+
+    def test_webauthn_device_delete_requires_exactly_one_selection(self):
+        for selection in ([], ["--device-id", "AQ", "--all"]):
+            with self.subTest(selection=selection), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    ADMIN.build_parser().parse_args(["mfa", "webauthn", "delete", "alice", *selection])
+
     def test_bruteforce_explicit_page_is_preserved(self):
         args = ADMIN.build_parser().parse_args(["--bearer-token", "synthetic", "bruteforce", "list", "--limit", "20", "--offset", "40"])
         client = ADMIN.NauthilusClient(ADMIN.build_config(args))

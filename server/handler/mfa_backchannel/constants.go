@@ -18,9 +18,14 @@ package mfa_backchannel
 
 const (
 	mfaBackchannelCredentialJSONRequired     = "credential must be valid JSON"
+	mfaBackchannelDeviceSelectionRequired    = "exactly one of device_id or all is required"
+	mfaBackchannelDeviceSelectionUnexpected  = "device_id and all are not accepted when listing devices"
 	mfaBackchannelInvalidJSON                = "Invalid JSON payload"
+	mfaBackchannelResponseKeyDeleted         = "deleted"
+	mfaBackchannelResponseKeyDevices         = "devices"
 	mfaBackchannelResponseKeyError           = "error"
 	mfaBackchannelResponseKeyStatus          = "status"
+	mfaBackchannelResponseKeyUsername        = "username"
 	mfaBackchannelStatusOK                   = "ok"
 	mfaBackchannelUsernameCredentialRequired = "username and credential are required"
 	mfaBackchannelUsernameRequired           = "username is required"
