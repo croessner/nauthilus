@@ -17,9 +17,11 @@ package idp
 
 import (
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 
 	"github.com/gin-gonic/gin"
@@ -84,5 +86,35 @@ func TestScopeBackendDataWebAuthnWithoutRelyingParty(t *testing.T) {
 
 	if data.HaveWebAuthn || len(data.WebAuthnUser.OwnedCredentials()) != 0 {
 		t.Fatalf("HaveWebAuthn = %v, owned = %d, want no usable passkey", data.HaveWebAuthn, len(data.WebAuthnUser.OwnedCredentials()))
+	}
+}
+
+// TestPasswordLoginOffersNoForeignPasskey pins the decided behavior for tenants that share a user backend: a passkey
+// registered for another tenant's relying party cannot sign in here, so it is no second factor here. A user whose
+// only factor is such a passkey signs in with the password unless require_mfa sends them through enrollment.
+func TestPasswordLoginOffersNoForeignPasskey(t *testing.T) {
+	tests := []struct {
+		name string
+		rpID string
+		want []string
+	}{
+		{name: "passkey of this tenant", rpID: "login.acme.test", want: []string{definitions.MFAMethodWebAuthn}},
+		{name: "only a passkey of another tenant", rpID: "login.example.test", want: []string{}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			handler := &FrontendHandler{
+				webAuthnRelyingPartyResolver: func(*gin.Context) mfa.RelyingPartyScope { return "login.acme.test" },
+			}
+			user := &backend.User{Credentials: []mfa.PersistentCredential{
+				{Credential: webauthn.Credential{ID: []byte("cred")}, RPID: test.rpID},
+			}}
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+
+			if got := handler.canonicalPasswordMFAMethods(ctx, user); !slices.Equal(got, test.want) {
+				t.Fatalf("methods = %v, want %v", got, test.want)
+			}
+		})
 	}
 }

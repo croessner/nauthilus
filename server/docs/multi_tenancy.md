@@ -224,13 +224,17 @@ credential (`rpId` in the stored JSON of LDAP and Lua backends, `rp_id` on the g
 native plugin API) and scopes every use to the relying party of the request tenant:
 
 - login and registration ceremonies offer and exclude only the user's credentials of that relying party;
-- WebAuthn counts as an available second factor only when the user holds such a credential;
+- WebAuthn counts as an available second factor only when the user holds such a credential. A passkey registered
+  for another tenant cannot sign in here, so it does not count here: a user whose only second factor is such a
+  passkey signs in with the password alone, unless `require_mfa` applies, which leads them through enrollment for
+  this tenant as usual;
 - the self-service device list shows passkeys of other relying parties read-only, labelled with their `rp_id`, and
   refuses to rename or delete them; "delete all" removes only the tenant's own passkeys.
 
 Credentials stored before Nauthilus recorded the relying party have no `rpId`. They count for every relying party,
-as before, and are bound to the relying party of their next successful login. That login drops the cached WebAuthn
-users of every tenant, so other tenants stop counting the credential as their own at once.
+as before, and are bound to the relying party of their next successful login. Every passkey login drops the cached
+WebAuthn users of every tenant, because it changes the stored sign count and may bind a credential; other tenants
+then stop counting a bound credential as their own at once.
 
 A named tenant without `webauthn.rp_id` has no relying party and owns no passkey: it offers no WebAuthn factor, and
 its portal shows every stored passkey read-only, including those without `rpId`.
