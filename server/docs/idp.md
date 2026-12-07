@@ -660,7 +660,10 @@ compatibility surface.
 
 Machine-to-machine MFA operations use the scoped
 `/api/v1/mfa-backchannel/*` API with Basic or Bearer authentication. They never
-consume browser-session state.
+consume browser-session state. The target identity belongs to the tenant named by
+the tenant header (`auth.request.headers.tenant`, default `X-Nauthilus-Tenant`),
+else to the listener `default_tenant`, else to `default`; an unknown tenant gets
+400.
 
 ### 4.1 WebAuthn Devices Portal
 

@@ -24,6 +24,7 @@ import (
 	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/croessner/nauthilus/v4/server/util"
 
 	"github.com/gin-gonic/gin"
@@ -66,7 +67,7 @@ func (b *httpAuthInputBuilder) Build(ctx *gin.Context) (core.AuthInput, bool) {
 		return core.AuthInput{}, false
 	}
 
-	tenant, ok := resolveHTTPAuthTenant(ctx, b.deps.Cfg)
+	tenant, ok := tenancy.ResolveHTTP(ctx, b.deps.Cfg)
 	if !ok {
 		ctx.AbortWithStatus(http.StatusBadRequest)
 

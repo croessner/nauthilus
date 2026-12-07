@@ -83,14 +83,16 @@ backchannel. `list` shows each device with its `id`, name, last use, sign
 count and authenticator metadata; `delete` removes one device by `--device-id`
 or every device with `--all` (exactly one of both is required). `--backend`
 (`lua` or `ldap`) and `--backend-name` select the MFA backend; the server
-defaults to the default Lua backend. Listing needs the
-`nauthilus:webauthn_read` scope, deleting `nauthilus:webauthn_write` (or
-`nauthilus:admin` for both).
+defaults to the default Lua backend. `--tenant` looks the user up in that
+tenant and is sent as `X-Nauthilus-Tenant`; without it the server uses the
+listener tenant. Listing needs the `nauthilus:webauthn_read` scope, deleting
+`nauthilus:webauthn_write` (or `nauthilus:admin` for both).
 
 ```sh
 ./nauthilus-admin.py mfa webauthn list alice@example.test
 ./nauthilus-admin.py mfa webauthn delete alice@example.test --device-id 5Wq0...
 ./nauthilus-admin.py mfa webauthn delete alice@example.test --all --backend ldap
+./nauthilus-admin.py mfa webauthn list alice@acme.test --tenant acme
 ```
 
 Repeated `--resolve` flags replace `NAUTHILUS_RESOLVE`; without CLI overrides,

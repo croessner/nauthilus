@@ -75,6 +75,16 @@ class ManagementClientTest(unittest.TestCase):
                 self.assertEqual(send.call_args.args, (method, ADMIN.DEFAULT_URL + path))
                 self.assertEqual(json.loads(send.call_args.kwargs["body"]), body)
 
+    def test_webauthn_device_commands_name_the_tenant_in_the_header(self):
+        for argv, want in [(["mfa", "webauthn", "list", "alice", "--tenant", "acme"], "acme"), (["mfa", "webauthn", "list", "alice"], None)]:
+            with self.subTest(argv=argv):
+                args = ADMIN.build_parser().parse_args(["--bearer-token", "synthetic", *argv])
+                client = ADMIN.NauthilusClient(ADMIN.build_config(args))
+                with patch.object(client, "_send", return_value=ADMIN.Response(200, "OK", {}, b"{}", {})) as send:
+                    args.func(client, args)
+                self.assertEqual(send.call_args.kwargs["headers"].get(ADMIN.TENANT_HEADER), want)
+                self.assertNotIn("tenant", json.loads(send.call_args.kwargs["body"]))
+
     def test_webauthn_device_delete_requires_exactly_one_selection(self):
         for selection in ([], ["--device-id", "AQ", "--all"]):
             with self.subTest(selection=selection), contextlib.redirect_stderr(io.StringIO()):

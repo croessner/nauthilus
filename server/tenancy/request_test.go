@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-package auth
+package tenancy
 
 import (
 	"net/http"
@@ -21,12 +21,11 @@ import (
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
-	"github.com/croessner/nauthilus/v4/server/tenancy"
 
 	"github.com/gin-gonic/gin"
 )
 
-func TestResolveHTTPAuthTenant(t *testing.T) {
+func TestResolveHTTP(t *testing.T) {
 	cfg := (&config.FileSettings{Server: &config.ServerSection{
 		DefaultHTTPRequestHeader: config.DefaultHTTPRequestHeader{Tenant: "X-Nauthilus-Tenant"},
 	}}).WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{
@@ -38,21 +37,23 @@ func TestResolveHTTPAuthTenant(t *testing.T) {
 		name   string
 		header string
 		want   string
-		scope  tenancy.Scope
+		scope  Scope
 		ok     bool
+		// own is the tenant ResolveOwn returns; it ignores the header.
+		own string
 	}{
-		{name: "no header and no listener default", want: config.DefaultTenantName, ok: true},
-		{name: "listener default", scope: tenancy.Scope{DefaultTenant: "acme"}, want: "acme", ok: true},
-		{name: "header overrides listener default", header: "other", scope: tenancy.Scope{DefaultTenant: "acme"}, want: "other", ok: true},
-		{name: "unknown header tenant", header: "ghost", ok: false},
-		{name: "host-bound engine keeps its tenant", scope: tenancy.Scope{Tenant: "acme", HostBound: true}, want: "acme", ok: true},
-		{name: "host-bound engine rejects another tenant", header: "other", scope: tenancy.Scope{Tenant: "acme", HostBound: true}, ok: false},
+		{name: "no header and no listener default", want: config.DefaultTenantName, ok: true, own: config.DefaultTenantName},
+		{name: "listener default", scope: Scope{DefaultTenant: "acme"}, want: "acme", ok: true, own: "acme"},
+		{name: "header overrides listener default", header: "other", scope: Scope{DefaultTenant: "acme"}, want: "other", ok: true, own: "acme"},
+		{name: "unknown header tenant", header: "ghost", ok: false, own: config.DefaultTenantName},
+		{name: "host-bound engine keeps its tenant", scope: Scope{Tenant: "acme", HostBound: true}, want: "acme", ok: true, own: "acme"},
+		{name: "host-bound engine rejects another tenant", header: "other", scope: Scope{Tenant: "acme", HostBound: true}, ok: false, own: "acme"},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/json", nil)
-			request = request.WithContext(tenancy.WithScope(request.Context(), test.scope))
+			request = request.WithContext(WithScope(request.Context(), test.scope))
 
 			if test.header != "" {
 				request.Header.Set("X-Nauthilus-Tenant", test.header)
@@ -61,9 +62,13 @@ func TestResolveHTTPAuthTenant(t *testing.T) {
 			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
 			ctx.Request = request
 
-			got, ok := resolveHTTPAuthTenant(ctx, cfg)
+			got, ok := ResolveHTTP(ctx, cfg)
 			if ok != test.ok || got != test.want {
-				t.Fatalf("resolveHTTPAuthTenant() = %q, %t, want %q, %t", got, ok, test.want, test.ok)
+				t.Fatalf("ResolveHTTP() = %q, %t, want %q, %t", got, ok, test.want, test.ok)
+			}
+
+			if own, ownOK := ResolveOwn(ctx, cfg); !ownOK || own != test.own {
+				t.Fatalf("ResolveOwn() = %q, %t, want %q", own, ownOK, test.own)
 			}
 		})
 	}

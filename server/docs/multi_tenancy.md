@@ -144,6 +144,7 @@ The tenant is a typed field of the auth request. Only the transport adapters set
 | Entry point | Tenant |
 |---|---|
 | HTTP `/api/v1/auth/*` | The header `auth.request.headers.tenant` (default `X-Nauthilus-Tenant`), else the listener `default_tenant`, else `default`. An unknown tenant gets 400. On a Host-dispatched IdP engine the engine tenant wins and a contradicting header gets 400. |
+| HTTP `/api/v1/mfa-backchannel/*` | As for `/api/v1/auth/*`. The target identity is looked up and changed in that tenant. |
 | IdP login and MFA flows | The tenant of the serving engine. |
 | gRPC authority | The metadata `x-nauthilus-tenant`; absent means `default`. An unknown or repeated value fails with `InvalidArgument`. |
 

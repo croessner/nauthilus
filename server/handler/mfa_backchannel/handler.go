@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/gin-gonic/gin"
 )
 
@@ -93,10 +94,14 @@ type mfaBackendSelection struct {
 	backend    definitions.Backend
 }
 
-// buildAuthState admits the target identity and adds only operation-specific external-session context.
+// errMFABackchannelTenantInvalid is returned when a request names an unknown tenant or one its engine does not serve.
+var errMFABackchannelTenantInvalid = errors.New(mfaBackchannelTenantInvalid)
+
+// buildAuthState admits the target identity of tenant and adds only operation-specific external-session context.
 func (h *Handler) buildAuthState(
 	ctx *gin.Context,
 	selection mfaBackendSelection,
+	tenant string,
 	username string,
 	externalSessionID string,
 ) (*core.AuthState, error) {
@@ -108,6 +113,7 @@ func (h *Handler) buildAuthState(
 		BackendRef: selection.backendRef,
 		Username:   username,
 		Protocol:   definitions.ProtoIDP,
+		Tenant:     tenant,
 	})
 	if err != nil {
 		return nil, err
@@ -167,14 +173,34 @@ func (s mfaBackendSelection) matches(authState *core.AuthState) bool {
 	return resolvedName == s.name
 }
 
-// resolveBackend admits the identity and returns only its exact selected backend manager.
+// requestTenant resolves the tenant of a management request like an auth request: the tenant header, else the
+// listener default, else the default tenant. A Host-bound engine keeps its own tenant.
+func (h *Handler) requestTenant(ctx *gin.Context) (string, error) {
+	if h.deps == nil || h.deps.Cfg == nil {
+		return "", nil
+	}
+
+	tenant, ok := tenancy.ResolveHTTP(ctx, h.deps.Cfg)
+	if !ok {
+		return "", errMFABackchannelTenantInvalid
+	}
+
+	return tenant, nil
+}
+
+// resolveBackend admits the identity in the request tenant and returns only its exact selected backend manager.
 func (h *Handler) resolveBackend(ctx *gin.Context, backendType string, backendName string, username string, externalSessionID string) (core.BackendManager, *core.AuthState, error) {
+	tenant, err := h.requestTenant(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	selection, err := newMFABackendSelection(backendType, backendName)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	authState, err := h.buildAuthState(ctx, selection, username, externalSessionID)
+	authState, err := h.buildAuthState(ctx, selection, tenant, username, externalSessionID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -185,6 +211,24 @@ func (h *Handler) resolveBackend(ctx *gin.Context, backendType string, backendNa
 	}
 
 	return manager, authState, nil
+}
+
+// admitTarget resolves the target identity and its backend manager. On failure it writes the response itself and
+// returns false: 400 for an invalid tenant, 500 otherwise.
+func (h *Handler) admitTarget(ctx *gin.Context, backendType string, backendName string, username string, externalSessionID string) (core.BackendManager, *core.AuthState, bool) {
+	mgr, authState, err := h.resolveBackend(ctx, backendType, backendName, username, externalSessionID)
+	if err == nil {
+		return mgr, authState, true
+	}
+
+	status := http.StatusInternalServerError
+	if errors.Is(err, errMFABackchannelTenantInvalid) {
+		status = http.StatusBadRequest
+	}
+
+	ctx.JSON(status, gin.H{mfaBackchannelResponseKeyError: err.Error()})
+
+	return nil, nil, false
 }
 
 // parseCredential decodes a credential and keeps its raw JSON.
@@ -256,10 +300,8 @@ func bindMFARequest[T mfaPayload](
 		return payload, nil, nil, false
 	}
 
-	mgr, authState, err := h.resolveBackend(ctx, payload.getBackend(), payload.getBackendName(), payload.getUsername(), payload.getExternalSessionID())
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
-
+	mgr, authState, ok := h.admitTarget(ctx, payload.getBackend(), payload.getBackendName(), payload.getUsername(), payload.getExternalSessionID())
+	if !ok {
 		return payload, nil, nil, false
 	}
 
@@ -368,10 +410,8 @@ func (h *Handler) GetWebAuthnCredential(ctx *gin.Context) {
 		return
 	}
 
-	mgr, authState, err := h.resolveBackend(ctx, ctx.Query("backend"), ctx.Query("backend_name"), username, ctx.Query("external_session_id"))
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
-
+	mgr, authState, ok := h.admitTarget(ctx, ctx.Query("backend"), ctx.Query("backend_name"), username, ctx.Query("external_session_id"))
+	if !ok {
 		return
 	}
 
@@ -422,10 +462,8 @@ func (h *Handler) UpdateWebAuthnCredential(ctx *gin.Context) {
 		return
 	}
 
-	mgr, authState, err := h.resolveBackend(ctx, payload.Backend, payload.BackendName, payload.Username, payload.ExternalSessionID)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
-
+	mgr, authState, ok := h.admitTarget(ctx, payload.Backend, payload.BackendName, payload.Username, payload.ExternalSessionID)
+	if !ok {
 		return
 	}
 

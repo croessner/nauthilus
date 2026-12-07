@@ -29,6 +29,7 @@ DEFAULT_TIMEOUT = 15.0
 
 ACCOUNT_RESOLUTION_MAPPING = "account_mapping"
 TENANT_OPTION = "--tenant"
+TENANT_HEADER = "X-Nauthilus-Tenant"
 WEBAUTHN_DEVICES_PATH = "/api/v1/mfa-backchannel/webauthn/devices"
 TENANT_FLUSH_HELP = "restrict the flush to one tenant (default: every tenant)"
 
@@ -1115,10 +1116,17 @@ def webauthn_device_body(args: argparse.Namespace) -> dict[str, Any]:
     return compact({"username": args.user, "backend": args.backend, "backend_name": args.backend_name})
 
 
+def tenant_headers(args: argparse.Namespace) -> dict[str, str]:
+    """Name the tenant of a management request in the default tenant header; no tenant means the server default."""
+
+    tenant = getattr(args, "tenant", None)
+    return {TENANT_HEADER: tenant} if tenant else {}
+
+
 def webauthn_devices_list(client: NauthilusClient, args: argparse.Namespace) -> Response:
     """List the registered WebAuthn devices of one identity."""
 
-    return client.post(WEBAUTHN_DEVICES_PATH + "/list", body=webauthn_device_body(args))
+    return client.request("POST", WEBAUTHN_DEVICES_PATH + "/list", body=webauthn_device_body(args), headers=tenant_headers(args))
 
 
 def webauthn_devices_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
@@ -1130,7 +1138,7 @@ def webauthn_devices_delete(client: NauthilusClient, args: argparse.Namespace) -
     else:
         body["device_id"] = args.device_id
 
-    return client.delete(WEBAUTHN_DEVICES_PATH, body=body)
+    return client.request("DELETE", WEBAUTHN_DEVICES_PATH, body=body, headers=tenant_headers(args))
 
 
 def add_mfa_commands(subcommands: Any) -> None:
@@ -1147,6 +1155,7 @@ def add_mfa_commands(subcommands: Any) -> None:
         parser.add_argument("user")
         parser.add_argument("--backend", choices=("lua", "ldap"), help="MFA backend type (server default: lua)")
         parser.add_argument("--backend-name", help="named backend instance (server default: the default backend)")
+        parser.add_argument(TENANT_OPTION, help=f"tenant of the identity, sent as {TENANT_HEADER} (server default: the listener tenant)")
 
     selection = devices_delete.add_mutually_exclusive_group(required=True)
     selection.add_argument("--device-id", help="device id from 'mfa webauthn list'")

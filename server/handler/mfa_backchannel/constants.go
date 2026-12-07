@@ -28,6 +28,7 @@ const (
 	mfaBackchannelResponseKeyStatus          = "status"
 	mfaBackchannelResponseKeyUsername        = "username"
 	mfaBackchannelStatusOK                   = "ok"
+	mfaBackchannelTenantInvalid              = "unknown tenant or a tenant this host does not serve"
 	mfaBackchannelUsernameCredentialRequired = "username and credential are required"
 	mfaBackchannelUsernameRequired           = "username is required"
 )
