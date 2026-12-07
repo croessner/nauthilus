@@ -195,6 +195,7 @@ func (b *idpAuthApplicationBridge) authContext(
 		core.WithProtocol(protocol),
 		core.WithOIDCCID(request.oidcClientID),
 		core.WithSAMLEntityID(request.samlEntityID),
+		core.WithTenant(b.deps.Cfg.GetIDP().TenantName()),
 		core.WithAuthTransportContext(core.AuthTransportContext{
 			Kind:       definitions.ServIDP,
 			Listener:   idpAuthApplicationListener,

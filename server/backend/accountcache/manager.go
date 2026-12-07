@@ -69,6 +69,20 @@ func GetAccountMappingField(username, protocol, oidcClientID string) string {
 // accountMappingFieldSeparator joins the parts of an account-mapping field.
 const accountMappingFieldSeparator = "|"
 
+// tenantScopeSeparator joins a named tenant and a tenant-scoped value. It cannot occur in tenant names and is not
+// the account-mapping separator, so last-separator parsing of mapping fields is unaffected.
+const tenantScopeSeparator = "\x1f"
+
+// TenantScoped qualifies value with a named tenant. The default tenant (empty or "default") keeps value unchanged,
+// so single-tenant deployments keep their Redis keys.
+func TenantScoped(tenant, value string) string {
+	if tenant == "" || tenant == config.DefaultTenantName {
+		return value
+	}
+
+	return tenant + tenantScopeSeparator + value
+}
+
 // AccountMappingFieldUsername returns the username that owns an account-mapping field.
 //
 // The protocol and OIDC client ID are trusted, operator-controlled parts, while the username is chosen by

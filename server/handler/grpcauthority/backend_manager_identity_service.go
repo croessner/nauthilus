@@ -750,9 +750,8 @@ func (s *backendManagerIdentityService) prepareIdentityLookup(
 	}
 
 	authInput := authorityIdentityApplicationInput(input, entryPoint)
-	applicationCtx, authInput := authInputWithGRPCTransport(ctx, authInput, fullMethod)
 
-	return applicationCtx, authInput, nil
+	return authInputWithGRPCTransport(ctx, s.authDeps.Cfg, authInput, fullMethod)
 }
 
 // validateAuthorityIdentityLookupResult rejects application errors and missing outcomes uniformly.

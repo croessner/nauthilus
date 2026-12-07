@@ -324,7 +324,7 @@ func TestPositivePasswordCacheReadsAndWritesOnlyFullHash(t *testing.T) {
 			readAuth.Request.Username = auth.Request.Username
 			readAuth.Request.Password = auth.Request.Password
 			cacheName := fmt.Sprintf("contract-%d", index)
-			key := readAuth.positivePasswordCacheKey(cacheName, readAuth.Request.Username)
+			key := readAuth.PositivePasswordCacheKey(cacheName, readAuth.Request.Username)
 			mock.ExpectHGetAll(key).SetVal(map[string]string{
 				"backend":  fmt.Sprint(int(definitions.BackendLDAP)),
 				"password": testCase.stored,

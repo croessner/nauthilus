@@ -1698,9 +1698,11 @@ func getIPsFromPWHistSet(ctx context.Context, deps restAdminDeps, accountName st
 	return ips, nil
 }
 
-// addDefaultPositiveCacheKey adds the legacy default positive-cache key.
-func addDefaultPositiveCacheKey(userKeys config.StringSet, prefix string, accountName string) {
-	userKeys.Set(backend.PositivePasswordCacheKey(prefix, definitions.DefaultPositiveCacheName, accountName))
+// addDefaultPositiveCacheKey adds the legacy default positive-cache key of the account in every tenant.
+func addDefaultPositiveCacheKey(userKeys config.StringSet, cfg config.File, prefix string, accountName string) {
+	for _, account := range backend.TenantScopedAccounts(cfg, []string{accountName}) {
+		userKeys.Set(backend.PositivePasswordCacheKey(prefix, definitions.DefaultPositiveCacheName, account))
+	}
 }
 
 // addPasswordHistoryKeys adds account-scoped and IP-scoped password-history set keys for one scoped address.
@@ -1815,7 +1817,7 @@ func prepareRedisUserKeys(ctx context.Context, deps restAdminDeps, guid string, 
 	userKeys := config.NewStringSet()
 	prefix := cfg.GetServer().GetRedis().GetPrefix()
 
-	addDefaultPositiveCacheKey(userKeys, prefix, accountName)
+	addDefaultPositiveCacheKey(userKeys, cfg, prefix, accountName)
 
 	for _, ip := range ips {
 		addIPScopedUserKeys(userKeys, cfg, prefix, accountName, ip, loginIdentities)

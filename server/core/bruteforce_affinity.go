@@ -32,7 +32,7 @@ func (a *AuthState) bruteForceAffinity() *bruteforce.Affinity {
 // bruteForceAffinityLogin identifies the typed login of this request for affinity lookups.
 func (a *AuthState) bruteForceAffinityLogin() bruteforce.AffinityLogin {
 	return bruteforce.AffinityLogin{
-		Username: a.Request.Username, Protocol: a.Request.Protocol.Get(), OIDCCID: a.Request.OIDCCID,
+		Username: a.Request.Username, Protocol: a.Request.Protocol.Get(), OIDCCID: a.accountMappingScope(),
 	}
 }
 

@@ -131,7 +131,7 @@ func (auth *AuthState) readPositivePasswordCache(tr monittrace.Tracer, cacheName
 
 	ppc := &bktype.PositivePasswordCache{}
 
-	isRedisErr, err := backend.LoadCacheFromRedisWithSF(auth.Ctx(), auth.Cfg(), auth.Logger(), auth.deps.Redis, auth.positivePasswordCacheKey(cacheName, accountName), ppc)
+	isRedisErr, err := backend.LoadCacheFromRedisWithSF(auth.Ctx(), auth.Cfg(), auth.Logger(), auth.deps.Redis, auth.PositivePasswordCacheKey(cacheName, accountName), ppc)
 	if err != nil {
 		csp.RecordError(err)
 
@@ -156,9 +156,10 @@ func (auth *AuthState) readPositivePasswordCache(tr monittrace.Tracer, cacheName
 	return ppc, true, authenticated, nil
 }
 
-// positivePasswordCacheKey builds the Redis key for a positive password cache entry.
-func (auth *AuthState) positivePasswordCacheKey(cacheName string, accountName string) string {
-	return backend.PositivePasswordCacheKey(auth.cfg().GetServer().GetRedis().GetPrefix(), cacheName, accountName)
+// PositivePasswordCacheKey builds the Redis key for a positive password cache entry. Named tenants qualify the
+// account, so equal account names of different tenants never share a cached verdict.
+func (auth *AuthState) PositivePasswordCacheKey(cacheName string, accountName string) string {
+	return backend.PositivePasswordCacheKey(auth.cfg().GetServer().GetRedis().GetPrefix(), cacheName, auth.tenantAccount(accountName))
 }
 
 // applyPositivePasswordCacheResult copies cached user data into the PassDB result.

@@ -52,7 +52,7 @@ func (DefaultCacheService) OnSuccess(auth *core.AuthState, accountName string) e
 
 	ppc := auth.CreatePositivePasswordCache()
 
-	key := positiveCacheUserKey(auth, cacheName, accountName)
+	key := auth.PositivePasswordCacheKey(cacheName, accountName)
 
 	// Write hash with TTL
 	backend.SaveUserDataToRedis(auth.Ctx(), auth.Cfg(), auth.Logger(), auth.Redis(), auth.Runtime.GUID, key, auth.Cfg().GetServer().GetRedis().GetPosCacheTTL(), ppc)
@@ -98,7 +98,7 @@ func (DefaultCacheService) Purge(auth *core.AuthState, username string) {
 
 // cacheBackendEnabled reports whether the cache backend participates in auth.
 func cacheBackendEnabled(auth *core.AuthState) bool {
-	for _, backendType := range auth.Cfg().GetServer().GetBackends() {
+	for _, backendType := range auth.EffectiveBackends() {
 		if backendType.Get() == definitions.BackendCache {
 			return true
 		}
@@ -125,11 +125,6 @@ func cachePurgeNames(auth *core.AuthState, username string, protocols []string) 
 // positiveCacheUserKeys builds all positive cache keys to purge.
 func positiveCacheUserKeys(auth *core.AuthState, namesToPurge config.StringSet, protocols []string) config.StringSet {
 	return backend.PositiveCacheKeys(auth.Cfg(), auth.Channel(), auth.Cfg().GetServer().GetRedis().GetPrefix(), protocols, (&namesToPurge).GetStringSlice())
-}
-
-// positiveCacheUserKey builds one Redis positive-cache key.
-func positiveCacheUserKey(auth *core.AuthState, cacheName string, name string) string {
-	return backend.PositivePasswordCacheKey(auth.Cfg().GetServer().GetRedis().GetPrefix(), cacheName, name)
 }
 
 // deletePositiveCacheUserKeys deletes the selected positive-cache keys best-effort.

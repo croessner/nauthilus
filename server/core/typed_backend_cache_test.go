@@ -61,7 +61,7 @@ func TestTypedPasswordCacheRejectsForeignEvidence(t *testing.T) {
 			}
 
 			mock.Regexp().ExpectHGet(".*", ".*").SetVal(auth.Request.Username)
-			mock.ExpectHGetAll(auth.positivePasswordCacheKey("__default__", auth.Request.Username)).SetVal(map[string]string{"backend": fmt.Sprint(int(tc.family)), "backend_name": tc.instance, "password": digest, "account_field": "uid", "attributes": `{"uid":["alice"]}`})
+			mock.ExpectHGetAll(auth.PositivePasswordCacheKey("__default__", auth.Request.Username)).SetVal(map[string]string{"backend": fmt.Sprint(int(tc.family)), "backend_name": tc.instance, "password": digest, "account_field": "uid", "attributes": `{"uid":["alice"]}`})
 
 			result, err := plan.passDBs[0].fn(auth)
 			if err != nil {
@@ -103,7 +103,7 @@ func TestTypedBackendCacheHitSettlesHostCredential(t *testing.T) {
 				mock.Regexp().ExpectHGet(".*", ".*").SetVal(auth.Request.Username)
 			}
 
-			mock.ExpectHGetAll(auth.positivePasswordCacheKey("__default__", auth.Request.Username)).SetVal(map[string]string{"backend": fmt.Sprint(int(tc.family)), "backend_name": definitions.DefaultBackendName, "password": preparedCredentialDigest(auth), "account_field": "uid", "attributes": `{"uid":["alice"]}`})
+			mock.ExpectHGetAll(auth.PositivePasswordCacheKey("__default__", auth.Request.Username)).SetVal(map[string]string{"backend": fmt.Sprint(int(tc.family)), "backend_name": definitions.DefaultBackendName, "password": preparedCredentialDigest(auth), "account_field": "uid", "attributes": `{"uid":["alice"]}`})
 
 			if _, err := h.execution.prepareTypedBackendProvider(tc.provider); err != nil {
 				t.Fatal(err)

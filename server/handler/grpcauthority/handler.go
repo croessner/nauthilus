@@ -143,7 +143,11 @@ func (h *Handler) Authenticate(ctx context.Context, request *authv1.AuthRequest)
 
 	dto := authmapper.AuthRequestToDTO(request)
 	input := newGRPCBackchannelAuthInput(core.AuthModeAuthenticate, dto)
-	ctx, input = authInputWithGRPCTransport(ctx, input, authv1.AuthService_Authenticate_FullMethodName)
+
+	ctx, input, err := authInputWithGRPCTransport(ctx, h.responseCfg, input, authv1.AuthService_Authenticate_FullMethodName)
+	if err != nil {
+		return nil, err
+	}
 	dto.Password = ""
 
 	if request != nil {
@@ -180,7 +184,11 @@ func (h *Handler) LookupIdentity(
 
 	dto := authmapper.LookupIdentityRequestToDTO(request)
 	input := newGRPCBackchannelAuthInput(core.AuthModeLookupIdentity, dto)
-	ctx, input = authInputWithGRPCTransport(ctx, input, authv1.AuthService_LookupIdentity_FullMethodName)
+
+	ctx, input, err := authInputWithGRPCTransport(ctx, h.responseCfg, input, authv1.AuthService_LookupIdentity_FullMethodName)
+	if err != nil {
+		return nil, err
+	}
 
 	outcome, err := h.service.LookupIdentity(ctx, input)
 
@@ -212,7 +220,11 @@ func (h *Handler) ListAccounts(
 
 	dto := authmapper.ListAccountsRequestToDTO(request)
 	input := newGRPCBackchannelAuthInput(core.AuthModeListAccounts, dto)
-	ctx, input = authInputWithGRPCTransport(ctx, input, authv1.AuthService_ListAccounts_FullMethodName)
+
+	ctx, input, err := authInputWithGRPCTransport(ctx, h.responseCfg, input, authv1.AuthService_ListAccounts_FullMethodName)
+	if err != nil {
+		return nil, err
+	}
 
 	outcome, err := h.service.ListAccounts(ctx, input)
 
@@ -435,14 +447,24 @@ func acceptLanguageMetadata(ctx context.Context) string {
 	return strings.Join(values, ",")
 }
 
-// authInputWithGRPCTransport attaches cloned request metadata and server-observed transport evidence.
+// authInputWithGRPCTransport attaches the resolved tenant, cloned request metadata and server-observed transport
+// evidence. An unknown or ambiguous tenant fails closed with InvalidArgument.
 func authInputWithGRPCTransport(
 	ctx context.Context,
+	cfg config.File,
 	input core.AuthInput,
 	fullMethod string,
-) (context.Context, core.AuthInput) {
-	md, ok := metadata.FromIncomingContext(ctx)
-	if ok && len(md) > 0 {
+) (context.Context, core.AuthInput, error) {
+	md, _ := metadata.FromIncomingContext(ctx)
+
+	tenant, err := resolveGRPCTenant(cfg, md)
+	if err != nil {
+		return ctx, core.AuthInput{}, err
+	}
+
+	input.Context.Tenant = tenant
+
+	if len(md) > 0 {
 		input.Context.RequestMetadata = cloneIncomingMetadata(md)
 	}
 
@@ -457,7 +479,28 @@ func authInputWithGRPCTransport(
 		Protected:    evidence.Protected(),
 	}
 
-	return core.ContextWithGRPCMethod(ctx, fullMethod), input
+	return core.ContextWithGRPCMethod(ctx, fullMethod), input, nil
+}
+
+// resolveGRPCTenant returns the tenant named by the authority call metadata, or the default tenant without one. The
+// caller is authenticated, so the metadata is trusted, but it must name exactly one configured tenant.
+func resolveGRPCTenant(cfg config.File, md metadata.MD) (string, error) {
+	values := md.Get(definitions.GRPCMetadataTenant)
+	if len(values) > 1 {
+		return "", status.Error(codes.InvalidArgument, "ambiguous tenant metadata")
+	}
+
+	name := ""
+	if len(values) == 1 {
+		name = values[0]
+	}
+
+	tenant, ok := config.ResolveTenant(cfg, name)
+	if !ok {
+		return "", status.Errorf(codes.InvalidArgument, "unknown tenant %q", name)
+	}
+
+	return tenant.Name(), nil
 }
 
 // newGRPCBackchannelAuthInput maps trusted authority operations to the explicit backchannel entry profile.
@@ -472,6 +515,10 @@ func newGRPCBackchannelAuthInput(mode core.AuthMode, request authdto.Request) co
 func cloneIncomingMetadata(md metadata.MD) map[string][]string {
 	values := make(map[string][]string, len(md))
 	for key, entries := range md {
+		if key == definitions.GRPCMetadataTenant {
+			continue
+		}
+
 		values[key] = append([]string(nil), entries...)
 	}
 

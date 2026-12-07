@@ -2146,6 +2146,7 @@ func (f *FileSettings) setDefaultHeaders() error {
 		"X-Client-ID":             &f.Server.DefaultHTTPRequestHeader.ClientID,
 		"X-External-Session-ID":   &f.Server.DefaultHTTPRequestHeader.ExternalSessionID,
 		"X-OIDC-CID":              &f.Server.DefaultHTTPRequestHeader.OIDCCID,
+		"X-Nauthilus-Tenant":      &f.Server.DefaultHTTPRequestHeader.Tenant,
 
 		"X-SSL":                   &f.Server.DefaultHTTPRequestHeader.SSL,
 		"X-SSL-Session-ID":        &f.Server.DefaultHTTPRequestHeader.SSLSessionID,

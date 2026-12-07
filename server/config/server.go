@@ -3019,6 +3019,7 @@ type DefaultHTTPRequestHeader struct {
 	SSLSerial          string `mapstructure:"ssl_serial" validate:"omitempty,printascii,excludesall= "`
 	SSLFingerprint     string `mapstructure:"ssl_fingerprint" validate:"omitempty,printascii,excludesall= "`
 	OIDCCID            string `mapstructure:"oidc_cid" validate:"omitempty,printascii,excludesall= "`
+	Tenant             string `mapstructure:"tenant" validate:"omitempty,printascii,excludesall= "`
 }
 
 // GetUsername retrieves the username value from the DefaultHTTPRequestHeader struct.
@@ -3319,6 +3320,15 @@ func (d *DefaultHTTPRequestHeader) GetOIDCCID() string {
 	}
 
 	return d.OIDCCID
+}
+
+// GetTenant returns the request header that selects the tenant of an auth request on an auth listener.
+func (d *DefaultHTTPRequestHeader) GetTenant() string {
+	if d == nil {
+		return ""
+	}
+
+	return d.Tenant
 }
 
 // Compression represents the configuration for HTTP response compression.

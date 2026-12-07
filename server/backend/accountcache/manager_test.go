@@ -121,3 +121,30 @@ func TestAccountMappingFieldUsernameRejectsForeignShapes(t *testing.T) {
 		assert.False(t, ok, field)
 	}
 }
+
+// TestTenantScopedAccountMappingFields pins both field forms: the default tenant keeps the legacy field, a named
+// tenant qualifies the operator-controlled tail, and the client-chosen username still parses from either.
+func TestTenantScopedAccountMappingFields(t *testing.T) {
+	tests := []struct {
+		name      string
+		tenant    string
+		wantField string
+	}{
+		{name: "empty tenant", tenant: "", wantField: "alice|imap|client"},
+		{name: "default tenant", tenant: "default", wantField: "alice|imap|client"},
+		{name: "named tenant", tenant: "acme", wantField: "alice|imap|acme\x1fclient"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			field := GetAccountMappingField("alice", "imap", TenantScoped(test.tenant, "client"))
+			if field != test.wantField {
+				t.Fatalf("field = %q, want %q", field, test.wantField)
+			}
+
+			if owner, ok := AccountMappingFieldUsername(field); !ok || owner != "alice" {
+				t.Fatalf("AccountMappingFieldUsername(%q) = %q, %t, want alice", field, owner, ok)
+			}
+		})
+	}
+}

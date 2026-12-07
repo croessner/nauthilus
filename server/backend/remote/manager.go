@@ -705,10 +705,12 @@ func (m *Manager) purgeWebAuthnCache(auth *core.AuthState) {
 	}
 }
 
+// requestContext returns the context of one authority call: the request context with the edge's resolved tenant
+// and the configured timeout.
 func (m *Manager) requestContext(auth *core.AuthState) (context.Context, context.CancelFunc) {
 	ctx := context.Background()
 	if auth != nil {
-		ctx = auth.Ctx()
+		ctx = authorityclient.WithTenant(auth.Ctx(), auth.TenantName())
 	}
 
 	if m != nil && m.cfg != nil && m.cfg.GetTimeout() > 0 {

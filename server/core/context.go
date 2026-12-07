@@ -95,6 +95,9 @@ type AuthContext struct {
 
 	OIDCCID      string
 	SAMLEntityID string
+
+	// Tenant is the tenant resolved by the transport adapter. It is never read from replayed request metadata.
+	Tenant string
 }
 
 // AuthTransportContext carries server-observed transport metadata without a Gin dependency.
@@ -253,6 +256,11 @@ func WithSSLFingerprint(v string) AuthContextOption {
 	return func(c *AuthContext) { c.SSLFingerprint = v }
 }
 
+// WithTenant stores the tenant resolved by the transport adapter.
+func WithTenant(v string) AuthContextOption {
+	return func(c *AuthContext) { c.Tenant = v }
+}
+
 // WithOIDCCID provides the exported WithOIDCCID function.
 func WithOIDCCID(v string) AuthContextOption {
 	return func(c *AuthContext) { c.OIDCCID = v }
@@ -273,8 +281,9 @@ func WithRequestMetadata(values map[string][]string) AuthContextOption {
 	return func(c *AuthContext) { c.RequestMetadata = cloneRequestMetadata(values) }
 }
 
-// SanitizeHTTPMetadata returns detached lowercase request headers without credential-bearing values.
-func SanitizeHTTPMetadata(headers http.Header, credentialHeaderNames ...string) map[string][]string {
+// SanitizeHTTPMetadata returns detached lowercase request headers without credential-bearing values and without the
+// headers the transport adapter already consumed into typed fields, such as the tenant header.
+func SanitizeHTTPMetadata(headers http.Header, blockedHeaderNames ...string) map[string][]string {
 	if headers == nil {
 		return nil
 	}
@@ -286,7 +295,7 @@ func SanitizeHTTPMetadata(headers http.Header, credentialHeaderNames ...string) 
 		"set-cookie":          {},
 	}
 
-	for _, name := range credentialHeaderNames {
+	for _, name := range blockedHeaderNames {
 		normalizedName := strings.ToLower(strings.TrimSpace(name))
 		if normalizedName != "" {
 			blocked[normalizedName] = struct{}{}

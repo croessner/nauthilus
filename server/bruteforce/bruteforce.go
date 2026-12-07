@@ -2690,7 +2690,7 @@ func (bm *bucketManagerImpl) buildRWPKeyAndHash() (allowKey string, passwordHash
 // login, otherwise the resolved account name. The user flush relies on this order to find the windows.
 func (bm *bucketManagerImpl) rwpIdentity() string {
 	if bm.username != "" {
-		return accountcache.GetAccountMappingField(bm.username, bm.protocol, bm.oidcCID)
+		return accountcache.GetAccountMappingField(bm.username, bm.protocol, accountcache.TenantScoped(bm.deps.Tenant, bm.oidcCID))
 	}
 
 	return bm.accountName
@@ -3343,6 +3343,8 @@ type BucketManagerDeps struct {
 	Logger     *slog.Logger
 	Redis      rediscli.Client
 	Tolerate   tolerate.Tolerate
+	// Tenant qualifies the account-mapping identity of RWP windows for named tenants.
+	Tenant string
 }
 
 // NewBucketManagerWithDeps creates a new BucketManager instance.

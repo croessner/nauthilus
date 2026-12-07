@@ -77,7 +77,8 @@ func ResetAffinityRecordThrottle() {
 type AffinityLogin struct {
 	Username string
 	Protocol string
-	OIDCCID  string
+	// OIDCCID is the operator-controlled mapping tail: the OIDC client ID, tenant-qualified for named tenants.
+	OIDCCID string
 }
 
 // identity returns the key segment of the known networks: the login on one protocol and OIDC client, or an empty
