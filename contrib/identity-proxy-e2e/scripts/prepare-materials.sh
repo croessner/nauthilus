@@ -9,12 +9,22 @@ KEY_DIR="${WORK_DIR}/keys"
 mkdir -p "${CERT_DIR}" "${KEY_DIR}"
 
 CERT_NAMES=(e2e-ca authority-server edge-http edge-client edge-saml)
+KEY_NAMES=(authority-oidc-signing edge-oidc-signing edge-tenant-b-oidc-signing edge-authority-client)
 CERT_MIN_VALIDITY_SECONDS=86400
+# Public hostname of the named tenant served by edge-a; the edge HTTP certificate must carry it.
+TENANT_B_HOST="tenant-b.example.test"
 
-# cached_certs_usable reports whether every generated certificate exists and
-# stays valid long enough for a full E2E run, so expired material is replaced.
+# cached_certs_usable reports whether every generated certificate and key exists, the edge HTTP certificate
+# names every public edge host, and every certificate stays valid long enough for a full E2E run, so expired or
+# outdated material is replaced.
 cached_certs_usable() {
   local name
+
+  for name in "${KEY_NAMES[@]}"; do
+    if [[ ! -f "${KEY_DIR}/${name}.key" ]]; then
+      return 1
+    fi
+  done
 
   for name in "${CERT_NAMES[@]}"; do
     if [[ ! -f "${CERT_DIR}/${name}.crt" ]]; then
@@ -26,6 +36,12 @@ cached_certs_usable() {
       return 1
     fi
   done
+
+  if ! openssl x509 -in "${CERT_DIR}/edge-http.crt" -noout -ext subjectAltName 2>/dev/null |
+    grep -q "DNS:${TENANT_B_HOST}"; then
+    echo "Generated certificate edge-http.crt does not name ${TENANT_B_HOST}; regenerating material."
+    return 1
+  fi
 }
 
 if [[ "${NAUTHILUS_E2E_FORCE:-}" != "1" ]] && cached_certs_usable; then
@@ -73,7 +89,7 @@ openssl x509 -req -in "${CERT_DIR}/authority-server.csr" \
   -extensions req_ext \
   -extfile "${WORK_DIR}/authority-server.openssl.cnf"
 
-cat >"${WORK_DIR}/edge-http.openssl.cnf" <<'EOF'
+cat >"${WORK_DIR}/edge-http.openssl.cnf" <<EOF
 [req]
 distinguished_name = dn
 prompt = no
@@ -88,7 +104,8 @@ extendedKeyUsage = serverAuth
 
 [alt_names]
 DNS.1 = split.example.test
-DNS.2 = localhost
+DNS.2 = ${TENANT_B_HOST}
+DNS.3 = localhost
 IP.1 = 127.0.0.1
 EOF
 
@@ -140,6 +157,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
 
 openssl genrsa -out "${KEY_DIR}/authority-oidc-signing.key" 2048
 openssl genrsa -out "${KEY_DIR}/edge-oidc-signing.key" 2048
+openssl genrsa -out "${KEY_DIR}/edge-tenant-b-oidc-signing.key" 2048
 openssl genrsa -out "${KEY_DIR}/edge-authority-client.key" 2048
 openssl rsa -in "${KEY_DIR}/edge-authority-client.key" \
   -pubout \

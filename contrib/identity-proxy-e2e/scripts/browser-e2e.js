@@ -6,7 +6,9 @@ require('./idp-redirect-test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
+const dns = require('node:dns');
 const fs = require('node:fs');
+const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
 
@@ -22,6 +24,12 @@ const edgeA = process.env.NAUTHILUS_E2E_EDGE_A || 'https://split.example.test:38
 const edgeB = process.env.NAUTHILUS_E2E_EDGE_B || 'https://split.example.test:38082';
 const edgeAAPI = process.env.NAUTHILUS_E2E_EDGE_A_API || 'https://127.0.0.1:38080';
 const edgeBAPI = process.env.NAUTHILUS_E2E_EDGE_B_API || 'https://127.0.0.1:38082';
+// The named tenant of edge-a shares the public listener with the default tenant and is selected by its host name.
+const tenantB = process.env.NAUTHILUS_E2E_TENANT_B || 'https://tenant-b.example.test:38080';
+// The internal listener of edge-a serves only metrics and health over plain HTTP.
+const edgeAInternal = process.env.NAUTHILUS_E2E_EDGE_A_INTERNAL || 'http://127.0.0.1:38084';
+// Host names the browser and the Node-side requests resolve to the loopback-published stack.
+const loopbackHosts = ['split.example.test', 'authority.example.test', 'tenant-b.example.test'];
 const callbackBindHost = process.env.NAUTHILUS_E2E_CALLBACK_BIND_HOST || '127.0.0.1';
 const callbackPublicHost = process.env.NAUTHILUS_E2E_CALLBACK_PUBLIC_HOST || 'split.example.test';
 const callbackPort = Number.parseInt(process.env.NAUTHILUS_E2E_CALLBACK_PORT || '39094', 10);
@@ -83,15 +91,22 @@ const deviceAttackerClient = {
   secret: 'split-e2e-device-attacker-secret',
 };
 
+const tenantBClient = {
+  id: 'tenant-b-browser',
+  secret: 'tenant-b-browser-secret',
+};
+
 async function main() {
   const browser = await chromium.launch({
     headless: process.env.NAUTHILUS_E2E_HEADED !== '1',
-    args: ['--host-resolver-rules=MAP split.example.test 127.0.0.1,MAP authority.example.test 127.0.0.1'],
+    args: [`--host-resolver-rules=${loopbackHosts.map((host) => `MAP ${host} 127.0.0.1`).join(',')}`],
   });
 
   try {
     await runAuthorizationCodeFlow(browser);
     await runNegativeIDPChecks(browser);
+    await runTenantIsolationChecks(browser);
+    await runListenerRoleChecks();
     await runSessionlessLogout(browser);
     await runDeviceCodeFlow(browser);
     await runRequiredMFADelayedResponseWrongPasswordWithoutEnrollment(browser);
@@ -2403,6 +2418,196 @@ async function runMultiEdgeWebAuthnContinuity(browser, webAuthnCredentials) {
   await context.close();
 }
 
+// runTenantIsolationChecks proves that the public edge-a listener serves the named tenant "tenant-b" by host name
+// with its own issuer, signing keys and clients, and that its tokens are worthless on the default tenant.
+async function runTenantIsolationChecks(browser) {
+  await assertDiscoveryIssuerPerHost();
+  await assertTenantClientIsolation();
+  await runTenantAuthorizationCodeFlow(browser);
+}
+
+// assertDiscoveryIssuerPerHost compares the discovery documents and signing keys of both tenants on one listener.
+async function assertDiscoveryIssuerPerHost() {
+  const defaultDiscovery = await fetchJSON(`${edgeAAPI}/.well-known/openid-configuration`);
+  const tenantDiscovery = await fetchJSON(`${tenantB}/.well-known/openid-configuration`);
+
+  assert.equal(defaultDiscovery.issuer, edgeA, 'unowned hosts must keep the default issuer');
+  assert.equal(tenantDiscovery.issuer, tenantB, 'the tenant-b host must announce the tenant-b issuer');
+  assert.ok(tenantDiscovery.token_endpoint.startsWith(tenantB), 'tenant-b endpoints must use the tenant-b host');
+
+  const defaultKeys = (await fetchJSON(defaultDiscovery.jwks_uri)).keys.map((key) => key.kid);
+  const tenantKeys = (await fetchJSON(tenantDiscovery.jwks_uri)).keys.map((key) => key.kid);
+
+  assert.ok(tenantKeys.includes('edge-tenant-b-rs256'), `tenant-b JWKS must carry its own key: ${tenantKeys}`);
+  assert.ok(!tenantKeys.some((kid) => defaultKeys.includes(kid)), 'tenant JWKS must not share keys with the default tenant');
+  console.log('ok tenant-discovery-issuer-per-host');
+}
+
+// assertTenantClientIsolation proves that OIDC clients are visible on the host of their own tenant only.
+async function assertTenantClientIsolation() {
+  await expectTextResponse(
+    buildAuthorizeURL(edgeAAPI, tenantBClient.id, defaultRedirectURI(), 'openid'),
+    400,
+    /Invalid client_id/,
+    'tenant-client-unknown-on-default-host',
+  );
+
+  await expectTextResponse(
+    buildAuthorizeURL(tenantB, browserClient.id, defaultRedirectURI(), 'openid'),
+    400,
+    /Invalid client_id/,
+    'tenant-default-client-unknown-on-tenant-host',
+  );
+}
+
+// runTenantAuthorizationCodeFlow logs in on the tenant-b host, checks the tenant issuer in the ID token and rejects
+// the tenant token at the introspection and userinfo endpoints of the default tenant.
+async function runTenantAuthorizationCodeFlow(browser) {
+  const context = await newBrowserContext(browser, tenantB);
+  const page = await context.newPage();
+  const callback = await withPageState(page, 'tenant-b authorization-code flow', async () =>
+    withCallbackServer('tenant-b authorization-code flow', async (redirectURI, callbackPromise) => {
+      await page.goto(buildAuthorizeURL(tenantB, tenantBClient.id, redirectURI, 'openid profile email'));
+      await submitPasswordLogin(page, username, password);
+
+      return callbackPromise;
+    }));
+
+  const token = await exchangeCode(tenantB, tenantBClient, callback.code, callback.redirectURI);
+  assert.equal(decodeJWTClaims(token.id_token).iss, tenantB, 'tenant-b ID token must carry the tenant-b issuer');
+
+  const userInfo = await hostAwareFetch(`${tenantB}/oidc/userinfo`, {
+    headers: {authorization: `Bearer ${token.access_token}`},
+  });
+  assert.equal(userInfo.status, 200, `tenant-b userinfo must accept its own token: ${await userInfo.text()}`);
+  console.log('ok tenant-authorization-code-issuer');
+
+  await expectIntrospectionInactive(token.access_token, 'tenant-token-inactive-on-default-introspection');
+  await expectJSONError(`${edgeAAPI}/oidc/userinfo`, {
+    headers: {authorization: `Bearer ${token.access_token}`},
+  }, 401, 'invalid_token', 'tenant-token-rejected-by-default-userinfo');
+  await context.close();
+}
+
+// runListenerRoleChecks proves the role split of the edge-a listeners and that edge-b keeps the legacy single
+// listener without tenants.
+async function runListenerRoleChecks() {
+  await expectStatus(`${edgeAInternal}/metrics`, 200, 'edge-a internal listener must serve metrics');
+  await expectStatus(`${edgeAAPI}/metrics`, 404, 'edge-a public listener must not serve metrics');
+  await expectStatus(`${edgeAInternal}/.well-known/openid-configuration`, 404, 'edge-a internal listener must not serve the IdP');
+  await expectStatus(`${edgeAInternal}/ping`, 200, 'edge-a internal listener must serve health');
+  console.log('ok listener-metrics-internal-only');
+
+  await expectStatus(`${edgeBAPI}/metrics`, 200, 'edge-b legacy listener must keep serving metrics');
+  const tenantHostOnEdgeB = new URL(edgeB);
+  tenantHostOnEdgeB.hostname = new URL(tenantB).hostname;
+  const edgeBDiscovery = await fetchJSON(new URL('/.well-known/openid-configuration', tenantHostOnEdgeB).toString());
+  assert.equal(edgeBDiscovery.issuer, edgeA, 'edge-b has no tenants and must serve every host with the default issuer');
+  await expectTextResponse(
+    buildAuthorizeURL(edgeBAPI, tenantBClient.id, defaultRedirectURI(), 'openid'),
+    400,
+    /Invalid client_id/,
+    'legacy-edge-tenant-client-unknown',
+  );
+  console.log('ok legacy-edge-single-listener-unchanged');
+}
+
+// expectStatus requests url and asserts the HTTP status.
+async function expectStatus(url, status, message) {
+  const response = await hostAwareFetch(url);
+  const text = await response.text();
+
+  assert.equal(response.status, status, `${message}: ${url} returned ${response.status}: ${text.slice(0, 200)}`);
+}
+
+// fetchJSON requests url, requires HTTP 200 and returns the parsed body.
+async function fetchJSON(url) {
+  const response = await hostAwareFetch(url);
+  const text = await response.text();
+
+  assert.equal(response.status, 200, `${url} returned ${response.status}: ${text.slice(0, 200)}`);
+
+  return JSON.parse(text);
+}
+
+// hostAwareFetch is fetch for Node-side requests. Requests to a loopback host name go through loopbackFetch, so they
+// reach the published stack with their public Host header; Node's fetch ignores an explicit Host header.
+function hostAwareFetch(url, init = {}) {
+  if (loopbackHosts.includes(new URL(url).hostname)) {
+    return loopbackFetch(url, init);
+  }
+
+  return fetch(url, init);
+}
+
+// loopbackFetch sends one request with the method, headers and body of a fetch init, resolves the loopback host
+// names to 127.0.0.1 and returns the subset of a fetch Response the helpers use. Like fetch, it follows redirects
+// and turns a 303, or a 301/302 after POST, into a body-less GET.
+async function loopbackFetch(url, init = {}, redirects = 0) {
+  const target = new URL(url);
+  const response = await loopbackRequest(target, init);
+  const location = response.headers.location;
+
+  if (!location || ![301, 302, 303, 307, 308].includes(response.status) || init.redirect === 'manual') {
+    return response;
+  }
+
+  assert.ok(redirects < 20, `${url} exceeded the redirect limit`);
+
+  const method = init.method || 'GET';
+  const switchToGET = response.status === 303 || ([301, 302].includes(response.status) && method === 'POST');
+  const next = switchToGET ? {...init, method: 'GET', body: undefined} : init;
+
+  return loopbackFetch(new URL(location, target).toString(), next, redirects + 1);
+}
+
+// loopbackRequest performs exactly one HTTP exchange for loopbackFetch.
+function loopbackRequest(target, init) {
+  const client = target.protocol === 'https:' ? https : http;
+  const body = init.body === undefined ? undefined : Buffer.from(String(init.body));
+  const headers = body === undefined ? {...init.headers} : {...init.headers, 'content-length': body.length};
+
+  return new Promise((resolve, reject) => {
+    const request = client.request(target, {
+      method: init.method || 'GET',
+      headers,
+      lookup: loopbackLookup,
+    }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({
+          ok: response.statusCode >= 200 && response.statusCode < 300,
+          status: response.statusCode,
+          headers: response.headers,
+          text: async () => text,
+          json: async () => JSON.parse(text),
+        });
+      });
+      response.on('error', reject);
+    });
+
+    request.on('error', reject);
+    request.end(body);
+  });
+}
+
+// loopbackLookup resolves the loopback host names to 127.0.0.1 and every other name through the system resolver.
+function loopbackLookup(hostname, options, callback) {
+  if (!loopbackHosts.includes(hostname)) {
+    dns.lookup(hostname, options, callback);
+    return;
+  }
+
+  if (options && options.all) {
+    callback(null, [{address: '127.0.0.1', family: 4}]);
+    return;
+  }
+
+  callback(null, '127.0.0.1', 4);
+}
+
 function newBrowserContext(browser, baseURL) {
   return browser.newContext({baseURL, ignoreHTTPSErrors: true});
 }
@@ -3199,7 +3404,7 @@ function duplicateTokenForm(duplicateKey) {
 }
 
 async function expectJSONBodyOAuthError(url, payload, status, error, okName) {
-  const response = await fetch(url, {
+  const response = await hostAwareFetch(url, {
     method: 'POST',
     headers: {'content-type': 'application/json'},
     body: JSON.stringify(payload),
@@ -3235,7 +3440,7 @@ async function postForm(url, fields, failOnError = true) {
 
 async function postFormResponse(url, fields, init = {}) {
   const body = fields instanceof URLSearchParams ? fields : new URLSearchParams(fields);
-  const response = await fetch(url, {
+  const response = await hostAwareFetch(url, {
     ...init,
     method: 'POST',
     headers: {
@@ -3267,7 +3472,7 @@ async function expectFormError(url, fields, status, error, okName, init = {}) {
 }
 
 async function expectJSONError(url, init, status, error, okName) {
-  const response = await fetch(url, init);
+  const response = await hostAwareFetch(url, init);
   const text = await response.text();
   const payload = JSON.parse(text);
 
@@ -3277,7 +3482,7 @@ async function expectJSONError(url, init, status, error, okName) {
 }
 
 async function expectTextResponse(url, status, pattern, okName) {
-  const response = await fetch(url);
+  const response = await hostAwareFetch(url);
   const text = await response.text();
 
   assert.equal(response.status, status, `${okName} returned unexpected HTTP status: ${text}`);

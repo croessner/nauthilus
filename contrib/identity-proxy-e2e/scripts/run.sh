@@ -262,7 +262,8 @@ wait_for_http() {
   return 1
 }
 
-# Print every host port the run binds: the ports published by the Compose file and the browser callback port.
+# Print every host port the run binds: the ports published by the Compose file, including the internal listener
+# 38084 of edge-a, and the browser callback port.
 e2e_host_ports() {
   "${COMPOSE[@]}" config | awk '$1 == "published:" { gsub(/"/, "", $2); print $2 }'
   echo "${NAUTHILUS_E2E_CALLBACK_PORT:-39094}"
@@ -305,6 +306,7 @@ up() {
   build_image
   "${COMPOSE[@]}" up -d authority edge-a edge-b
   wait_for_http "https://127.0.0.1:38080/ping" "edge-a"
+  wait_for_http "http://127.0.0.1:38084/ping" "edge-a internal listener"
   wait_for_http "https://127.0.0.1:38082/ping" "edge-b"
   wait_for_http "http://127.0.0.1:38081/ping" "authority"
   "${COMPOSE[@]}" up -d prometheus

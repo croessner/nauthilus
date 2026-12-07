@@ -28,6 +28,10 @@ The profile is intentionally local and repeatable. It uses Docker Compose, gener
   both edges, so the cluster-wide, window-bound view covers every instance as a separate source.
 - SAML SSO and SP-initiated SLO work through a local test SP by default.
 - SAML live negative checks reject malformed SSO input and bad SLO payload shape.
+- `edge-a` runs named HTTP listeners with route-group roles, and `edge-b` keeps the legacy single listener in the
+  same run against the same edge Redis (see [Listeners And Tenants](#listeners-and-tenants)).
+- One `edge-a` listener serves a second, named tenant by host name: its issuer, signing key, clients and tokens stay
+  isolated from the default tenant, and its auth requests reach the authority with the tenant name.
 
 ## Topology
 
@@ -177,14 +181,45 @@ sequenceDiagram
 |-------------------|----------------------------------------------------------|--------------------------------------|------------------------------------|
 | `authority`       | local backend owner, gRPC authority, caller-token issuer | `127.0.0.1:38081`, `127.0.0.1:39444` | `authority-data`, `authority-grpc` |
 | `authority-redis` | authority-owned state                                    | none                                 | `authority-data`                   |
-| `edge-a`          | public edge IdP instance                                 | `127.0.0.1:38080`                    | `edge-data`, `authority-grpc`      |
+| `edge-a`          | public edge IdP instance; internal metrics listener      | `127.0.0.1:38080`, `127.0.0.1:38084` | `edge-data`, `authority-grpc`      |
 | `edge-b`          | second edge for continuity checks                        | `127.0.0.1:38082`                    | `edge-data`, `authority-grpc`      |
 | `edge-redis`      | edge-owned flow/session/token-cache state                | none                                 | `edge-data`                        |
 | `prometheus`      | disposable metrics store scraping all three instances    | `127.0.0.1:39090`                    | `edge-data`, `authority-grpc`      |
 
-The browser smoke maps `split.example.test` and `authority.example.test` to `127.0.0.1` with Chromium host resolver rules. The WebAuthn RP ID is `split.example.test`, and the checked origins are `https://split.example.test:38080` and `https://split.example.test:38082`.
+The browser smoke maps `split.example.test`, `tenant-b.example.test` and `authority.example.test` to `127.0.0.1` with Chromium host resolver rules; its Node-side requests to these names connect to `127.0.0.1` and keep the public `Host` header. The WebAuthn RP ID of the default tenant is `split.example.test`, and the checked origins are `https://split.example.test:38080` and `https://split.example.test:38082`.
 
-The stack uses the 38080-38083 and 39094-39444 block so it does not collide with local development stacks that commonly publish 18080-style ports. Host and container ports are identical because the issuer, origins, and SAML URLs carry the port. Before `up` starts any container, `run.sh` checks every published Compose port and the browser callback port and stops with the port and the owning container when anything other than this stack already listens there.
+The stack uses the 38080-38084 and 39094-39444 block so it does not collide with local development stacks that commonly publish 18080-style ports. Host and container ports are identical because the issuer, origins, and SAML URLs carry the port. Before `up` starts any container, `run.sh` checks every published Compose port and the browser callback port and stops with the port and the owning container when anything other than this stack already listens there.
+
+## Listeners And Tenants
+
+`config/edge-a.yml` replaces the top-level `runtime.servers.http.address` and `tls` with named listeners:
+
+| Listener   | Address         | TLS            | Roles                            |
+|------------|-----------------|----------------|----------------------------------|
+| `public`   | `0.0.0.0:38080` | edge HTTP cert | `idp`, `auth`, `health`, `pprof` |
+| `internal` | `0.0.0.0:38084` | none           | `metrics`, `health`              |
+
+The public listener keeps every browser, auth API, support API and PGO capture path on port 38080; `/metrics` answers
+there with 404. Prometheus scrapes `edge-a:38084` on the Compose network, and `run.sh up` waits for
+`http://127.0.0.1:38084/ping`. `config/edge-b.yml` keeps the legacy form (top-level address and TLS, implicit
+`default` listener with every role) and proves backward compatibility in the same run.
+
+`edge-a` also configures the named tenant `tenant-b`:
+
+- domain `tenant-b.example.test`, which the edge HTTP certificate carries as a SAN;
+- OIDC issuer `https://tenant-b.example.test:38080` with its own signing key
+  (`.work/keys/edge-tenant-b-oidc-signing.key`) and the only tenant client `tenant-b-browser`;
+- its own WebAuthn relying party (`rp_id: tenant-b.example.test`) and TOTP issuer;
+- backend order `[remote]`; its IdP state lives below the edge Redis prefix `edge:tenant:tenant-b:`.
+
+Hosts that no tenant owns, such as `127.0.0.1` of the host API calls and `split.example.test`, keep reaching the
+default tenant (`tenancy.strict_hosts: false`). The edge forwards the tenant of each remote auth request to the
+authority, which refuses unknown tenants; `config/authority.yml` therefore carries `tenant-b` as well, with backend
+order `[test]` and the `tenant-b-browser` client. The authority serves no browser IdP for the tenant, so tenant OIDC
+stays disabled there and the WebAuthn relying party is set explicitly.
+
+The profile check loads `authority.yml`, `edge-a.yml` and `edge-b.yml` through the server's config preparation with
+generated throwaway material, so listener, tenant and identity validation errors fail before a Compose run.
 
 ## Files
 
@@ -192,12 +227,14 @@ The stack uses the 38080-38083 and 39094-39444 block so it does not collide with
 |--------------------------------|----------------------------------------------------------------------------------------------------------------------|
 | `docker-compose.yml`           | Defines the authority, two edges, two Redis instances, and Docker networks.                                          |
 | `config/authority.yml`         | Authority profile with local `test` backend, gRPC authority listener, OIDC caller-token client, authority Redis.     |
-| `config/edge-a.yml`            | First edge profile with remote-only backend, shared edge Redis, HTTPS IdP.                                           |
-| `config/edge-b.yml`            | Second edge profile for continuity checks.                                                                           |
-| `config/prometheus.yml`        | Disposable Prometheus scrape profile: one job `nauthilus` over the authority and both edges, one-second interval.    |
+| `config/edge-a.yml`            | First edge profile with remote-only backend, shared edge Redis, named listeners and the named tenant `tenant-b`.     |
+| `config/edge-b.yml`            | Second edge profile for continuity checks; keeps the legacy single listener without tenants.                         |
+| `config/prometheus.yml`        | Disposable Prometheus scrape profile: one job `nauthilus` over the authority, the edge-a internal listener and edge-b. |
 | `scripts/check-diagnostics.py` | Asserts the shape of the operational diagnostics answer: separate runtime and Prometheus sources, per-instance findings. |
 | `cmd/smoke/main.go`            | Go smoke client for direct gRPC checks, negative checks, idempotency, and post-browser WebAuthn sign-count readback. |
-| `scripts/browser-e2e.js`       | Playwright browser smoke for OIDC, device code, TOTP, recovery codes, WebAuthn, and multi-edge continuity.           |
+| `scripts/browser-e2e.js`       | Playwright browser smoke for OIDC, device code, TOTP, recovery codes, WebAuthn, multi-edge continuity, tenants and listener roles. |
+| `profile_test.go`              | Static profile assertions, including the listener and tenant topology.                                               |
+| `config_load_test.go`          | Loads the three Nauthilus profiles through the server config preparation with generated throwaway material.          |
 | `scripts/prepare-materials.sh` | Generates local CA, certificates, and signing keys into `.work/`.                                                    |
 | `scripts/run.sh`               | Operator command wrapper for preparing, starting, checking, smoking, and tearing down the stack.                     |
 | `profile_test.go`              | Fast structural tests for profile invariants.                                                                        |
@@ -551,6 +588,15 @@ ok authority-webauthn-sign-count
 | `oidc-webauthn-sign-count-rollback`                   | Browser MFA negative          | A stale or cloned authenticator presents an older signature counter than the authority has stored.                                                            | The credential is rejected fail-closed.                                                                                                                                               |
 | `oidc-recovery-code-reuse-rejected`                   | Browser MFA negative          | A consumed recovery code is replayed as a second factor.                                                                                                      | A consumed recovery code cannot be used a second time.                                                                                                                                |
 | `oidc-master-user-recovery-code-reuse-rejected`       | Browser MFA negative          | A consumed Master-User recovery code is replayed as a second factor for a formatted login.                                                                    | A consumed Master-User recovery code cannot be used a second time.                                                                                                                    |
+| `tenant-discovery-issuer-per-host`                    | Browser tenancy               | A tenant view could miss an issuer or key getter and leak default-tenant metadata to a tenant host.                                                            | Discovery on `127.0.0.1` announces the default issuer, discovery on `tenant-b.example.test` the tenant issuer, and both JWKS sets are disjoint.                                       |
+| `tenant-client-unknown-on-default-host`               | Browser tenancy negative      | A tenant client is used on the default tenant host.                                                                                                           | The authorize endpoint rejects `tenant-b-browser` on the default host with `Invalid client_id`.                                                                                     |
+| `tenant-default-client-unknown-on-tenant-host`        | Browser tenancy negative      | A default-tenant client is used on the tenant host.                                                                                                           | The authorize endpoint rejects `split-e2e-browser` on `tenant-b.example.test` with `Invalid client_id`.                                                                              |
+| `tenant-authorization-code-issuer`                    | Browser tenancy               | Positive baseline for a code flow on the tenant host through the remote backend with the forwarded tenant.                                                    | The ID token carries the tenant-b issuer and the tenant userinfo endpoint accepts the tenant access token.                                                                           |
+| `tenant-token-inactive-on-default-introspection`      | Browser tenancy negative      | A tenant access token is presented to the default tenant.                                                                                                     | Introspection on the default host reports the tenant token as inactive.                                                                                                              |
+| `tenant-token-rejected-by-default-userinfo`           | Browser tenancy negative      | A tenant access token is presented to the default tenant userinfo endpoint.                                                                                   | Userinfo on the default host rejects the tenant token with `invalid_token`.                                                                                                          |
+| `listener-metrics-internal-only`                      | Listener roles                | Metrics or IdP routes leak onto a listener that does not carry their role.                                                                                    | `edge-a` serves `/metrics` and `/ping` on the internal listener only, answers `/metrics` on the public listener with 404, and serves no IdP routes internally.                       |
+| `legacy-edge-tenant-client-unknown`                   | Legacy compatibility          | A configuration without tenants picks up tenant clients from a shared Redis.                                                                                  | `edge-b` rejects `tenant-b-browser` with `Invalid client_id`.                                                                                                                        |
+| `legacy-edge-single-listener-unchanged`               | Legacy compatibility          | The listener and tenant changes alter a configuration without `listeners` or `tenants`.                                                                       | `edge-b` keeps metrics on its single listener and serves every host, including `tenant-b.example.test`, with the default issuer.                                                     |
 | `multi-edge-oidc-continuity`                          | Browser continuity            | Positive baseline that shared edge state supports failover/continuation across edges.                                                                         | A flow started on `edge-a` can complete on `edge-b` through shared edge state.                                                                                                        |
 | `multi-edge-webauthn-continuity`                      | Browser continuity            | Positive baseline that WebAuthn challenge state survives edge switching.                                                                                      | A WebAuthn MFA flow can start on `edge-a`, continue on `edge-b`, and still complete.                                                                                                  |
 | `oidc-heavy-webauthn-login-both-edges`                | Browser continuity            | A deliberately cookie-heavy OIDC login starts on edge-a and completes its WebAuthn ceremony on edge-b.                                                        | The OIDC callback succeeds while both edges consume the dedicated ceremony-reference cookie contract.                                                                                |
@@ -590,6 +636,8 @@ The browser smoke covers live malformed SSO and SLO payload-shape attacks. The G
 | `NAUTHILUS_E2E_EDGE_A`               | `https://split.example.test:38080` | Public browser URL for `edge-a`.                                               |
 | `NAUTHILUS_E2E_EDGE_B`               | `https://split.example.test:38082` | Public browser URL for `edge-b`.                                               |
 | `NAUTHILUS_E2E_EDGE_A_API`           | `https://127.0.0.1:38080`          | Host API URL for token/device endpoints when browser DNS names are not needed. |
+| `NAUTHILUS_E2E_EDGE_A_INTERNAL`      | `http://127.0.0.1:38084`           | Internal metrics and health listener of `edge-a`.                              |
+| `NAUTHILUS_E2E_TENANT_B`             | `https://tenant-b.example.test:38080` | Public browser URL of the named tenant `tenant-b` on `edge-a`.              |
 | `NAUTHILUS_E2E_CALLBACK_BIND_HOST`   | `127.0.0.1`                        | Local bind address for the OIDC callback server used by the browser smoke.     |
 | `NAUTHILUS_E2E_CALLBACK_PUBLIC_HOST` | `split.example.test`               | Hostname used in the OIDC redirect URI.                                        |
 | `NAUTHILUS_E2E_CALLBACK_PORT`        | `39094`                            | Local callback HTTPS port.                                                     |
@@ -612,9 +660,10 @@ The browser smoke covers live malformed SSO and SLO payload-shape attacks. The G
 
 - local CA certificate and key;
 - authority gRPC server certificate;
-- edge HTTPS certificate;
+- edge HTTPS certificate for `split.example.test` and `tenant-b.example.test`;
 - edge mTLS client certificate;
 - authority OIDC signing key;
+- edge OIDC signing keys of the default tenant and of `tenant-b`;
 - edge service-principal private/public key pair.
 
 `.work/` is ignored and should not be committed. The checked-in config files contain demo-only local secrets for repeatability; do not reuse them in a real deployment.
@@ -641,7 +690,8 @@ npm --prefix contrib/identity-proxy-e2e install
 npx --prefix contrib/identity-proxy-e2e playwright install chromium
 ```
 
-If the stack reused stale key material, regenerate it:
+`prepare` also regenerates cached material that lacks a current key file or the `tenant-b.example.test` SAN. If the
+stack reused stale key material anyway, regenerate it:
 
 ```sh
 NAUTHILUS_E2E_FORCE=1 contrib/identity-proxy-e2e/scripts/run.sh prepare

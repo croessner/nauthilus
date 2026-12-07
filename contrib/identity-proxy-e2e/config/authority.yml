@@ -175,3 +175,36 @@ identity:
           - nauthilus:webauthn_read
           - nauthilus:webauthn_write
           - nauthilus:attribute_read
+
+# Edge-a forwards the auth requests of its named tenant "tenant-b" with the tenant name, and the authority refuses
+# tenants it does not know. The authority therefore carries the same tenant: its backend order and the OIDC client
+# that the edge requests reference. The authority serves no browser IdP for the tenant, so tenant OIDC stays off;
+# the relying party is explicit because every named tenant gets its own WebAuthn relying party at startup.
+tenants:
+  tenant-b:
+    domains:
+      - "tenant-b.example.test"
+    identity:
+      webauthn:
+        rp_display_name: "Nauthilus Tenant B E2E"
+        rp_id: "tenant-b.example.test"
+        rp_origins:
+          - "https://tenant-b.example.test:38080"
+        resident_key: "discouraged"
+        user_verification: "preferred"
+      oidc:
+        enabled: false
+        clients:
+          - name: "Tenant B Browser Client"
+            client_id: "tenant-b-browser"
+            redirect_uris:
+              - "https://split.example.test:39094/callback"
+            grant_types:
+              - authorization_code
+            scopes:
+              - openid
+              - profile
+              - email
+    auth:
+      backends:
+        order: [test]
