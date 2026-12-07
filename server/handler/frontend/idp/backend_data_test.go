@@ -525,8 +525,10 @@ func newBackendDataFrontendHandler(fixture *backendDataBaseFixture) *FrontendHan
 		AuthApplication: fixture.application,
 	}
 
+	// The portal of a frontend-enabled tenant always has a relying party; the stored test credential predates RP binding.
 	return &FrontendHandler{
-		deps: d,
+		deps:                         d,
+		webAuthnRelyingPartyResolver: func(*gin.Context) mfa.RelyingPartyScope { return "login.example.test" },
 	}
 }
 

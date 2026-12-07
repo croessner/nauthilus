@@ -64,3 +64,25 @@ func TestScopeBackendDataWebAuthnFollowsServingRelyingParty(t *testing.T) {
 		})
 	}
 }
+
+// TestScopeBackendDataWebAuthnWithoutRelyingParty keeps a tenant without WebAuthn from offering stored passkeys that
+// belong to other tenants or predate RP binding.
+func TestScopeBackendDataWebAuthnWithoutRelyingParty(t *testing.T) {
+	handler := &FrontendHandler{
+		webAuthnRelyingPartyResolver: func(*gin.Context) mfa.RelyingPartyScope { return mfa.NoRelyingParty },
+	}
+	data := &UserBackendData{
+		HaveWebAuthn: true,
+		WebAuthnUser: &backend.User{Credentials: []mfa.PersistentCredential{
+			{Credential: webauthn.Credential{ID: []byte("legacy")}},
+			{Credential: webauthn.Credential{ID: []byte("foreign")}, RPID: "login.example.test"},
+		}},
+	}
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+
+	handler.scopeBackendDataWebAuthn(ctx, data)
+
+	if data.HaveWebAuthn || len(data.WebAuthnUser.OwnedCredentials()) != 0 {
+		t.Fatalf("HaveWebAuthn = %v, owned = %d, want no usable passkey", data.HaveWebAuthn, len(data.WebAuthnUser.OwnedCredentials()))
+	}
+}

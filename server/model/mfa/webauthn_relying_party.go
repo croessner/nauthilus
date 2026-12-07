@@ -22,12 +22,17 @@ import "strings"
 // which stored credentials belong to the serving relying party.
 //
 // The zero value is an unscoped view that owns every credential. Credentials without a recorded RP ID were stored
-// before Nauthilus recorded it; every scope owns them, so existing passkeys keep working and stay manageable.
+// before Nauthilus recorded it; every relying party owns them, so existing passkeys keep working and stay manageable.
+// NoRelyingParty is the scope of a tenant without WebAuthn: it cannot use any passkey and owns none.
 type RelyingPartyScope string
+
+// NoRelyingParty scopes a request whose tenant has no WebAuthn relying party. The NUL byte never occurs in an RP ID,
+// which is a host name, so the value cannot collide with a configured relying party.
+const NoRelyingParty RelyingPartyScope = "\x00"
 
 // Owns reports whether credential belongs to the relying party of the scope.
 func (s RelyingPartyScope) Owns(credential *PersistentCredential) bool {
-	if credential == nil {
+	if credential == nil || s == NoRelyingParty {
 		return false
 	}
 
@@ -52,10 +57,21 @@ func (s RelyingPartyScope) Owned(credentials []PersistentCredential) []Persisten
 	return owned
 }
 
+// OwnsAny reports whether any of the credentials belongs to the relying party of the scope.
+func (s RelyingPartyScope) OwnsAny(credentials []PersistentCredential) bool {
+	for index := range credentials {
+		if s.Owns(&credentials[index]) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Bind records the relying party of the scope on a credential that has none yet. A credential that already names a
-// relying party keeps it.
+// relying party keeps it, and NoRelyingParty binds nothing.
 func (s RelyingPartyScope) Bind(credential PersistentCredential) PersistentCredential {
-	if credential.RPID == "" {
+	if credential.RPID == "" && s != NoRelyingParty {
 		credential.RPID = s.normalized()
 	}
 

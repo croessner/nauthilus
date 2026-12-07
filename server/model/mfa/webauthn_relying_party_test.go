@@ -83,6 +83,8 @@ func TestRelyingPartyScopeOwnership(t *testing.T) {
 		{name: "other relying party", scope: "login.acme.test", rpID: "login.example.test", want: false},
 		{name: "credential stored before RP binding", scope: "login.acme.test", rpID: "", want: true},
 		{name: "unscoped view owns everything", scope: "", rpID: "login.example.test", want: true},
+		{name: "tenant without relying party owns no passkey", scope: NoRelyingParty, rpID: "login.example.test", want: false},
+		{name: "tenant without relying party owns no legacy passkey", scope: NoRelyingParty, rpID: "", want: false},
 	}
 
 	for _, test := range tests {
@@ -119,5 +121,12 @@ func TestRelyingPartyScopeBindFillsOnlyMissingRelyingParty(t *testing.T) {
 	bound := scope.Bind(PersistentCredential{Name: "bound", RPID: "login.example.test"})
 	if bound.RPID != "login.example.test" {
 		t.Fatalf("bound RPID = %q, want login.example.test", bound.RPID)
+	}
+}
+
+// TestNoRelyingPartyNeverBindsCredentials keeps a tenant without WebAuthn from claiming stored passkeys.
+func TestNoRelyingPartyNeverBindsCredentials(t *testing.T) {
+	if bound := NoRelyingParty.Bind(PersistentCredential{Name: "legacy"}); bound.RPID != "" {
+		t.Fatalf("RPID = %q, want empty", bound.RPID)
 	}
 }

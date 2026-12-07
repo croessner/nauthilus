@@ -16,8 +16,6 @@
 package backend
 
 import (
-	"slices"
-
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -83,9 +81,7 @@ func (u *User) OwnedCredentials() []mfa.PersistentCredential {
 
 // HasOwnedCredentials reports whether the user can use WebAuthn with the relying party of the scope.
 func (u *User) HasOwnedCredentials() bool {
-	return slices.ContainsFunc(u.Credentials, func(credential mfa.PersistentCredential) bool {
-		return u.RelyingParty.Owns(&credential)
-	})
+	return u.RelyingParty.OwnsAny(u.Credentials)
 }
 
 // WebAuthnCredentials returns the credentials the WebAuthn library may use: those of the scoped relying party.

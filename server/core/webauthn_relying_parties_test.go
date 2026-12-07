@@ -151,7 +151,8 @@ func TestWebAuthnRelyingPartyScopeFollowsRequestTenant(t *testing.T) {
 		t.Fatalf("scope = %q, want login.acme.test", got)
 	}
 
-	if got := WebAuthnRelyingPartyScope(tenancy.WithScope(context.Background(), tenancy.Scope{Tenant: "other"})); got != "" {
-		t.Fatalf("scope without relying party = %q, want unscoped", got)
+	// A tenant without a relying party cannot use any passkey, so it must not see or manage those of other tenants.
+	if got := WebAuthnRelyingPartyScope(tenancy.WithScope(context.Background(), tenancy.Scope{Tenant: "other"})); got != mfa.NoRelyingParty {
+		t.Fatalf("scope without relying party = %q, want NoRelyingParty", got)
 	}
 }

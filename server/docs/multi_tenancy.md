@@ -231,6 +231,9 @@ native plugin API) and scopes every use to the relying party of the request tena
 Credentials stored before Nauthilus recorded the relying party have no `rpId`. They count for every relying party,
 as before, and are bound to the relying party of their next successful login.
 
+A named tenant without `webauthn.rp_id` has no relying party and owns no passkey: it offers no WebAuthn factor, and
+its portal shows every stored passkey read-only, including those without `rpId`.
+
 ## Limitations
 
 - Templates and languages are shared. Only links, the TOTP issuer and the WebAuthn display name are per tenant.

@@ -80,12 +80,12 @@ func webAuthnPartyForUser(ctx context.Context, user *backend.User) (*webauthn.We
 	return party, nil
 }
 
-// WebAuthnRelyingPartyScope returns the relying party of the tenant that serves ctx. It is unscoped when the tenant
-// has no WebAuthn relying party.
+// WebAuthnRelyingPartyScope returns the relying party of the tenant that serves ctx. A tenant without a WebAuthn
+// relying party gets NoRelyingParty: it cannot use any passkey, so it must neither offer nor manage stored ones.
 func WebAuthnRelyingPartyScope(ctx context.Context) mfa.RelyingPartyScope {
 	party, err := webAuthnFor(ctx)
 	if err != nil {
-		return ""
+		return mfa.NoRelyingParty
 	}
 
 	return relyingPartyScopeOf(party)
