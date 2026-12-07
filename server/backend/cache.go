@@ -743,25 +743,59 @@ func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.Fi
 }
 
 // DeleteWebAuthnFromRedisInAllTenants removes the cached WebAuthn users of uniqueUserIDs in every tenant. Tenants may
-// resolve a user from the same backend, so a credential change there must reach the cache of each of them.
+// resolve a user from the same backend, so a credential change there must reach the cache of each of them. The keys
+// go out in one pipeline, because passkey logins run this on the request path for every tenant.
 func DeleteWebAuthnFromRedisInAllTenants(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, uniqueUserIDs ...string) error {
-	seen := make(map[string]struct{}, len(uniqueUserIDs))
+	keys := webAuthnUserCacheKeysInAllTenants(cfg, uniqueUserIDs)
+	if len(keys) == 0 {
+		return nil
+	}
 
-	var errs []error
+	defer stats.GetMetrics().GetRedisWriteCounter().Add(float64(len(keys)))
+
+	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, cfg)
+	defer cancel()
+
+	_, err := redisClient.GetWriteHandle().Pipelined(dCtx, func(pipe redis.Pipeliner) error {
+		for _, key := range keys {
+			pipe.Del(dCtx, key)
+		}
+
+		return nil
+	})
+	if err != nil {
+		_ = level.Error(logger).Log(
+			definitions.LogKeyMsg, "Failed to delete WebAuthn users from redis",
+			definitions.LogKeyError, err,
+		)
+	}
+
+	return err
+}
+
+// webAuthnUserCacheKeysInAllTenants returns the distinct cache keys of uniqueUserIDs in every configured tenant.
+func webAuthnUserCacheKeysInAllTenants(cfg config.File, uniqueUserIDs []string) []string {
+	tenants := (accountcache.TenantSelection{}).Names(cfg)
+	keys := make([]string, 0, len(uniqueUserIDs)*len(tenants))
+	seen := make(map[string]struct{}, cap(keys))
 
 	for _, uniqueUserID := range uniqueUserIDs {
-		if _, ok := seen[uniqueUserID]; ok {
+		if uniqueUserID == "" {
 			continue
 		}
 
-		seen[uniqueUserID] = struct{}{}
+		for _, tenant := range tenants {
+			key := WebAuthnUserCacheKey(cfg, tenant, uniqueUserID)
+			if _, ok := seen[key]; ok {
+				continue
+			}
 
-		for _, tenant := range (accountcache.TenantSelection{}).Names(cfg) {
-			errs = append(errs, DeleteWebAuthnFromRedis(ctx, logger, cfg, redisClient, tenant, uniqueUserID))
+			seen[key] = struct{}{}
+			keys = append(keys, key)
 		}
 	}
 
-	return errors.Join(errs...)
+	return keys
 }
 
 // DeleteWebAuthnFromRedis removes a cached WebAuthn user entry of tenant by unique user ID.

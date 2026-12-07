@@ -605,7 +605,9 @@ func (s *backendManagerIdentityService) SaveWebAuthnCredential(ctx context.Conte
 		return nil, err
 	}
 
-	auth.PurgeCacheFor(auth.GetAccount())
+	if err = invalidateWebAuthnState(auth); err != nil {
+		return nil, err
+	}
 
 	return changedMFAResult(input.Backend), nil
 }
@@ -627,7 +629,9 @@ func (s *backendManagerIdentityService) UpdateWebAuthnCredential(ctx context.Con
 		return nil, err
 	}
 
-	auth.PurgeCacheFor(auth.GetAccount())
+	if err = invalidateWebAuthnState(auth); err != nil {
+		return nil, err
+	}
 
 	return changedMFAResult(input.Backend), nil
 }
@@ -647,9 +651,21 @@ func (s *backendManagerIdentityService) DeleteWebAuthnCredential(ctx context.Con
 		return nil, err
 	}
 
-	auth.PurgeCacheFor(auth.GetAccount())
+	if err = invalidateWebAuthnState(auth); err != nil {
+		return nil, err
+	}
 
 	return changedMFAResult(input.Backend), nil
+}
+
+// invalidateWebAuthnState makes a written passkey change visible everywhere: it drops the cached WebAuthn user of every
+// tenant, because tenants may share the backend, and purges the positive cache of the backend account.
+func invalidateWebAuthnState(auth *core.AuthState) error {
+	err := auth.DropCachedWebAuthnUsers()
+
+	auth.PurgeCacheFor(auth.GetAccount())
+
+	return err
 }
 
 func compareWebAuthnCredentialState(

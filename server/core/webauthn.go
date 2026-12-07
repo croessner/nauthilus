@@ -72,8 +72,13 @@ func (a *AuthState) InvalidateWebAuthnUser() error {
 
 // DropCachedWebAuthnUsers removes the cached WebAuthn users of this identity, by unique user ID and username, in every
 // tenant. Tenants may share the backend whose credentials changed, so each of them must reload.
-func (a *AuthState) DropCachedWebAuthnUsers() error {
-	return backend.DeleteWebAuthnFromRedisInAllTenants(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.WebAuthnCacheIDs()...)
+// knownIDs adds identifiers the caller resolved elsewhere, such as the user ID an authority returned for a detached
+// identity. The drop survives a client that disconnects meanwhile, so a stale credential state cannot outlive the
+// request.
+func (a *AuthState) DropCachedWebAuthnUsers(knownIDs ...string) error {
+	ids := append(a.WebAuthnCacheIDs(), knownIDs...)
+
+	return backend.DeleteWebAuthnFromRedisInAllTenants(context.WithoutCancel(a.Ctx()), a.Logger(), a.Cfg(), a.Redis(), ids...)
 }
 
 // WebAuthnCacheIDs returns the identifiers a cached WebAuthn user of this identity may be stored under: the unique
@@ -520,7 +525,8 @@ type webAuthnCredentialUpdater interface {
 	UpdateWebAuthnCredential(oldCredential *mfa.PersistentCredential, newCredential *mfa.PersistentCredential) error
 }
 
-// persistWebAuthnLoginUpdate publishes the backend update before replacing cached versions of its credential.
+// persistWebAuthnLoginUpdate publishes the backend update, then replaces the credential in the in-memory user, so the
+// caller can drop the cached users of every tenant afterwards.
 func persistWebAuthnLoginUpdate(
 	updater webAuthnCredentialUpdater,
 	user *backend.User,

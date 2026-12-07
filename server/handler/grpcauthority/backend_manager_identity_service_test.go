@@ -18,6 +18,7 @@ package grpcauthority
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/url"
 	"sync"
 	"testing"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	identityv1 "github.com/croessner/nauthilus/v4/api/identity/v1"
+	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
@@ -730,12 +732,7 @@ func TestBackendManagerIdentityServiceConsumesRecoveryCodeOnce(t *testing.T) {
 	username := "consume-once@example.test"
 	deps := authorityMFATestAuthDeps()
 
-	storage := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: storage.Addr()})
-
-	t.Cleanup(func() { _ = client.Close() })
-
-	deps.Redis = rediscli.NewTestClient(client)
+	deps = withAuthorityMFATestRedis(t, deps)
 
 	seedAuthorityMFATestUser(t, deps, backendName, username, "", []string{
 		authorityMFATestRecoveryCodeA,
@@ -776,7 +773,7 @@ func TestBackendManagerIdentityServiceConsumesRecoveryCodeOnce(t *testing.T) {
 func TestBackendManagerIdentityServiceWebAuthnUpdateComparesPersistentState(t *testing.T) {
 	backendName := "authority-webauthn-update"
 	username := "webauthn-update@example.test"
-	deps := authorityMFATestAuthDeps()
+	deps := withAuthorityMFATestRedis(t, authorityMFATestAuthDeps())
 	original := authorityWebAuthnCredential("credential-a", "Security key", 10)
 	updated := authorityWebAuthnCredential("credential-a", "Renamed key", 11)
 
@@ -819,7 +816,7 @@ func assertSameStringSet(t *testing.T, got []string, want []string) {
 func TestBackendManagerIdentityServiceWebAuthnUpdateRejectsStalePersistentState(t *testing.T) {
 	backendName := "authority-webauthn-stale"
 	username := "webauthn-stale@example.test"
-	deps := authorityMFATestAuthDeps()
+	deps := withAuthorityMFATestRedis(t, authorityMFATestAuthDeps())
 	persistent := authorityWebAuthnCredential("credential-a", "Security key", 10)
 	staleOld := authorityWebAuthnCredential("credential-a", "Security key", 3)
 	newCredential := authorityWebAuthnCredential("credential-a", "Security key", 11)
@@ -1006,6 +1003,21 @@ func authorityMFATestOutcome(input AuthorityIdentityInput) *core.AuthOutcome {
 	}
 }
 
+// withAuthorityMFATestRedis backs deps with a fresh in-memory Redis, as every server runs with one; passkey writes
+// drop their cached WebAuthn users there.
+func withAuthorityMFATestRedis(t *testing.T, deps core.AuthDeps) core.AuthDeps {
+	t.Helper()
+
+	storage := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: storage.Addr()})
+
+	t.Cleanup(func() { _ = client.Close() })
+
+	deps.Redis = rediscli.NewTestClient(client)
+
+	return deps
+}
+
 // newAuthorityMFATestService supplies one admitted lookup outcome bound to the requested backend.
 func newAuthorityMFATestService(deps core.AuthDeps, input AuthorityIdentityInput) AuthorityIdentityService {
 	return NewBackendManagerIdentityService(BackendManagerIdentityServiceDeps{
@@ -1017,12 +1029,7 @@ func newAuthorityMFATestService(deps core.AuthDeps, input AuthorityIdentityInput
 // TestAuthorityCodeBudgetUsesResolvedIdentity shares browser reservations despite references without an ID.
 func TestAuthorityCodeBudgetUsesResolvedIdentity(t *testing.T) {
 	deps := authorityMFATestAuthDeps()
-	storage := miniredis.RunT(t)
-	client := redis.NewClient(&redis.Options{Addr: storage.Addr()})
-
-	t.Cleanup(func() { _ = client.Close() })
-
-	deps.Redis = rediscli.NewTestClient(client)
+	deps = withAuthorityMFATestRedis(t, deps)
 	input := authorityMFATestInput("authority-code-budget", "budget@example.test")
 	seedAuthorityMFATestUser(t, deps, input.Backend.Name, input.Username, "", nil)
 	outcome := authorityMFATestOutcome(input)
@@ -1043,5 +1050,64 @@ func TestAuthorityCodeBudgetUsesResolvedIdentity(t *testing.T) {
 		if _, err := verify(t.Context(), input); !errors.Is(err, core.ErrMFAAttemptLimit) {
 			t.Fatalf("exhausted resolved identity must stop verification, got %v", err)
 		}
+	}
+}
+
+// TestBackendManagerIdentityServiceWebAuthnChangesDropEveryTenantCache proves an authority-side passkey change reaches
+// the cached WebAuthn user of every tenant, so no tenant keeps logging in against a stale credential set.
+func TestBackendManagerIdentityServiceWebAuthnChangesDropEveryTenantCache(t *testing.T) {
+	credential := authorityWebAuthnCredential("credential-a", "Security key", 10)
+	changes := map[string]func(AuthorityIdentityService, AuthorityIdentityInput) error{
+		"save": func(service AuthorityIdentityService, input AuthorityIdentityInput) error {
+			input.Credential = authorityWebAuthnCredential("credential-b", "Second key", 1)
+			_, err := service.SaveWebAuthnCredential(context.Background(), input)
+
+			return err
+		},
+		"update": func(service AuthorityIdentityService, input AuthorityIdentityInput) error {
+			input.OldCredential = credential
+			input.NewCredential = authorityWebAuthnCredential("credential-a", "Renamed key", 11)
+			_, err := service.UpdateWebAuthnCredential(context.Background(), input)
+
+			return err
+		},
+		"delete": func(service AuthorityIdentityService, input AuthorityIdentityInput) error {
+			input.CredentialID = credential.ID
+			_, err := service.DeleteWebAuthnCredential(context.Background(), input)
+
+			return err
+		},
+	}
+
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			username := "webauthn-" + name + "@example.test"
+			deps := authorityMFATestAuthDeps()
+			deps.Cfg = (&config.FileSettings{Server: &config.ServerSection{}}).
+				WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
+
+			deps = withAuthorityMFATestRedis(t, deps)
+			input := authorityMFATestInput("authority-webauthn-"+name, username)
+
+			seedAuthorityWebAuthnCredential(t, deps, input.Backend.Name, username, credential)
+
+			tenants := []string{config.DefaultTenantName, "acme"}
+			for _, tenant := range tenants {
+				user := &backend.User{ID: username, Name: username, Credentials: []mfa.PersistentCredential{*credential}}
+				if err := backend.SaveWebAuthnToRedis(context.Background(), slog.Default(), deps.Cfg, deps.Redis, tenant, user, time.Minute); err != nil {
+					t.Fatalf("SaveWebAuthnToRedis(%s) error = %v", tenant, err)
+				}
+			}
+
+			if err := change(newAuthorityMFATestService(deps, input), input); err != nil {
+				t.Fatalf("%s error = %v", name, err)
+			}
+
+			for _, tenant := range tenants {
+				if user, _ := backend.GetWebAuthnFromRedis(context.Background(), deps.Cfg, slog.Default(), deps.Redis, tenant, username); user != nil {
+					t.Fatalf("tenant %s still caches the WebAuthn user after %s", tenant, name)
+				}
+			}
+		})
 	}
 }
