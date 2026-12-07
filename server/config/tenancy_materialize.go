@@ -69,6 +69,10 @@ func (f *FileSettings) materializeTenants() error {
 		return err
 	}
 
+	if err := f.validateTenantHostClaims(set); err != nil {
+		return err
+	}
+
 	f.tenantSet = set
 
 	return nil

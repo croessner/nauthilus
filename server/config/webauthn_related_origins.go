@@ -51,7 +51,8 @@ func (f *FileSettings) validateWebAuthnRelatedOrigins(path string, webAuthn WebA
 			return err
 		}
 
-		if (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
+		// A trailing slash is a path too: browsers and the relying party compare origins as exact strings.
+		if parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" || parsed.User != nil {
 			return NewValidationProblem(entryPath, "must be an origin without path, query, fragment or user info")
 		}
 

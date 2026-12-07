@@ -386,6 +386,16 @@ func NewTestTenantSet(strictHosts bool, domains map[string][]string) *TenantSet 
 	return set
 }
 
+// WithTestFrontend gives the named tenant of a set built by NewTestTenantSet its own frontend settings, so tests
+// of other packages can exercise tenant-specific frontend values such as the TOTP issuer.
+func (s *TenantSet) WithTestFrontend(name string, frontend *Frontend) *TenantSet {
+	if tenant, ok := s.byName[name]; ok {
+		tenant.frontend = frontend
+	}
+
+	return s
+}
+
 // WithTestTenantSet attaches a tenant set built by NewTestTenantSet to settings, so tests of other packages can
 // exercise tenant views without materializing a full configuration.
 func (f *FileSettings) WithTestTenantSet(set *TenantSet) *FileSettings {

@@ -345,14 +345,16 @@ func (s *backendManagerIdentityService) GetMFAState(ctx context.Context, input A
 	}, nil
 }
 
+// BeginTOTPRegistration creates pending TOTP setup material with the settings of the tenant that owns the call.
 func (s *backendManagerIdentityService) BeginTOTPRegistration(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
 	input.Operation = AuthorityOperationBeginTOTPRegistration
 
-	if _, _, err := s.authAndManager(ctx, input); err != nil {
+	auth, _, err := s.authAndManager(ctx, input)
+	if err != nil {
 		return nil, err
 	}
 
-	registration, err := core.NewTOTPSettings(s.authDeps.Cfg).Generate(input.Username)
+	registration, err := auth.TOTPSettings().Generate(input.Username)
 	if err != nil {
 		return nil, err
 	}
@@ -388,7 +390,7 @@ func (s *backendManagerIdentityService) FinishTOTPRegistration(ctx context.Conte
 		input.Username,
 		input.Backend,
 		func(secret string) error {
-			return core.ValidateTOTPCode(input.Code, secret, s.authDeps)
+			return auth.TOTPSettings().Validate(input.Code, secret)
 		},
 	)
 	if !ok {
@@ -445,7 +447,7 @@ func (s *backendManagerIdentityService) VerifyTOTP(ctx context.Context, input Au
 		applyPassDBResult(auth, passDBResult)
 	}
 
-	err = core.ValidateTOTPCode(input.Code, auth.GetTOTPSecret(), s.authDeps)
+	err = auth.TOTPSettings().Validate(input.Code, auth.GetTOTPSecret())
 	valid := err == nil
 
 	result := &AuthorityIdentityResult{

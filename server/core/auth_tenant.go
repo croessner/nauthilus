@@ -35,6 +35,12 @@ func (a *AuthState) tenant() *config.Tenant {
 	return tenant
 }
 
+// TOTPSettings returns the TOTP settings of the tenant that owns the request, so enrollment uses its issuer and
+// validation its skew.
+func (a *AuthState) TOTPSettings() TOTPSettings {
+	return NewTOTPSettings(a.tenant().View(a.Cfg()))
+}
+
 // TenantName returns the name of the tenant that owns the request.
 func (a *AuthState) TenantName() string {
 	if a == nil || a.Request.Tenant == "" {

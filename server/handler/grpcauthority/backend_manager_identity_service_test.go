@@ -36,6 +36,7 @@ import (
 	"github.com/pquerna/otp/totp"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
@@ -544,6 +545,33 @@ func TestBackendManagerIdentityServiceBeginTOTPRegistrationUsesConfiguredIssuer(
 
 	if got := parsed.Query().Get("issuer"); got != authorityTOTPIssuer {
 		t.Fatalf("issuer = %q, want %s", got, authorityTOTPIssuer)
+	}
+}
+
+func TestBackendManagerIdentityServiceBeginTOTPRegistrationUsesTheTenantIssuer(t *testing.T) {
+	const tenantIssuer = "ACME Login"
+
+	tenants := config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}).
+		WithTestFrontend("acme", &config.Frontend{TotpIssuer: tenantIssuer})
+	cfg := (&config.FileSettings{
+		Server: &config.ServerSection{Frontend: config.Frontend{TotpIssuer: authorityTOTPIssuer}},
+	}).WithTestTenantSet(tenants)
+	input := authorityMFATestInput("authority-tenant-totp-issuer", "issuer-user@acme.test")
+	service := newAuthorityMFATestService(core.AuthDeps{Cfg: cfg, Env: config.NewTestEnvironmentConfig()}, input)
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs(definitions.GRPCMetadataTenant, "acme"))
+
+	result, err := service.BeginTOTPRegistration(ctx, input)
+	if err != nil {
+		t.Fatalf("BeginTOTPRegistration() error = %v", err)
+	}
+
+	parsed, err := url.Parse(result.OTPAuthURL)
+	if err != nil {
+		t.Fatalf("parse OTPAuthURL: %v", err)
+	}
+
+	if got := parsed.Query().Get("issuer"); got != tenantIssuer {
+		t.Fatalf("issuer = %q, want the tenant issuer %q", got, tenantIssuer)
 	}
 }
 

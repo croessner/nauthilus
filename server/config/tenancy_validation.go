@@ -203,6 +203,53 @@ func (f *FileSettings) validateTenantUniqueness(set *TenantSet) error {
 	return nil
 }
 
+// validateTenantHostClaims rejects hosts that two tenants would serve: a tenant domain that is the host of the global
+// OIDC issuer, which would take the default identity provider off its own issuer host, and a related origin on
+// another tenant's domain, which would let that tenant's pages use a foreign relying party.
+func (f *FileSettings) validateTenantHostClaims(set *TenantSet) error {
+	global := f.GetIDP()
+
+	if global.OIDC.Enabled && global.OIDC.Issuer != "" {
+		if parsed, err := url.Parse(global.OIDC.Issuer); err == nil {
+			if owner, ok := set.byHost[NormalizeTenantHost(parsed.Host)]; ok {
+				return NewValidationProblem(tenantsPath+"."+owner.Name()+".domains",
+					fmt.Sprintf("%q is the host of the global OIDC issuer", parsed.Hostname()))
+			}
+		}
+	}
+
+	if err := set.validateRelatedOriginOwner(globalWebAuthnRelatedOriginsPath, DefaultTenantName, global.WebAuthn.RelatedOrigins); err != nil {
+		return err
+	}
+
+	for _, name := range set.names {
+		path := tenantsPath + "." + name + ".identity.webauthn.related_origins"
+
+		if err := set.validateRelatedOriginOwner(path, name, set.byName[name].identity.WebAuthn.RelatedOrigins); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateRelatedOriginOwner rejects a related origin of tenant whose host is a domain of another tenant.
+func (s *TenantSet) validateRelatedOriginOwner(path string, tenant string, origins []string) error {
+	for index, origin := range origins {
+		parsed, err := url.Parse(origin)
+		if err != nil {
+			continue
+		}
+
+		if owner, ok := s.byHost[NormalizeTenantHost(parsed.Host)]; ok && owner.Name() != tenant {
+			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index),
+				fmt.Sprintf("%q belongs to tenant %q", origin, owner.Name()))
+		}
+	}
+
+	return nil
+}
+
 // claimUnique records value for owner or reports the tenant that already uses it.
 func claimUnique(owners map[string]string, value string, owner string, path string) error {
 	if previous, exists := owners[value]; exists {

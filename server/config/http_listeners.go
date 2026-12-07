@@ -211,8 +211,8 @@ func (f *FileSettings) validateHTTPListeners() error {
 		return NewValidationProblem("runtime.servers.http.address", "must not be set when listeners are configured")
 	}
 
-	if httpSection.TLS.Enabled {
-		return NewValidationProblem("runtime.servers.http.tls", "must not be enabled when listeners are configured")
+	if httpSection.TLS.isConfigured() {
+		return NewValidationProblem("runtime.servers.http.tls", "must not be set when listeners are configured; configure tls per listener")
 	}
 
 	return f.validateHTTPListenerEntries(httpSection.Listeners)

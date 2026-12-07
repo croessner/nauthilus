@@ -38,7 +38,8 @@ runtime:
 
 Rules:
 
-- With `listeners` set, the top-level `address` must be empty and the top-level TLS block must be disabled.
+- With `listeners` set, the top-level `address` and the top-level TLS block must be empty; TLS is configured per
+  listener.
 - Without `listeners`, an implicit listener named `default` with all roles is built from the top-level fields.
 - Every listener binds before any serves. A bind error stops startup with a clear error.
 - Listen addresses must not collide with each other, with the gRPC authority or with the MCP server.
@@ -75,8 +76,9 @@ tenants:
 - The global `identity` section is the implicit tenant `default`. Named tenants inherit its protocol settings
   (lifetimes, scopes, MFA policy) but never its issuer, clients, signing keys or SAML service providers.
 - Names match `^[a-z0-9][a-z0-9-]{0,62}$`; `default` is reserved.
-- A domain belongs to one tenant only. The issuer must be an absolute `https` URL on a tenant domain (`http` is
-  accepted in developer mode only). Issuers and SAML entity IDs are unique across all tenants.
+- A domain belongs to one tenant only and must not be the host of the global OIDC issuer. The issuer must be an
+  absolute `https` URL on a tenant domain (`http` is accepted in developer mode only). Issuers and SAML entity IDs
+  are unique across all tenants.
 - The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one. A tenant
   `webauthn` block overrides only the fields it sets; the authenticator settings come from the global block and the
   origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. A tenant without issuer and
@@ -124,9 +126,9 @@ tenants:
         related_origins: [https://login.acme-group.example]
 ```
 
-- `related_origins` lists bare `https` origins (`http` in developer mode only), each once. They need a relying
-  party, so a tenant without `rp_id` and without OIDC issuer cannot set them. Named tenants never inherit the global
-  list.
+- `related_origins` lists bare `https` origins (`http` in developer mode only, no trailing slash), each once. They
+  need a relying party, so a tenant without `rp_id` and without OIDC issuer cannot set them. Named tenants never
+  inherit the global list. A related origin must not be on another tenant's domain.
 - The relying party accepts `rp_origins` and `related_origins`.
 - Every IdP listener serves `GET /.well-known/webauthn` with `{"origins": [...]}` (all accepted origins) for the
   tenant that its `Host` header selects, but only when that tenant lists related origins.
@@ -195,7 +197,9 @@ The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no 
 
 An edge with a `remote` backend forwards a named tenant to the authority as `x-nauthilus-tenant`. The default tenant
 is not sent, so single-tenant edges stay compatible with older authorities. The authority must define the same
-tenant names, and at least the backend orders and OIDC clients that the edge's requests reference.
+tenant names, and at least the backend orders and OIDC clients that the edge's requests reference. TOTP enrollment
+and validation on the authority use the TOTP issuer and skew of the forwarded tenant, so the authority also needs the
+tenant's `totp_issuer`.
 
 ## Limitations
 

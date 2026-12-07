@@ -191,6 +191,11 @@ func tenantValidationCases() []tenantValidationCase {
 			want:    "is already used by tenant \"default\"",
 		},
 		{
+			name:    "domain is the global issuer host",
+			tenants: "tenants:\n  acme:\n    domains: [login.default.test]\n    identity:\n      oidc:\n        issuer: https://login.default.test/acme\n",
+			want:    "is the host of the global OIDC issuer",
+		},
+		{
 			name:    "unknown backend",
 			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        enabled: false\n    auth:\n      backends:\n        order: [lua]\n",
 			want:    "is not configured in auth.backends.order",
@@ -235,6 +240,19 @@ func tenantWebAuthnValidationCases() []tenantValidationCase {
 			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        enabled: false\n" +
 				"      webauthn:\n        related_origins: [https://acme.example]\n",
 			want: "requires a relying party",
+		},
+		{
+			name: "related origin with trailing slash",
+			tenants: "tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
+				"      webauthn:\n        related_origins: [https://acme.example/]\n",
+			want: "must be an origin without path",
+		},
+		{
+			name: "related origin on another tenant",
+			tenants: "tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
+				"      webauthn:\n        related_origins: [https://login.beta.test]\n" +
+				"  beta:\n    domains: [login.beta.test]\n    identity:\n      oidc:\n        issuer: https://login.beta.test\n",
+			want: "belongs to tenant \"beta\"",
 		},
 		{
 			name: "related origin listed twice",
@@ -346,5 +364,18 @@ func TestGlobalRelatedOriginsAreValidated(t *testing.T) {
 	_, err := handleFileFromContent(t, content)
 	if err == nil || !strings.Contains(err.Error(), globalWebAuthnRelatedOriginsPath) {
 		t.Fatalf("HandleFile() error = %v, want a problem at %s", err, globalWebAuthnRelatedOriginsPath)
+	}
+}
+
+// TestGlobalRelatedOriginsStayOffTenantDomains rejects a related origin of the default tenant on a named tenant's
+// domain, which would let that tenant's pages use the default relying party.
+func TestGlobalRelatedOriginsStayOffTenantDomains(t *testing.T) {
+	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
+		"  mfa:\n    webauthn:\n      related_origins: [https://login.acme.test]\n  oidc:\n    enabled: true\n", 1) +
+		"tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n"
+
+	_, err := handleFileFromContent(t, content)
+	if err == nil || !strings.Contains(err.Error(), "belongs to tenant \"acme\"") {
+		t.Fatalf("HandleFile() error = %v, want the related origin to be refused", err)
 	}
 }

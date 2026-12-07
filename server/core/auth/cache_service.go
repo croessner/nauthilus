@@ -91,6 +91,7 @@ func (DefaultCacheService) Purge(auth *core.AuthState, username string) {
 	if auth.Request.Protocol != nil {
 		protocols = append(protocols, auth.Request.Protocol.Get())
 	}
+
 	namesToPurge := cachePurgeNames(auth, username)
 	userKeys := positiveCacheUserKeys(auth, namesToPurge, protocols)
 

@@ -81,6 +81,11 @@ func TestHTTPListenerValidationErrors(t *testing.T) {
 			want:      "must not be set when listeners are configured",
 		},
 		{
+			name:      "top-level TLS field",
+			listeners: "runtime:\n  servers:\n    http:\n      tls:\n        min_tls_version: TLS1.3\n      listeners:\n        a: {address: 127.0.0.1:9081, roles: [auth]}\n",
+			want:      "must not be set when listeners are configured; configure tls per listener",
+		},
+		{
 			name:      "missing roles",
 			listeners: "runtime:\n  servers:\n    http:\n      listeners:\n        a: {address: 127.0.0.1:9081}\n",
 			want:      "at least one role is required",

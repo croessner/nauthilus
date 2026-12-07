@@ -1085,6 +1085,13 @@ type TLS struct {
 	CipherSuites  []string `mapstructure:"cipher_suites" validate:"omitempty,dive,alphanumsymbol"`
 }
 
+// isConfigured reports whether any TLS field is set. The top-level HTTP TLS section must stay empty when named
+// listeners carry their own TLS settings, because it would be ignored.
+func (t TLS) isConfigured() bool {
+	return t.Enabled || t.SkipVerify || t.MinTLSVersion != "" || t.Cert != "" || t.Key != "" || t.CAFile != "" ||
+		len(t.CipherSuites) > 0
+}
+
 // IsEnabled returns true if TLS is enabled, otherwise false.
 // Returns false if the TLS is nil.
 func (t *TLS) IsEnabled() bool {
