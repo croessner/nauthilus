@@ -6,6 +6,7 @@ package core
 import (
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -253,8 +254,32 @@ func TestRecoveryFallbackRejectsAWriteThatOutlivedTheGuard(t *testing.T) {
 	auth.Runtime.UsedPassDBBackend = definitions.BackendLua
 	auth.Runtime.BackendName = definitions.DefaultBackendName
 
+	purges := &recoveryPurgeRecorder{}
+	auth.deps.HostServices.cache = purges
+
 	valid, _, err := ConsumeRecoveryCode(auth, backend, "once")
 	if !errors.Is(err, ErrRecoveryConsumeGuardLost) || valid {
 		t.Fatalf("ConsumeRecoveryCode() = %v, %v, want a lost guard and no acceptance", valid, err)
 	}
+
+	// The refused code is still gone from the backend, so cached recovery state must not outlive it.
+	if !slices.Contains(purges.purged, "alice") {
+		t.Fatalf("purged accounts = %v, want alice after a write-back that outlived the guard", purges.purged)
+	}
+}
+
+// recoveryPurgeRecorder records the accounts whose positive cache a recovery consumption purged.
+type recoveryPurgeRecorder struct {
+	purged []string
+}
+
+// OnSuccess ignores positive-cache writes; only purges matter here.
+func (*recoveryPurgeRecorder) OnSuccess(*AuthState, string) error { return nil }
+
+// OnFailure ignores failed authentications; only purges matter here.
+func (*recoveryPurgeRecorder) OnFailure(*AuthState, string) {}
+
+// Purge records the purged account.
+func (r *recoveryPurgeRecorder) Purge(_ *AuthState, username string) {
+	r.purged = append(r.purged, username)
 }

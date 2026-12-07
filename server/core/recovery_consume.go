@@ -14,10 +14,11 @@ import (
 )
 
 // ConsumeRecoveryCode uses backend-owned atomic consumption or, for backends without it such as Lua, a fresh lookup
-// under a Redis guard that keeps a concurrently used code single-use.
+// under a Redis guard that keeps a concurrently used code single-use. The positive cache is purged after an accepted
+// code and after any failure, because a refused write-back may already have removed the code from the backend.
 func ConsumeRecoveryCode(auth *AuthState, manager BackendManager, code string) (valid bool, remaining int, err error) {
 	defer func() {
-		if valid && err == nil {
+		if valid || err != nil {
 			auth.PurgeCacheFor(auth.GetAccount())
 		}
 	}()
