@@ -62,7 +62,7 @@ type webAuthnTraceSpan interface {
 
 // updateUser refreshes the WebAuthn user cache after credential changes.
 func (a *AuthState) updateUser(user *backend.User) error {
-	return backend.SaveWebAuthnToRedis(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), user, a.Cfg().GetServer().Redis.PosCacheTTL)
+	return backend.SaveWebAuthnToRedis(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.TenantName(), user, a.Cfg().GetServer().Redis.PosCacheTTL)
 }
 
 // beginRegistrationOptions starts the WebAuthn registration ceremony with the relying party of the request tenant.

@@ -587,10 +587,20 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 	return
 }
 
-// GetWebAuthnFromRedis retrieves a User object from Redis Hash using the provided unique user ID.
+// webAuthnUserKeyPrefix is the key segment of cached WebAuthn users.
+const webAuthnUserKeyPrefix = "webauthn:user:"
+
+// WebAuthnUserCacheKey returns the Redis key of the cached WebAuthn user uniqueUserID in tenant. Tenants may resolve
+// the same unique ID from different backends, so a named tenant qualifies the key; the default tenant keeps the
+// historic key.
+func WebAuthnUserCacheKey(cfg config.File, tenant string, uniqueUserID string) string {
+	return cfg.GetServer().GetRedis().GetPrefix() + webAuthnUserKeyPrefix + accountcache.TenantScoped(tenant, uniqueUserID)
+}
+
+// GetWebAuthnFromRedis retrieves a User object of tenant from Redis Hash using the provided unique user ID.
 // Returns the User object or an error if retrieval or unmarshaling fails.
-func GetWebAuthnFromRedis(ctx context.Context, cfg config.File, logger *slog.Logger, redisClient rediscli.Client, uniqueUserID string) (user *User, err error) {
-	key := cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + uniqueUserID
+func GetWebAuthnFromRedis(ctx context.Context, cfg config.File, logger *slog.Logger, redisClient rediscli.Client, tenant string, uniqueUserID string) (user *User, err error) {
+	key := WebAuthnUserCacheKey(cfg, tenant, uniqueUserID)
 
 	defer stats.GetMetrics().GetRedisReadCounter().Inc()
 
@@ -659,10 +669,10 @@ func GetWebAuthnFromRedis(ctx context.Context, cfg config.File, logger *slog.Log
 	return user, nil
 }
 
-// SaveWebAuthnToRedis saves a user's WebAuthn credentials to Redis with a specified TTL using Redis Hash.
+// SaveWebAuthnToRedis saves a user's WebAuthn credentials of tenant to Redis with a specified TTL using Redis Hash.
 // Returns an error if serialization or Redis storage operation fails.
-func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, user *User, ttl time.Duration) error {
-	key := cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + user.ID
+func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, tenant string, user *User, ttl time.Duration) error {
+	key := WebAuthnUserCacheKey(cfg, tenant, user.ID)
 
 	// Create a map for the hash fields
 	hashFields := make(map[string]any)
@@ -721,13 +731,13 @@ func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.Fi
 	return nil
 }
 
-// DeleteWebAuthnFromRedis removes a cached WebAuthn user entry by unique user ID.
-func DeleteWebAuthnFromRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, uniqueUserID string) error {
+// DeleteWebAuthnFromRedis removes a cached WebAuthn user entry of tenant by unique user ID.
+func DeleteWebAuthnFromRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, tenant string, uniqueUserID string) error {
 	if uniqueUserID == "" {
 		return nil
 	}
 
-	key := cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + uniqueUserID
+	key := WebAuthnUserCacheKey(cfg, tenant, uniqueUserID)
 
 	defer stats.GetMetrics().GetRedisWriteCounter().Inc()
 

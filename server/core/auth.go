@@ -612,9 +612,6 @@ type IDPRequestContext struct {
 
 // AuthSecurity manages counters, managers and history related to brute-force and security.
 type AuthSecurity struct {
-	// Tolerate is the brute-force tolerance configuration.
-	Tolerate tolerate.Tolerate
-
 	// BruteForceName is the name of the brute-force protection profile.
 	BruteForceName string
 
@@ -2843,7 +2840,7 @@ func (a *AuthState) PrepareNetcalc(rules []config.BruteForceRule) {
 }
 
 func (a *AuthState) createBucketManager(ctx context.Context) bruteforce.BucketManager {
-	return bruteforce.NewBucketManagerWithDeps(ctx, a.Runtime.GUID, a.Request.ClientIP, a.bucketManagerDeps()).WithProtocol(a.Request.Protocol.Get()).WithOIDCCID(a.Request.OIDCCID).WithUsername(a.Request.Username).WithPassword(a.Request.Password).WithAccountName(a.Runtime.AccountField)
+	return bruteforce.NewBucketManagerWithDeps(ctx, a.Runtime.GUID, a.Request.ClientIP, a.BucketManagerDeps()).WithProtocol(a.Request.Protocol.Get()).WithOIDCCID(a.Request.OIDCCID).WithUsername(a.Request.Username).WithPassword(a.Request.Password).WithAccountName(a.Runtime.AccountField)
 }
 
 // GetAccountField returns the value of the AccountField field in the AuthState struct.
@@ -3193,7 +3190,7 @@ func (a *AuthState) processUserFound(passDBResult *PassDBResult) (accountName st
 		}
 
 		if !passDBResult.Authenticated {
-			bm = bruteforce.NewBucketManagerWithDeps(a.Ctx(), a.Runtime.GUID, a.Request.ClientIP, a.bucketManagerDeps()).
+			bm = bruteforce.NewBucketManagerWithDeps(a.Ctx(), a.Runtime.GUID, a.Request.ClientIP, a.BucketManagerDeps()).
 				WithUsername(a.Request.Username).
 				WithPassword(a.Request.Password).
 				WithAccountName(accountName)

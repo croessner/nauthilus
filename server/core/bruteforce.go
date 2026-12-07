@@ -801,7 +801,7 @@ func (a *AuthState) newBruteForceRequestBucketManager(
 	ctx *gin.Context,
 	diagnostic bruteforce.DiagnosticContext,
 ) bruteforce.BucketManager {
-	deps := a.bucketManagerDeps()
+	deps := a.BucketManagerDeps()
 	deps.Events = a.deps.BruteForceEvents
 	deps.Diagnostic = diagnostic
 

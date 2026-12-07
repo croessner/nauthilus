@@ -71,6 +71,11 @@ func (c *webAuthnBackendTestConfig) GetServer() *config.ServerSection {
 	}
 }
 
+// GetIDP returns the identity section of the default tenant.
+func (c *webAuthnBackendTestConfig) GetIDP() *config.IDPSection {
+	return &config.IDPSection{}
+}
+
 type mockWebAuthnProvider struct {
 	credentials []mfa.PersistentCredential
 	err         error

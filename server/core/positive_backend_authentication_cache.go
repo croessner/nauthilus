@@ -299,7 +299,11 @@ func buildBackendAuthenticationCacheKey(auth *AuthState) (BackendAuthenticationC
 		clientIP = defaultClientIPAny
 	}
 
-	parts := []string{backendAuthenticationCacheKeyVersion, auth.Request.Username, auth.Request.Service, auth.Request.Protocol.Get(), clientIP}
+	// The tenant selects the backend order, so the same credentials may resolve a different identity per tenant.
+	parts := []string{
+		backendAuthenticationCacheKeyVersion, auth.TenantName(), auth.Request.Username, auth.Request.Service,
+		auth.Request.Protocol.Get(), clientIP,
+	}
 	hasher := sha256.New()
 	length := make([]byte, binary.MaxVarintLen64)
 

@@ -2476,14 +2476,14 @@ func (h *FrontendHandler) finishLocalWebAuthnDeviceNameUpdate(
 	name string,
 ) {
 	userData.WebAuthnUser.Credentials[targetIndex].Name = name
-	_ = backend.SaveWebAuthnToRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, userData.WebAuthnUser, h.deps.Cfg.GetServer().GetTimeouts().GetRedisWrite())
+	_ = backend.SaveWebAuthnToRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, h.webAuthnCacheTenant(), userData.WebAuthnUser, h.deps.Cfg.GetServer().GetTimeouts().GetRedisWrite())
 
 	userData.AuthState.PurgeCacheFor(userData.Username)
 }
 
 // finishRemoteWebAuthnAuthorityChange invalidates local cache after an authority-owned mutation.
 func (h *FrontendHandler) finishRemoteWebAuthnAuthorityChange(ctx *gin.Context, userData *UserBackendData) {
-	if err := backend.DeleteWebAuthnFromRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, userData.UniqueUserID); err != nil {
+	if err := backend.DeleteWebAuthnFromRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, h.webAuthnCacheTenant(), userData.UniqueUserID); err != nil {
 		level.Error(h.deps.Logger).Log(definitions.LogKeyMsg, "WebAuthn cache invalidation failed", definitions.LogKeyError, err)
 	}
 

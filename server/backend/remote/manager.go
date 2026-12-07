@@ -701,7 +701,7 @@ func (m *Manager) purgeWebAuthnCache(auth *core.AuthState) {
 		}
 
 		seen[id] = struct{}{}
-		_ = backend.DeleteWebAuthnFromRedis(auth.Ctx(), auth.Logger(), auth.Cfg(), auth.Redis(), id)
+		_ = backend.DeleteWebAuthnFromRedis(auth.Ctx(), auth.Logger(), auth.Cfg(), auth.Redis(), auth.TenantName(), id)
 	}
 }
 

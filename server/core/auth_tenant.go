@@ -61,8 +61,9 @@ func (a *AuthState) tenantAccount(account string) string {
 	return accountcache.TenantScoped(a.Request.Tenant, account)
 }
 
-// bucketManagerDeps returns the brute-force dependencies of this request, including its tenant.
-func (a *AuthState) bucketManagerDeps() bruteforce.BucketManagerDeps {
+// BucketManagerDeps returns the brute-force dependencies of this request, including its tenant. Every request-path
+// bucket manager must be built from it.
+func (a *AuthState) BucketManagerDeps() bruteforce.BucketManagerDeps {
 	return bruteforce.BucketManagerDeps{
 		Cfg:      a.Cfg(),
 		Logger:   a.Logger(),
