@@ -33,6 +33,7 @@ func (a *AuthState) bruteForceAffinity() *bruteforce.Affinity {
 func (a *AuthState) bruteForceAffinityLogin() bruteforce.AffinityLogin {
 	return bruteforce.AffinityLogin{
 		Username: a.Request.Username, Protocol: a.Request.Protocol.Get(), OIDCCID: a.accountMappingScope(),
+		Tenant: a.TenantName(),
 	}
 }
 

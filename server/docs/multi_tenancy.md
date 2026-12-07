@@ -123,8 +123,20 @@ With a tenant, the request:
 - logs the key `tenant`, and exposes `request.tenant` to Lua and `RequestSnapshot.Tenant` to Go plugins.
   `request.redis_prefix` stays the global prefix.
 
-Brute-force buckets, password history and bans stay global: they protect the client network and the account,
-whatever tenant the request named.
+### Brute force
+
+Network buckets, bans, verification leases, tolerations and the address-wide password history stay global: they
+protect the client network, whatever tenant the request named.
+
+Account state is tenant-qualified like the positive cache, so equal account names of different tenants never share
+it: the account-scoped password history (`pw_hist:{<tenant>\x1f<account>:<ip>}:...`), the address set of an account
+(`pw_hist_ips:<tenant>\x1f<account>`), the repeating-wrong-password window of a request without a username, and the
+pass-through login budget of account affinity. Windows, known networks and known facts of a named login follow its
+account-mapping field, which is tenant-qualified already. The default tenant keeps its keys.
+
+The affected-account index holds plain account names. Its listing shows the addresses of all tenants, its
+maintenance keeps a name while any tenant has history for it, and the administrative user flush removes the account
+state of every tenant.
 
 ## Edge and authority
 

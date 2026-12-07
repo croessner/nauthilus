@@ -27,6 +27,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ import (
 
 	pluginapi "github.com/croessner/nauthilus/v4/pluginapi/v1"
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/bruteforce"
 	"github.com/croessner/nauthilus/v4/server/bruteforce/tolerate"
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -939,14 +941,14 @@ func populateBlockedAccountIPHistory(
 		BatchSize:     bruteForceAccountHistoryBatchSize,
 	}
 
-	err := rediscli.RunReadPipelineBatches(ctx, batches, accounts,
-		func(ctx context.Context, pipe redis.Pipeliner, account string) *redis.StringSliceCmd {
+	err := rediscli.RunReadPipelineBatches(ctx, batches, bruteforce.PWHistIPsRedisKeys(deps.effectiveCfg(), accounts...),
+		func(ctx context.Context, pipe redis.Pipeliner, history bruteforce.AccountHistoryKey) *redis.StringSliceCmd {
 			// The same key builder decides history existence in the affected-account maintenance.
-			return pipe.SMembers(ctx, bruteforce.GetPWHistIPsRedisKey(account, deps.effectiveCfg()))
+			return pipe.SMembers(ctx, history.Key)
 		},
-		func(account string, cmd *redis.StringSliceCmd) error {
+		func(history bruteforce.AccountHistoryKey, cmd *redis.StringSliceCmd) error {
 			if accountIPs, cmdErr := cmd.Result(); cmdErr == nil {
-				blockedAccounts.Accounts[account] = accountIPs
+				blockedAccounts.Accounts[history.Account] = mergeHistoryIPs(blockedAccounts.Accounts[history.Account], accountIPs)
 			}
 
 			return nil
@@ -966,6 +968,22 @@ func populateBlockedAccountIPHistory(
 	blockedAccounts.Error = &errMsg
 
 	return err
+}
+
+// mergeHistoryIPs adds the addresses of one tenant's history set to those already read for the account. The first
+// set is kept as read, so an account without history keeps its empty list; later sets add unseen addresses only.
+func mergeHistoryIPs(known []string, added []string) []string {
+	if known == nil {
+		return added
+	}
+
+	for _, ip := range added {
+		if !slices.Contains(known, ip) {
+			known = append(known, ip)
+		}
+	}
+
+	return known
 }
 
 // selectBlockedAccountNames applies the requested account resolution mode and records its per-name
@@ -1543,17 +1561,17 @@ func flushUserBruteForceIPKeys(ctx *gin.Context, deps restAdminDeps, guid string
 	return removedKeySet
 }
 
-// flushPasswordHistorySets removes password-history IP sets for all affected accounts.
+// flushPasswordHistorySets removes the password-history IP sets of all affected accounts in every tenant.
 func flushPasswordHistorySets(ctx context.Context, deps restAdminDeps, guid string, accountNames []string, removedKeySet config.StringSet) {
 	logger := deps.effectiveLogger()
 	redisClient := deps.effectiveRedis()
 	cfg := deps.effectiveCfg()
 
-	for _, accountName := range accountNames {
+	for _, history := range bruteforce.PWHistIPsRedisKeys(cfg, accountNames...) {
 		stats.GetMetrics().GetRedisWriteCounter().Inc()
 
 		// Remove PW_HIST_SET from Redis (use UNLINK to avoid blocking)
-		key := bruteforce.GetPWHistIPsRedisKey(accountName, cfg)
+		key := history.Key
 		if result, err := redisClient.GetWriteHandle().Unlink(ctx, key).Result(); err != nil {
 			level.Error(logger).Log(
 				definitions.LogKeyGUID, guid,
@@ -1679,20 +1697,19 @@ func unlinkLuaAdditionalKeys(ctx context.Context, deps restAdminDeps, guid strin
 	}
 }
 
+// getIPsFromPWHistSet returns the password-history addresses of accountName across all tenants.
 func getIPsFromPWHistSet(ctx context.Context, deps restAdminDeps, accountName string) ([]string, error) {
 	var ips []string
 
 	redisClient := deps.effectiveRedis()
-	key := bruteforce.GetPWHistIPsRedisKey(accountName, deps.Cfg)
 
-	if result, err := redisClient.GetReadHandle().SMembers(ctx, key).Result(); err != nil {
-		if !stderrors.Is(err, redis.Nil) {
+	for _, history := range bruteforce.PWHistIPsRedisKeys(deps.Cfg, accountName) {
+		result, err := redisClient.GetReadHandle().SMembers(ctx, history.Key).Result()
+		if err != nil && !stderrors.Is(err, redis.Nil) {
 			return nil, err
 		}
 
-		return nil, nil
-	} else if result != nil {
-		ips = result
+		ips = mergeHistoryIPs(ips, result)
 	}
 
 	return ips, nil
@@ -1700,14 +1717,18 @@ func getIPsFromPWHistSet(ctx context.Context, deps restAdminDeps, accountName st
 
 // addDefaultPositiveCacheKey adds the legacy default positive-cache key of the account in every tenant.
 func addDefaultPositiveCacheKey(userKeys config.StringSet, cfg config.File, prefix string, accountName string) {
-	for _, account := range backend.TenantScopedAccounts(cfg, []string{accountName}) {
+	for _, account := range accountcache.TenantScopedAccounts(cfg, []string{accountName}) {
 		userKeys.Set(backend.PositivePasswordCacheKey(prefix, definitions.DefaultPositiveCacheName, account))
 	}
 }
 
-// addPasswordHistoryKeys adds account-scoped and IP-scoped password-history set keys for one scoped address.
-func addPasswordHistoryKeys(userKeys config.StringSet, prefix string, accountName string, scopedIP string) {
-	userKeys.Set(bruteforce.PasswordHistoryRedisKey(prefix, accountName, scopedIP))
+// addPasswordHistoryKeys adds the account-scoped password-history sets of every tenant account form and the
+// IP-scoped set for one scoped address.
+func addPasswordHistoryKeys(userKeys config.StringSet, prefix string, tenantAccounts []string, scopedIP string) {
+	for _, account := range tenantAccounts {
+		userKeys.Set(bruteforce.PasswordHistoryRedisKey(prefix, account, scopedIP))
+	}
+
 	userKeys.Set(bruteforce.PasswordHistoryRedisKey(prefix, "", scopedIP))
 }
 
@@ -1726,7 +1747,7 @@ func addRWPAllowanceKeys(userKeys config.StringSet, prefix string, scopedIP stri
 }
 
 // addAffinityUserKeys adds the known networks and known fact values of every login identity and the pass-through
-// budget of the username. Known networks or fact values of a compromised login would otherwise keep admitting its
+// budget of the username in every tenant. Known networks or fact values of a compromised login would otherwise keep admitting its
 // attacker through later bans.
 func addAffinityUserKeys(userKeys config.StringSet, cfg config.File, username string, identities []string) {
 	prefix := cfg.GetServer().GetRedis().GetPrefix()
@@ -1740,8 +1761,12 @@ func addAffinityUserKeys(userKeys config.StringSet, cfg config.File, username st
 		}
 	}
 
-	if username != "" {
-		budgetKey := bruteforce.AffinityLoginBudgetRedisKey(prefix, username)
+	if username == "" {
+		return
+	}
+
+	for _, budgetIdentity := range accountcache.TenantScopedAccounts(cfg, []string{username}) {
+		budgetKey := bruteforce.AffinityLoginBudgetRedisKey(prefix, budgetIdentity)
 		userKeys.Set(budgetKey)
 		userKeys.Set(bruteforce.AffinityBudgetHoldersRedisKey(budgetKey))
 	}
@@ -1779,13 +1804,14 @@ func rwpScopedIPs(scoper ipscoper.IPScoper, ip string) []string {
 // addIPScopedUserKeys adds all IP-derived keys for an account.
 //
 // RWP windows are keyed by login identity: the account-mapping fields of the flushed login name for named
-// logins, and the account name for requests without a username.
+// logins, and the tenant-qualified account names for requests without a username.
 func addIPScopedUserKeys(userKeys config.StringSet, cfg config.File, prefix string, accountName string, ip string, loginIdentities []string) {
-	rwpIdentities := append([]string{accountName}, loginIdentities...)
+	tenantAccounts := accountcache.TenantScopedAccounts(cfg, []string{accountName})
+	rwpIdentities := append(slices.Clone(tenantAccounts), loginIdentities...)
 	scoper := ipscoper.NewIPScoper().WithCfg(cfg)
 
 	for _, scopedIP := range rwpScopedIPs(scoper, ip) {
-		addPasswordHistoryKeys(userKeys, prefix, accountName, scopedIP)
+		addPasswordHistoryKeys(userKeys, prefix, tenantAccounts, scopedIP)
 		addRWPAllowanceKeys(userKeys, prefix, scopedIP, rwpIdentities)
 	}
 

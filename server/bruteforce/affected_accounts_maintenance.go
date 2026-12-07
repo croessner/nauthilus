@@ -408,10 +408,10 @@ func (r *affectedAccountsRun) removeStep(ctx context.Context) error {
 }
 
 // classifyCandidates reads the history TTL of every candidate from the primary. Members without history are
-// removable; members with history get a new deadline at the end of that history.
+// removable; members with history get a new deadline at the end of that history. A member has history while any
+// tenant holds an address set for it.
 func (r *affectedAccountsRun) classifyCandidates(ctx context.Context, candidates []string) ([]string, []redis.Z, error) {
-	removable := make([]string, 0, len(candidates))
-	extensions := make([]redis.Z, 0)
+	historyTTL := make(map[string]time.Duration, len(candidates))
 	batches := rediscli.ReadPipelineBatches{
 		Client:    r.maintainer.redis,
 		Cfg:       r.cfg,
@@ -419,28 +419,62 @@ func (r *affectedAccountsRun) classifyCandidates(ctx context.Context, candidates
 		Primary:   true,
 	}
 
-	err := rediscli.RunReadPipelineBatches(ctx, batches, candidates,
-		func(ctx context.Context, pipe redis.Pipeliner, account string) *redis.DurationCmd {
-			return pipe.PTTL(ctx, GetPWHistIPsRedisKey(account, r.cfg))
+	err := rediscli.RunReadPipelineBatches(ctx, batches, PWHistIPsRedisKeys(r.cfg, candidates...),
+		func(ctx context.Context, pipe redis.Pipeliner, history AccountHistoryKey) *redis.DurationCmd {
+			return pipe.PTTL(ctx, history.Key)
 		},
-		func(account string, cmd *redis.DurationCmd) error {
-			ttl := cmd.Val()
-
-			switch {
-			case ttl == time.Duration(-2):
-				removable = append(removable, account)
-			case ttl < 0:
-				// A history without TTL is kept and re-checked after another retention period.
-				extensions = append(extensions, redis.Z{Score: affectedAccountDeadline(r.now, r.retention), Member: account})
-			default:
-				extensions = append(extensions, redis.Z{Score: affectedAccountDeadline(r.now, ttl+time.Second), Member: account})
+		func(history AccountHistoryKey, cmd *redis.DurationCmd) error {
+			previous, seen := historyTTL[history.Account]
+			if !seen {
+				previous = affectedAccountNoHistory
 			}
+
+			historyTTL[history.Account] = longerHistoryTTL(previous, cmd.Val())
 
 			return nil
 		},
 	)
 
+	removable, extensions := r.partitionCandidates(candidates, historyTTL)
+
 	return removable, extensions, err
+}
+
+// affectedAccountNoHistory is the PTTL reply of a missing history set.
+const affectedAccountNoHistory = time.Duration(-2)
+
+// longerHistoryTTL keeps the history that lasts longer: a set without TTL outlives every set with one, and a
+// missing set (-2) loses to any existing set.
+func longerHistoryTTL(current, next time.Duration) time.Duration {
+	if current == -1 || next == -1 {
+		return -1
+	}
+
+	return max(current, next)
+}
+
+// partitionCandidates splits evaluated candidates, in their read order, into removable members and deadline
+// extensions. Candidates without an evaluated TTL were not read and stay untouched.
+func (r *affectedAccountsRun) partitionCandidates(candidates []string, historyTTL map[string]time.Duration) ([]string, []redis.Z) {
+	removable := make([]string, 0, len(candidates))
+	extensions := make([]redis.Z, 0)
+
+	for _, account := range candidates {
+		ttl, evaluated := historyTTL[account]
+
+		switch {
+		case !evaluated:
+		case ttl == affectedAccountNoHistory:
+			removable = append(removable, account)
+		case ttl < 0:
+			// A history without TTL is kept and re-checked after another retention period.
+			extensions = append(extensions, redis.Z{Score: affectedAccountDeadline(r.now, r.retention), Member: account})
+		default:
+			extensions = append(extensions, redis.Z{Score: affectedAccountDeadline(r.now, ttl+time.Second), Member: account})
+		}
+	}
+
+	return removable, extensions
 }
 
 // extendDeadlines moves existing deadlines forward; XX never re-creates an entry for a flushed member.
