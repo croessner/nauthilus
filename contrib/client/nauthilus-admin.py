@@ -1092,11 +1092,18 @@ def read_password(args: argparse.Namespace) -> str:
     return args.password or ""
 
 
+def tenant_query(args: argparse.Namespace) -> dict[str, str] | None:
+    """Restrict a management request to the tenant named on the command line; no tenant means every tenant."""
+
+    tenant = getattr(args, "tenant", None)
+    return {"tenant": tenant} if tenant else None
+
+
 def oidc_sessions_list(client: NauthilusClient, args: argparse.Namespace) -> Response:
     """List OIDC sessions for a user identifier."""
 
     user_id = urllib.parse.quote(args.user_id, safe="")
-    return client.get(f"/api/v1/oidc/sessions/{user_id}")
+    return client.get(f"/api/v1/oidc/sessions/{user_id}", query=tenant_query(args))
 
 
 def oidc_sessions_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
@@ -1105,9 +1112,9 @@ def oidc_sessions_delete(client: NauthilusClient, args: argparse.Namespace) -> R
     user_id = urllib.parse.quote(args.user_id, safe="")
     if args.token:
         token = urllib.parse.quote(args.token, safe="")
-        return client.delete(f"/api/v1/oidc/sessions/{user_id}/{token}")
+        return client.delete(f"/api/v1/oidc/sessions/{user_id}/{token}", query=tenant_query(args))
 
-    return client.delete(f"/api/v1/oidc/sessions/{user_id}")
+    return client.delete(f"/api/v1/oidc/sessions/{user_id}", query=tenant_query(args))
 
 
 def webauthn_device_body(args: argparse.Namespace) -> dict[str, Any]:
@@ -2163,10 +2170,12 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_sub = sessions.add_subparsers(dest="sessions_command", required=True)
     sessions_list = sessions_sub.add_parser("list", help="list sessions for a user")
     sessions_list.add_argument("user_id")
+    sessions_list.add_argument(TENANT_OPTION, help="list only the sessions of one tenant (default: every tenant)")
     sessions_list.set_defaults(func=oidc_sessions_list)
     sessions_delete = sessions_sub.add_parser("delete", help="delete sessions for a user")
     sessions_delete.add_argument("user_id")
     sessions_delete.add_argument("--token", help="delete only this access token/session key")
+    sessions_delete.add_argument(TENANT_OPTION, help="delete only in one tenant (default: every tenant)")
     sessions_delete.set_defaults(func=oidc_sessions_delete)
 
     add_mfa_commands(subcommands)

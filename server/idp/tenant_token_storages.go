@@ -19,7 +19,6 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
-	"maps"
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
@@ -59,43 +58,82 @@ func (t *TenantTokenStorages) FlushAccountTokens(ctx context.Context, account st
 // ErrUnknownTokenTenant reports a tenant without token storage.
 var ErrUnknownTokenTenant = stderrors.New("no token storage for tenant")
 
-// FlushTenantAccountTokens revokes the tokens of account in one tenant and keeps those of the other tenants.
-func (t *TenantTokenStorages) FlushTenantAccountTokens(ctx context.Context, tenant string, account string) error {
+// TenantOIDCSession is an OIDC session together with the tenant whose identity keyspace holds it.
+type TenantOIDCSession struct {
+	Session *OIDCSession
+	Tenant  string
+}
+
+// Select returns the storages of one tenant, or all of them for an empty name. "default" names the default tenant;
+// an unknown name yields ErrUnknownTokenTenant.
+func (t *TenantTokenStorages) Select(tenant string) (*TenantTokenStorages, error) {
+	if tenant == "" {
+		return t, nil
+	}
+
 	for index, name := range t.tenants {
 		if name == tenant {
-			return t.storages[index].FlushAccountTokens(ctx, account)
+			return &TenantTokenStorages{storages: t.storages[index : index+1], tenants: t.tenants[index : index+1]}, nil
 		}
 	}
 
-	return fmt.Errorf("%w %q", ErrUnknownTokenTenant, tenant)
+	return nil, fmt.Errorf("%w %q", ErrUnknownTokenTenant, tenant)
 }
 
-// FlushUserTokens revokes the tokens of userID in every tenant.
-func (t *TenantTokenStorages) FlushUserTokens(ctx context.Context, userID string) error {
-	return t.each(func(storage *RedisTokenStorage) error { return storage.FlushUserTokens(ctx, userID) })
+// FlushTenantAccountTokens revokes the tokens of account in one tenant and keeps those of the other tenants.
+func (t *TenantTokenStorages) FlushTenantAccountTokens(ctx context.Context, tenant string, account string) error {
+	selected, err := t.Select(tenant)
+	if err != nil {
+		return err
+	}
+
+	return selected.FlushAccountTokens(ctx, account)
 }
 
-// ListUserSessions merges the sessions of userID from every tenant. Management IDs are opaque per token, so they
-// do not collide across tenants.
-func (t *TenantTokenStorages) ListUserSessions(ctx context.Context, userID string) (map[string]*OIDCSession, error) {
-	merged := make(map[string]*OIDCSession)
+// FlushTenantUserTokens revokes the tokens of userID in the selected tenants (all for an empty name).
+func (t *TenantTokenStorages) FlushTenantUserTokens(ctx context.Context, tenant string, userID string) error {
+	selected, err := t.Select(tenant)
+	if err != nil {
+		return err
+	}
 
-	for _, storage := range t.storages {
+	return selected.each(func(storage *RedisTokenStorage) error { return storage.FlushUserTokens(ctx, userID) })
+}
+
+// ListTenantUserSessions merges the sessions of userID from the selected tenants (all for an empty name) and labels
+// each with its tenant. Management IDs are opaque per token, so they do not collide across tenants.
+func (t *TenantTokenStorages) ListTenantUserSessions(ctx context.Context, tenant string, userID string) (map[string]TenantOIDCSession, error) {
+	selected, err := t.Select(tenant)
+	if err != nil {
+		return nil, err
+	}
+
+	merged := make(map[string]TenantOIDCSession)
+
+	for index, storage := range selected.storages {
 		sessions, err := storage.ListUserSessions(ctx, userID)
 		if err != nil {
 			return nil, err
 		}
 
-		maps.Copy(merged, sessions)
+		for managementID, session := range sessions {
+			merged[managementID] = TenantOIDCSession{Session: session, Tenant: selected.tenants[index]}
+		}
 	}
 
 	return merged, nil
 }
 
-// DeleteUserSession deletes the session in the tenant that holds it and reports redis.Nil when none does.
-func (t *TenantTokenStorages) DeleteUserSession(ctx context.Context, userID string, managementID string) error {
-	for _, storage := range t.storages {
-		err := storage.DeleteUserSession(ctx, userID, managementID)
+// DeleteTenantUserSession deletes the session in the selected tenant that holds it (any tenant for an empty name)
+// and reports redis.Nil when none does.
+func (t *TenantTokenStorages) DeleteTenantUserSession(ctx context.Context, tenant string, userID string, managementID string) error {
+	selected, err := t.Select(tenant)
+	if err != nil {
+		return err
+	}
+
+	for _, storage := range selected.storages {
+		err = storage.DeleteUserSession(ctx, userID, managementID)
 		if !stderrors.Is(err, redis.Nil) {
 			return err
 		}

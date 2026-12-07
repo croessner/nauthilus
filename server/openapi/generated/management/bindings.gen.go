@@ -1922,8 +1922,11 @@ type OIDCSessionSummary struct {
 	MfaMethod    *string   `json:"mfa_method,omitempty"`
 	RedirectUri  *string   `json:"redirect_uri,omitempty"`
 	Scopes       *[]string `json:"scopes,omitempty"`
-	UserId       string    `json:"user_id"`
-	Username     *string   `json:"username,omitempty"`
+
+	// Tenant Tenant whose identity state holds the session (`default` for the implicit default tenant).
+	Tenant   string  `json:"tenant"`
+	UserId   string  `json:"user_id"`
+	Username *string `json:"username,omitempty"`
 }
 
 // OIDCSessions defines model for OIDCSessions.
@@ -3201,6 +3204,9 @@ type PageLimit = int
 // PageOffset defines model for PageOffset.
 type PageOffset = int
 
+// SessionTenant defines model for SessionTenant.
+type SessionTenant = string
+
 // AsyncAccepted defines model for AsyncAccepted.
 type AsyncAccepted = AsyncAcceptedResult
 
@@ -3279,6 +3285,24 @@ type ListFilteredBruteForceEntriesParams struct {
 
 	// Offset Zero-based offset for brute-force list paging.
 	Offset *PageOffset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// DeleteOIDCSessionsParams defines parameters for DeleteOIDCSessions.
+type DeleteOIDCSessionsParams struct {
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
+	Tenant *SessionTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+}
+
+// ListOIDCSessionsParams defines parameters for ListOIDCSessions.
+type ListOIDCSessionsParams struct {
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
+	Tenant *SessionTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+}
+
+// DeleteOIDCSessionParams defines parameters for DeleteOIDCSession.
+type DeleteOIDCSessionParams struct {
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
+	Tenant *SessionTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 }
 
 // FlushBruteForceRuleJSONRequestBody defines body for FlushBruteForceRule for application/json ContentType.
@@ -4375,17 +4399,17 @@ type ClientInterface interface {
 	// DeleteOIDCSessions Delete all OIDC sessions for a user.
 	//
 	// Corresponds with DELETE /api/v1/oidc/sessions/{user_id} (the `DeleteOIDCSessions` operationId).
-	DeleteOIDCSessions(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteOIDCSessions(ctx context.Context, userId string, params *DeleteOIDCSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOIDCSessions List active OIDC sessions for a user.
 	//
 	// Corresponds with GET /api/v1/oidc/sessions/{user_id} (the `ListOIDCSessions` operationId).
-	ListOIDCSessions(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListOIDCSessions(ctx context.Context, userId string, params *ListOIDCSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteOIDCSession Delete one OIDC session for a user.
 	//
 	// Corresponds with DELETE /api/v1/oidc/sessions/{user_id}/{token} (the `DeleteOIDCSession` operationId).
-	DeleteOIDCSession(ctx context.Context, userId string, token string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteOIDCSession(ctx context.Context, userId string, token string, params *DeleteOIDCSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOpenAPIJSON Get the OpenAPI document as JSON.
 	//
@@ -4901,8 +4925,8 @@ func (c *Client) ListWebAuthnDevices(ctx context.Context, body ListWebAuthnDevic
 // DeleteOIDCSessions Delete all OIDC sessions for a user.
 //
 // Corresponds with DELETE /api/v1/oidc/sessions/{user_id} (the `DeleteOIDCSessions` operationId).
-func (c *Client) DeleteOIDCSessions(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteOIDCSessionsRequest(c.Server, userId)
+func (c *Client) DeleteOIDCSessions(ctx context.Context, userId string, params *DeleteOIDCSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOIDCSessionsRequest(c.Server, userId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4916,8 +4940,8 @@ func (c *Client) DeleteOIDCSessions(ctx context.Context, userId string, reqEdito
 // ListOIDCSessions List active OIDC sessions for a user.
 //
 // Corresponds with GET /api/v1/oidc/sessions/{user_id} (the `ListOIDCSessions` operationId).
-func (c *Client) ListOIDCSessions(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListOIDCSessionsRequest(c.Server, userId)
+func (c *Client) ListOIDCSessions(ctx context.Context, userId string, params *ListOIDCSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOIDCSessionsRequest(c.Server, userId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4931,8 +4955,8 @@ func (c *Client) ListOIDCSessions(ctx context.Context, userId string, reqEditors
 // DeleteOIDCSession Delete one OIDC session for a user.
 //
 // Corresponds with DELETE /api/v1/oidc/sessions/{user_id}/{token} (the `DeleteOIDCSession` operationId).
-func (c *Client) DeleteOIDCSession(ctx context.Context, userId string, token string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDeleteOIDCSessionRequest(c.Server, userId, token)
+func (c *Client) DeleteOIDCSession(ctx context.Context, userId string, token string, params *DeleteOIDCSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOIDCSessionRequest(c.Server, userId, token, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5705,7 +5729,7 @@ func NewListWebAuthnDevicesRequestWithBody(server string, contentType string, bo
 }
 
 // NewDeleteOIDCSessionsRequest constructs an http.Request for the DeleteOIDCSessions method
-func NewDeleteOIDCSessionsRequest(server string, userId string) (*http.Request, error) {
+func NewDeleteOIDCSessionsRequest(server string, userId string, params *DeleteOIDCSessionsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5728,6 +5752,33 @@ func NewDeleteOIDCSessionsRequest(server string, userId string) (*http.Request, 
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
@@ -5739,7 +5790,7 @@ func NewDeleteOIDCSessionsRequest(server string, userId string) (*http.Request, 
 }
 
 // NewListOIDCSessionsRequest constructs an http.Request for the ListOIDCSessions method
-func NewListOIDCSessionsRequest(server string, userId string) (*http.Request, error) {
+func NewListOIDCSessionsRequest(server string, userId string, params *ListOIDCSessionsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5764,6 +5815,33 @@ func NewListOIDCSessionsRequest(server string, userId string) (*http.Request, er
 		return nil, err
 	}
 
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -5773,7 +5851,7 @@ func NewListOIDCSessionsRequest(server string, userId string) (*http.Request, er
 }
 
 // NewDeleteOIDCSessionRequest constructs an http.Request for the DeleteOIDCSession method
-func NewDeleteOIDCSessionRequest(server string, userId string, token string) (*http.Request, error) {
+func NewDeleteOIDCSessionRequest(server string, userId string, token string, params *DeleteOIDCSessionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5803,6 +5881,33 @@ func NewDeleteOIDCSessionRequest(server string, userId string, token string) (*h
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
@@ -6268,21 +6373,21 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /api/v1/oidc/sessions/{user_id} (the `DeleteOIDCSessions` operationId).
-	DeleteOIDCSessionsWithResponse(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionsResponse, error)
+	DeleteOIDCSessionsWithResponse(ctx context.Context, userId string, params *DeleteOIDCSessionsParams, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionsResponse, error)
 
 	// ListOIDCSessionsWithResponse List active OIDC sessions for a user.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/v1/oidc/sessions/{user_id} (the `ListOIDCSessions` operationId).
-	ListOIDCSessionsWithResponse(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*ListOIDCSessionsResponse, error)
+	ListOIDCSessionsWithResponse(ctx context.Context, userId string, params *ListOIDCSessionsParams, reqEditors ...RequestEditorFn) (*ListOIDCSessionsResponse, error)
 
 	// DeleteOIDCSessionWithResponse Delete one OIDC session for a user.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /api/v1/oidc/sessions/{user_id}/{token} (the `DeleteOIDCSession` operationId).
-	DeleteOIDCSessionWithResponse(ctx context.Context, userId string, token string, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionResponse, error)
+	DeleteOIDCSessionWithResponse(ctx context.Context, userId string, token string, params *DeleteOIDCSessionParams, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionResponse, error)
 
 	// GetOpenAPIJSONWithResponse Get the OpenAPI document as JSON.
 	//
@@ -8447,8 +8552,8 @@ func (c *ClientWithResponses) ListWebAuthnDevicesWithResponse(ctx context.Contex
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /api/v1/oidc/sessions/{user_id} (the `DeleteOIDCSessions` operationId).
-func (c *ClientWithResponses) DeleteOIDCSessionsWithResponse(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionsResponse, error) {
-	rsp, err := c.DeleteOIDCSessions(ctx, userId, reqEditors...)
+func (c *ClientWithResponses) DeleteOIDCSessionsWithResponse(ctx context.Context, userId string, params *DeleteOIDCSessionsParams, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionsResponse, error) {
+	rsp, err := c.DeleteOIDCSessions(ctx, userId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -8460,8 +8565,8 @@ func (c *ClientWithResponses) DeleteOIDCSessionsWithResponse(ctx context.Context
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /api/v1/oidc/sessions/{user_id} (the `ListOIDCSessions` operationId).
-func (c *ClientWithResponses) ListOIDCSessionsWithResponse(ctx context.Context, userId string, reqEditors ...RequestEditorFn) (*ListOIDCSessionsResponse, error) {
-	rsp, err := c.ListOIDCSessions(ctx, userId, reqEditors...)
+func (c *ClientWithResponses) ListOIDCSessionsWithResponse(ctx context.Context, userId string, params *ListOIDCSessionsParams, reqEditors ...RequestEditorFn) (*ListOIDCSessionsResponse, error) {
+	rsp, err := c.ListOIDCSessions(ctx, userId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -8473,8 +8578,8 @@ func (c *ClientWithResponses) ListOIDCSessionsWithResponse(ctx context.Context, 
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /api/v1/oidc/sessions/{user_id}/{token} (the `DeleteOIDCSession` operationId).
-func (c *ClientWithResponses) DeleteOIDCSessionWithResponse(ctx context.Context, userId string, token string, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionResponse, error) {
-	rsp, err := c.DeleteOIDCSession(ctx, userId, token, reqEditors...)
+func (c *ClientWithResponses) DeleteOIDCSessionWithResponse(ctx context.Context, userId string, token string, params *DeleteOIDCSessionParams, reqEditors ...RequestEditorFn) (*DeleteOIDCSessionResponse, error) {
+	rsp, err := c.DeleteOIDCSession(ctx, userId, token, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

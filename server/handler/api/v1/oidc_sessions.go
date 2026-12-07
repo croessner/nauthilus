@@ -30,12 +30,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// OIDCSessionStore is the narrow session-management storage contract used by
-// the management API boundary.
+// OIDCSessionStore is the narrow session-management storage contract used by the management API boundary. Each
+// operation acts on the named tenant, or on every tenant for an empty name, and reports an unknown tenant with
+// idp.ErrUnknownTokenTenant.
 type OIDCSessionStore interface {
-	ListUserSessions(ctx context.Context, userID string) (map[string]*idp.OIDCSession, error)
-	DeleteUserSession(ctx context.Context, userID string, managementID string) error
-	FlushUserTokens(ctx context.Context, userID string) error
+	ListTenantUserSessions(ctx context.Context, tenant string, userID string) (map[string]idp.TenantOIDCSession, error)
+	DeleteTenantUserSession(ctx context.Context, tenant string, userID string, managementID string) error
+	FlushTenantUserTokens(ctx context.Context, tenant string, userID string) error
 }
 
 // OIDCSessionsAPI handles backchannel API requests for OIDC sessions.
@@ -76,9 +77,10 @@ func (a *OIDCSessionsAPI) ListSessions(ctx *gin.Context) {
 		return
 	}
 
-	sessions, err := a.storage.ListUserSessions(ctx.Request.Context(), userID)
+	sessions, err := a.storage.ListTenantUserSessions(ctx.Request.Context(), ctx.Query(apiQueryTenant), userID)
 	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{apiResponseKeyError: err.Error()})
+		respondOIDCSessionStorageError(ctx, err)
+
 		return
 	}
 
@@ -97,8 +99,9 @@ func (a *OIDCSessionsAPI) DeleteAllSessions(ctx *gin.Context) {
 		return
 	}
 
-	if err := a.storage.FlushUserTokens(ctx.Request.Context(), userID); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{apiResponseKeyError: err.Error()})
+	if err := a.storage.FlushTenantUserTokens(ctx.Request.Context(), ctx.Query(apiQueryTenant), userID); err != nil {
+		respondOIDCSessionStorageError(ctx, err)
+
 		return
 	}
 
@@ -123,14 +126,9 @@ func (a *OIDCSessionsAPI) DeleteSession(ctx *gin.Context) {
 		return
 	}
 
-	if err := a.storage.DeleteUserSession(ctx.Request.Context(), userID, token); err != nil {
-		if errors.Is(err, redis.Nil) {
-			ctx.JSON(http.StatusNotFound, gin.H{apiResponseKeyError: "session not found"})
+	if err := a.storage.DeleteTenantUserSession(ctx.Request.Context(), ctx.Query(apiQueryTenant), userID, token); err != nil {
+		respondOIDCSessionStorageError(ctx, err)
 
-			return
-		}
-
-		ctx.JSON(http.StatusInternalServerError, gin.H{apiResponseKeyError: err.Error()})
 		return
 	}
 
@@ -143,6 +141,7 @@ type oidcSessionListResponse struct {
 
 type oidcSessionSummary struct {
 	ID           string    `json:"id"`
+	Tenant       string    `json:"tenant"`
 	ClientID     string    `json:"client_id"`
 	UserID       string    `json:"user_id"`
 	Username     string    `json:"username,omitempty"`
@@ -152,6 +151,19 @@ type oidcSessionSummary struct {
 	Scopes       []string  `json:"scopes,omitempty"`
 	AuthTime     time.Time `json:"auth_time"`
 	MFACompleted bool      `json:"mfa_completed,omitempty"`
+}
+
+// respondOIDCSessionStorageError maps a storage error to its status: an unknown tenant is the caller's mistake, a
+// missing session is not found, anything else is a server error.
+func respondOIDCSessionStorageError(ctx *gin.Context, err error) {
+	switch {
+	case errors.Is(err, idp.ErrUnknownTokenTenant):
+		ctx.JSON(http.StatusBadRequest, gin.H{apiResponseKeyError: err.Error()})
+	case errors.Is(err, redis.Nil):
+		ctx.JSON(http.StatusNotFound, gin.H{apiResponseKeyError: "session not found"})
+	default:
+		ctx.JSON(http.StatusInternalServerError, gin.H{apiResponseKeyError: err.Error()})
+	}
 }
 
 // requireStorage aborts management requests when no token storage is available.
@@ -166,15 +178,15 @@ func (a *OIDCSessionsAPI) requireStorage(ctx *gin.Context) bool {
 }
 
 // newOIDCSessionListResponse builds a token-safe response from stored sessions.
-func newOIDCSessionListResponse(sessions map[string]*idp.OIDCSession) oidcSessionListResponse {
+func newOIDCSessionListResponse(sessions map[string]idp.TenantOIDCSession) oidcSessionListResponse {
 	items := make([]oidcSessionSummary, 0, len(sessions))
 
-	for token, session := range sessions {
-		if session == nil {
+	for token, stored := range sessions {
+		if stored.Session == nil {
 			continue
 		}
 
-		items = append(items, newOIDCSessionSummary(token, session))
+		items = append(items, newOIDCSessionSummary(token, stored))
 	}
 
 	sort.Slice(items, func(i, j int) bool {
@@ -184,10 +196,13 @@ func newOIDCSessionListResponse(sessions map[string]*idp.OIDCSession) oidcSessio
 	return oidcSessionListResponse{Sessions: items}
 }
 
-// newOIDCSessionSummary copies non-secret session metadata into the API DTO.
-func newOIDCSessionSummary(token string, session *idp.OIDCSession) oidcSessionSummary {
+// newOIDCSessionSummary copies non-secret session metadata and the owning tenant into the API DTO.
+func newOIDCSessionSummary(token string, stored idp.TenantOIDCSession) oidcSessionSummary {
+	session := stored.Session
+
 	return oidcSessionSummary{
 		ID:           token,
+		Tenant:       stored.Tenant,
 		ClientID:     session.ClientID,
 		UserID:       session.UserID,
 		Username:     session.Username,

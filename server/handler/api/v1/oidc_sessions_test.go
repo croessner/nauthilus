@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -75,7 +76,7 @@ func TestOIDCSessionsAPI_ListSessionsSanitizesTokenKeys(t *testing.T) {
 
 	storage, mock := newOIDCSessionsRedisStorage(t)
 	d := newOIDCSessionsTestDeps(storage.redis)
-	router := setupOIDCSessionsRouter(d, storage.RedisTokenStorage, newOIDCSessionsTokenValidator(
+	router := setupOIDCSessionsRouter(d, storage.TenantTokenStorages, newOIDCSessionsTokenValidator(
 		definitions.ScopeAuthenticate,
 		definitions.ScopeSecurity,
 	))
@@ -146,7 +147,7 @@ func TestOIDCSessionsAPI_DeleteSessionDoesNotCrossUserBoundary(t *testing.T) {
 
 	storage, mock := newOIDCSessionsRedisStorage(t)
 	d := newOIDCSessionsTestDeps(storage.redis)
-	router := setupOIDCSessionsRouter(d, storage.RedisTokenStorage, newOIDCSessionsTokenValidator(
+	router := setupOIDCSessionsRouter(d, storage.TenantTokenStorages, newOIDCSessionsTokenValidator(
 		definitions.ScopeAuthenticate,
 		definitions.ScopeSecurity,
 	))
@@ -167,42 +168,101 @@ func TestOIDCSessionsAPI_DeleteSessionDoesNotCrossUserBoundary(t *testing.T) {
 }
 
 type oidcSessionsRedisStorage struct {
-	*idp.RedisTokenStorage
+	*idp.TenantTokenStorages
 	redis rediscli.Client
 }
 
 type oidcSessionsStorageSpy struct {
-	calls int
+	err      error
+	sessions map[string]idp.TenantOIDCSession
+	tenants  []string
+	calls    int
 }
 
-func (s *oidcSessionsStorageSpy) ListUserSessions(context.Context, string) (map[string]*idp.OIDCSession, error) {
+// record counts a storage call and remembers its tenant selection.
+func (s *oidcSessionsStorageSpy) record(tenant string) error {
 	s.calls++
+	s.tenants = append(s.tenants, tenant)
 
-	return map[string]*idp.OIDCSession{}, nil
+	return s.err
 }
 
-func (s *oidcSessionsStorageSpy) DeleteUserSession(context.Context, string, string) error {
-	s.calls++
+func (s *oidcSessionsStorageSpy) ListTenantUserSessions(_ context.Context, tenant string, _ string) (map[string]idp.TenantOIDCSession, error) {
+	if err := s.record(tenant); err != nil {
+		return nil, err
+	}
 
-	return nil
+	return s.sessions, nil
 }
 
-func (s *oidcSessionsStorageSpy) FlushUserTokens(context.Context, string) error {
-	s.calls++
-
-	return nil
+func (s *oidcSessionsStorageSpy) DeleteTenantUserSession(_ context.Context, tenant string, _ string, _ string) error {
+	return s.record(tenant)
 }
 
-// newOIDCSessionsRedisStorage creates a mocked Redis-backed token storage fixture.
+func (s *oidcSessionsStorageSpy) FlushTenantUserTokens(_ context.Context, tenant string, _ string) error {
+	return s.record(tenant)
+}
+
+// TestOIDCSessionsAPI_RestrictsRequestsToTheNamedTenant passes the optional tenant query parameter to the storage of
+// every route, answers an unknown tenant with 400 and labels each listed session with its tenant.
+func TestOIDCSessionsAPI_RestrictsRequestsToTheNamedTenant(t *testing.T) {
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodGet, path: "/api/v1/oidc/sessions/user1"},
+		{method: http.MethodDelete, path: "/api/v1/oidc/sessions/user1"},
+		{method: http.MethodDelete, path: "/api/v1/oidc/sessions/user1/session-id"},
+	}
+	validator := newOIDCSessionsTokenValidator(definitions.ScopeAuthenticate, definitions.ScopeSecurity)
+
+	for _, route := range routes {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			storage := &oidcSessionsStorageSpy{}
+			router := setupOIDCSessionsRouter(newOIDCSessionsTestDeps(nil), storage, validator)
+
+			for _, query := range []string{"", "?tenant=acme"} {
+				response := serveOIDCSessionsRequest(router, route.method, route.path+query)
+				assert.Less(t, response.Code, http.StatusBadRequest, response.Body.String())
+			}
+
+			assert.Equal(t, []string{"", "acme"}, storage.tenants)
+
+			storage.err = fmt.Errorf("%w %q", idp.ErrUnknownTokenTenant, "ghost")
+			response := serveOIDCSessionsRequest(router, route.method, route.path+"?tenant=ghost")
+			assert.Equal(t, http.StatusBadRequest, response.Code)
+		})
+	}
+
+	storage := &oidcSessionsStorageSpy{sessions: map[string]idp.TenantOIDCSession{
+		"session-id": {Tenant: "acme", Session: &idp.OIDCSession{ClientID: "client", UserID: "user1"}},
+	}}
+	response := serveOIDCSessionsRequest(setupOIDCSessionsRouter(newOIDCSessionsTestDeps(nil), storage, validator), http.MethodGet, "/api/v1/oidc/sessions/user1")
+	assert.Contains(t, response.Body.String(), `"tenant":"acme"`)
+}
+
+// serveOIDCSessionsRequest sends one authenticated management request through router.
+func serveOIDCSessionsRequest(router http.Handler, method string, target string) *httptest.ResponseRecorder {
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(method, target, nil)
+	request.Header.Set("Authorization", "Bearer management-token")
+
+	router.ServeHTTP(response, request)
+
+	return response
+}
+
+// newOIDCSessionsRedisStorage creates a mocked Redis-backed token storage fixture of the default tenant.
 func newOIDCSessionsRedisStorage(t testing.TB) (*oidcSessionsRedisStorage, redismock.ClientMock) {
 	t.Helper()
 
 	db, mock := redismock.NewClientMock()
 	redisClient := rediscli.NewTestClient(db)
+	cfg := &config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "test:"}}}
 
 	return &oidcSessionsRedisStorage{
-		RedisTokenStorage: idp.NewRedisTokenStorage(redisClient, "test:"),
-		redis:             redisClient,
+		TenantTokenStorages: idp.NewTenantTokenStorages(redisClient, cfg),
+		redis:               redisClient,
 	}, mock
 }
 

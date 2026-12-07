@@ -1040,6 +1040,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/SessionTenant"
       responses:
         "200":
           description: Active sessions without raw token material.
@@ -1069,6 +1070,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/SessionTenant"
       responses:
         "204":
           description: All sessions were deleted.
@@ -1100,6 +1102,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/SessionTenant"
       responses:
         "204":
           description: Session was deleted.
@@ -1528,6 +1531,15 @@ components:
         nauthilus:admin is accepted on the security and MFA routes as well; neither opens the authentication
         endpoints or the support routes.
   parameters:
+    SessionTenant:
+      name: tenant
+      in: query
+      required: false
+      schema:
+        type: string
+      description: >-
+        Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of
+        that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
     AuthMode:
       name: mode
       in: query
@@ -4495,6 +4507,7 @@ components:
       type: object
       required:
         - id
+        - tenant
         - client_id
         - user_id
         - auth_time
@@ -4502,6 +4515,9 @@ components:
         id:
           type: string
           description: Stable non-secret session identifier derived from the stored token.
+        tenant:
+          type: string
+          description: Tenant whose identity state holds the session (`default` for the implicit default tenant).
         client_id:
           type: string
         user_id:

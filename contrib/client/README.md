@@ -67,15 +67,18 @@ older server with request validation rejects it.
 ```
 
 On a multi-tenant server, `--tenant <name>` restricts `cache flush`,
-`cache flush-file` and `bruteforce list` to one tenant (`default` names the
-implicit default tenant). A flush then removes only that tenant's account
-mappings, positive-cache entries, account brute-force state and OIDC tokens;
-a listing shows only that tenant's password-history addresses. Without
-`--tenant`, both act on every tenant. An unknown tenant is rejected with 400.
+`cache flush-file`, `bruteforce list` and `oidc sessions list|delete` to one
+tenant (`default` names the implicit default tenant). A flush then removes
+only that tenant's account mappings, positive-cache entries, account
+brute-force state and OIDC tokens; a brute-force listing shows only that
+tenant's password-history addresses; the session commands see only that
+tenant's sessions. Without `--tenant`, they act on every tenant, and each
+listed session names its `tenant`. An unknown tenant is rejected with 400.
 
 ```sh
 ./nauthilus-admin.py cache flush alice@example.test --tenant acme
 ./nauthilus-admin.py bruteforce list --account alice@example.test --tenant acme
+./nauthilus-admin.py oidc sessions delete alice --tenant acme
 ```
 
 `mfa webauthn` manages the WebAuthn devices of one user through the MFA

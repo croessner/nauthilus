@@ -503,6 +503,7 @@ func TestSupportedManagementClientListsOIDCSessions(t *testing.T) {
 			Sessions: []management.OIDCSessionSummary{
 				{
 					Id:       supportedClientOIDCSessionID,
+					Tenant:   "default",
 					ClientId: supportedClientOIDCCID,
 					UserId:   supportedClientOIDCUser,
 					AuthTime: supportedClientOIDCAuthTime,
@@ -514,7 +515,7 @@ func TestSupportedManagementClientListsOIDCSessions(t *testing.T) {
 		Status: http.StatusOK,
 	})
 
-	response, err := client.ListOIDCSessions(context.Background(), supportedClientOIDCUser)
+	response, err := client.ListOIDCSessions(context.Background(), supportedClientOIDCUser, nil)
 	if err != nil {
 		t.Fatalf("list OIDC sessions through supported client: %v", err)
 	}
@@ -530,7 +531,7 @@ func TestSupportedManagementClientDeletesOIDCSessions(t *testing.T) {
 		Status: http.StatusNoContent,
 	})
 
-	response, err := client.DeleteOIDCSessions(context.Background(), supportedClientOIDCUser)
+	response, err := client.DeleteOIDCSessions(context.Background(), supportedClientOIDCUser, nil)
 	if err != nil {
 		t.Fatalf("delete OIDC sessions through supported client: %v", err)
 	}
@@ -549,6 +550,7 @@ func TestSupportedManagementClientDeletesOIDCSession(t *testing.T) {
 		context.Background(),
 		supportedClientOIDCUser,
 		supportedClientOIDCSessionReference,
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("delete OIDC session through supported client: %v", err)

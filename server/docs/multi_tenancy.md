@@ -103,8 +103,9 @@ sessions never cross tenant domains.
 JWTs are checked for the `iss` of the serving tenant before any token-state read, so tenants that share a static
 signing key still cannot accept each other's tokens.
 
-The administrative user flush and the OIDC session API act on all tenants: a flushed account loses its tokens in
-every tenant, and the session listing merges the sessions of all tenants.
+The administrative user flush and the OIDC session API act on all tenants unless the request names one: a flushed
+account loses its tokens in every tenant, and the session listing merges the sessions of all tenants and labels each
+with its `tenant`.
 
 ### WebAuthn related origins
 
@@ -182,8 +183,9 @@ state of every tenant.
 ### Restricting administrative requests to one tenant
 
 `DELETE /api/v1/cache/flush`, its `/async` variant and `POST /api/v1/bruteforce/list` accept an optional `tenant`
-field (`default` names the implicit default tenant). An unknown tenant gets 400; without the field the request acts
-on every tenant as described above.
+field, and the OIDC session routes `/api/v1/oidc/sessions/{user_id}[/{token}]` an optional `tenant` query parameter
+(`default` names the implicit default tenant). An unknown tenant gets 400; without it the request acts on every
+tenant as described above.
 
 - A restricted cache flush removes only the tenant's account-mapping fields and the accounts they map to, its
   positive-cache entries, its account brute-force state and its OIDC tokens. The legacy bare-username mapping field
@@ -194,6 +196,8 @@ on every tenant as described above.
   when they have no history in that tenant, because the index cannot tell which tenant an expired history belonged
   to. Ban entries stay global. With `account_resolution: account_mapping`, login names resolve only through the
   tenant's own account mappings.
+
+- A restricted session request lists, deletes or flushes only the sessions stored in the tenant's identity state.
 
 The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field.
 

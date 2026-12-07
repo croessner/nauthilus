@@ -56,6 +56,22 @@ class ManagementClientTest(unittest.TestCase):
                 self.assertEqual(send.call_args.args, (method, ADMIN.DEFAULT_URL + path))
                 self.assertEqual(json.loads(send.call_args.kwargs["body"]), body)
 
+    def test_tenant_option_reaches_oidc_session_queries(self):
+        sessions = ADMIN.DEFAULT_URL + "/api/v1/oidc/sessions/alice"
+        cases = [
+            (["oidc", "sessions", "list", "alice", "--tenant", "acme"], "GET", sessions + "?tenant=acme"),
+            (["oidc", "sessions", "list", "alice"], "GET", sessions),
+            (["oidc", "sessions", "delete", "alice", "--tenant", "acme"], "DELETE", sessions + "?tenant=acme"),
+            (["oidc", "sessions", "delete", "alice", "--token", "id", "--tenant", "acme"], "DELETE", sessions + "/id?tenant=acme"),
+        ]
+        for argv, method, url in cases:
+            with self.subTest(argv=argv):
+                args = ADMIN.build_parser().parse_args(["--bearer-token", "synthetic", *argv])
+                client = ADMIN.NauthilusClient(ADMIN.build_config(args))
+                with patch.object(client, "_send", return_value=ADMIN.Response(200, "OK", {}, b"{}", {})) as send:
+                    args.func(client, args)
+                self.assertEqual(send.call_args.args, (method, url))
+
     def test_webauthn_device_commands_send_the_identity_in_the_body(self):
         devices = "/api/v1/mfa-backchannel/webauthn/devices"
         cases = [
