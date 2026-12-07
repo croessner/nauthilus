@@ -143,6 +143,7 @@ scenarios:
   - plugin-artifact-change-restart-required
   - plugin-reload-without-restart
   - tenant-discovery-issuer-per-host
+  - tenant-webauthn-related-origins
   - tenant-client-unknown-on-default-host
   - tenant-default-client-unknown-on-tenant-host
   - tenant-authorization-code-issuer

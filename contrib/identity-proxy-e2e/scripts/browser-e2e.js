@@ -2422,6 +2422,7 @@ async function runMultiEdgeWebAuthnContinuity(browser, webAuthnCredentials) {
 // with its own issuer, signing keys and clients, and that its tokens are worthless on the default tenant.
 async function runTenantIsolationChecks(browser) {
   await assertDiscoveryIssuerPerHost();
+  await assertWebAuthnRelatedOriginsPerTenant();
   await assertTenantClientIsolation();
   await runTenantAuthorizationCodeFlow(browser);
 }
@@ -2441,6 +2442,24 @@ async function assertDiscoveryIssuerPerHost() {
   assert.ok(tenantKeys.includes('edge-tenant-b-rs256'), `tenant-b JWKS must carry its own key: ${tenantKeys}`);
   assert.ok(!tenantKeys.some((kid) => defaultKeys.includes(kid)), 'tenant JWKS must not share keys with the default tenant');
   console.log('ok tenant-discovery-issuer-per-host');
+}
+
+// assertWebAuthnRelatedOriginsPerTenant checks that the Related Origin Requests document is served for the tenant
+// that lists related origins and is absent for the default tenant, which lists none.
+async function assertWebAuthnRelatedOriginsPerTenant() {
+  const document = await fetchJSON(`${tenantB}/.well-known/webauthn`);
+
+  assert.deepEqual(
+    document.origins,
+    [tenantB, 'https://tenant-b-partner.example.test:38080'],
+    'tenant-b must announce its relying-party and related origins',
+  );
+
+  const defaultResponse = await hostAwareFetch(`${edgeAAPI}/.well-known/webauthn`);
+  await defaultResponse.text();
+
+  assert.equal(defaultResponse.status, 404, 'the default tenant lists no related origins and must not serve the document');
+  console.log('ok tenant-webauthn-related-origins');
 }
 
 // assertTenantClientIsolation proves that OIDC clients are visible on the host of their own tenant only.

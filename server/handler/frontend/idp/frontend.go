@@ -308,6 +308,8 @@ func (h *FrontendHandler) renderExpiredSelfServiceSessionError(ctx *gin.Context)
 
 // Register adds frontend routes using only the canonical browser-session boundary.
 func (h *FrontendHandler) Register(router gin.IRouter) {
+	// The well-known document is registered before the frontend middlewares, so it stays a plain JSON response.
+	registerWebAuthnRelatedOrigins(router, &h.deps.Cfg.GetIDP().WebAuthn)
 	registerFrontendStaticAssets(router, h.deps.RouteArtifacts)
 	registerIDPContextMiddleware(router)
 

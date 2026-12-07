@@ -441,6 +441,8 @@ tenants:
         rp_id: "tenant-b.example.test"
         rp_origins:
           - "https://tenant-b.example.test:38080"
+        related_origins:
+          - "https://tenant-b-partner.example.test:38080"
         authenticator_attachment: "cross-platform"
         resident_key: "discouraged"
         user_verification: "preferred"

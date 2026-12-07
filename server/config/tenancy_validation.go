@@ -76,7 +76,11 @@ func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error
 		return err
 	}
 
-	return f.validateTenantRPOrigins(path+".identity.webauthn.rp_origins", identity.WebAuthn)
+	if err := f.validateTenantRPOrigins(path+".identity.webauthn.rp_origins", identity.WebAuthn); err != nil {
+		return err
+	}
+
+	return f.validateWebAuthnRelatedOrigins(path+".identity.webauthn.related_origins", identity.WebAuthn)
 }
 
 // validateTenantRPOrigins requires at least one origin for a tenant relying party and every origin on the
@@ -92,9 +96,9 @@ func (f *FileSettings) validateTenantRPOrigins(path string, webAuthn WebAuthn) e
 	}
 
 	for index, origin := range webAuthn.RPOrigins {
-		parsed, err := url.Parse(origin)
-		if err != nil || parsed.Host == "" || (parsed.Scheme != uriSchemeHTTPS && (parsed.Scheme != uriSchemeHTTP || !f.developerMode)) {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index), "must be an absolute https origin")
+		parsed, err := f.parseWebAuthnOrigin(fmt.Sprintf("%s[%d]", path, index), origin)
+		if err != nil {
+			return err
 		}
 
 		host := NormalizeTenantHost(parsed.Host)

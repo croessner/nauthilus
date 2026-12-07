@@ -560,6 +560,7 @@ func failureSmokePlanScenarios() []string {
 func tenancySmokePlanScenarios() []string {
 	return []string{
 		"tenant-discovery-issuer-per-host",
+		"tenant-webauthn-related-origins",
 		"tenant-client-unknown-on-default-host",
 		"tenant-default-client-unknown-on-tenant-host",
 		"tenant-authorization-code-issuer",

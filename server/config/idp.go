@@ -436,6 +436,7 @@ type WebAuthn struct {
 	RPDisplayName           string   `mapstructure:"rp_display_name"`
 	RPID                    string   `mapstructure:"rp_id"`
 	RPOrigins               []string `mapstructure:"rp_origins"`
+	RelatedOrigins          []string `mapstructure:"related_origins"`
 	AuthenticatorAttachment string   `mapstructure:"authenticator_attachment" validate:"omitempty,oneof=platform cross-platform"`
 	ResidentKey             string   `mapstructure:"resident_key" validate:"omitempty,oneof=discouraged preferred required"`
 	UserVerification        string   `mapstructure:"user_verification" validate:"omitempty,oneof=discouraged preferred required"`
@@ -446,8 +447,27 @@ func (w *WebAuthn) String() string {
 		return "WebAuthn: <nil>"
 	}
 
-	return fmt.Sprintf("WebAuthn: {RPDisplayName:%s RPID:%s RPOrigins:%v AuthenticatorAttachment:%s ResidentKey:%s UserVerification:%s}",
-		w.RPDisplayName, w.RPID, w.RPOrigins, w.AuthenticatorAttachment, w.ResidentKey, w.UserVerification)
+	return fmt.Sprintf("WebAuthn: {RPDisplayName:%s RPID:%s RPOrigins:%v RelatedOrigins:%v AuthenticatorAttachment:%s ResidentKey:%s UserVerification:%s}",
+		w.RPDisplayName, w.RPID, w.RPOrigins, w.RelatedOrigins, w.AuthenticatorAttachment, w.ResidentKey, w.UserVerification)
+}
+
+// AcceptedOrigins returns the origins the relying party accepts: rp_origins followed by the related origins that
+// are not already listed. Related origins lie outside the relying-party domain and are announced to browsers through
+// the WebAuthn Related Origin Requests document.
+func (w *WebAuthn) AcceptedOrigins() []string {
+	if w == nil {
+		return nil
+	}
+
+	origins := slices.Clone(w.RPOrigins)
+
+	for _, origin := range w.RelatedOrigins {
+		if !slices.Contains(origins, origin) {
+			origins = append(origins, origin)
+		}
+	}
+
+	return origins
 }
 
 // GetAuthenticatorAttachment returns the configured authenticator attachment preference.

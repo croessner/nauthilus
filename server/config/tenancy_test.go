@@ -224,6 +224,24 @@ func tenantWebAuthnValidationCases() []tenantValidationCase {
 				"      webauthn:\n        rp_id: a.test\n        rp_origins: [https://b.test]\n",
 			want: "is not on the relying-party domain",
 		},
+		{
+			name: "related origin with path",
+			tenants: "tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
+				"      webauthn:\n        related_origins: [https://acme.example/login]\n",
+			want: "must be an origin without path",
+		},
+		{
+			name: "related origin without relying party",
+			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        enabled: false\n" +
+				"      webauthn:\n        related_origins: [https://acme.example]\n",
+			want: "requires a relying party",
+		},
+		{
+			name: "related origin listed twice",
+			tenants: "tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
+				"      webauthn:\n        related_origins: [https://acme.example, https://acme.example]\n",
+			want: "is listed twice",
+		},
 	}
 }
 
@@ -289,6 +307,26 @@ func TestTenantWebAuthnOverrideMergesWithGlobal(t *testing.T) {
 	assertEqual(t, "user verification", webAuthn.UserVerification, "required")
 }
 
+// TestTenantRelatedOriginsAreOwnAndAccepted pins that a tenant never inherits the related origins of the global
+// section and that its relying party accepts its own related origins next to its rp_origins.
+func TestTenantRelatedOriginsAreOwnAndAccepted(t *testing.T) {
+	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
+		"  mfa:\n    webauthn:\n      related_origins: [https://global.example]\n  oidc:\n    enabled: true\n", 1) +
+		"tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
+		"  beta:\n    domains: [login.beta.test]\n    identity:\n      oidc:\n        issuer: https://login.beta.test\n" +
+		"      webauthn:\n        related_origins: [https://beta.example, https://login.beta.test]\n"
+
+	cfg := loadFileSettingsFromContent(t, content)
+	acme, _ := TenantsOf(cfg).Lookup("acme")
+	beta, _ := TenantsOf(cfg).Lookup("beta")
+
+	assertEqual(t, "global related origins", strings.Join(cfg.GetIDP().WebAuthn.RelatedOrigins, ","), "https://global.example")
+	assertEqual(t, "inherited related origins", strings.Join(acme.IDP().WebAuthn.RelatedOrigins, ","), "")
+
+	betaWebAuthn := beta.IDP().WebAuthn
+	assertEqual(t, "accepted origins", strings.Join(betaWebAuthn.AcceptedOrigins(), ","), "https://login.beta.test,https://beta.example")
+}
+
 // TestTenantWithoutIdentityHasNoRelyingParty pins that a tenant without OIDC and without a WebAuthn block gets no
 // relying party instead of an incomplete one.
 func TestTenantWithoutIdentityHasNoRelyingParty(t *testing.T) {
@@ -298,5 +336,15 @@ func TestTenantWithoutIdentityHasNoRelyingParty(t *testing.T) {
 	tenant, _ := TenantsOf(cfg).Lookup("acme")
 	if webAuthn := tenant.IDP().WebAuthn; webAuthn.RPID != "" || len(webAuthn.RPOrigins) != 0 {
 		t.Fatalf("WebAuthn = %+v, want no relying party", webAuthn)
+	}
+}
+
+func TestGlobalRelatedOriginsAreValidated(t *testing.T) {
+	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
+		"  mfa:\n    webauthn:\n      related_origins: [ftp://global.example]\n  oidc:\n    enabled: true\n", 1)
+
+	_, err := handleFileFromContent(t, content)
+	if err == nil || !strings.Contains(err.Error(), globalWebAuthnRelatedOriginsPath) {
+		t.Fatalf("HandleFile() error = %v, want a problem at %s", err, globalWebAuthnRelatedOriginsPath)
 	}
 }

@@ -102,6 +102,37 @@ signing key still cannot accept each other's tokens.
 The administrative user flush and the OIDC session API act on all tenants: a flushed account loses its tokens in
 every tenant, and the session listing merges the sessions of all tenants.
 
+### WebAuthn related origins
+
+A passkey is bound to its relying-party ID (`rp_id`). Login hosts below that domain can use it directly. Hosts on
+other registrable domains need WebAuthn Related Origin Requests: the browser fetches
+`https://<rp_id>/.well-known/webauthn` and accepts the ceremony when the calling origin is listed there.
+
+```yaml
+identity:
+  mfa:
+    webauthn:
+      rp_id: example.com
+      rp_origins: [https://login.example.com]
+      related_origins: [https://login.example.net, https://login.example.org]
+
+tenants:
+  acme:
+    identity:
+      webauthn:
+        rp_id: login.acme.example
+        related_origins: [https://login.acme-group.example]
+```
+
+- `related_origins` lists bare `https` origins (`http` in developer mode only), each once. They need a relying
+  party, so a tenant without `rp_id` and without OIDC issuer cannot set them. Named tenants never inherit the global
+  list.
+- The relying party accepts `rp_origins` and `related_origins`.
+- Every IdP listener serves `GET /.well-known/webauthn` with `{"origins": [...]}` (all accepted origins) for the
+  tenant that its `Host` header selects, but only when that tenant lists related origins.
+- Browsers fetch the document from the `rp_id` host itself. That host must reach the tenant's IdP engine: make it a
+  tenant domain, or let the web server that owns it proxy this one path with the `Host` header of a tenant domain.
+
 ## Tenant of an authentication request
 
 The tenant is a typed field of the auth request. Only the transport adapters set it.
@@ -168,6 +199,5 @@ tenant names, and at least the backend orders and OIDC clients that the edge's r
 - Custom hooks run on the default tenant unless they are served by a Host-dispatched IdP engine.
 - WebAuthn credentials are stored in the user backend. Tenants that share a backend share credentials; an
   assertion against another tenant's relying party fails closed.
-- A tenant with several domains that share no registrable domain cannot use one passkey on all of them: WebAuthn
-  Related Origin Requests (`/.well-known/webauthn`) are not served. Use one `rp_id` per tenant that is a parent of
-  all its login hosts.
+- Nauthilus does not check the browser limit of related origins (five distinct registrable domains); origins beyond
+  it are ignored by browsers.

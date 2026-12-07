@@ -63,7 +63,7 @@ func (b DefaultBootstrap) InitWebAuthn() error {
 // newRelyingParty builds the WebAuthn relying party of one tenant identity section.
 func (b DefaultBootstrap) newRelyingParty(tenant string, idpCfg *config.IDPSection) (*webauthn.WebAuthn, error) {
 	rpID := resolvedWebAuthnRPID(idpCfg.WebAuthn.RPID, idpCfg.OIDC.Issuer)
-	origins := resolvedWebAuthnOrigins(idpCfg.WebAuthn.RPOrigins, b.env.GetDevMode())
+	origins := resolvedWebAuthnOrigins(idpCfg.WebAuthn.AcceptedOrigins(), b.env.GetDevMode())
 
 	logWebAuthnConfig(b, tenant, idpCfg, rpID, origins)
 

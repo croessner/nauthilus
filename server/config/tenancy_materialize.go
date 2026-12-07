@@ -211,11 +211,13 @@ func (f *FileSettings) tenantIdentity(name string, overrides *TenantIdentitySect
 
 // tenantWebAuthn returns the tenant relying-party settings: the global authenticator settings, the relying party
 // derived from the tenant issuer, and every non-empty field of the tenant override on top. An override that only
-// sets rp_id keeps the issuer origin. A tenant without issuer and override gets no relying party at all.
+// sets rp_id keeps the issuer origin. A tenant without issuer and override gets no relying party at all. Related
+// origins are never inherited from the global section, because they name the domains of one relying party.
 func tenantWebAuthn(identity *IDPSection, override *WebAuthn) WebAuthn {
 	webAuthn := identity.WebAuthn
 	webAuthn.RPID = ""
 	webAuthn.RPOrigins = nil
+	webAuthn.RelatedOrigins = nil
 
 	if issuer, err := url.Parse(identity.OIDC.Issuer); identity.OIDC.Enabled && err == nil && issuer.Host != "" {
 		webAuthn.RPID = issuer.Hostname()
@@ -235,6 +237,8 @@ func tenantWebAuthn(identity *IDPSection, override *WebAuthn) WebAuthn {
 	if len(override.RPOrigins) > 0 {
 		webAuthn.RPOrigins = slices.Clone(override.RPOrigins)
 	}
+
+	webAuthn.RelatedOrigins = slices.Clone(override.RelatedOrigins)
 
 	return webAuthn
 }

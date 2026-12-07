@@ -2526,6 +2526,7 @@ func (f *FileSettings) validate() (err error) {
 		f.setDefaultFrontendSettings,
 		f.setDefaultIDPSettings,
 		f.validateIdentityProtocols,
+		f.validateGlobalWebAuthnRelatedOrigins,
 		f.warnIDPOIDCScopeFindings,
 		f.validateIDPOIDCHostedResources,
 		f.validateMCPServer,
