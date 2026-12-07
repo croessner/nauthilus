@@ -3189,7 +3189,7 @@ type WebAuthnDeviceRequest struct {
 	// All Deletion only. Delete every device of the identity. Listing refuses it with 400.
 	All *bool `json:"all,omitempty"`
 
-	// Backend MFA backend type, `lua`, `ldap` or `plugin` (case-insensitive); defaults to lua. Others answer 500.
+	// Backend MFA backend type, `lua`, `ldap` or `plugin` (case-insensitive); defaults to lua. Others answer 400.
 	Backend *string `json:"backend,omitempty"`
 
 	// BackendName Named backend instance; defaults to the default backend.

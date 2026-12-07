@@ -4550,7 +4550,7 @@ components:
           minLength: 1
         backend:
           type: string
-          description: MFA backend type, `lua`, `ldap` or `plugin` (case-insensitive); defaults to lua. Others answer 500.
+          description: MFA backend type, `lua`, `ldap` or `plugin` (case-insensitive); defaults to lua. Others answer 400.
         backend_name:
           type: string
           description: Named backend instance; defaults to the default backend.

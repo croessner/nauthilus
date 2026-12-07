@@ -99,6 +99,9 @@ type mfaBackendSelection struct {
 // errMFABackchannelTenantInvalid is returned when a request names an unknown tenant or one its engine does not serve.
 var errMFABackchannelTenantInvalid = errors.New(mfaBackchannelTenantInvalid)
 
+// errMFABackchannelBackendUnsupported reports a backend type the management API cannot mutate; it is a client error.
+var errMFABackchannelBackendUnsupported = errors.New("unsupported backend")
+
 // buildAuthState admits the target identity of tenant and adds only operation-specific external-session context.
 func (h *Handler) buildAuthState(
 	ctx *gin.Context,
@@ -148,7 +151,7 @@ func newMFABackendSelection(backendType string, backendName string) (mfaBackendS
 
 	backend, ok := mfaMutableBackends[typeName]
 	if !ok {
-		return mfaBackendSelection{}, errors.New("unsupported backend")
+		return mfaBackendSelection{}, errMFABackchannelBackendUnsupported
 	}
 
 	return mfaBackendSelection{
@@ -215,7 +218,7 @@ func (h *Handler) resolveBackend(ctx *gin.Context, backendType string, backendNa
 }
 
 // admitTarget resolves the target identity and its backend manager. On failure it writes the response itself and
-// returns false: 400 for an invalid tenant, 500 otherwise.
+// returns false: 400 for an invalid tenant or an unsupported backend type, 500 otherwise.
 func (h *Handler) admitTarget(ctx *gin.Context, backendType string, backendName string, username string, externalSessionID string) (core.BackendManager, *core.AuthState, bool) {
 	mgr, authState, err := h.resolveBackend(ctx, backendType, backendName, username, externalSessionID)
 	if err == nil {
@@ -223,7 +226,7 @@ func (h *Handler) admitTarget(ctx *gin.Context, backendType string, backendName 
 	}
 
 	status := http.StatusInternalServerError
-	if errors.Is(err, errMFABackchannelTenantInvalid) {
+	if errors.Is(err, errMFABackchannelTenantInvalid) || errors.Is(err, errMFABackchannelBackendUnsupported) {
 		status = http.StatusBadRequest
 	}
 

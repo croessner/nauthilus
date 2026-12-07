@@ -702,8 +702,9 @@ Operators manage the devices of one identity through the backchannel, without a 
 
 After any removal the cached WebAuthn user of the identity is dropped in every tenant and its positive cache is
 purged, so a removed device stops working at the next login instead of after `positive_cache_ttl`. The older
-`/api/v1/mfa-backchannel/webauthn/credential` mutations invalidate the same way. An identity that cannot be
-admitted, or that resolves to another backend than the requested one, answers 500.
+`/api/v1/mfa-backchannel/webauthn/credential` mutations invalidate the same way. An unsupported `backend` type or
+an unknown tenant answers 400. An identity that cannot be admitted, or that resolves to another backend than the
+requested one, answers 500.
 
 Both take the identity in the JSON body (`username`, optional `backend` `lua`/`ldap`/`plugin` and `backend_name`), so it
 never appears in URLs or access logs. The identity is admitted through the same application lookup as the other

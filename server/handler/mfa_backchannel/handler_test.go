@@ -123,6 +123,13 @@ func TestValidationErrors(t *testing.T) {
 		}
 	})
 
+	t.Run("AddTOTP_UnsupportedBackend", func(t *testing.T) {
+		recorder := performRequest(t, handler.AddTOTP, http.MethodPost, "/totp", `{"username":"user","totp_secret":"abc","backend":"mysql"}`)
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400 for an unsupported backend, got %d", recorder.Code)
+		}
+	})
+
 	t.Run("DeleteWebAuthnCredential_MissingCredential", func(t *testing.T) {
 		recorder := performRequest(t, handler.DeleteWebAuthnCredential, http.MethodDelete, "/webauthn/credential", `{"username":"user"}`)
 		if recorder.Code != http.StatusBadRequest {
