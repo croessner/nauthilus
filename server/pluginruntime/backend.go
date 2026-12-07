@@ -988,6 +988,8 @@ func webAuthnCredentialFromPlugin(credential pluginapi.WebAuthnCredential) mfa.P
 				),
 			},
 		},
+		Name:     credential.Name,
+		RPID:     credential.RPID,
 		LastUsed: credential.LastUsed,
 	}
 }
@@ -1006,6 +1008,8 @@ func webAuthnCredentialToPlugin(credential *mfa.PersistentCredential) pluginapi.
 		AAGUID:         string(credential.Authenticator.AAGUID),
 		Attestation:    credential.AttestationType,
 		Authenticator:  string(credential.Authenticator.Attachment),
+		Name:           credential.Name,
+		RPID:           credential.RPID,
 		SignCount:      credential.Authenticator.SignCount,
 		BackupState:    credential.Flags.BackupState,
 		BackupEligible: credential.Flags.BackupEligible,

@@ -608,8 +608,11 @@ type WebAuthnCredential struct {
 	Name            string                 `protobuf:"bytes,8,opt,name=name,proto3" json:"name,omitempty"`
 	LastUsed        *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=last_used,json=lastUsed,proto3" json:"last_used,omitempty"`
 	RawJson         string                 `protobuf:"bytes,10,opt,name=raw_json,json=rawJson,proto3" json:"raw_json,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// WebAuthn relying party ID the credential was registered for; empty for credentials stored before Nauthilus
+	// recorded it.
+	RpId          string `protobuf:"bytes,11,opt,name=rp_id,json=rpId,proto3" json:"rp_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WebAuthnCredential) Reset() {
@@ -708,6 +711,13 @@ func (x *WebAuthnCredential) GetLastUsed() *timestamppb.Timestamp {
 func (x *WebAuthnCredential) GetRawJson() string {
 	if x != nil {
 		return x.RawJson
+	}
+	return ""
+}
+
+func (x *WebAuthnCredential) GetRpId() string {
+	if x != nil {
+		return x.RpId
 	}
 	return ""
 }
@@ -2302,7 +2312,7 @@ const file_api_identity_v1_identity_backend_proto_rawDesc = "" +
 	"\x13recovery_code_count\x18\x02 \x01(\rR\x11recoveryCodeCount\x12!\n" +
 	"\fhas_webauthn\x18\x03 \x01(\bR\vhasWebauthn\x12\\\n" +
 	"\x14webauthn_credentials\x18\x04 \x03(\v2).nauthilus.identity.v1.WebAuthnCredentialR\x13webauthnCredentials\x12)\n" +
-	"\x10preferred_method\x18\x05 \x01(\tR\x0fpreferredMethod\"\xf6\x02\n" +
+	"\x10preferred_method\x18\x05 \x01(\tR\x0fpreferredMethod\"\x8b\x03\n" +
 	"\x12WebAuthnCredential\x12#\n" +
 	"\rcredential_id\x18\x01 \x01(\fR\fcredentialId\x12\x1d\n" +
 	"\n" +
@@ -2318,7 +2328,8 @@ const file_api_identity_v1_identity_backend_proto_rawDesc = "" +
 	"\x04name\x18\b \x01(\tR\x04name\x127\n" +
 	"\tlast_used\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\blastUsed\x12\x19\n" +
 	"\braw_json\x18\n" +
-	" \x01(\tR\arawJson\"\xe3\x02\n" +
+	" \x01(\tR\arawJson\x12\x13\n" +
+	"\x05rp_id\x18\v \x01(\tR\x04rpId\"\xe3\x02\n" +
 	"\x12ResolveUserRequest\x12?\n" +
 	"\acontext\x18\x01 \x01(\v2%.nauthilus.identity.v1.RequestContextR\acontext\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x129\n" +

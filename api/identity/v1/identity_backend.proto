@@ -105,6 +105,9 @@ message WebAuthnCredential {
   string name = 8;
   google.protobuf.Timestamp last_used = 9;
   string raw_json = 10;
+  // WebAuthn relying party ID the credential was registered for; empty for credentials stored before Nauthilus
+  // recorded it.
+  string rp_id = 11;
 }
 
 // ResolveUserRequest resolves a user and optionally released attributes and MFA state.

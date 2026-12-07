@@ -550,18 +550,22 @@ func TestCanonicalSelfServiceMFAMutationsUseOnlySelectedBackend(t *testing.T) {
 	}
 }
 
-func TestCanonicalSelfServiceWebAuthnMutationsUseSelectedBackendOnFreshSuccess(t *testing.T) {
-	tests := []struct {
-		name   string
-		method string
-		path   string
-		body   string
-		params gin.Params
-		status int
-		header string
-		target string
-		handle func(*FrontendHandler, *gin.Context)
-	}{
+// canonicalWebAuthnMutationCase describes one self-service WebAuthn mutation request.
+type canonicalWebAuthnMutationCase struct {
+	name   string
+	method string
+	path   string
+	body   string
+	params gin.Params
+	status int
+	header string
+	target string
+	handle func(*FrontendHandler, *gin.Context)
+}
+
+// canonicalWebAuthnMutationCases lists the delete-all, delete-device and rename mutations of the portal.
+func canonicalWebAuthnMutationCases() []canonicalWebAuthnMutationCase {
+	return []canonicalWebAuthnMutationCase{
 		{
 			name: "delete all", method: http.MethodDelete, path: definitions.MFARoot + "/webauthn",
 			status: http.StatusOK, header: "HX-Redirect", target: definitions.MFARoot + "/register/home",
@@ -580,111 +584,160 @@ func TestCanonicalSelfServiceWebAuthnMutationsUseSelectedBackendOnFreshSuccess(t
 			handle: func(handler *FrontendHandler, ctx *gin.Context) { handler.UpdateWebAuthnDeviceName(ctx) },
 		},
 	}
+}
 
-	for _, testCase := range tests {
+// canonicalWebAuthnMutationRun records the outcome of one portal WebAuthn mutation.
+type canonicalWebAuthnMutationRun struct {
+	ctx         *gin.Context
+	recorder    *httptest.ResponseRecorder
+	mockRedis   redismock.ClientMock
+	deleteCalls int
+	updateCalls int
+}
+
+// runCanonicalWebAuthnMutation runs testCase for a freshly stepped-up session whose user holds credential, with the
+// portal served by relyingParty. expectCacheDelete arms the WebAuthn cache invalidation of a successful mutation.
+func runCanonicalWebAuthnMutation(
+	t *testing.T,
+	testCase canonicalWebAuthnMutationCase,
+	credential mfa.PersistentCredential,
+	relyingParty mfa.RelyingPartyScope,
+	expectCacheDelete bool,
+) *canonicalWebAuthnMutationRun {
+	t.Helper()
+
+	runtime, browserCookie, _ := seedCanonicalIDPFlow(t, nil)
+	authenticateCanonicalFixture(t, runtime, browserCookie)
+	session := openCanonicalFixture(t, runtime, browserCookie)
+
+	now := session.EvaluationTime()
+	if err := session.CommitAssurance(context.Background(), cookie.SessionAssurance{
+		Level: 1, Method: definitions.MFAMethodTOTP, Scope: canonicalSelfServiceAssuranceScope,
+		ProvenAt: now, ExpiresAt: now.Add(5 * time.Minute),
+	}); err != nil {
+		t.Fatalf("commit self-service assurance: %v", err)
+	}
+
+	handler, _ := newMFASelfServiceTestHandler()
+	db, mockRedis := redismock.NewClientMock()
+	handler.deps.Redis = rediscli.NewTestClient(db)
+	handler.deps.AccountCache = accountcache.NewManager(handler.deps.Cfg)
+	handler.webAuthnRelyingPartyResolver = func(*gin.Context) mfa.RelyingPartyScope { return relyingParty }
+
+	if expectCacheDelete {
+		mockRedis.ExpectDel(backend.WebAuthnUserCacheKey(handler.deps.Cfg, config.DefaultTenantName, "identity-42")).SetVal(1)
+	}
+
+	run := &canonicalWebAuthnMutationRun{mockRedis: mockRedis}
+
+	var authState *core.AuthState
+
+	handler.canonicalSelfServiceBackendResolver = func(
+		ctx *gin.Context,
+		_ *cookie.CanonicalSession,
+		identity cookie.SessionIdentity,
+	) (*UserBackendData, uint8, error) {
+		authState = core.NewAuthStateFromContextWithDeps(ctx, handler.deps.Auth()).(*core.AuthState)
+		authState.Runtime.UsedPassDBBackend = definitions.BackendRemote
+
+		return &UserBackendData{
+			Username: identity.Account, UniqueUserID: identity.Reference,
+			AuthState: authState,
+			WebAuthnUser: &backend.User{
+				ID: identity.Reference, Name: identity.Account,
+				Credentials: []mfa.PersistentCredential{credential},
+			},
+		}, uint8(definitions.BackendRemote), nil
+	}
+
+	handler.canonicalWebAuthnCredentialDelete = func(state *core.AuthState, got *mfa.PersistentCredential) error {
+		run.deleteCalls++
+
+		if state != authState || got == nil || string(got.ID) != "cred-1" {
+			t.Fatalf("selected delete input = state:%p credential:%#v", state, got)
+		}
+
+		return nil
+	}
+	handler.canonicalWebAuthnCredentialUpdate = func(
+		state *core.AuthState,
+		oldCredential *mfa.PersistentCredential,
+		newCredential *mfa.PersistentCredential,
+	) error {
+		run.updateCalls++
+
+		if state != authState || oldCredential == nil || newCredential == nil ||
+			string(oldCredential.ID) != "cred-1" || newCredential.Name != "Canonical key" {
+			t.Fatalf("selected update input = state:%p old:%#v new:%#v", state, oldCredential, newCredential)
+		}
+
+		return nil
+	}
+
+	run.ctx, run.recorder = newMFASelfServiceContext(testCase.method, testCase.path, map[string]any{
+		definitions.SessionKeyAccount: "legacy-bob",
+	}, nil)
+
+	run.ctx.Request = httptest.NewRequest(testCase.method, testCase.path, strings.NewReader(testCase.body))
+	if testCase.body != "" {
+		run.ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+
+	run.ctx.Params = testCase.params
+	cookie.SetCanonicalSession(run.ctx, session)
+	testCase.handle(handler, run.ctx)
+
+	return run
+}
+
+// newPortalTestCredential returns the stored credential cred-1 bound to rpID.
+func newPortalTestCredential(rpID string) mfa.PersistentCredential {
+	credential := mfa.PersistentCredential{Name: "Original key", RPID: rpID}
+	credential.ID = []byte("cred-1")
+
+	return credential
+}
+
+func TestCanonicalSelfServiceWebAuthnMutationsUseSelectedBackendOnFreshSuccess(t *testing.T) {
+	for _, testCase := range canonicalWebAuthnMutationCases() {
 		t.Run(testCase.name, func(t *testing.T) {
-			runtime, browserCookie, _ := seedCanonicalIDPFlow(t, nil)
-			authenticateCanonicalFixture(t, runtime, browserCookie)
-			session := openCanonicalFixture(t, runtime, browserCookie)
+			run := runCanonicalWebAuthnMutation(t, testCase, newPortalTestCredential("login.example.test"), "login.example.test", true)
 
-			now := session.EvaluationTime()
-			if err := session.CommitAssurance(context.Background(), cookie.SessionAssurance{
-				Level: 1, Method: definitions.MFAMethodTOTP, Scope: canonicalSelfServiceAssuranceScope,
-				ProvenAt: now, ExpiresAt: now.Add(5 * time.Minute),
-			}); err != nil {
-				t.Fatalf("commit self-service assurance: %v", err)
-			}
-
-			handler, _ := newMFASelfServiceTestHandler()
-			db, mockRedis := redismock.NewClientMock()
-			handler.deps.Redis = rediscli.NewTestClient(db)
-			handler.deps.AccountCache = accountcache.NewManager(handler.deps.Cfg)
-			mockRedis.ExpectDel(backend.WebAuthnUserCacheKey(handler.deps.Cfg, config.DefaultTenantName, "identity-42")).SetVal(1)
-
-			credential := mfa.PersistentCredential{
-				Name: "Original key",
-			}
-			credential.ID = []byte("cred-1")
-
-			var authState *core.AuthState
-
-			handler.canonicalSelfServiceBackendResolver = func(
-				ctx *gin.Context,
-				_ *cookie.CanonicalSession,
-				identity cookie.SessionIdentity,
-			) (*UserBackendData, uint8, error) {
-				authState = core.NewAuthStateFromContextWithDeps(ctx, handler.deps.Auth()).(*core.AuthState)
-				authState.Runtime.UsedPassDBBackend = definitions.BackendRemote
-
-				return &UserBackendData{
-					Username: identity.Account, UniqueUserID: identity.Reference,
-					AuthState: authState,
-					WebAuthnUser: &backend.User{
-						ID: identity.Reference, Name: identity.Account,
-						Credentials: []mfa.PersistentCredential{credential},
-					},
-				}, uint8(definitions.BackendRemote), nil
-			}
-
-			deleteCalls := 0
-			updateCalls := 0
-			handler.canonicalWebAuthnCredentialDelete = func(state *core.AuthState, got *mfa.PersistentCredential) error {
-				deleteCalls++
-
-				if state != authState || got == nil || string(got.ID) != "cred-1" {
-					t.Fatalf("selected delete input = state:%p credential:%#v", state, got)
-				}
-
-				return nil
-			}
-			handler.canonicalWebAuthnCredentialUpdate = func(
-				state *core.AuthState,
-				oldCredential *mfa.PersistentCredential,
-				newCredential *mfa.PersistentCredential,
-			) error {
-				updateCalls++
-
-				if state != authState || oldCredential == nil || newCredential == nil ||
-					string(oldCredential.ID) != "cred-1" || newCredential.Name != "Canonical key" {
-					t.Fatalf("selected update input = state:%p old:%#v new:%#v", state, oldCredential, newCredential)
-				}
-
-				return nil
-			}
-
-			var body *strings.Reader
-			if testCase.body != "" {
-				body = strings.NewReader(testCase.body)
-			} else {
-				body = strings.NewReader("")
-			}
-
-			ctx, recorder := newMFASelfServiceContext(testCase.method, testCase.path, map[string]any{
-				definitions.SessionKeyAccount: "legacy-bob",
-			}, nil)
-
-			ctx.Request = httptest.NewRequest(testCase.method, testCase.path, body)
-			if testCase.body != "" {
-				ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			}
-
-			ctx.Params = testCase.params
-			cookie.SetCanonicalSession(ctx, session)
-			testCase.handle(handler, ctx)
-
-			if ctx.Writer.Status() != testCase.status || recorder.Header().Get(testCase.header) != testCase.target {
-				t.Fatalf("canonical WebAuthn mutation response = %d headers %#v", ctx.Writer.Status(), recorder.Header())
+			if run.ctx.Writer.Status() != testCase.status || run.recorder.Header().Get(testCase.header) != testCase.target {
+				t.Fatalf("canonical WebAuthn mutation response = %d headers %#v", run.ctx.Writer.Status(), run.recorder.Header())
 			}
 
 			if testCase.name == "rename device" {
-				if updateCalls != 1 || deleteCalls != 0 {
-					t.Fatalf("rename calls = update:%d delete:%d", updateCalls, deleteCalls)
+				if run.updateCalls != 1 || run.deleteCalls != 0 {
+					t.Fatalf("rename calls = update:%d delete:%d", run.updateCalls, run.deleteCalls)
 				}
-			} else if deleteCalls != 1 || updateCalls != 0 {
-				t.Fatalf("delete calls = delete:%d update:%d", deleteCalls, updateCalls)
+			} else if run.deleteCalls != 1 || run.updateCalls != 0 {
+				t.Fatalf("delete calls = delete:%d update:%d", run.deleteCalls, run.updateCalls)
 			}
 
-			if err := mockRedis.ExpectationsWereMet(); err != nil {
+			if err := run.mockRedis.ExpectationsWereMet(); err != nil {
+				t.Fatalf("Redis expectations: %v", err)
+			}
+		})
+	}
+}
+
+// TestCanonicalSelfServiceWebAuthnMutationsLeaveOtherRelyingPartiesAlone keeps a tenant portal from deleting or
+// renaming a passkey that another tenant registered in the shared user backend.
+func TestCanonicalSelfServiceWebAuthnMutationsLeaveOtherRelyingPartiesAlone(t *testing.T) {
+	for _, testCase := range canonicalWebAuthnMutationCases() {
+		t.Run(testCase.name, func(t *testing.T) {
+			run := runCanonicalWebAuthnMutation(t, testCase, newPortalTestCredential("login.example.test"), "login.acme.test", false)
+
+			if run.deleteCalls != 0 || run.updateCalls != 0 {
+				t.Fatalf("backend calls for a foreign credential = delete:%d update:%d", run.deleteCalls, run.updateCalls)
+			}
+
+			if testCase.name != "delete all" && !strings.Contains(run.recorder.Body.String(), foreignWebAuthnCredentialMessage) {
+				t.Fatalf("response does not explain the foreign credential: %s", run.recorder.Body.String())
+			}
+
+			if err := run.mockRedis.ExpectationsWereMet(); err != nil {
 				t.Fatalf("Redis expectations: %v", err)
 			}
 		})

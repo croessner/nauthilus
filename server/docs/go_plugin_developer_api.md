@@ -1298,6 +1298,11 @@ Lua backend examples pass raw fields such as `totp_secret`, `totp_recovery_codes
 | `webauthn_old_credential` plus replacement credential | `WebAuthnUpdateRequest.OldCredential` and `NewCredential`. |
 | Public MFA metadata | `PublicMFAStateRequest` and `PublicMFAStateResult`. |
 
+A `WebAuthnBackend` stores every `WebAuthnCredential` field and returns it unchanged, including `Name` (the device
+name from the self-service portal) and `RPID` (the relying party ID the credential was registered for). Tenants that
+share a backend see the same credentials; the host uses `RPID` to offer, list and change only the credentials of the
+relying party that serves a request. An empty `RPID` marks a credential stored before Nauthilus recorded it.
+
 The four optional interfaces are authoritative for plugin-owned MFA state. If an interface is absent, the adapter
 returns the established unknown-backend result. Plugin errors and panics become secret-safe temporary failures. Core
 edge calls that supply a selected TOTP secret or selected recovery-code values remain rejected for plugin backends;

@@ -120,7 +120,7 @@ func verifyWebAuthnLoginResponse(
 		return nil, err
 	}
 
-	party, err := webAuthnFor(ctx)
+	party, err := webAuthnPartyForUser(ctx, user)
 	if err != nil {
 		return nil, err
 	}

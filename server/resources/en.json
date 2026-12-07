@@ -31,6 +31,8 @@
   "Device name": "Device name",
   "Device ID": "Device ID",
   "Unnamed device": "Unnamed device",
+  "Registered for": "Registered for",
+  "This security key belongs to another sign-in domain and can only be managed there.": "This security key belongs to another sign-in domain and can only be managed there.",
   "Rename": "Rename",
   "Save": "Save",
   "No registered security keys found.": "No registered security keys found.",

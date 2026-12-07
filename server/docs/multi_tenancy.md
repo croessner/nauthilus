@@ -162,6 +162,7 @@ With a tenant, the request:
   identity for the same credentials;
 - caches its WebAuthn user under `webauthn:user:<tenant>\x1f<unique_user_id>`. A credential change invalidates the
   entry in every tenant, because tenants may share the backend that changed;
+- uses only the WebAuthn credentials of its relying party (see "Shared user backends" below);
 - logs the key `tenant`, and exposes `request.tenant` to Lua and `RequestSnapshot.Tenant` to Go plugins.
   `request.redis_prefix` stays the global prefix.
 
@@ -209,13 +210,32 @@ tenant names, and at least the backend orders and OIDC clients that the edge's r
 and validation on the authority use the TOTP issuer and skew of the forwarded tenant, so the authority also needs the
 tenant's `totp_issuer`.
 
+## Shared user backends and passkeys
+
+TOTP secrets, recovery codes and WebAuthn credentials live in the user backend (LDAP attributes, the Lua backend or
+a native plugin's `WebAuthnBackend`), not in a tenant. Tenants that list the same backend therefore see the same
+stored factors for a user.
+
+A passkey only works for the relying party it was registered for, so Nauthilus records the relying-party ID with each
+credential (`rpId` in the stored JSON of LDAP and Lua backends, `rp_id` on the gRPC identity contract, `RPID` in the
+native plugin API) and scopes every use to the relying party of the request tenant:
+
+- login and registration ceremonies offer and exclude only the user's credentials of that relying party;
+- WebAuthn counts as an available second factor only when the user holds such a credential;
+- the self-service device list shows passkeys of other relying parties read-only, labelled with their `rp_id`, and
+  refuses to rename or delete them; "delete all" removes only the tenant's own passkeys.
+
+Credentials stored before Nauthilus recorded the relying party have no `rpId`. They count for every relying party,
+as before, and are bound to the relying party of their next successful login.
+
 ## Limitations
 
 - Templates and languages are shared. Only links, the TOTP issuer and the WebAuthn display name are per tenant.
 - Management bearer tokens (backchannel, gRPC caller auth) are validated by the default tenant's IdP.
 - Custom hooks learn their tenant but keep the global configuration and Redis prefix; a hook that keeps per-tenant
   data must qualify it with `request.tenant` itself.
-- WebAuthn credentials are stored in the user backend. Tenants that share a backend share credentials; an
-  assertion against another tenant's relying party fails closed.
+- TOTP secrets and recovery codes are stored in the user backend. Tenants that share a backend share them: a TOTP
+  secret enrolled in one tenant's portal works, and can be deleted, in the other; generating recovery codes in one
+  tenant replaces them for both. Give a tenant its own backend to keep these factors apart.
 - Nauthilus does not check the browser limit of related origins (five distinct registrable domains); origins beyond
   it are ignored by browsers.

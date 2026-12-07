@@ -90,6 +90,7 @@ type FrontendHandler struct {
 	canonicalSelfServiceRecoveryGenerator canonicalSelfServiceRecoveryGenerator
 	canonicalWebAuthnCredentialDelete     func(*core.AuthState, *mfa.PersistentCredential) error
 	canonicalWebAuthnCredentialUpdate     func(*core.AuthState, *mfa.PersistentCredential, *mfa.PersistentCredential) error
+	webAuthnRelyingPartyResolver          func(*gin.Context) mfa.RelyingPartyScope
 	tracer                                monittrace.Tracer
 }
 
@@ -1099,7 +1100,7 @@ func (h *FrontendHandler) authenticateCanonicalPassword(
 		mfaBackendRef = result.BackendRef
 	}
 
-	methods := h.canonicalPasswordMFAMethods(mfaUser)
+	methods := h.canonicalPasswordMFAMethods(ctx, mfaUser)
 	if err != nil && mfaUser != nil && !mfaBackendRef.IsZero() {
 		if resolved, resolveErr := h.canonicalPasswordMFAMethodsForBackend(
 			ctx, flowContext, mfaUser, mfaBackendRef,
@@ -1171,13 +1172,14 @@ func (h *FrontendHandler) canonicalPasswordMFAMethodsForBackend(
 	return methods, nil
 }
 
-func (h *FrontendHandler) canonicalPasswordMFAMethods(user *backend.User) []string {
+// canonicalPasswordMFAMethods lists the factors user can complete on the relying party that serves ctx.
+func (h *FrontendHandler) canonicalPasswordMFAMethods(ctx *gin.Context, user *backend.User) []string {
 	methods := make([]string, 0, 3)
 	if h.hasTOTP(user) {
 		methods = append(methods, definitions.MFAMethodTOTP)
 	}
 
-	if user != nil && len(user.Credentials) > 0 {
+	if user != nil && h.scopeWebAuthnUser(ctx, user) {
 		methods = append(methods, definitions.MFAMethodWebAuthn)
 	}
 
@@ -2045,7 +2047,7 @@ func (h *FrontendHandler) deleteCanonicalWebAuthnCredentials(ctx *gin.Context, u
 		return nil
 	}
 
-	for _, cred := range userData.WebAuthnUser.Credentials {
+	for _, cred := range userData.WebAuthnUser.OwnedCredentials() {
 		credential := cred
 
 		if err := h.deleteCanonicalWebAuthnCredential(userData.AuthState, &credential); err != nil {
@@ -2201,6 +2203,7 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 	data["AddDevice"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Add new security key")
 	data["BackTo2FA"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Back to 2FA Overview")
 	data["UnnamedDevice"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Unnamed device")
+	data["RegisteredFor"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Registered for")
 	data["BackTo2FAEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/register/home")
 	data["AddDeviceEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/register")
 
@@ -2208,8 +2211,10 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 		Name           string
 		ID             string
 		LastUsed       string
+		RelyingParty   string
 		NameEndpoint   string
 		DeleteEndpoint string
+		Foreign        bool
 	}
 
 	var devices []device
@@ -2228,6 +2233,8 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 				Name:           name,
 				ID:             encodedID,
 				LastUsed:       lastUsed,
+				RelyingParty:   cred.RPID,
+				Foreign:        !userData.WebAuthnUser.RelyingParty.Owns(&cred),
 				NameEndpoint:   localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID+"/name"),
 				DeleteEndpoint: localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID),
 			})
@@ -2272,6 +2279,12 @@ func (h *FrontendHandler) DeleteWebAuthnDevice(ctx *gin.Context) {
 	}
 
 	targetCred := userData.WebAuthnUser.Credentials[targetIndex]
+	if !userData.WebAuthnUser.RelyingParty.Owns(&targetCred) {
+		h.renderErrorModal(ctx, foreignWebAuthnCredentialMessage)
+
+		return
+	}
+
 	if err := h.deleteCanonicalWebAuthnCredential(userData.AuthState, &targetCred); err != nil {
 		sp.RecordError(err)
 		h.renderErrorModalWithErr(ctx, "Failed to delete credential", err)
@@ -2384,6 +2397,10 @@ func (h *FrontendHandler) applyWebAuthnDeviceNameUpdate(
 	}
 
 	oldCredential := userData.WebAuthnUser.Credentials[targetIndex]
+	if !userData.WebAuthnUser.RelyingParty.Owns(&oldCredential) {
+		return &webAuthnDeviceNameUpdateFailure{message: foreignWebAuthnCredentialMessage}
+	}
+
 	newCredential := oldCredential
 	newCredential.Name = name
 

@@ -29,6 +29,8 @@
   "Device name": "Nom de l'appareil",
   "Device ID": "ID de l'appareil",
   "Unnamed device": "Appareil sans nom",
+  "Registered for": "Enregistrée pour",
+  "This security key belongs to another sign-in domain and can only be managed there.": "Cette clé de sécurité appartient à un autre domaine de connexion et ne peut être gérée que là-bas.",
   "Rename": "Renommer",
   "Save": "Enregistrer",
   "No registered security keys found.": "Aucune clé de sécurité enregistrée trouvée.",

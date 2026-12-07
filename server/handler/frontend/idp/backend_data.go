@@ -140,7 +140,47 @@ func (h *FrontendHandler) getUserBackendDataForIdentity(
 		return nil, err
 	}
 
+	h.scopeBackendDataWebAuthn(lookupCtx, data)
+
 	return data, nil
+}
+
+// foreignWebAuthnCredentialMessage explains why the portal refuses to change a passkey of another relying party.
+const foreignWebAuthnCredentialMessage = "This security key belongs to another sign-in domain and can only be managed there."
+
+// webAuthnRelyingParty returns the WebAuthn relying party that serves ctx.
+func (h *FrontendHandler) webAuthnRelyingParty(ctx *gin.Context) mfa.RelyingPartyScope {
+	if h.webAuthnRelyingPartyResolver != nil {
+		return h.webAuthnRelyingPartyResolver(ctx)
+	}
+
+	if ctx == nil || ctx.Request == nil {
+		return ""
+	}
+
+	return core.WebAuthnRelyingPartyScope(ctx.Request.Context())
+}
+
+// scopeWebAuthnUser scopes user to the relying party that serves ctx and reports whether the user holds a passkey
+// usable there. Tenants that share a user backend share its stored credentials, so only owned ones count.
+func (h *FrontendHandler) scopeWebAuthnUser(ctx *gin.Context, user *backend.User) bool {
+	if user == nil {
+		return false
+	}
+
+	user.RelyingParty = h.webAuthnRelyingParty(ctx)
+
+	return user.HasOwnedCredentials()
+}
+
+// scopeBackendDataWebAuthn limits the WebAuthn state of data to the relying party that serves ctx. The full
+// credential list stays available for display, so the portal can label passkeys of other tenants.
+func (h *FrontendHandler) scopeBackendDataWebAuthn(ctx *gin.Context, data *UserBackendData) {
+	if data == nil || data.WebAuthnUser == nil {
+		return
+	}
+
+	data.HaveWebAuthn = h.scopeWebAuthnUser(ctx, data.WebAuthnUser) && data.HaveWebAuthn
 }
 
 // backendDataLookupContext prevents no-auth backend-data lookups from parsing

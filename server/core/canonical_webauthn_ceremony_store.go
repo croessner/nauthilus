@@ -298,7 +298,7 @@ func CompleteCanonicalWebAuthnRegistration(
 		return fmt.Errorf("canonical webauthn registration: invalid response")
 	}
 
-	party, err := webAuthnFor(ctx.Request.Context())
+	party, err := webAuthnPartyForUser(ctx.Request.Context(), user)
 	if err != nil {
 		return err
 	}
@@ -310,9 +310,10 @@ func CompleteCanonicalWebAuthnRegistration(
 		return err
 	}
 
-	user.AddCredential(*credential, deviceName)
+	registered := newRegisteredCredential(party, credential, deviceName)
+	user.AddCredential(*registered)
 
-	if !persistRegistrationCredential(ctx, deps, authState, credential, deviceName) {
+	if !persistRegistrationCredential(ctx, deps, authState, registered) {
 		return fmt.Errorf("canonical webauthn registration: persist credential")
 	}
 

@@ -93,7 +93,7 @@ func (a *AuthState) updateUser(user *backend.User) error {
 
 // beginRegistrationOptions starts the WebAuthn registration ceremony with the relying party of the request tenant.
 func beginRegistrationOptions(ctx context.Context, user *backend.User) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
-	party, err := webAuthnFor(ctx)
+	party, err := webAuthnPartyForUser(ctx, user)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -108,7 +108,7 @@ func beginRegistrationOptions(ctx context.Context, user *backend.User) (*protoco
 // beginWebAuthnLoginOptions starts either discoverable or user-bound login with the relying party of the request
 // tenant.
 func beginWebAuthnLoginOptions(ctx context.Context, user *backend.User) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
-	party, err := webAuthnFor(ctx)
+	party, err := webAuthnPartyForUser(ctx, user)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -170,12 +170,7 @@ func registrationParseOK(ctx *gin.Context, err error) bool {
 }
 
 // persistRegistrationCredential stores the new credential in the configured backend.
-func persistRegistrationCredential(ctx *gin.Context, deps AuthDeps, authState *AuthState, credential *webauthn.Credential, deviceName string) bool {
-	persistentCredential := &mfa.PersistentCredential{
-		Credential: *credential,
-		Name:       deviceName,
-	}
-
+func persistRegistrationCredential(ctx *gin.Context, deps AuthDeps, authState *AuthState, persistentCredential *mfa.PersistentCredential) bool {
 	if err := authState.SaveWebAuthnCredential(persistentCredential); err != nil {
 		level.Error(deps.Logger).Log(
 			definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
@@ -373,6 +368,7 @@ func persistWebAuthnLoginCredentialUpdate(
 	oldCredential, newPersistentCredential := updateWebAuthnCredentialAfterLogin(
 		assertion.existingCredentials,
 		assertion.credential,
+		user.RelyingParty,
 		time.Now(),
 	)
 	if oldCredential == nil {
@@ -446,7 +442,15 @@ func mapUserVerification(value string) protocol.UserVerificationRequirement {
 	}
 }
 
-func updateWebAuthnCredentialAfterLogin(credentials []mfa.PersistentCredential, credential *webauthn.Credential, now time.Time) (*mfa.PersistentCredential, *mfa.PersistentCredential) {
+// updateWebAuthnCredentialAfterLogin returns the stored credential that signed in and its updated form with the new
+// sign count and last-used time. A credential stored before RP binding is bound to the relying party that served the
+// login, because a successful assertion proves it belongs there.
+func updateWebAuthnCredentialAfterLogin(
+	credentials []mfa.PersistentCredential,
+	credential *webauthn.Credential,
+	relyingParty mfa.RelyingPartyScope,
+	now time.Time,
+) (*mfa.PersistentCredential, *mfa.PersistentCredential) {
 	if credential == nil {
 		return nil, nil
 	}
@@ -468,13 +472,14 @@ func updateWebAuthnCredentialAfterLogin(credentials []mfa.PersistentCredential, 
 		return nil, nil
 	}
 
-	newCredential := &mfa.PersistentCredential{
+	newCredential := relyingParty.Bind(mfa.PersistentCredential{
 		Credential: *credential,
 		Name:       oldCredential.Name,
+		RPID:       oldCredential.RPID,
 		LastUsed:   now,
-	}
+	})
 
-	return oldCredential, newCredential
+	return oldCredential, &newCredential
 }
 
 func isWebAuthnSignCountMonotonic(oldSignCount uint32, newSignCount uint32) bool {

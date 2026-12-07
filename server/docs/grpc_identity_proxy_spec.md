@@ -811,15 +811,21 @@ message WebAuthnCredential {
   string name = 8;
   google.protobuf.Timestamp last_used = 9;
   string raw_json = 10;
+  string rp_id = 11;
 }
 ```
+
+`rp_id` names the WebAuthn relying party the credential was registered for. It is empty for credentials stored before
+Nauthilus recorded it; such credentials count for every relying party and are bound to the relying party of their next
+successful login.
 
 The existing JSON compatibility behavior around top-level `signCount` must be preserved by explicit tests.
 
 Rules:
 
 1. `raw_json` is a compatibility escape hatch, not the primary contract.
-2. Mapper tests must prove that stored credentials survive proto roundtrips without losing sign count or device name.
+2. Mapper tests must prove that stored credentials survive proto roundtrips without losing sign count, device name or
+   relying party ID.
 3. Authority compare-and-update must compare the old credential ID and sign count against persistent state before
    storing the new credential state.
 

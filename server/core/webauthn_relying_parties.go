@@ -20,6 +20,8 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/tenancy"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -61,4 +63,49 @@ func (r *webAuthnRelyingParties) forTenant(tenant string) (*webauthn.WebAuthn, e
 // webAuthnFor returns the relying party of the tenant that serves ctx.
 func webAuthnFor(ctx context.Context) (*webauthn.WebAuthn, error) {
 	return webAuthnParties.forTenant(tenancy.TenantFrom(ctx))
+}
+
+// webAuthnPartyForUser returns the relying party of the tenant that serves ctx and scopes user to it, so the WebAuthn
+// library only sees the credentials registered for that relying party. A nil user is left alone.
+func webAuthnPartyForUser(ctx context.Context, user *backend.User) (*webauthn.WebAuthn, error) {
+	party, err := webAuthnFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if user != nil {
+		user.RelyingParty = relyingPartyScopeOf(party)
+	}
+
+	return party, nil
+}
+
+// WebAuthnRelyingPartyScope returns the relying party of the tenant that serves ctx. It is unscoped when the tenant
+// has no WebAuthn relying party.
+func WebAuthnRelyingPartyScope(ctx context.Context) mfa.RelyingPartyScope {
+	party, err := webAuthnFor(ctx)
+	if err != nil {
+		return ""
+	}
+
+	return relyingPartyScopeOf(party)
+}
+
+// relyingPartyScopeOf returns the RP ID of party as a credential scope.
+func relyingPartyScopeOf(party *webauthn.WebAuthn) mfa.RelyingPartyScope {
+	if party == nil || party.Config == nil {
+		return ""
+	}
+
+	return mfa.RelyingPartyScope(party.Config.RPID)
+}
+
+// newRegisteredCredential builds the stored form of a credential that party has just created.
+func newRegisteredCredential(party *webauthn.WebAuthn, credential *webauthn.Credential, deviceName string) *mfa.PersistentCredential {
+	registered := relyingPartyScopeOf(party).Bind(mfa.PersistentCredential{
+		Credential: *credential,
+		Name:       deviceName,
+	})
+
+	return &registered
 }

@@ -13,7 +13,13 @@
             <div class="space-y-4 mt-4">
                 {{ range .Devices }}
                 <div class="border border-base-300 rounded-lg p-4">
-                    <!-- Row 1: Name + Save -->
+                    <!-- Row 1: Name + Save; a passkey of another sign-in domain is read-only -->
+                    {{ if .Foreign }}
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="flex-1 font-medium">{{ if .Name }}{{ .Name }}{{ else }}{{ $.UnnamedDevice }}{{ end }}</span>
+                        <span class="badge badge-ghost">{{ $.RegisteredFor }} {{ .RelyingParty }}</span>
+                    </div>
+                    {{ else }}
                     <form action="{{ .NameEndpoint }}" class="flex items-center gap-2" method="post">
                         <input name="csrf_token" type="hidden" value="{{ $.CSRFToken }}"/>
                         <label class="flex-1">
@@ -25,6 +31,7 @@
                             {{ $.Save }}
                         </button>
                     </form>
+                    {{ end }}
 
                     <!-- Row 2: Device ID -->
                     <div class="mt-2">
@@ -38,6 +45,7 @@
                             <span class="opacity-60">{{ $.LastUsed }}:</span>
                             {{ .LastUsed }}
                         </span>
+                        {{ if not .Foreign }}
                         <button class="btn btn-error btn-sm btn-outline flex-shrink-0"
                                 hx-confirm="{{ $.DeleteConfirm }}"
                                 hx-delete="{{ .DeleteEndpoint }}"
@@ -45,6 +53,7 @@
                                 hx-target="#modal-container">
                             {{ $.Delete }}
                         </button>
+                        {{ end }}
                     </div>
                 </div>
                 {{ end }}

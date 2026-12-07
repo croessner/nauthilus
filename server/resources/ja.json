@@ -73,6 +73,8 @@
   "Back to 2FA Overview": "2FAの概要に戻る",
   "Device ID": "デバイスID",
   "Unnamed device": "名前のないデバイス",
+  "Registered for": "登録先",
+  "This security key belongs to another sign-in domain and can only be managed there.": "このセキュリティキーは別のサインインドメインに属しており、そこでのみ管理できます。",
   "Rename": "名前を変更",
   "Save": "保存",
   "Select Multi-Factor Authentication": "多要素認証の選択",

@@ -102,7 +102,7 @@ func TestUpdateWebAuthnCredentialAfterLoginKeepsDeviceData(t *testing.T) {
 		ID: []byte("device-b"), Authenticator: webauthn.Authenticator{SignCount: 6},
 	}
 
-	oldCredential, updatedCredential := updateWebAuthnCredentialAfterLogin(credentials, loginCredential, now)
+	oldCredential, updatedCredential := updateWebAuthnCredentialAfterLogin(credentials, loginCredential, "", now)
 	if assert.NotNil(t, oldCredential) && assert.NotNil(t, updatedCredential) {
 		assert.Equal(t, "YubiKey", oldCredential.Name)
 		assert.Equal(t, "YubiKey", updatedCredential.Name)
@@ -124,7 +124,7 @@ func TestUpdateWebAuthnCredentialAfterLoginRejectsStaleSignCount(t *testing.T) {
 		ID: []byte("device-a"), Authenticator: webauthn.Authenticator{SignCount: 7},
 	}
 
-	oldCredential, updatedCredential := updateWebAuthnCredentialAfterLogin(credentials, loginCredential, now)
+	oldCredential, updatedCredential := updateWebAuthnCredentialAfterLogin(credentials, loginCredential, "", now)
 	assert.Nil(t, oldCredential)
 	assert.Nil(t, updatedCredential)
 }
@@ -138,4 +138,29 @@ func TestWebAuthnLoginCompactsCachedVersions(t *testing.T) {
 	user := &backend.User{Credentials: []mfa.PersistentCredential{old, old, other}}
 	assert.NoError(t, persistWebAuthnLoginUpdate(failingWebAuthnCredentialUpdater{}, user, &old, &updated))
 	assert.Equal(t, []mfa.PersistentCredential{updated, other}, user.Credentials)
+}
+
+// TestUpdateWebAuthnCredentialAfterLoginBindsRelyingParty records the serving relying party on a credential stored
+// before RP binding and keeps the relying party of a bound credential.
+func TestUpdateWebAuthnCredentialAfterLoginBindsRelyingParty(t *testing.T) {
+	now := time.Date(2026, time.December, 7, 12, 0, 0, 0, time.UTC)
+	credentials := []mfa.PersistentCredential{
+		{Credential: webauthn.Credential{ID: []byte("legacy"), Authenticator: webauthn.Authenticator{SignCount: 1}}, Name: "Legacy"},
+		{Credential: webauthn.Credential{ID: []byte("bound"), Authenticator: webauthn.Authenticator{SignCount: 1}}, RPID: "login.acme.test"},
+	}
+
+	for _, test := range []struct {
+		id   string
+		want string
+	}{
+		{id: "legacy", want: "login.acme.test"},
+		{id: "bound", want: "login.acme.test"},
+	} {
+		loginCredential := &webauthn.Credential{ID: []byte(test.id), Authenticator: webauthn.Authenticator{SignCount: 2}}
+
+		_, updated := updateWebAuthnCredentialAfterLogin(credentials, loginCredential, "Login.Acme.Test", now)
+		if assert.NotNil(t, updated, test.id) {
+			assert.Equal(t, test.want, updated.RPID, test.id)
+		}
+	}
 }

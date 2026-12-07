@@ -73,6 +73,8 @@
   "Back to 2FA Overview": "Вернуться к обзору 2FA",
   "Device ID": "ID устройства",
   "Unnamed device": "Безымянное устройство",
+  "Registered for": "Зарегистрирован для",
+  "This security key belongs to another sign-in domain and can only be managed there.": "Этот ключ безопасности принадлежит другому домену входа и может управляться только там.",
   "Rename": "Переименовать",
   "Save": "Сохранить",
   "Select Multi-Factor Authentication": "Выберите многофакторную аутентификацию",

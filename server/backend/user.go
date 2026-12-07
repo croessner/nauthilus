@@ -16,6 +16,8 @@
 package backend
 
 import (
+	"slices"
+
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -27,12 +29,15 @@ type User struct {
 	Name        string `redis:"name"`
 	DisplayName string `redis:"display_name"`
 
-	Credentials             []mfa.PersistentCredential `redis:"credentials"`
-	Attributes              bktype.AttributeMapping    `redis:"-"`
-	Groups                  []string                   `redis:"-"`
-	GroupDistinguishedNames []string                   `redis:"-"`
-	TOTPSecretField         string                     `redis:"totp_secret_field"`
-	TOTPRecoveryField       string                     `redis:"totp_recovery_field"`
+	Credentials []mfa.PersistentCredential `redis:"credentials"`
+	// RelyingParty limits WebAuthnCredentials to the credentials of the relying party serving the request. It is
+	// request state, never cached; the zero value hands out every stored credential.
+	RelyingParty            mfa.RelyingPartyScope   `redis:"-"`
+	Attributes              bktype.AttributeMapping `redis:"-"`
+	Groups                  []string                `redis:"-"`
+	GroupDistinguishedNames []string                `redis:"-"`
+	TOTPSecretField         string                  `redis:"totp_secret_field"`
+	TOTPRecoveryField       string                  `redis:"totp_recovery_field"`
 }
 
 // NewUser creates and returns a new User
@@ -66,19 +71,29 @@ func (u *User) WebAuthnIcon() string {
 	return ""
 }
 
-// AddCredential associates the credential to the user
-func (u *User) AddCredential(cred webauthn.Credential, name string) {
-	u.Credentials = append(u.Credentials, mfa.PersistentCredential{
-		Credential: cred,
-		Name:       name,
+// AddCredential associates a newly registered credential, including its name and relying party, to the user.
+func (u *User) AddCredential(credential mfa.PersistentCredential) {
+	u.Credentials = append(u.Credentials, credential)
+}
+
+// OwnedCredentials returns the stored credentials that belong to the relying party of the user's scope.
+func (u *User) OwnedCredentials() []mfa.PersistentCredential {
+	return u.RelyingParty.Owned(u.Credentials)
+}
+
+// HasOwnedCredentials reports whether the user can use WebAuthn with the relying party of the scope.
+func (u *User) HasOwnedCredentials() bool {
+	return slices.ContainsFunc(u.Credentials, func(credential mfa.PersistentCredential) bool {
+		return u.RelyingParty.Owns(&credential)
 	})
 }
 
-// WebAuthnCredentials returns credentials owned by the user
+// WebAuthnCredentials returns the credentials the WebAuthn library may use: those of the scoped relying party.
 func (u *User) WebAuthnCredentials() []webauthn.Credential {
-	creds := make([]webauthn.Credential, len(u.Credentials))
+	owned := u.OwnedCredentials()
+	creds := make([]webauthn.Credential, len(owned))
 
-	for i, c := range u.Credentials {
+	for i, c := range owned {
 		creds[i] = c.Credential
 	}
 

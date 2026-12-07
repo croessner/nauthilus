@@ -378,6 +378,8 @@ func (h *FrontendHandler) canonicalSelfServiceBackend(
 		return nil, cookie.SessionIdentity{}, nil, 0, sessionstate.ErrBindingMismatch
 	}
 
+	h.scopeBackendDataWebAuthn(ctx, data)
+
 	return session, identity, data, sourceBackend, nil
 }
 

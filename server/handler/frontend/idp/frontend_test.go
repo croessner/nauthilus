@@ -457,6 +457,34 @@ func TestWebAuthnDevicesTemplateUsesLocalizedMFASelfServiceEndpoints(t *testing.
 	assert.NotContains(t, output.String(), `href="/mfa/webauthn/register"`)
 }
 
+// TestWebAuthnDevicesTemplateMarksCredentialsOfOtherRelyingParties shows a passkey of another tenant read-only with
+// the relying party it belongs to, without rename or delete controls.
+func TestWebAuthnDevicesTemplateMarksCredentialsOfOtherRelyingParties(t *testing.T) {
+	tmpl := template.Must(template.New("idp_2fa_webauthn_devices.html").
+		Parse(`{{ define "idp_header.html" }}header{{ end }}{{ define "idp_footer.html" }}footer{{ end }}`))
+	tmpl = template.Must(tmpl.Parse(loadStaticTemplate(t, "idp_2fa_webauthn_devices.html")))
+	data := webAuthnDevicesTemplateData()
+	data["RegisteredFor"] = "Registered for"
+	data["Devices"] = []map[string]any{{
+		"ID":             "Y3JlZC0y",
+		"Name":           "Office key",
+		"LastUsed":       "Never",
+		"Foreign":        true,
+		"RelyingParty":   "login.example.test",
+		"NameEndpoint":   definitions.MFARoot + "/webauthn/device/Y3JlZC0y/name/de",
+		"DeleteEndpoint": definitions.MFARoot + "/webauthn/device/Y3JlZC0y/de",
+	}}
+
+	var output bytes.Buffer
+	assert.NoError(t, tmpl.Execute(&output, data))
+
+	assert.Contains(t, output.String(), "Office key")
+	assert.Contains(t, output.String(), "Registered for")
+	assert.Contains(t, output.String(), "login.example.test")
+	assert.NotContains(t, output.String(), `action="/mfa/webauthn/device/Y3JlZC0y/name/de"`)
+	assert.NotContains(t, output.String(), `hx-delete="/mfa/webauthn/device/Y3JlZC0y/de"`)
+}
+
 func TestMFARegistrationTemplatesUseLocalizedSelfServiceEndpoints(t *testing.T) {
 	for _, tc := range mfaRegistrationTemplateEndpointTests() {
 		t.Run(tc.name, func(t *testing.T) {

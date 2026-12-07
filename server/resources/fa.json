@@ -73,6 +73,8 @@
   "Back to 2FA Overview": "بازگشت به نمای کلی 2FA",
   "Device ID": "شناسه دستگاه",
   "Unnamed device": "دستگاه بی‌نام",
+  "Registered for": "ثبت‌شده برای",
+  "This security key belongs to another sign-in domain and can only be managed there.": "این کلید امنیتی متعلق به دامنهٔ ورود دیگری است و فقط در آنجا قابل مدیریت است.",
   "Rename": "تغییر نام",
   "Save": "ذخیره",
   "Select Multi-Factor Authentication": "انتخاب احراز هویت چند مرحله‌ای",

@@ -73,6 +73,8 @@
   "Back to 2FA Overview": "العودة إلى نظرة عامة على 2FA",
   "Device ID": "معرف الجهاز",
   "Unnamed device": "جهاز بدون اسم",
+  "Registered for": "مسجّل لـ",
+  "This security key belongs to another sign-in domain and can only be managed there.": "ينتمي مفتاح الأمان هذا إلى نطاق تسجيل دخول آخر ولا يمكن إدارته إلا هناك.",
   "Rename": "إعادة تسمية",
   "Save": "حفظ",
   "Select Multi-Factor Authentication": "اختر المصادقة متعددة العوامل",

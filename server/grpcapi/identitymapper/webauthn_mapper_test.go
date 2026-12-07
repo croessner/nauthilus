@@ -58,6 +58,7 @@ func TestWebAuthnCredentialMapperPreservesPersistentCredentialFields(t *testing.
 		},
 		Name:     testCredentialName,
 		RawJSON:  testCredentialRawJSON,
+		RPID:     "login.acme.test",
 		LastUsed: lastUsed,
 	}
 
@@ -116,6 +117,10 @@ func assertCredentialMetadataFields(t *testing.T, roundTripped *mfa.PersistentCr
 
 	if got := roundTripped.RawJSON; got != persistent.RawJSON {
 		t.Fatalf("raw json = %q, want %q", got, persistent.RawJSON)
+	}
+
+	if got := roundTripped.RPID; got != persistent.RPID {
+		t.Fatalf("rp id = %q, want %q", got, persistent.RPID)
 	}
 
 	if got := roundTripped.LastUsed; !got.Equal(persistent.LastUsed) {

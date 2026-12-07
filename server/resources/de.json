@@ -31,6 +31,8 @@
   "Device name": "Gerätename",
   "Device ID": "Geräte-ID",
   "Unnamed device": "Unbenanntes Gerät",
+  "Registered for": "Registriert für",
+  "This security key belongs to another sign-in domain and can only be managed there.": "Dieser Sicherheitsschlüssel gehört zu einer anderen Anmeldedomain und kann nur dort verwaltet werden.",
   "Rename": "Umbenennen",
   "Save": "Speichern",
   "No registered security keys found.": "Keine registrierten Sicherheitsschlüssel gefunden.",

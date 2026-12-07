@@ -29,20 +29,25 @@ var ErrNilPersistentCredential = errors.New("nil PersistentCredential receiver")
 // PersistentCredential wraps webauthn.Credential to add persistent metadata.
 type PersistentCredential struct {
 	webauthn.Credential
-	Name     string    `json:"name,omitempty"`
-	RawJSON  string    `json:"-"`
+	Name    string `json:"name,omitempty"`
+	RawJSON string `json:"-"`
+	// RPID is the WebAuthn relying party the credential was registered for. It is empty for credentials stored
+	// before Nauthilus recorded it; see RelyingPartyScope.
+	RPID     string    `json:"rpId,omitempty"`
 	LastUsed time.Time `json:"lastUsed"`
 }
 
 type persistentCredentialJSON struct {
 	webauthn.Credential
 	Name      string    `json:"name,omitempty"`
+	RPID      string    `json:"rpId,omitempty"`
 	LastUsed  time.Time `json:"lastUsed"`
 	SignCount *uint32   `json:"signCount,omitempty"`
 }
 
 type persistentCredentialMetadataJSON struct {
 	Name      string    `json:"name,omitempty"`
+	RPID      string    `json:"rpId,omitempty"`
 	LastUsed  time.Time `json:"lastUsed"`
 	SignCount *uint32   `json:"signCount,omitempty"`
 }
@@ -57,6 +62,7 @@ func (p *PersistentCredential) MarshalJSON() ([]byte, error) {
 	aux := persistentCredentialJSON{
 		Credential: p.Credential,
 		Name:       p.Name,
+		RPID:       p.RPID,
 		LastUsed:   p.LastUsed,
 		SignCount:  &signCount,
 	}
@@ -82,6 +88,7 @@ func (p *PersistentCredential) UnmarshalJSON(data []byte) error {
 
 	p.Credential = credential
 	p.Name = metadata.Name
+	p.RPID = metadata.RPID
 
 	p.LastUsed = metadata.LastUsed
 	if metadata.SignCount != nil {

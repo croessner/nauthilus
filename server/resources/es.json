@@ -73,6 +73,8 @@
   "Back to 2FA Overview": "Volver a la vista general de 2FA",
   "Device ID": "ID del dispositivo",
   "Unnamed device": "Dispositivo sin nombre",
+  "Registered for": "Registrada para",
+  "This security key belongs to another sign-in domain and can only be managed there.": "Esta llave de seguridad pertenece a otro dominio de inicio de sesión y solo puede gestionarse allí.",
   "Rename": "Renombrar",
   "Save": "Guardar",
   "Select Multi-Factor Authentication": "Seleccionar autenticación multifactor",

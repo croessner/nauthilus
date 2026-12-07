@@ -183,13 +183,18 @@ type RecoveryCodeBackend interface {
 
 // WebAuthnCredential carries API-level WebAuthn credential metadata.
 type WebAuthnCredential struct {
-	LastUsed       time.Time
-	ID             []byte
-	PublicKey      []byte
-	Transports     []string
-	AAGUID         string
-	Attestation    string
-	Authenticator  string
+	LastUsed      time.Time
+	ID            []byte
+	PublicKey     []byte
+	Transports    []string
+	AAGUID        string
+	Attestation   string
+	Authenticator string
+	// Name is the device name the user gave the credential in the self-service portal.
+	Name string
+	// RPID is the WebAuthn relying party ID the credential was registered for. Store it with the credential and
+	// return it unchanged; it is empty for credentials stored before Nauthilus recorded it.
+	RPID           string
 	SignCount      uint32
 	BackupState    bool
 	BackupEligible bool

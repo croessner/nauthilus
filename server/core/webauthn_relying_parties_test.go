@@ -18,9 +18,12 @@ package core
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/tenancy"
 
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -86,5 +89,69 @@ func TestWebAuthnFailsClosedForTenantWithoutRelyingParty(t *testing.T) {
 
 	if _, _, err := beginWebAuthnLoginOptions(ctx, nil); !errors.Is(err, ErrWebAuthnUnavailable) {
 		t.Fatalf("error = %v, want ErrWebAuthnUnavailable", err)
+	}
+}
+
+// TestWebAuthnLoginOptionsOfferOnlyCredentialsOfTheServingRelyingParty keeps passkeys of another tenant that shares
+// the user backend out of the allow list; credentials stored before RP binding stay usable.
+func TestWebAuthnLoginOptionsOfferOnlyCredentialsOfTheServingRelyingParty(t *testing.T) {
+	useTestWebAuthnParties(t, &config.IDPSection{}, map[string]string{
+		config.DefaultTenantName: "login.example.test",
+		"acme":                   "login.acme.test",
+	})
+
+	user := backend.NewUser("alice", "Alice", "alice-id")
+	user.Credentials = []mfa.PersistentCredential{
+		{Credential: webauthn.Credential{ID: []byte("legacy")}},
+		{Credential: webauthn.Credential{ID: []byte("foreign")}, RPID: "login.example.test"},
+		{Credential: webauthn.Credential{ID: []byte("own")}, RPID: "login.acme.test"},
+	}
+
+	ctx := tenancy.WithScope(context.Background(), tenancy.Scope{Tenant: "acme"})
+
+	options, _, err := beginWebAuthnLoginOptions(ctx, user)
+	if err != nil {
+		t.Fatalf("beginWebAuthnLoginOptions() error = %v", err)
+	}
+
+	allowed := make([]string, 0, len(options.Response.AllowedCredentials))
+	for _, descriptor := range options.Response.AllowedCredentials {
+		allowed = append(allowed, string(descriptor.CredentialID))
+	}
+
+	if !slices.Equal(allowed, []string{"legacy", "own"}) {
+		t.Fatalf("allowed credentials = %v, want [legacy own]", allowed)
+	}
+
+	if user.RelyingParty != "login.acme.test" {
+		t.Fatalf("user relying party = %q, want login.acme.test", user.RelyingParty)
+	}
+}
+
+// TestNewRegisteredCredentialRecordsRelyingParty binds a new passkey to the relying party it was created for.
+func TestNewRegisteredCredentialRecordsRelyingParty(t *testing.T) {
+	useTestWebAuthnParties(t, &config.IDPSection{}, map[string]string{"acme": "login.acme.test"})
+
+	party, err := webAuthnParties.forTenant("acme")
+	if err != nil {
+		t.Fatalf("forTenant() error = %v", err)
+	}
+
+	credential := newRegisteredCredential(party, &webauthn.Credential{ID: []byte("new")}, "laptop")
+	if credential.RPID != "login.acme.test" || credential.Name != "laptop" || string(credential.ID) != "new" {
+		t.Fatalf("credential = %+v", credential)
+	}
+}
+
+// TestWebAuthnRelyingPartyScopeFollowsRequestTenant exposes the serving relying party to portal handlers.
+func TestWebAuthnRelyingPartyScopeFollowsRequestTenant(t *testing.T) {
+	useTestWebAuthnParties(t, &config.IDPSection{}, map[string]string{"acme": "login.acme.test"})
+
+	if got := WebAuthnRelyingPartyScope(tenancy.WithScope(context.Background(), tenancy.Scope{Tenant: "acme"})); got != "login.acme.test" {
+		t.Fatalf("scope = %q, want login.acme.test", got)
+	}
+
+	if got := WebAuthnRelyingPartyScope(tenancy.WithScope(context.Background(), tenancy.Scope{Tenant: "other"})); got != "" {
+		t.Fatalf("scope without relying party = %q, want unscoped", got)
 	}
 }

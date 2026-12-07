@@ -73,6 +73,8 @@
   "Back to 2FA Overview": "2FA अवलोकन पर वापस जाएं",
   "Device ID": "डिवाइस आईडी",
   "Unnamed device": "बिना नाम का डिवाइस",
+  "Registered for": "इसके लिए पंजीकृत",
+  "This security key belongs to another sign-in domain and can only be managed there.": "यह सुरक्षा कुंजी किसी अन्य साइन-इन डोमेन की है और केवल वहीं प्रबंधित की जा सकती है।",
   "Rename": "नाम बदलें",
   "Save": "सहेजें",
   "Select Multi-Factor Authentication": "बहु-कारक प्रमाणीकरण चुनें",

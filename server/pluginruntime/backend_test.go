@@ -966,6 +966,24 @@ func exerciseTypedWebAuthnBackendOperations(t *testing.T, manager *BackendManage
 	}
 }
 
+// TestWebAuthnCredentialPluginMappingKeepsNameAndRelyingParty keeps the portal device name and the relying party of a
+// credential when it crosses the native plugin boundary in either direction.
+func TestWebAuthnCredentialPluginMappingKeepsNameAndRelyingParty(t *testing.T) {
+	stored := newPersistentCredentialForTest(backendTestOldCredID)
+	stored.Name = "Office key"
+	stored.RPID = "login.acme.test"
+
+	plugin := webAuthnCredentialToPlugin(stored)
+	if plugin.Name != "Office key" || plugin.RPID != "login.acme.test" {
+		t.Fatalf("plugin credential = %+v, want name and relying party", plugin)
+	}
+
+	roundTripped := webAuthnCredentialFromPlugin(plugin)
+	if roundTripped.Name != "Office key" || roundTripped.RPID != "login.acme.test" {
+		t.Fatalf("round-tripped credential = %+v, want name and relying party", roundTripped)
+	}
+}
+
 // exerciseTypedPublicMFAStateOperation verifies typed public MFA state requests.
 func exerciseTypedPublicMFAStateOperation(t *testing.T, manager *BackendManager, auth *core.AuthState) {
 	t.Helper()

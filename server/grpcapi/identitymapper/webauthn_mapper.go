@@ -43,6 +43,7 @@ func PersistentCredentialToProto(credential *mfa.PersistentCredential) *identity
 		Name:            credential.Name,
 		LastUsed:        timestampFromTime(credential.LastUsed),
 		RawJson:         credential.RawJSON,
+		RpId:            credential.RPID,
 	}
 }
 
@@ -68,6 +69,7 @@ func WebAuthnCredentialToPersistent(credential *identityv1.WebAuthnCredential) *
 		},
 		Name:     credential.GetName(),
 		RawJSON:  credential.GetRawJson(),
+		RPID:     credential.GetRpId(),
 		LastUsed: timeFromTimestamp(credential.GetLastUsed()),
 	}
 }

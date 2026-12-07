@@ -73,6 +73,8 @@
   "Back to 2FA Overview": "返回 2FA 概览",
   "Device ID": "设备 ID",
   "Unnamed device": "未命名设备",
+  "Registered for": "注册于",
+  "This security key belongs to another sign-in domain and can only be managed there.": "此安全密钥属于另一个登录域，只能在那里管理。",
   "Rename": "重命名",
   "Save": "保存",
   "Select Multi-Factor Authentication": "选择多因素身份验证",
