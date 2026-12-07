@@ -473,13 +473,20 @@ func TestWebAuthnDevicesTemplateMarksCredentialsOfOtherRelyingParties(t *testing
 		"RelyingParty":   "login.example.test",
 		"NameEndpoint":   definitions.MFARoot + "/webauthn/device/Y3JlZC0y/name/de",
 		"DeleteEndpoint": definitions.MFARoot + "/webauthn/device/Y3JlZC0y/de",
+	}, {
+		// A tenant without a relying party shows legacy passkeys read-only; they name no domain.
+		"ID":       "Y3JlZC0z",
+		"Name":     "Old key",
+		"LastUsed": "Never",
+		"Foreign":  true,
 	}}
 
 	var output bytes.Buffer
 	assert.NoError(t, tmpl.Execute(&output, data))
 
 	assert.Contains(t, output.String(), "Office key")
-	assert.Contains(t, output.String(), "Registered for")
+	assert.Contains(t, output.String(), "Old key")
+	assert.Equal(t, 1, strings.Count(output.String(), "Registered for"), "a passkey without domain gets no label")
 	assert.Contains(t, output.String(), "login.example.test")
 	assert.NotContains(t, output.String(), `action="/mfa/webauthn/device/Y3JlZC0y/name/de"`)
 	assert.NotContains(t, output.String(), `hx-delete="/mfa/webauthn/device/Y3JlZC0y/de"`)

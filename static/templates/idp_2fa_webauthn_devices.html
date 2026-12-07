@@ -17,7 +17,7 @@
                     {{ if .Foreign }}
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="flex-1 font-medium">{{ if .Name }}{{ .Name }}{{ else }}{{ $.UnnamedDevice }}{{ end }}</span>
-                        <span class="badge badge-ghost">{{ $.RegisteredFor }} {{ .RelyingParty }}</span>
+                        {{ if .RelyingParty }}<span class="badge badge-ghost">{{ $.RegisteredFor }} {{ .RelyingParty }}</span>{{ end }}
                     </div>
                     {{ else }}
                     <form action="{{ .NameEndpoint }}" class="flex items-center gap-2" method="post">
