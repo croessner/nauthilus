@@ -158,6 +158,9 @@ With a tenant, the request:
 - resolves OIDC clients among the tenant's clients;
 - uses tenant-qualified account mappings (`username|protocol|<tenant>\x1f<oidc_cid>`) and positive-cache entries
   (`UCP:<cache>:<tenant>\x1f<account>`), so equal account names of different tenants never share cached state;
+- keys LDAP identity-cache entries the same way (`UCI:<cache>:<tenant>\x1f<username>`);
+- passes its tenant to LDAP filters and modify targets as the macro `%{tenant}` (`default` for the default tenant), so
+  tenants that share a directory can select their own entries, for example `(&(uid=%{user})(o=%{tenant}))`;
 - keys the in-process cache of backend decisions by tenant, because the tenant's backend order may resolve another
   identity for the same credentials;
 - caches its WebAuthn user under `webauthn:user:<tenant>\x1f<unique_user_id>`. A credential change invalidates the
@@ -236,6 +239,7 @@ as before, and are bound to the relying party of their next successful login.
   data must qualify it with `request.tenant` itself.
 - TOTP secrets and recovery codes are stored in the user backend. Tenants that share a backend share them: a TOTP
   secret enrolled in one tenant's portal works, and can be deleted, in the other; generating recovery codes in one
-  tenant replaces them for both. Give a tenant its own backend to keep these factors apart.
+  tenant replaces them for both. Give a tenant its own backend, or with LDAP its own user entries selected through
+  `%{tenant}`, to keep these factors apart.
 - Nauthilus does not check the browser limit of related origins (five distinct registrable domains); origins beyond
   it are ignored by browsers.

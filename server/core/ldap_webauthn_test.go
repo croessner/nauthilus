@@ -475,3 +475,30 @@ func assertLDAPWebAuthnCredentialModifyRequest(t *testing.T, req *bktype.LDAPReq
 		req.LDAPReplyChan <- &bktype.LDAPReply{Err: nil}
 	}
 }
+
+// TestLDAPWebAuthnRequestsCarryTheRequestTenant lets %{tenant} select the credential entries of a tenant in a
+// shared directory, like the password and identity lookups.
+func TestLDAPWebAuthnRequestsCarryTheRequestTenant(t *testing.T) {
+	const poolName = "webauthn-tenant"
+
+	lm, deps, _ := newLDAPWebAuthnTestManager(poolName, "oidc")
+	auth := newLDAPWebAuthnTestAuth(deps, "oidc")
+	auth.Request.Tenant = "acme"
+	tenants := make(chan string, 1)
+
+	go func() {
+		req := priorityqueue.LDAPQueue.Pop(poolName)
+		if req == nil {
+			tenants <- ""
+
+			return
+		}
+
+		tenants <- req.MacroSource.Tenant
+		req.LDAPReplyChan <- &bktype.LDAPReply{Result: bktype.AttributeMapping{}}
+	}()
+
+	_, err := lm.GetWebAuthnCredentials(auth)
+	assert.NoError(t, err)
+	assert.Equal(t, "acme", <-tenants)
+}

@@ -117,3 +117,13 @@ func TestExpandLDAPFilterWithNilMacroSourceReturnsFilter(t *testing.T) {
 	filter := "(mail=%s)"
 	assert.Equal(t, filter, ExpandLDAPFilter(filter, nil))
 }
+
+// TestReplaceMacrosExpandsTheRequestTenant lets LDAP filters of a shared directory select the entries of a tenant.
+func TestReplaceMacrosExpandsTheRequestTenant(t *testing.T) {
+	t.Parallel()
+
+	macroSource := &MacroSource{Tenant: "Acme*(EU)"}
+
+	assert.Equal(t, "(o=Acme\\2a\\28EU\\29)", macroSource.ReplaceMacros("(o=%{tenant})"))
+	assert.Equal(t, "(o=acme\\2a\\28eu\\29)", ExpandLDAPFilter("(o=%L{tenant})", macroSource))
+}

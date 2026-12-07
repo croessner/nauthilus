@@ -18,7 +18,9 @@ require a `cache` backend in the authentication backend order.
 The identity cache stores successful LDAP backend results before per-request policy and plugin processing. It is
 independent of the positive password cache (UCP): an identity entry carries no password proof and cannot satisfy a
 password authentication request. Native backend plugins and Lua backends do not populate this cache. Protocol, client,
-backend, and rendered LDAP lookup context separate otherwise similar identity requests. Entries for the same username
+backend, and rendered LDAP lookup context separate otherwise similar identity requests. Named tenants qualify the
+key (`UCI:<cache>:<tenant>\x1f<username>`), so equal usernames of different tenants never share an entry; the
+default tenant keeps the unqualified key. Entries for the same username
 and cache namespace share one slot: a different context replaces that slot and can reduce the hit rate. Policy and authorization still run for
 every request, including cache hits.
 

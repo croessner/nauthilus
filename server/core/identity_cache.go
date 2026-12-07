@@ -61,7 +61,8 @@ func identityCacheEligible(auth *AuthState) bool {
 	return auth.Cfg().GetServer().GetRedis().GetIdentityCacheEnabled()
 }
 
-// newIdentityCacheLookup resolves an exact LDAP lookup scope before any backend work.
+// newIdentityCacheLookup resolves an exact LDAP lookup scope before any backend work. Named tenants qualify the key,
+// like the positive password cache, so equal usernames of different tenants never share a snapshot.
 func (lm *ldapManagerImpl) newIdentityCacheLookup(auth *AuthState) *ldapIdentityCacheLookup {
 	if !identityCacheEligible(auth) {
 		return nil
@@ -90,7 +91,7 @@ func (lm *ldapManagerImpl) newIdentityCacheLookup(auth *AuthState) *ldapIdentity
 	}
 
 	return &ldapIdentityCacheLookup{cache: cache, protocol: protocol,
-		key: backend.IdentityCacheKey(auth.Cfg().GetServer().GetRedis().GetPrefix(), cacheName, auth.Request.Username), scope: scope, epoch: epoch}
+		key: backend.IdentityCacheKey(auth.Cfg().GetServer().GetRedis().GetPrefix(), cacheName, auth.tenantAccount(auth.Request.Username)), scope: scope, epoch: epoch}
 }
 
 // identityCacheScope hashes the effective LDAP filters/configuration and explicit client identity.

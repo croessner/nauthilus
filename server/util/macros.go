@@ -50,6 +50,7 @@ type MacroSource struct {
 	ClientIP    string
 	XClientPort string
 	TOTPSecret  string
+	Tenant      string
 	Protocol    config.Protocol
 }
 
@@ -72,7 +73,7 @@ U - Upper
 R - Reverse the string
 T - Trim the string
 
-Long variavles:
+Long variables:
 user - full username, i.e. localpart@domain.tld
 username - the local part of {user}, if user has a domain part, else user and username are the same
 domain - the domain part of {user}. Empty string, if {user} did not contain a domain part
@@ -83,6 +84,7 @@ remote_ip - remote client IP address
 remote_port - remote client port.
 account - authenticated account name
 user_dn - LDAP distinguished name of the current user
+tenant - name of the request tenant; "default" for the implicit default tenant
 */
 func (m *MacroSource) ReplaceMacros(source string) (dest string) {
 	return macroPattern.ReplaceAllStringFunc(source, m.replaceMacroMatch)
@@ -174,6 +176,8 @@ func (m *MacroSource) macroValue(replacement macroReplacement) (string, bool) {
 		return replacement.applyCaseAndEscape(m.Account), true
 	case "user_dn":
 		return replacement.applyCaseAndEscape(m.UserDN), true
+	case "tenant":
+		return replacement.applyCaseAndEscape(m.Tenant), true
 	}
 
 	return "", false

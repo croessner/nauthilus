@@ -309,6 +309,7 @@ func (lm *ldapManagerImpl) newMacroSource(auth *AuthState, includeTOTPSecret boo
 		XPort:       auth.Request.XPort,
 		ClientIP:    auth.Request.ClientIP,
 		XClientPort: auth.Request.XClientPort,
+		Tenant:      auth.TenantName(),
 		Protocol:    *auth.Request.Protocol,
 	}
 
@@ -323,6 +324,16 @@ func (lm *ldapManagerImpl) newMacroSource(auth *AuthState, includeTOTPSecret boo
 	}
 
 	return macro
+}
+
+// newWebAuthnMacroSource builds the reduced macro source of WebAuthn credential requests: they address the user entry
+// by username, and the tenant lets filters of a shared directory select the entries of the request tenant.
+func (lm *ldapManagerImpl) newWebAuthnMacroSource(auth *AuthState, username string) *util.MacroSource {
+	return &util.MacroSource{
+		Username: username,
+		Tenant:   auth.TenantName(),
+		Protocol: *auth.Request.Protocol,
+	}
 }
 
 // newLDAPModifyRequest constructs an LDAP modify request from the provided input.

@@ -153,13 +153,10 @@ func (lm *ldapManagerImpl) runWebAuthnLDAPLookup(ctx context.Context, auth *Auth
 	defer cancelSearch()
 
 	ldapRequest := &bktype.LDAPRequest{
-		GUID:     auth.Runtime.GUID,
-		Command:  definitions.LDAPSearch,
-		PoolName: lm.poolName,
-		MacroSource: &util.MacroSource{
-			Username: plan.username,
-			Protocol: *auth.Request.Protocol,
-		},
+		GUID:              auth.Runtime.GUID,
+		Command:           definitions.LDAPSearch,
+		PoolName:          lm.poolName,
+		MacroSource:       lm.newWebAuthnMacroSource(auth, plan.username),
 		Filter:            plan.filter,
 		BaseDN:            plan.baseDN,
 		SearchAttributes:  []string{plan.credentialField},
@@ -486,14 +483,11 @@ func (lm *ldapManagerImpl) runWebAuthnLDAPModifyOperation(ctx context.Context, o
 	defer cancelModify()
 
 	lm.ldapQueue().Push(&bktype.LDAPRequest{
-		GUID:       operation.auth.Runtime.GUID,
-		Command:    definitions.LDAPModify,
-		PoolName:   lm.poolName,
-		SubCommand: operation.subCommand,
-		MacroSource: &util.MacroSource{
-			Username: operation.username,
-			Protocol: *operation.auth.Request.Protocol,
-		},
+		GUID:              operation.auth.Runtime.GUID,
+		Command:           definitions.LDAPModify,
+		PoolName:          lm.poolName,
+		SubCommand:        operation.subCommand,
+		MacroSource:       lm.newWebAuthnMacroSource(operation.auth, operation.username),
 		Filter:            operation.filter,
 		BaseDN:            operation.baseDN,
 		Scope:             *operation.scope,
@@ -539,13 +533,10 @@ func (lm *ldapManagerImpl) fetchObjectClasses(ctx context.Context, auth *AuthSta
 	defer cancelSearch()
 
 	ldapSearchRequest := &bktype.LDAPRequest{
-		GUID:     auth.Runtime.GUID,
-		Command:  definitions.LDAPSearch,
-		PoolName: lm.poolName,
-		MacroSource: &util.MacroSource{
-			Username: username,
-			Protocol: *auth.Request.Protocol,
-		},
+		GUID:              auth.Runtime.GUID,
+		Command:           definitions.LDAPSearch,
+		PoolName:          lm.poolName,
+		MacroSource:       lm.newWebAuthnMacroSource(auth, username),
 		Filter:            filter,
 		BaseDN:            baseDN,
 		SearchAttributes:  []string{ldapAttributeObjectClass},
@@ -621,17 +612,14 @@ func (lm *ldapManagerImpl) addObjectClass(ctx context.Context, auth *AuthState, 
 	defer cancelModifyOC()
 
 	ocRequest := &bktype.LDAPRequest{
-		GUID:       auth.Runtime.GUID,
-		Command:    definitions.LDAPModify,
-		PoolName:   lm.poolName,
-		SubCommand: definitions.LDAPModifyAdd,
-		MacroSource: &util.MacroSource{
-			Username: username,
-			Protocol: *auth.Request.Protocol,
-		},
-		Filter: filter,
-		BaseDN: baseDN,
-		Scope:  *scope,
+		GUID:        auth.Runtime.GUID,
+		Command:     definitions.LDAPModify,
+		PoolName:    lm.poolName,
+		SubCommand:  definitions.LDAPModifyAdd,
+		MacroSource: lm.newWebAuthnMacroSource(auth, username),
+		Filter:      filter,
+		BaseDN:      baseDN,
+		Scope:       *scope,
 		ModifyAttributes: bktype.LDAPModifyAttributes{
 			ldapAttributeObjectClass: []string{objectClass},
 		},

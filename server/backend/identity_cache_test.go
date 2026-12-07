@@ -133,3 +133,13 @@ func TestPositiveCacheKeysIncludesDisabledIdentityCacheWithoutChannels(t *testin
 		assert.Contains(t, keys, PositivePasswordCacheKey("test:", "__default__", name))
 	}
 }
+
+// TestPositiveCacheKeysQualifyIdentityKeysPerTenant invalidates the identity snapshots of every selected tenant.
+func TestPositiveCacheKeysQualifyIdentityKeysPerTenant(t *testing.T) {
+	cfg := (&config.FileSettings{Server: &config.ServerSection{}, LDAP: &config.LDAPSection{Search: []config.LDAPSearchProtocol{{CacheName: "mail"}}}}).
+		WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
+
+	keys := PositiveCacheKeys(cfg, accountcache.TenantSelection{}, nil, "test:", []string{"jmap"}, []string{"bob"})
+	assert.Contains(t, keys, IdentityCacheKey("test:", "mail", "bob"))
+	assert.Contains(t, keys, IdentityCacheKey("test:", "mail", accountcache.TenantScoped("acme", "bob")))
+}

@@ -243,3 +243,42 @@ func TestIdentityCacheExclusionsPreserveMembershipCache(t *testing.T) {
 		})
 	}
 }
+
+// TestIdentityCacheSeparatesTenants keeps the identity snapshots of equal usernames in different tenants apart, while
+// the default tenant keeps the unqualified key of deployments without named tenants.
+func TestIdentityCacheSeparatesTenants(t *testing.T) {
+	cases := []struct {
+		tenant string
+		key    string
+	}{
+		{tenant: "", key: "parity:UCI:mail:"},
+		{tenant: config.DefaultTenantName, key: "parity:UCI:mail:"},
+		{tenant: "acme", key: "parity:UCI:mail:acme\x1f"},
+	}
+
+	for _, test := range cases {
+		t.Run(test.tenant, func(t *testing.T) {
+			lm, auth, mock, _ := newIdentityLookupTest(t)
+			auth.Request.Tenant = test.tenant
+			mock.ExpectGet("parity:UCI:epoch").SetVal("epoch")
+
+			lookup := lm.newIdentityCacheLookup(auth)
+			if !assert.NotNil(t, lookup) {
+				return
+			}
+
+			assert.Equal(t, test.key+auth.Request.Username, lookup.key)
+			assert.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+}
+
+// TestLDAPMacroSourceCarriesTheRequestTenant exposes the tenant to %{tenant} in LDAP filters and modify templates.
+func TestLDAPMacroSourceCarriesTheRequestTenant(t *testing.T) {
+	lm, auth, _, _ := newIdentityLookupTest(t)
+
+	assert.Equal(t, config.DefaultTenantName, lm.newMacroSource(auth, false).Tenant)
+
+	auth.Request.Tenant = "acme"
+	assert.Equal(t, "acme", lm.newMacroSource(auth, false).Tenant)
+}

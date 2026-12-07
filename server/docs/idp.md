@@ -1568,7 +1568,7 @@ auth:
               base_dn: "ou=groups,dc=example,dc=com"
               scope: "sub"
               # Macros use Nauthilus syntax (LDAP-escaped automatically):
-              # %{user_dn}, %{account}, %{username}, ...
+              # %{user_dn}, %{account}, %{username}, %{tenant}, ...
           filter: "(|(member=%{user_dn})(uniqueMember=%{user_dn})(memberUid=%{account}))"
           name_attribute: "cn"
           recursive: true
