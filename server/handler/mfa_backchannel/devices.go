@@ -89,8 +89,9 @@ func (d webAuthnDevices) list() ([]mfa.WebAuthnDevice, error) {
 	return devices, nil
 }
 
-// delete removes the devices a request selected and returns how many were removed. Whenever a device was removed,
-// the cached WebAuthn user is invalidated, so the removed credentials stop working at once.
+// delete removes the devices a request selected and returns how many were removed. Whenever a stored credential was
+// removed, even of a device a later backend error left in place, the cached WebAuthn user is invalidated, so the
+// removed credentials stop working at once.
 func (d webAuthnDevices) delete(request webAuthnDeviceRequest) (int, error) {
 	match := func([]byte) bool { return true }
 
@@ -103,8 +104,8 @@ func (d webAuthnDevices) delete(request webAuthnDeviceRequest) (int, error) {
 		match = func(id []byte) bool { return bytes.Equal(id, credentialID) }
 	}
 
-	deleted, err := d.deleteMatching(match)
-	if deleted > 0 {
+	deleted, changed, err := d.deleteMatching(match)
+	if changed {
 		if cacheErr := d.cache.InvalidateWebAuthnUser(); cacheErr != nil {
 			err = errors.Join(err, fmt.Errorf("%s: %w", mfaBackchannelCacheInvalidationFailed, cacheErr))
 		}
@@ -117,15 +118,17 @@ func (d webAuthnDevices) delete(request webAuthnDeviceRequest) (int, error) {
 	return deleted, err
 }
 
-// deleteMatching removes every stored credential whose ID matches and returns the number of devices removed. It stops
-// at the first backend error; the device being removed then is not counted.
-func (d webAuthnDevices) deleteMatching(match func([]byte) bool) (int, error) {
+// deleteMatching removes every stored credential whose ID matches. It returns the number of devices removed and
+// whether any stored credential was deleted. It stops at the first backend error; the device being removed then is
+// not counted, although earlier versions of it may be gone.
+func (d webAuthnDevices) deleteMatching(match func([]byte) bool) (int, bool, error) {
 	credentials, err := d.store.GetWebAuthnCredentials(d.auth)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 
 	removed := make(map[string]struct{}, len(credentials))
+	changed := false
 
 	for index := range credentials {
 		if !match(credentials[index].ID) {
@@ -135,13 +138,14 @@ func (d webAuthnDevices) deleteMatching(match func([]byte) bool) (int, error) {
 		if err = d.store.DeleteWebAuthnCredential(d.auth, &credentials[index]); err != nil {
 			delete(removed, string(credentials[index].ID))
 
-			return len(removed), err
+			return len(removed), changed, err
 		}
 
 		removed[string(credentials[index].ID)] = struct{}{}
+		changed = true
 	}
 
-	return len(removed), nil
+	return len(removed), changed, nil
 }
 
 // ListWebAuthnDevices lists the registered WebAuthn devices of one identity.

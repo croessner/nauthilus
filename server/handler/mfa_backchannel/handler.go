@@ -243,7 +243,7 @@ func parseCredential(raw string) (*mfa.PersistentCredential, error) {
 
 // AddTOTP provides the exported AddTOTP method.
 func (h *Handler) AddTOTP(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		func(p totpRequest) string {
 			if p.Username == "" || p.TOTPSecret == "" {
 				return "username and totp_secret are required"
@@ -330,6 +330,33 @@ func executeMFAOp[T mfaPayload](
 	ctx.JSON(http.StatusOK, gin.H{mfaBackchannelResponseKeyStatus: mfaBackchannelStatusOK})
 }
 
+// executeMFAMutation is executeMFAOp for operations that change the MFA state of the identity. A successful change
+// purges the cached authentication of the identity, as the IdP and the authority do after their MFA changes.
+func executeMFAMutation[T mfaPayload](
+	h *Handler,
+	ctx *gin.Context,
+	validate func(T) string,
+	operate func(core.BackendManager, *core.AuthState, T) error,
+) {
+	executeMFAOp(h, ctx, validate, purgingMFAMutation(operate))
+}
+
+// purgingMFAMutation wraps operate so that its success purges the cached authentication of the target identity in
+// every tenant. A failed operation leaves the cache alone.
+func purgingMFAMutation[T mfaPayload](
+	operate func(core.BackendManager, *core.AuthState, T) error,
+) func(core.BackendManager, *core.AuthState, T) error {
+	return func(mgr core.BackendManager, auth *core.AuthState, payload T) error {
+		if err := operate(mgr, auth, payload); err != nil {
+			return err
+		}
+
+		auth.PurgeCache()
+
+		return nil
+	}
+}
+
 // requireUsername validates that the username field is present.
 func requireUsername[T mfaPayload](p T) string {
 	if p.getUsername() == "" {
@@ -367,7 +394,7 @@ func executeWebAuthnOp(
 
 // DeleteTOTP provides the exported DeleteTOTP method.
 func (h *Handler) DeleteTOTP(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		requireUsername[totpRequest],
 		func(mgr core.BackendManager, auth *core.AuthState, _ totpRequest) error {
 			return mgr.DeleteTOTPSecret(auth)
@@ -377,7 +404,7 @@ func (h *Handler) DeleteTOTP(ctx *gin.Context) {
 
 // AddRecoveryCodes provides the exported AddRecoveryCodes method.
 func (h *Handler) AddRecoveryCodes(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		func(p recoveryCodesRequest) string {
 			if p.Username == "" || len(p.Codes) == 0 {
 				return "username and codes are required"
@@ -393,7 +420,7 @@ func (h *Handler) AddRecoveryCodes(ctx *gin.Context) {
 
 // DeleteRecoveryCodes provides the exported DeleteRecoveryCodes method.
 func (h *Handler) DeleteRecoveryCodes(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		requireUsername[recoveryCodesRequest],
 		func(mgr core.BackendManager, auth *core.AuthState, _ recoveryCodesRequest) error {
 			return mgr.DeleteTOTPRecoveryCodes(auth)

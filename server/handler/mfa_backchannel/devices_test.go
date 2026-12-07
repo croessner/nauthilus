@@ -142,6 +142,25 @@ func TestWebAuthnDevicesDeleteAllReportsDevicesRemovedBeforeAFailure(t *testing.
 	}
 }
 
+// TestWebAuthnDevicesPartialDeviceDeletionInvalidatesTheCache is the reproducer for a device whose first stored
+// version was deleted before the backend failed: the device is not counted, but a credential changed, so the cached
+// WebAuthn user must be invalidated.
+func TestWebAuthnDevicesPartialDeviceDeletionInvalidatesTheCache(t *testing.T) {
+	store := newFakeCredentialStore()
+	store.credentials = append(store.credentials, mfa.PersistentCredential{Credential: webauthn.Credential{ID: []byte{0x02}}})
+	store.deleteErr = errors.New("backend down")
+	store.failAfter = 1
+
+	deleted, err := devicesOf(store).delete(webAuthnDeviceRequest{DeviceID: "Ag"})
+	if !errors.Is(err, store.deleteErr) || deleted != 0 {
+		t.Fatalf("delete(Ag) = %d, %v; want no counted device and the backend error", deleted, err)
+	}
+
+	if store.invalidated != 1 {
+		t.Fatalf("cache invalidations = %d, want 1 after a stored version was deleted", store.invalidated)
+	}
+}
+
 func TestWebAuthnDevicesDeleteReportsAFailedInvalidation(t *testing.T) {
 	store := newFakeCredentialStore()
 	store.invalidateErr = errors.New("redis down")
