@@ -215,20 +215,13 @@ func (lm *luaManagerImpl) fillLuaMFACommonRequest(commonRequest *lualib.CommonRe
 
 // fillLuaRecoveryCommonRequest prepares CommonRequest fields for Lua TOTP recovery mutations.
 func (lm *luaManagerImpl) fillLuaRecoveryCommonRequest(commonRequest *lualib.CommonRequest, auth *AuthState) {
-	commonRequest.Debug = lm.effectiveCfg().GetServer().GetLog().GetLogLevel() == definitions.LogLevelDebug
+	lm.fillLuaCommonBase(commonRequest, auth)
 	commonRequest.UserFound = true
 	commonRequest.Authenticated = true
 	commonRequest.NoAuth = auth.Request.NoAuth
-	commonRequest.Service = auth.Request.Service
-	commonRequest.Session = auth.Runtime.GUID
-	commonRequest.ExternalSessionID = auth.Request.ExternalSessionID
-	commonRequest.ClientIP = auth.Request.ClientIP
-	commonRequest.ClientPort = auth.Request.XClientPort
 	commonRequest.ClientHost = auth.Request.ClientHost
 	commonRequest.ClientID = auth.Request.XClientID
 	commonRequest.UserAgent = auth.Request.UserAgent
-	commonRequest.LocalIP = auth.Request.XLocalIP
-	commonRequest.LocalPort = auth.Request.XPort
 	commonRequest.Username = auth.Request.Username
 	commonRequest.Account = auth.GetAccount()
 }

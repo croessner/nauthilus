@@ -252,3 +252,26 @@ func TestLuaDeleteWebAuthnCredentialSendsTheStoredRecord(t *testing.T) {
 		t.Fatalf("delete sent %q, want the stored record %q", got, stored)
 	}
 }
+
+// TestLuaMFACommonRequestsCarryTenant gives Lua WebAuthn and recovery-code commands the request tenant, like every
+// other Lua backend command, so a backend shared by tenants can tell them apart.
+func TestLuaMFACommonRequestsCarryTenant(t *testing.T) {
+	lm, auth, _ := setupWebAuthnCredentialTest(t)
+	auth.Request.Tenant = "acme"
+
+	fills := map[string]func(*lualib.CommonRequest, *AuthState){
+		"webauthn": lm.populateWebAuthnCommonRequest,
+		"recovery": lm.fillLuaRecoveryCommonRequest,
+	}
+
+	for name, fill := range fills {
+		t.Run(name, func(t *testing.T) {
+			commonRequest := &lualib.CommonRequest{}
+			fill(commonRequest, auth)
+
+			assert.Equal(t, "acme", commonRequest.Tenant)
+			assert.Equal(t, "jdoe", commonRequest.Username)
+			assert.Equal(t, "test-guid", commonRequest.Session)
+		})
+	}
+}

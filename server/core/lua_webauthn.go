@@ -85,13 +85,10 @@ func (lm *luaManagerImpl) GetWebAuthnCredentials(auth *AuthState) (credentials [
 	return
 }
 
-// populateWebAuthnCommonRequest fills common Lua request fields for WebAuthn calls.
+// populateWebAuthnCommonRequest fills common Lua request fields for WebAuthn calls, including the request tenant.
 func (lm *luaManagerImpl) populateWebAuthnCommonRequest(commonRequest *lualib.CommonRequest, auth *AuthState) {
-	commonRequest.Debug = lm.effectiveCfg().GetServer().GetLog().GetLogLevel() == definitions.LogLevelDebug
+	lm.fillLuaCommonBase(commonRequest, auth)
 	commonRequest.Username = auth.Request.Username
-	commonRequest.Service = auth.Request.Service
-	commonRequest.Session = auth.Runtime.GUID
-	commonRequest.ExternalSessionID = auth.Request.ExternalSessionID
 }
 
 // webAuthnLuaPriority upgrades queue priority for authenticated users.
