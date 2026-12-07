@@ -196,11 +196,6 @@ func tenantValidationCases() []tenantValidationCase {
 			want:    "is not configured in auth.backends.order",
 		},
 		{
-			name:    "foreign RP ID",
-			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        enabled: false\n      webauthn:\n        rp_id: b.test\n",
-			want:    "neither a tenant domain nor a parent domain",
-		},
-		{
 			name: "duplicate client",
 			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        issuer: https://a.test\n" +
 				"        clients:\n          - {client_id: x, redirect_uris: [https://x.test/cb]}\n" +
@@ -210,8 +205,30 @@ func tenantValidationCases() []tenantValidationCase {
 	}
 }
 
+// tenantWebAuthnValidationCases lists invalid tenant relying-party configurations.
+func tenantWebAuthnValidationCases() []tenantValidationCase {
+	return []tenantValidationCase{
+		{
+			name:    "foreign RP ID",
+			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        enabled: false\n      webauthn:\n        rp_id: b.test\n",
+			want:    "neither a tenant domain nor a parent domain",
+		},
+		{
+			name:    "RP ID without origin",
+			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        enabled: false\n      webauthn:\n        rp_id: a.test\n",
+			want:    "rp_origins is required",
+		},
+		{
+			name: "RP origin outside the RP ID",
+			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        enabled: false\n" +
+				"      webauthn:\n        rp_id: a.test\n        rp_origins: [https://b.test]\n",
+			want: "is not on the relying-party domain",
+		},
+	}
+}
+
 func TestTenantValidationErrors(t *testing.T) {
-	for _, test := range tenantValidationCases() {
+	for _, test := range append(tenantValidationCases(), tenantWebAuthnValidationCases()...) {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := handleFileFromContent(t, tenancyBaseConfig(t)+test.tenants)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
@@ -251,5 +268,35 @@ func assertEqual(t *testing.T, what string, got string, want string) {
 
 	if got != want {
 		t.Fatalf("%s = %q, want %q", what, got, want)
+	}
+}
+
+// TestTenantWebAuthnOverrideMergesWithGlobal reproduces the startup failure of a relying party without origins: an
+// override that only sets rp_id must inherit the issuer origin and the global authenticator settings.
+func TestTenantWebAuthnOverrideMergesWithGlobal(t *testing.T) {
+	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
+		"  mfa:\n    webauthn:\n      user_verification: required\n  oidc:\n    enabled: true\n", 1) +
+		"tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
+		"      webauthn:\n        rp_id: acme.test\n"
+
+	cfg := loadFileSettingsFromContent(t, content)
+	tenant, _ := TenantsOf(cfg).Lookup("acme")
+	webAuthn := tenant.IDP().WebAuthn
+
+	assertEqual(t, "RP ID", webAuthn.RPID, "acme.test")
+	assertEqual(t, "RP origins", strings.Join(webAuthn.RPOrigins, ","), "https://login.acme.test")
+	assertEqual(t, "RP display name", webAuthn.RPDisplayName, "Nauthilus")
+	assertEqual(t, "user verification", webAuthn.UserVerification, "required")
+}
+
+// TestTenantWithoutIdentityHasNoRelyingParty pins that a tenant without OIDC and without a WebAuthn block gets no
+// relying party instead of an incomplete one.
+func TestTenantWithoutIdentityHasNoRelyingParty(t *testing.T) {
+	cfg := loadFileSettingsFromContent(t, tenancyBaseConfig(t)+
+		"tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        enabled: false\n")
+
+	tenant, _ := TenantsOf(cfg).Lookup("acme")
+	if webAuthn := tenant.IDP().WebAuthn; webAuthn.RPID != "" || len(webAuthn.RPOrigins) != 0 {
+		t.Fatalf("WebAuthn = %+v, want no relying party", webAuthn)
 	}
 }

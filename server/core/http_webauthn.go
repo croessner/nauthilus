@@ -37,7 +37,7 @@ func (b DefaultBootstrap) InitWebAuthn() error {
 	for _, tenant := range config.AllTenantsOf(b.cfg) {
 		idpCfg := tenant.View(b.cfg).GetIDP()
 
-		if tenant.IsDefault() && !shouldInitWebAuthn(idpCfg, b.cfg.GetServer()) {
+		if !tenantNeedsRelyingParty(tenant, idpCfg, b.cfg.GetServer()) {
 			continue
 		}
 
@@ -68,6 +68,16 @@ func (b DefaultBootstrap) newRelyingParty(tenant string, idpCfg *config.IDPSecti
 	logWebAuthnConfig(b, tenant, idpCfg, rpID, origins)
 
 	return webauthn.New(newWebAuthnConfig(idpCfg, rpID, origins))
+}
+
+// tenantNeedsRelyingParty reports whether a tenant gets a WebAuthn relying party. A named tenant without a relying
+// party ID has no WebAuthn; its ceremonies fail closed with ErrWebAuthnUnavailable.
+func tenantNeedsRelyingParty(tenant *config.Tenant, idpCfg *config.IDPSection, serverCfg *config.ServerSection) bool {
+	if tenant.IsDefault() {
+		return shouldInitWebAuthn(idpCfg, serverCfg)
+	}
+
+	return idpCfg.WebAuthn.RPID != ""
 }
 
 // shouldInitWebAuthn reports whether configured server features need WebAuthn bootstrap.

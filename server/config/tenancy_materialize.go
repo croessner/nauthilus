@@ -209,30 +209,41 @@ func (f *FileSettings) tenantIdentity(name string, overrides *TenantIdentitySect
 	return &identity
 }
 
-// tenantWebAuthn returns the tenant relying-party settings. Without an override the relying party is derived from
-// the tenant issuer so registrations are bound to the tenant host.
+// tenantWebAuthn returns the tenant relying-party settings: the global authenticator settings, the relying party
+// derived from the tenant issuer, and every non-empty field of the tenant override on top. An override that only
+// sets rp_id keeps the issuer origin. A tenant without issuer and override gets no relying party at all.
 func tenantWebAuthn(identity *IDPSection, override *WebAuthn) WebAuthn {
-	global := identity.WebAuthn
-
-	if override != nil {
-		webAuthn := *override
-		if webAuthn.RPDisplayName == "" {
-			webAuthn.RPDisplayName = global.RPDisplayName
-		}
-
-		return webAuthn
-	}
-
-	webAuthn := global
+	webAuthn := identity.WebAuthn
 	webAuthn.RPID = ""
 	webAuthn.RPOrigins = nil
 
-	if issuer, err := url.Parse(identity.OIDC.Issuer); err == nil && issuer.Host != "" {
+	if issuer, err := url.Parse(identity.OIDC.Issuer); identity.OIDC.Enabled && err == nil && issuer.Host != "" {
 		webAuthn.RPID = issuer.Hostname()
 		webAuthn.RPOrigins = []string{issuer.Scheme + "://" + issuer.Host}
 	}
 
+	if override == nil {
+		return webAuthn
+	}
+
+	overrideString(&webAuthn.RPDisplayName, override.RPDisplayName)
+	overrideString(&webAuthn.RPID, override.RPID)
+	overrideString(&webAuthn.AuthenticatorAttachment, override.AuthenticatorAttachment)
+	overrideString(&webAuthn.ResidentKey, override.ResidentKey)
+	overrideString(&webAuthn.UserVerification, override.UserVerification)
+
+	if len(override.RPOrigins) > 0 {
+		webAuthn.RPOrigins = slices.Clone(override.RPOrigins)
+	}
+
 	return webAuthn
+}
+
+// overrideString replaces target with value when value is set.
+func overrideString(target *string, value string) {
+	if value != "" {
+		*target = value
+	}
 }
 
 // tenantFrontend returns the global frontend settings with the tenant TOTP issuer override.

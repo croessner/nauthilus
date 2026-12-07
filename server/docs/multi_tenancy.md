@@ -77,7 +77,10 @@ tenants:
 - Names match `^[a-z0-9][a-z0-9-]{0,62}$`; `default` is reserved.
 - A domain belongs to one tenant only. The issuer must be an absolute `https` URL on a tenant domain (`http` is
   accepted in developer mode only). Issuers and SAML entity IDs are unique across all tenants.
-- The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one.
+- The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one. A tenant
+  `webauthn` block overrides only the fields it sets; the authenticator settings come from the global block and the
+  origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. A tenant without issuer and
+  without `rp_id` has no WebAuthn, and its ceremonies fail closed.
 - Every entry of a tenant backend order must exist in the global order.
 - Changing tenants requires a restart.
 

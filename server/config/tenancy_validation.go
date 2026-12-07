@@ -72,7 +72,38 @@ func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error
 		return NewValidationProblem(path+".identity.saml.entity_id", "is required when SAML is enabled for the tenant")
 	}
 
-	return validateTenantRPID(path+".identity.webauthn.rp_id", identity.WebAuthn.RPID, tenant.domains)
+	if err := validateTenantRPID(path+".identity.webauthn.rp_id", identity.WebAuthn.RPID, tenant.domains); err != nil {
+		return err
+	}
+
+	return f.validateTenantRPOrigins(path+".identity.webauthn.rp_origins", identity.WebAuthn)
+}
+
+// validateTenantRPOrigins requires at least one origin for a tenant relying party and every origin on the
+// relying-party domain, so the relying party can be built at startup and browsers accept its ceremonies.
+func (f *FileSettings) validateTenantRPOrigins(path string, webAuthn WebAuthn) error {
+	rpID := NormalizeTenantHost(webAuthn.RPID)
+	if rpID == "" {
+		return nil
+	}
+
+	if len(webAuthn.RPOrigins) == 0 {
+		return NewValidationProblem(path, "rp_origins is required when rp_id is set and no OIDC issuer provides an origin")
+	}
+
+	for index, origin := range webAuthn.RPOrigins {
+		parsed, err := url.Parse(origin)
+		if err != nil || parsed.Host == "" || (parsed.Scheme != uriSchemeHTTPS && (parsed.Scheme != uriSchemeHTTP || !f.developerMode)) {
+			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index), "must be an absolute https origin")
+		}
+
+		host := NormalizeTenantHost(parsed.Host)
+		if host != rpID && !strings.HasSuffix(host, "."+rpID) {
+			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index), fmt.Sprintf("%q is not on the relying-party domain %q", origin, rpID))
+		}
+	}
+
+	return nil
 }
 
 // validateTenantIssuer requires an absolute issuer URL on a tenant host. Plain HTTP is accepted in developer mode
