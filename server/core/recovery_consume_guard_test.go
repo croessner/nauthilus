@@ -94,15 +94,17 @@ func TestRecoveryConsumeGuardKeyTreatsEmptyBackendNameAsDefault(t *testing.T) {
 	}
 }
 
-// TestRecoveryConsumeGuardOutlivesTheGuardedLuaCalls keeps the guard alive for the backend read and the write-back,
-// each bounded by the Lua backend timeout, so it cannot expire under a slow holder.
+// TestRecoveryConsumeGuardOutlivesTheGuardedLuaCalls keeps the guard alive for the backend read and the write-back.
+// The Lua worker bounds each call by lua_script; lua_backend only bounds module I/O and may be the larger one.
 func TestRecoveryConsumeGuardOutlivesTheGuardedLuaCalls(t *testing.T) {
-	for _, luaTimeout := range []time.Duration{0, 30 * time.Second} {
-		t.Run(luaTimeout.String(), func(t *testing.T) {
+	for _, timeouts := range []config.Timeouts{{}, {LuaScript: 45 * time.Second}, {LuaBackend: 40 * time.Second}} {
+		t.Run(timeouts.LuaScript.String()+"/"+timeouts.LuaBackend.String(), func(t *testing.T) {
 			auth := newRecoveryGuardTestRequest(miniredis.RunT(t))
-			auth.Cfg().GetServer().Timeouts.LuaBackend = luaTimeout
+			auth.Cfg().GetServer().Timeouts = timeouts
 
-			guarded := 2 * auth.Cfg().GetServer().GetTimeouts().GetLuaBackend()
+			bounds := auth.Cfg().GetServer().GetTimeouts()
+			guarded := 2 * max(bounds.GetLuaScript(), bounds.GetLuaBackend())
+
 			if ttl := newRecoveryConsumeGuard(auth).ttl; ttl <= guarded {
 				t.Fatalf("guard TTL = %s, want more than the guarded %s", ttl, guarded)
 			}

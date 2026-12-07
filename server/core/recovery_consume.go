@@ -34,7 +34,7 @@ func ConsumeRecoveryCode(auth *AuthState, manager BackendManager, code string) (
 func consumeGuardedRecoveryCode(auth *AuthState, manager BackendManager, code string) (valid bool, remaining int, err error) {
 	guard := newRecoveryConsumeGuard(auth)
 	if guard == nil {
-		return consumeFreshRecoveryCode(auth, manager, code)
+		return consumeFreshRecoveryCode(auth, manager, code, nil)
 	}
 
 	ctx := auth.Ctx()
@@ -49,11 +49,12 @@ func consumeGuardedRecoveryCode(auth *AuthState, manager BackendManager, code st
 		}
 	}()
 
-	return consumeFreshRecoveryCode(auth, manager, code)
+	return consumeFreshRecoveryCode(auth, manager, code, func() error { return guard.renew(ctx) })
 }
 
-// consumeFreshRecoveryCode bypasses passdb caches for legacy replacement-only backends.
-func consumeFreshRecoveryCode(auth *AuthState, manager BackendManager, code string) (bool, int, error) {
+// consumeFreshRecoveryCode bypasses passdb caches for legacy replacement-only backends. A non-nil fence runs after the
+// code was found and before the remaining codes are written; its error stops the write-back.
+func consumeFreshRecoveryCode(auth *AuthState, manager BackendManager, code string, fence func() error) (bool, int, error) {
 	result, err := manager.PassDB(auth)
 	if err != nil {
 		return false, 0, err
@@ -79,6 +80,12 @@ func consumeFreshRecoveryCode(auth *AuthState, manager BackendManager, code stri
 
 	if !slices.Contains(codes, code) {
 		return false, len(codes), nil
+	}
+
+	if fence != nil {
+		if err = fence(); err != nil {
+			return false, 0, err
+		}
 	}
 
 	remaining := slices.DeleteFunc(slices.Clone(codes), func(candidate string) bool { return candidate == code })

@@ -179,3 +179,48 @@ func TestRecoveryFallbackAcceptsAConcurrentlyUsedCodeOnce(t *testing.T) {
 		t.Fatalf("consume guard left Redis keys behind: %v", keys)
 	}
 }
+
+// expiringGuardRecoveryBackend lets the consume guard expire while it reads, like a holder stalled in a busy Lua queue.
+type expiringGuardRecoveryBackend struct {
+	slowReplacementRecoveryBackend
+	server *miniredis.Miniredis
+	writes int
+}
+
+// PassDB returns the stored codes and then lets every Redis key expire.
+func (b *expiringGuardRecoveryBackend) PassDB(auth *AuthState) (*PassDBResult, error) {
+	result, err := b.slowReplacementRecoveryBackend.PassDB(auth)
+	b.server.FastForward(time.Hour)
+
+	return result, err
+}
+
+// AddTOTPRecoveryCodes counts write-backs before storing the codes.
+func (b *expiringGuardRecoveryBackend) AddTOTPRecoveryCodes(auth *AuthState, recovery *mfa.TOTPRecovery) error {
+	b.writes++
+
+	return b.slowReplacementRecoveryBackend.AddTOTPRecoveryCodes(auth, recovery)
+}
+
+// TestRecoveryFallbackRefusesTheWriteBackAfterLosingTheGuard fails closed when the guard expired during the read:
+// another request may hold it by then and accept the same code, so this one must neither write nor accept.
+func TestRecoveryFallbackRefusesTheWriteBackAfterLosingTheGuard(t *testing.T) {
+	server := miniredis.RunT(t)
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: server.Addr()}))
+	cfg := &config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "nt:"}}}
+	backend := &expiringGuardRecoveryBackend{slowReplacementRecoveryBackend: slowReplacementRecoveryBackend{codes: []string{"once", "spare"}}, server: server}
+
+	auth := NewAuthStateFromContextWithDeps(nil, AuthDeps{Cfg: cfg, Logger: slog.Default(), Redis: redisClient}).(*AuthState)
+	auth.Runtime.AccountName = "alice"
+	auth.Runtime.UsedPassDBBackend = definitions.BackendLua
+	auth.Runtime.BackendName = definitions.DefaultBackendName
+
+	valid, _, err := ConsumeRecoveryCode(auth, backend, "once")
+	if !errors.Is(err, ErrRecoveryConsumeGuardLost) || valid {
+		t.Fatalf("ConsumeRecoveryCode() = %v, %v, want a lost guard and no acceptance", valid, err)
+	}
+
+	if backend.writes != 0 {
+		t.Fatalf("write-backs after losing the guard = %d, want 0", backend.writes)
+	}
+}

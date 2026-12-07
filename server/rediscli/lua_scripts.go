@@ -109,6 +109,19 @@ redis.call('EXPIRE', key, ttl)
 return 1
 `,
 
+	// ExtendIfTokenMatches renews the expiry of a lock key only if the stored token matches the provided token, so a
+	// holder can confirm it still owns the lock before it acts and keep it for that action.
+	// KEYS[1] - The lock key
+	// ARGV[1] - The expected token
+	// ARGV[2] - The new expiry in milliseconds
+	"ExtendIfTokenMatches": `
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  return redis.call("PEXPIRE", KEYS[1], ARGV[2])
+else
+  return 0
+end
+`,
+
 	// UnlockIfTokenMatches deletes the lock key only if the stored token matches the provided token
 	// KEYS[1] - The lock key
 	// ARGV[1] - The expected token

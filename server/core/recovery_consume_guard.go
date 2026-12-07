@@ -40,6 +40,10 @@ const (
 // ErrRecoveryConsumeBusy reports that another use of the same identity's recovery codes did not finish in time.
 var ErrRecoveryConsumeBusy = errors.New("recovery consume: another use of these recovery codes is still in progress")
 
+// ErrRecoveryConsumeGuardLost reports that the guard expired before the write-back, so another request may already
+// hold it and use the same code. The consumption fails closed without writing.
+var ErrRecoveryConsumeGuardLost = errors.New("recovery consume: the guard expired before the remaining codes were written")
+
 // recoveryConsumeGuard serializes recovery-code consumption of one identity in one backend across every instance
 // that shares Redis. Backends without an atomic consume operation read the codes, drop the used one and write the rest
 // back; the guard keeps two requests from accepting the same code in that window. Tenants that share a backend share
@@ -69,15 +73,18 @@ func newRecoveryConsumeGuard(auth *AuthState) *recoveryConsumeGuard {
 	}
 }
 
-// recoveryConsumeGuardTTLFor returns a guard lifetime that outlasts both guarded backend calls, each bounded by the
-// Lua backend timeout, so the guard cannot expire while its holder still works. It never drops below the minimum.
+// recoveryConsumeGuardTTLFor returns a guard lifetime that outlasts both guarded backend calls. The Lua worker bounds
+// each call by lua_script and module I/O by lua_backend, so the larger one counts. Queue waits are not bounded; the
+// holder therefore renews the guard before the write-back and fails closed if it was lost meanwhile.
 func recoveryConsumeGuardTTLFor(cfg config.File) time.Duration {
-	luaBackend := (*config.Timeouts)(nil).GetLuaBackend()
+	timeouts := &config.Timeouts{}
 	if cfg != nil && cfg.GetServer() != nil {
-		luaBackend = cfg.GetServer().GetTimeouts().GetLuaBackend()
+		timeouts = cfg.GetServer().GetTimeouts()
 	}
 
-	return max(recoveryConsumeGuardMinTTL, recoveryConsumeGuardedBackendCalls*luaBackend+recoveryConsumeGuardTTLMargin)
+	callBound := max(timeouts.GetLuaScript(), timeouts.GetLuaBackend())
+
+	return max(recoveryConsumeGuardMinTTL, recoveryConsumeGuardedBackendCalls*callBound+recoveryConsumeGuardTTLMargin)
 }
 
 // recoveryConsumeGuardKey derives the guard key from the backend and the identity. The identity is hashed, so account
@@ -133,6 +140,25 @@ func (g *recoveryConsumeGuard) tryAcquire(ctx context.Context) (bool, error) {
 	defer cancel()
 
 	return g.redis.GetWriteHandle().SetNX(dCtx, g.key, g.token, g.ttl).Result()
+}
+
+// renew confirms that this request still holds the guard and restarts its lifetime for the write-back. A guard that
+// expired meanwhile may belong to another request, so renew reports ErrRecoveryConsumeGuardLost.
+func (g *recoveryConsumeGuard) renew(ctx context.Context) error {
+	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, g.cfg)
+	defer cancel()
+
+	renewed, err := rediscli.ExecuteScript(dCtx, g.redis, "ExtendIfTokenMatches", rediscli.LuaScripts["ExtendIfTokenMatches"],
+		[]string{g.key}, g.token, g.ttl.Milliseconds())
+	if err != nil {
+		return err
+	}
+
+	if held, ok := renewed.(int64); !ok || held != 1 {
+		return ErrRecoveryConsumeGuardLost
+	}
+
+	return nil
 }
 
 // release drops the guard if this request still holds it. A guard that expired meanwhile belongs to someone else.

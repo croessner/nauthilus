@@ -31,8 +31,11 @@ backend name is retained when resolving the manager:
   read, the removal of the used code and the write-back of the rest run under a
   Redis guard (`<prefix>recovery_consume:<sha256(backend, name, identity)>`,
   `SET NX`, released only by its holder). The expiry outlasts both guarded
-  backend calls: twice `timeouts.lua_backend` plus 2 s, at least 10 s (12 s with
-  the default 5 s timeout). An empty backend name and `default` share one key.
+  backend calls: twice the larger of `timeouts.lua_script` and
+  `timeouts.lua_backend` plus 2 s, at least 10 s (62 s with the defaults). Queue
+  waits have no bound, so the holder renews the guard with its token right
+  before the write-back; a guard that expired meanwhile fails the consumption
+  closed without writing. An empty backend name and `default` share one key.
   Every instance shares Redis, so a code used concurrently is accepted once
   across processes. A request waits up to 5 s for a concurrent holder and then
   fails closed; after a holder died, recovery-code logins of that identity fail
