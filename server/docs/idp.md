@@ -9,6 +9,7 @@ Related architecture and flow documents:
 1. [Browser session contract](development/browser_session_contract.md)
 2. [IdP and MFA flow](development/idp-mfa-flow.md)
 3. [SAML SLO test strategy](saml_slo_test_strategy.md)
+4. [Multiple HTTP listeners, tenants and domains](multi_tenancy.md)
 
 ## 1. High-Level Architecture
 

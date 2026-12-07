@@ -1,0 +1,141 @@
+# Multiple HTTP listeners, tenants and domains
+
+Nauthilus can serve several HTTP listeners from one process and host several identity tenants, each on its own
+domains. A deployment without the new settings behaves exactly as before: one listener, one identity, unchanged
+Redis keys and cookies.
+
+## HTTP listeners
+
+`runtime.servers.http.listeners` is a map of named listeners. Each listener has its own address and TLS material and
+serves only the route groups of its roles.
+
+```yaml
+runtime:
+  servers:
+    http:
+      trusted_proxies: [10.0.0.0/8]   # stays global, like haproxy_v2 and http3
+      listeners:
+        public:
+          address: "[::]:9443"
+          roles: [idp, auth, health]
+          tls:
+            enabled: true
+            cert: /etc/nauthilus/tls/public.crt
+            key: /etc/nauthilus/tls/public.key
+        internal:
+          address: "127.0.0.1:9080"
+          roles: [metrics, health, pprof]
+          default_tenant: acme
+```
+
+| Role | Routes |
+|---|---|
+| `idp` | OIDC, SAML, login, consent, MFA, the frontend assets and `security.txt`. Requires the frontend to be enabled. |
+| `auth` | `/api/v1/*` backchannel, custom hooks, custom aliases and `security.txt`. |
+| `metrics` | `/metrics`. |
+| `health` | `/ping` and `/healthz`. |
+| `pprof` | `/debug/pprof`. At most one listener may carry it. |
+
+Rules:
+
+- With `listeners` set, the top-level `address` must be empty and the top-level TLS block must be disabled.
+- Without `listeners`, an implicit listener named `default` with all roles is built from the top-level fields.
+- Every listener binds before any serves. A bind error stops startup with a clear error.
+- Listen addresses must not collide with each other, with the gRPC authority or with the MCP server.
+- `default_tenant` names the tenant that auth requests on this listener use when they do not name one.
+- Changing listeners requires a restart.
+
+## Tenants
+
+A tenant is an identity (OIDC issuer, clients and signing keys, SAML entity, WebAuthn relying party, TOTP issuer,
+frontend links) bound to a set of domains, plus an optional subset of the global backend order.
+
+```yaml
+tenancy:
+  strict_hosts: true
+
+tenants:
+  acme:
+    domains: [login.acme.example]
+    identity:
+      oidc:
+        issuer: https://login.acme.example
+        signing_keys: [...]
+        clients: [...]
+      webauthn:
+        rp_id: login.acme.example
+        rp_display_name: ACME
+        rp_origins: [https://login.acme.example]
+      totp_issuer: ACME
+    auth:
+      backends:
+        order: [ldap(acme)]
+```
+
+- The global `identity` section is the implicit tenant `default`. Named tenants inherit its protocol settings
+  (lifetimes, scopes, MFA policy) but never its issuer, clients, signing keys or SAML service providers.
+- Names match `^[a-z0-9][a-z0-9-]{0,62}$`; `default` is reserved.
+- A domain belongs to one tenant only. The issuer must be an absolute `https` URL on a tenant domain (`http` is
+  accepted in developer mode only). Issuers and SAML entity IDs are unique across all tenants.
+- The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one.
+- Every entry of a tenant backend order must exist in the global order.
+- Changing tenants requires a restart.
+
+### Host dispatch
+
+IdP listeners select the tenant by the `Host` header only. `X-Forwarded-Host` is never trusted for this, so a
+reverse proxy must preserve `Host`. A host owned by no tenant goes to the default tenant, or gets
+`421 Misdirected Request` with `tenancy.strict_hosts: true`.
+
+### Identity state
+
+Tokens, codes, consents, signing keys, DCR registrations, SAML SLO state and browser sessions of a named tenant live
+under `<redis prefix>tenant:<name>:`. The default tenant keeps the unprefixed keys. Browser cookies are host-only, so
+sessions never cross tenant domains.
+
+JWTs are checked for the `iss` of the serving tenant before any token-state read, so tenants that share a static
+signing key still cannot accept each other's tokens.
+
+The administrative user flush and the OIDC session API act on all tenants: a flushed account loses its tokens in
+every tenant, and the session listing merges the sessions of all tenants.
+
+## Tenant of an authentication request
+
+The tenant is a typed field of the auth request. Only the transport adapters set it.
+
+| Entry point | Tenant |
+|---|---|
+| HTTP `/api/v1/auth/*` | The header `auth.request.headers.tenant` (default `X-Nauthilus-Tenant`), else the listener `default_tenant`, else `default`. An unknown tenant gets 400. On a Host-dispatched IdP engine the engine tenant wins and a contradicting header gets 400. |
+| IdP login and MFA flows | The tenant of the serving engine. |
+| gRPC authority | The metadata `x-nauthilus-tenant`; absent means `default`. An unknown or repeated value fails with `InvalidArgument`. |
+
+The tenant header and metadata are removed from the request metadata that policies and plugins see.
+
+With a tenant, the request:
+
+- walks only the tenant's backends;
+- resolves OIDC clients among the tenant's clients;
+- uses tenant-qualified account mappings (`username|protocol|<tenant>\x1f<oidc_cid>`) and positive-cache entries
+  (`UCP:<cache>:<tenant>\x1f<account>`), so equal account names of different tenants never share cached state;
+- logs the key `tenant`, and exposes `request.tenant` to Lua and `RequestSnapshot.Tenant` to Go plugins.
+  `request.redis_prefix` stays the global prefix.
+
+Brute-force buckets, password history and bans stay global: they protect the client network and the account,
+whatever tenant the request named.
+
+## Edge and authority
+
+An edge with a `remote` backend forwards a named tenant to the authority as `x-nauthilus-tenant`. The default tenant
+is not sent, so single-tenant edges stay compatible with older authorities. The authority must define the same
+tenant names, and at least the backend orders and OIDC clients that the edge's requests reference.
+
+## Limitations
+
+- Templates and languages are shared. Only links, the TOTP issuer and the WebAuthn display name are per tenant.
+- Management bearer tokens (backchannel, gRPC caller auth) are validated by the default tenant's IdP.
+- Custom hooks run on the default tenant unless they are served by a Host-dispatched IdP engine.
+- WebAuthn credentials are stored in the user backend. Tenants that share a backend share credentials; an
+  assertion against another tenant's relying party fails closed.
+- A tenant with several domains that share no registrable domain cannot use one passkey on all of them: WebAuthn
+  Related Origin Requests (`/.well-known/webauthn`) are not served. Use one `rp_id` per tenant that is a parent of
+  all its login hosts.
