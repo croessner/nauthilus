@@ -22,18 +22,35 @@ const (
 	dockerfileRuntimePluginCopy            = `COPY --from=builder ["/usr/local/lib/nauthilus/plugins/", "/usr/local/lib/nauthilus/plugins/"]`
 	dockerfileNativePGOFlag                = `NATIVE_PGO_FLAG="$(sh ./scripts/native-pgo-flag.sh)"`
 	dockerfileNativePGOFlagUse             = `-trimpath "${NATIVE_PGO_FLAG}"`
+	dockerfileRuntimePluginCopyLabel       = "runtime plugin copy"
 )
 
 var dockerfileBundledNativePlugins = []string{"geoip", "clickhouse", "haveibeenpwnd", "reputation"}
 
+// dockerfileSigningSnippets is the bundled-plugin signing contract shared by the stable and the debug image: the
+// mandatory Ed25519 signature, the optional ML-DSA signature, runtime-readable modes, and a fail-fast signing step.
+var dockerfileSigningSnippets = map[string]string{
+	dockerfilePluginSignatureBuildArg:                                         dockerfileSignatureEnforcementBuildArg,
+	dockerfileBundledNativePluginsArg:                                         dockerfileBundledNativePluginsArgLabel,
+	dockerfilePluginSigningSecretMount:                                        dockerfileBuildKitSigningSecretMount,
+	dockerfilePluginSigningSecretCheck:                                        dockerfileRequiredPluginSigningSecret,
+	dockerfilePluginSigningCommand:                                            dockerfileRepoOwnedPluginSigner,
+	"--artifact /usr/local/lib/nauthilus/plugins/${plugin}.so":                "bundled plugin artifact signing input",
+	"--signature /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig":       "bundled plugin signature output",
+	"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so":                "runtime-readable bundled plugin artifact",
+	"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig":        "runtime-readable bundled plugin signature",
+	"set -e; \\\n    if [ \"${REQUIRE_PLUGIN_SIGNATURE}\" = \"true\" ]; then": "fail-fast signing step",
+	"--mount=type=secret,id=plugin_mldsa_signing_private_key":                 "BuildKit ML-DSA signing secret mount",
+	"if [ -s /run/secrets/plugin_mldsa_signing_private_key ]; then":           "optional ML-DSA secret check",
+	"--format mldsa": "ML-DSA signature format",
+	"--signature /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa":  "bundled plugin ML-DSA signature output",
+	"--private-key-file /run/secrets/plugin_mldsa_signing_private_key": "ML-DSA signing key input",
+	"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa":   "runtime-readable bundled plugin ML-DSA signature",
+}
+
 // TestDockerfileDebugBuildsPluginsWithServerTags prevents debug image plugin ABI drift.
 func TestDockerfileDebugBuildsPluginsWithServerTags(t *testing.T) {
-	content, err := os.ReadFile("../../Dockerfile.debug")
-	if err != nil {
-		t.Fatalf("read Dockerfile.debug: %v", err)
-	}
-
-	dockerfile := string(content)
+	dockerfile := readDockerfile(t, "Dockerfile.debug")
 	if !strings.Contains(dockerfile, `# syntax=docker/dockerfile:1.7`) {
 		t.Fatalf("Dockerfile.debug must opt into BuildKit syntax for secret-mounted plugin signing")
 	}
@@ -44,35 +61,16 @@ func TestDockerfileDebugBuildsPluginsWithServerTags(t *testing.T) {
 
 	assertDockerfileBuildsBundledPlugins(t, dockerfile, "Dockerfile.debug", "go build -mod=vendor -tags=\"netgo ${BUILD_TAGS}\" -buildmode=plugin")
 
-	expectedSigningSnippets := map[string]string{
-		dockerfilePluginSignatureBuildArg:                                   dockerfileSignatureEnforcementBuildArg,
-		dockerfilePluginBuildTagsArg:                                        dockerfileBuildTagsArgLabel,
-		dockerfileBundledNativePluginsArg:                                   dockerfileBundledNativePluginsArgLabel,
-		dockerfilePluginSigningSecretMount:                                  dockerfileBuildKitSigningSecretMount,
-		dockerfilePluginSigningSecretCheck:                                  dockerfileRequiredPluginSigningSecret,
-		dockerfilePluginSigningCommand:                                      dockerfileRepoOwnedPluginSigner,
-		"--artifact /usr/local/lib/nauthilus/plugins/${plugin}.so":          "bundled plugin artifact signing input",
-		"--signature /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig": "bundled plugin signature output",
-		"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so":          "runtime-readable bundled plugin artifact",
-		"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig":  "runtime-readable bundled plugin signature",
-		dockerfileRuntimePluginCopy:                                         "runtime plugin copy",
-	}
-
-	for expected, label := range expectedSigningSnippets {
-		if !strings.Contains(dockerfile, expected) {
-			t.Fatalf("Dockerfile.debug must include %s", label)
-		}
-	}
+	assertDockerfileSnippets(t, dockerfile, "Dockerfile.debug", dockerfileSigningSnippets)
+	assertDockerfileSnippets(t, dockerfile, "Dockerfile.debug", map[string]string{
+		dockerfilePluginBuildTagsArg: dockerfileBuildTagsArgLabel,
+		dockerfileRuntimePluginCopy:  dockerfileRuntimePluginCopyLabel,
+	})
 }
 
 // TestDockerfileStableBuildsPluginCapableImage prevents release images without native plugin support.
 func TestDockerfileStableBuildsPluginCapableImage(t *testing.T) {
-	content, err := os.ReadFile("../../Dockerfile")
-	if err != nil {
-		t.Fatalf("read Dockerfile: %v", err)
-	}
-
-	dockerfile := string(content)
+	dockerfile := readDockerfile(t, "Dockerfile")
 	if !strings.Contains(dockerfile, `# syntax=docker/dockerfile:1.7`) {
 		t.Fatalf("Dockerfile must opt into BuildKit syntax for secret-mounted plugin signing")
 	}
@@ -96,26 +94,32 @@ func TestDockerfileStableBuildsPluginCapableImage(t *testing.T) {
 
 	assertDockerfileBuildsBundledPlugins(t, dockerfile, "Dockerfile", "GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -mod=vendor -tags=\"netgo ${BUILD_TAGS}\" -buildmode=plugin")
 
-	expectedSigningSnippets := map[string]string{
-		dockerfilePluginSignatureBuildArg:                                   dockerfileSignatureEnforcementBuildArg,
-		dockerfileBundledNativePluginsArg:                                   dockerfileBundledNativePluginsArgLabel,
-		dockerfilePluginSigningSecretMount:                                  dockerfileBuildKitSigningSecretMount,
-		dockerfilePluginSigningSecretCheck:                                  dockerfileRequiredPluginSigningSecret,
-		dockerfilePluginSigningCommand:                                      dockerfileRepoOwnedPluginSigner,
-		"--artifact /usr/local/lib/nauthilus/plugins/${plugin}.so":          "bundled plugin artifact signing input",
-		"--signature /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig": "bundled plugin signature output",
-		"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so":          "runtime-readable bundled plugin artifact",
-		"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.minisig":  "runtime-readable bundled plugin signature",
+	assertDockerfileSnippets(t, dockerfile, "Dockerfile", dockerfileSigningSnippets)
+	assertDockerfileSnippets(t, dockerfile, "Dockerfile", map[string]string{
+		dockerfileRuntimePluginCopy: dockerfileRuntimePluginCopyLabel,
+	})
+}
+
+// readDockerfile returns one Dockerfile of the repository root.
+func readDockerfile(t *testing.T, name string) string {
+	t.Helper()
+
+	content, err := os.ReadFile("../../" + name)
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
 	}
 
-	for expected, label := range expectedSigningSnippets {
+	return string(content)
+}
+
+// assertDockerfileSnippets fails when the Dockerfile lacks one expected snippet; the map values label the snippets.
+func assertDockerfileSnippets(t *testing.T, dockerfile string, dockerfileName string, snippets map[string]string) {
+	t.Helper()
+
+	for expected, label := range snippets {
 		if !strings.Contains(dockerfile, expected) {
-			t.Fatalf("Dockerfile must include %s", label)
+			t.Fatalf("%s must include %s", dockerfileName, label)
 		}
-	}
-
-	if !strings.Contains(dockerfile, dockerfileRuntimePluginCopy) {
-		t.Fatalf("Dockerfile must copy native plugins into the release image")
 	}
 }
 
@@ -169,53 +173,19 @@ func assertDockerfileSharesServerPGOProfile(t *testing.T, dockerfile string, doc
 // TestDockerfileDebugLeavesReputationWorkerToStableImage pins the intentional packaging split: the worker is
 // built and shipped only by the stable image, and the debug image keeps the documented reason in its header.
 func TestDockerfileDebugLeavesReputationWorkerToStableImage(t *testing.T) {
-	debug, err := os.ReadFile("../../Dockerfile.debug")
-	if err != nil {
-		t.Fatalf("read Dockerfile.debug: %v", err)
-	}
+	debug := readDockerfile(t, "Dockerfile.debug")
+	stable := readDockerfile(t, "Dockerfile")
 
-	stable, err := os.ReadFile("../../Dockerfile")
-	if err != nil {
-		t.Fatalf("read Dockerfile: %v", err)
-	}
-
-	if strings.Contains(string(debug), "reputation_worker") || strings.Contains(string(debug), "/reputation-worker") {
+	if strings.Contains(debug, "reputation_worker") || strings.Contains(debug, "/reputation-worker") {
 		t.Fatal("Dockerfile.debug must not build or copy the reputation-worker; it ships only in the stable image")
 	}
 
-	if !strings.Contains(string(debug), "The reputation-worker executable") {
+	if !strings.Contains(debug, "The reputation-worker executable") {
 		t.Fatal("Dockerfile.debug must document why the reputation-worker is absent")
 	}
 
-	if !strings.Contains(string(stable), "-o /build/reputation-worker ./contrib/plugins/reputation") ||
-		!strings.Contains(string(stable), `COPY --from=builder ["/build/reputation-worker"`) {
+	if !strings.Contains(stable, "-o /build/reputation-worker ./contrib/plugins/reputation") ||
+		!strings.Contains(stable, `COPY --from=builder ["/build/reputation-worker"`) {
 		t.Fatal("Dockerfile must build and ship the reputation-worker")
-	}
-}
-
-// TestDockerfilesSignBundledPluginsWithMLDSAWhenKeyPresent keeps the optional ML-DSA signature next to the Ed25519
-// signature in both images; a failing signing step must fail the build.
-func TestDockerfilesSignBundledPluginsWithMLDSAWhenKeyPresent(t *testing.T) {
-	expectedSnippets := map[string]string{
-		"--mount=type=secret,id=plugin_mldsa_signing_private_key":       "BuildKit ML-DSA signing secret mount",
-		"if [ -s /run/secrets/plugin_mldsa_signing_private_key ]; then": "optional ML-DSA secret check",
-		"--format mldsa": "ML-DSA signature format",
-		"--signature /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa":         "bundled plugin ML-DSA signature output",
-		"--private-key-file /run/secrets/plugin_mldsa_signing_private_key":        "ML-DSA signing key input",
-		"chmod 0644 /usr/local/lib/nauthilus/plugins/${plugin}.so.mldsa":          "runtime-readable bundled plugin ML-DSA signature",
-		"set -e; \\\n    if [ \"${REQUIRE_PLUGIN_SIGNATURE}\" = \"true\" ]; then": "fail-fast signing step",
-	}
-
-	for _, name := range []string{"Dockerfile", "Dockerfile.debug"} {
-		content, err := os.ReadFile("../../" + name)
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
-		}
-
-		for expected, label := range expectedSnippets {
-			if !strings.Contains(string(content), expected) {
-				t.Fatalf("%s must include %s", name, label)
-			}
-		}
 	}
 }
