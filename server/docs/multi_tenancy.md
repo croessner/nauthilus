@@ -229,7 +229,8 @@ native plugin API) and scopes every use to the relying party of the request tena
   refuses to rename or delete them; "delete all" removes only the tenant's own passkeys.
 
 Credentials stored before Nauthilus recorded the relying party have no `rpId`. They count for every relying party,
-as before, and are bound to the relying party of their next successful login.
+as before, and are bound to the relying party of their next successful login. That login drops the cached WebAuthn
+users of every tenant, so other tenants stop counting the credential as their own at once.
 
 A named tenant without `webauthn.rp_id` has no relying party and owns no passkey: it offers no WebAuthn factor, and
 its portal shows every stored passkey read-only, including those without `rpId`.

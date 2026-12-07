@@ -389,7 +389,28 @@ func persistWebAuthnLoginCredentialUpdate(
 		return false
 	}
 
+	invalidateWebAuthnCachesAfterBinding(authState, oldCredential, newPersistentCredential)
+
 	return true
+}
+
+// invalidateWebAuthnCachesAfterBinding drops the cached WebAuthn users of every tenant when a login recorded the
+// relying party of a credential stored without one. The binding moves the credential out of the other tenants'
+// scope, which their cached copies would miss until they expire. A failure is logged; the caches expire anyway.
+func invalidateWebAuthnCachesAfterBinding(authState *AuthState, oldCredential, newCredential *mfa.PersistentCredential) {
+	if oldCredential.RPID == newCredential.RPID || !shouldPersistWebAuthnCache(authState) {
+		return
+	}
+
+	if err := backend.DeleteWebAuthnFromRedisInAllTenants(
+		authState.Ctx(), authState.Logger(), authState.Cfg(), authState.Redis(), authState.WebAuthnCacheIDs()...,
+	); err != nil {
+		_ = level.Warn(authState.Logger()).Log(
+			definitions.LogKeyGUID, authState.Runtime.GUID,
+			definitions.LogKeyMsg, "Failed to drop cached WebAuthn users after binding a credential",
+			definitions.LogKeyError, err,
+		)
+	}
 }
 
 // buildAuthenticatorSelection constructs the protocol.AuthenticatorSelection from the

@@ -6,14 +6,18 @@ package core
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
+	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -162,5 +166,38 @@ func TestUpdateWebAuthnCredentialAfterLoginBindsRelyingParty(t *testing.T) {
 		if assert.NotNil(t, updated, test.id) {
 			assert.Equal(t, test.want, updated.RPID, test.id)
 		}
+	}
+}
+
+// TestWebAuthnBindingOnLoginRefreshesEveryTenantCache drops the cached WebAuthn users of all tenants when a login binds
+// a legacy credential: the binding moves it out of the other tenants' scope, which their cached copies still miss.
+func TestWebAuthnBindingOnLoginRefreshesEveryTenantCache(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		updatedRPID string
+		wantCached  bool
+	}{
+		{name: "binding", updatedRPID: "login.example.test", wantCached: false},
+		{name: "relying party unchanged", updatedRPID: "", wantCached: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := miniredis.RunT(t)
+			cfg := (&config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "nt:"}}}).
+				WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
+			redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: server.Addr()}))
+			auth := NewAuthStateFromContextWithDeps(nil, AuthDeps{Cfg: cfg, Logger: slog.Default(), Redis: redisClient}).(*AuthState)
+			auth.Request.Username = "alice"
+
+			legacy := mfa.PersistentCredential{Credential: webauthn.Credential{ID: []byte("legacy")}}
+			user := &backend.User{ID: "alice", Name: "alice", Credentials: []mfa.PersistentCredential{legacy}}
+			assert.NoError(t, backend.SaveWebAuthnToRedis(context.Background(), slog.Default(), cfg, redisClient, "acme", user, time.Minute))
+
+			updated := legacy
+			updated.RPID = test.updatedRPID
+			invalidateWebAuthnCachesAfterBinding(auth, &legacy, &updated)
+
+			cached, _ := backend.GetWebAuthnFromRedis(context.Background(), cfg, slog.Default(), redisClient, "acme", "alice")
+			assert.Equal(t, test.wantCached, cached != nil)
+		})
 	}
 }
