@@ -833,12 +833,19 @@ func TestBackendManagerIdentityFieldNamesDoNotEnableEdgeSelectedMFAValues(t *tes
 		t.Fatalf("TOTP field metadata = %q/%q, want mapped field names", result.TOTPSecretField, result.TOTPRecoveryField)
 	}
 
-	if err := manager.AddTOTPSecret(auth, &mfa.TOTPSecret{}); !stderrors.Is(err, servererrors.ErrUnknownDatabaseBackend) {
-		t.Fatalf("AddTOTPSecret() error = %v, want ErrUnknownDatabaseBackend", err)
+	edgeSelectedWrites := map[string]error{
+		"AddTOTPSecret":        manager.AddTOTPSecret(auth, &mfa.TOTPSecret{}),
+		"AddTOTPRecoveryCodes": manager.AddTOTPRecoveryCodes(auth, &mfa.TOTPRecovery{}),
 	}
 
-	if err := manager.AddTOTPRecoveryCodes(auth, &mfa.TOTPRecovery{}); !stderrors.Is(err, servererrors.ErrUnknownDatabaseBackend) {
-		t.Fatalf("AddTOTPRecoveryCodes() error = %v, want ErrUnknownDatabaseBackend", err)
+	for name, err := range edgeSelectedWrites {
+		if !stderrors.Is(err, servererrors.ErrUnknownDatabaseBackend) {
+			t.Fatalf("%s() error = %v, want ErrUnknownDatabaseBackend", name, err)
+		}
+
+		if !stderrors.Is(err, servererrors.ErrBackendOwnsMFAEnrollment) {
+			t.Fatalf("%s() error = %v, want ErrBackendOwnsMFAEnrollment", name, err)
+		}
 	}
 }
 

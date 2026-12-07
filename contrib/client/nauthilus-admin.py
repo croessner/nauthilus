@@ -1160,7 +1160,7 @@ def add_mfa_commands(subcommands: Any) -> None:
     devices_delete = webauthn_sub.add_parser("delete", help="delete one device of a user, or all of them")
     for parser in (devices_list, devices_delete):
         parser.add_argument("user")
-        parser.add_argument("--backend", choices=("lua", "ldap"), help="MFA backend type (server default: lua)")
+        parser.add_argument("--backend", choices=("lua", "ldap", "plugin"), help="MFA backend type (server default: lua)")
         parser.add_argument("--backend-name", help="named backend instance (server default: the default backend)")
         parser.add_argument(TENANT_OPTION, help=f"tenant of the identity, sent as {TENANT_HEADER} (server default: the listener tenant)")
 

@@ -23,6 +23,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	servererrors "github.com/croessner/nauthilus/v4/server/errors"
 	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
@@ -31,7 +32,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Handler exposes MFA and WebAuthn backchannel endpoints for the Lua proxy backend.
+// Handler exposes MFA and WebAuthn backchannel endpoints for the Lua proxy backend and other management clients. It
+// changes MFA state in Lua, LDAP and native plugin backends.
 // These endpoints are protected by the backchannel auth middleware (Basic/JWT).
 type Handler struct {
 	deps *handlerdeps.Deps
@@ -139,24 +141,28 @@ func newMFABackendSelection(backendType string, backendName string) (mfaBackendS
 		name = definitions.DefaultBackendName
 	}
 
-	selection := mfaBackendSelection{name: name}
+	typeName := strings.ToLower(strings.TrimSpace(backendType))
+	if typeName == "" {
+		typeName = definitions.BackendLuaName
+	}
 
-	switch strings.ToLower(strings.TrimSpace(backendType)) {
-	case "", definitions.BackendLuaName:
-		selection.backend = definitions.BackendLua
-		selection.backendRef = core.RemoteBackendRef{
-			Type: definitions.BackendLuaName, Name: name, Protocol: definitions.ProtoIDP,
-		}
-	case definitions.BackendLDAPName:
-		selection.backend = definitions.BackendLDAP
-		selection.backendRef = core.RemoteBackendRef{
-			Type: definitions.BackendLDAPName, Name: name, Protocol: definitions.ProtoIDP,
-		}
-	default:
+	backend, ok := mfaMutableBackends[typeName]
+	if !ok {
 		return mfaBackendSelection{}, errors.New("unsupported backend")
 	}
 
-	return selection, nil
+	return mfaBackendSelection{
+		backendRef: core.RemoteBackendRef{Type: typeName, Name: name, Protocol: definitions.ProtoIDP},
+		name:       name,
+		backend:    backend,
+	}, nil
+}
+
+// mfaMutableBackends lists the backend kinds whose MFA state the management API changes. Lua is the default.
+var mfaMutableBackends = map[string]definitions.Backend{
+	definitions.BackendLuaName:    definitions.BackendLua,
+	definitions.BackendLDAPName:   definitions.BackendLDAP,
+	definitions.BackendPluginName: definitions.BackendPlugin,
 }
 
 // matches reports whether application admission resolved the exact requested mutation backend.
@@ -322,12 +328,22 @@ func executeMFAOp[T mfaPayload](
 	}
 
 	if err := operate(mgr, authState, payload); err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
+		ctx.JSON(mfaOperationStatus(err), gin.H{mfaBackchannelResponseKeyError: err.Error()})
 
 		return
 	}
 
 	ctx.JSON(http.StatusOK, gin.H{mfaBackchannelResponseKeyStatus: mfaBackchannelStatusOK})
+}
+
+// mfaOperationStatus maps a failed backend operation to its HTTP status: 409 for a backend that owns enrollment and
+// refuses caller-selected values, 500 for every other failure.
+func mfaOperationStatus(err error) int {
+	if errors.Is(err, servererrors.ErrBackendOwnsMFAEnrollment) {
+		return http.StatusConflict
+	}
+
+	return http.StatusInternalServerError
 }
 
 // executeMFAMutation is executeMFAOp for operations that change the MFA state of the identity. A successful change

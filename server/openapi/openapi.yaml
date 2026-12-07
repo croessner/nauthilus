@@ -4550,7 +4550,7 @@ components:
           minLength: 1
         backend:
           type: string
-          description: MFA backend type, `lua` or `ldap` (case-insensitive); defaults to lua. Others answer 500.
+          description: MFA backend type, `lua`, `ldap` or `plugin` (case-insensitive); defaults to lua. Others answer 500.
         backend_name:
           type: string
           description: Named backend instance; defaults to the default backend.
@@ -4589,6 +4589,11 @@ components:
           description: Unpadded base64url encoding of the WebAuthn credential ID.
         name:
           type: string
+        rp_id:
+          type: string
+          description: >-
+            WebAuthn relying party the device was registered for; absent for devices stored before Nauthilus recorded
+            it.
         last_used:
           type: string
           format: date-time

@@ -36,6 +36,7 @@ type WebAuthnDevice struct {
 	Transports      []string   `json:"transports,omitempty"`
 	ID              string     `json:"id"`
 	Name            string     `json:"name,omitempty"`
+	RPID            string     `json:"rp_id,omitempty"`
 	AAGUID          string     `json:"aaguid,omitempty"`
 	AttestationType string     `json:"attestation_type,omitempty"`
 	SignCount       uint32     `json:"sign_count"`
@@ -49,6 +50,7 @@ func (p *PersistentCredential) Device() WebAuthnDevice {
 	device := WebAuthnDevice{
 		ID:              WebAuthnDeviceID(p.ID),
 		Name:            p.Name,
+		RPID:            p.RPID,
 		AAGUID:          formatAAGUID(p.Authenticator.AAGUID),
 		AttestationType: p.AttestationType,
 		SignCount:       p.Authenticator.SignCount,

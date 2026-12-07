@@ -18,6 +18,7 @@ package mfa_backchannel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +28,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	servererrors "github.com/croessner/nauthilus/v4/server/errors"
 	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
@@ -183,6 +185,78 @@ func TestBuildAuthStateRejectsBackendMismatchBeforeMutation(t *testing.T) {
 
 	if len(application.lookupInputs) != 1 {
 		t.Fatalf("application lookup calls = %d, want 1", len(application.lookupInputs))
+	}
+}
+
+// TestNewMFABackendSelectionKnowsEveryMutableBackend admits Lua, LDAP and native plugin backends as mutation
+// targets and refuses anything else.
+func TestNewMFABackendSelectionKnowsEveryMutableBackend(t *testing.T) {
+	tests := []struct {
+		backendType string
+		want        definitions.Backend
+		wantErr     bool
+	}{
+		{backendType: "", want: definitions.BackendLua},
+		{backendType: definitions.BackendLuaName, want: definitions.BackendLua},
+		{backendType: definitions.BackendLDAPName, want: definitions.BackendLDAP},
+		{backendType: " Plugin ", want: definitions.BackendPlugin},
+		{backendType: "remote", wantErr: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.backendType, func(t *testing.T) {
+			selection, err := newMFABackendSelection(test.backendType, "")
+			if test.wantErr {
+				if err == nil {
+					t.Fatalf("newMFABackendSelection(%q) accepted an unsupported backend", test.backendType)
+				}
+
+				return
+			}
+
+			if err != nil || selection.backend != test.want || selection.name != definitions.DefaultBackendName {
+				t.Fatalf("newMFABackendSelection(%q) = %+v, %v", test.backendType, selection, err)
+			}
+		})
+	}
+}
+
+// TestBuildAuthStateAdmitsANativePluginBackend lets the management API target an identity that a native plugin
+// backend resolved.
+func TestBuildAuthStateAdmitsANativePluginBackend(t *testing.T) {
+	application := &recordingMFABackchannelApplication{outcome: &core.AuthOutcome{
+		Decision: core.AuthDecisionOK, Account: "alice", Protocol: definitions.ProtoIDP,
+		Backend: definitions.BackendPlugin, BackendName: "users",
+	}}
+	handler := newRecordingMFABackchannelHandler(application)
+	ctx := newMFABackchannelApplicationContext(t)
+
+	selection, err := newMFABackendSelection(definitions.BackendPluginName, "users")
+	if err != nil {
+		t.Fatalf("newMFABackendSelection() error = %v", err)
+	}
+
+	authState, err := handler.buildAuthState(ctx, selection, "", "alice", "")
+	if err != nil {
+		t.Fatalf("buildAuthState() error = %v", err)
+	}
+
+	if authState.Runtime.UsedPassDBBackend != definitions.BackendPlugin || authState.Runtime.BackendName != "users" {
+		t.Fatalf("admitted backend = %v/%q", authState.Runtime.UsedPassDBBackend, authState.Runtime.BackendName)
+	}
+}
+
+// TestMFAOperationStatusExplainsBackendOwnedEnrollment answers an edge-selected TOTP secret or recovery-code set for
+// a backend that owns enrollment with 409 instead of an internal error.
+func TestMFAOperationStatusExplainsBackendOwnedEnrollment(t *testing.T) {
+	owned := fmt.Errorf("plugin: %w", servererrors.ErrBackendOwnsMFAEnrollment)
+
+	if got := mfaOperationStatus(owned); got != http.StatusConflict {
+		t.Fatalf("status for backend-owned enrollment = %d, want 409", got)
+	}
+
+	if got := mfaOperationStatus(errors.New("backend unavailable")); got != http.StatusInternalServerError {
+		t.Fatalf("status for a backend failure = %d, want 500", got)
 	}
 }
 

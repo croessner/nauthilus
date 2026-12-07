@@ -333,6 +333,10 @@ var (
 	ErrNoDisplayName = errors.New("no display name found")
 	// ErrUnknownDatabaseBackend reports an unsupported database backend.
 	ErrUnknownDatabaseBackend = errors.New("unknown Database backend")
+	// ErrBackendOwnsMFAEnrollment reports a backend that creates TOTP secrets and recovery codes itself and refuses
+	// values selected by the caller.
+	ErrBackendOwnsMFAEnrollment = errors.New("backend owns TOTP enrollment and recovery-code generation; " +
+		"caller-selected secrets and codes are not accepted")
 )
 
 // Lua environment sources.

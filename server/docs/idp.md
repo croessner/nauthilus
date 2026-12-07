@@ -663,7 +663,11 @@ Machine-to-machine MFA operations use the scoped
 consume browser-session state. The target identity belongs to the tenant named by
 the tenant header (`auth.request.headers.tenant`, default `X-Nauthilus-Tenant`),
 else to the listener `default_tenant`, else to `default`; an unknown tenant gets
-400.
+400. The `backend` field selects `lua` (default), `ldap` or `plugin`. Native plugin
+backends create TOTP secrets and recovery codes themselves: `POST /totp` and
+`POST /totp/recovery-codes` answer 409 for them; enrol through the IdP portal
+instead. Deleting TOTP and recovery codes and all WebAuthn operations work for
+every backend kind.
 
 ### 4.1 WebAuthn Devices Portal
 
@@ -679,15 +683,16 @@ The IdP includes a dedicated view for managing registered WebAuthn devices:
     - Updates the device name for a specific device.
 
 The "Last Used" timestamp is updated automatically upon every successful WebAuthn login and stored in the persistent
-backend (LDAP or Lua).
+backend (LDAP, Lua or a native plugin). With several tenants the portal shows passkeys of other relying parties
+read-only; see `multi_tenancy.md`.
 
 ### 4.2 WebAuthn Device Administration API
 
 Operators manage the devices of one identity through the backchannel, without a browser session:
 
 - **`POST /api/v1/mfa-backchannel/webauthn/devices/list`** (scope `nauthilus:webauthn_read` or `nauthilus:admin`)
-  returns `{"username": ..., "devices": [...]}`. Each device carries `id`, `name`, `last_used` (absent when never
-  used), `sign_count`, `aaguid`, `attestation_type`, `transports`, `backup_eligible`, `backup_state` and
+  returns `{"username": ..., "devices": [...]}`. Each device carries `id`, `name`, `rp_id` (the relying party it was
+  registered for; absent for older devices), `last_used` (absent when never used), `sign_count`, `aaguid`, `attestation_type`, `transports`, `backup_eligible`, `backup_state` and
   `clone_warning`. Key material is never returned.
 - **`DELETE /api/v1/mfa-backchannel/webauthn/devices`** (scope `nauthilus:webauthn_write` or `nauthilus:admin`)
   deletes one device (`"device_id": "<id>"`) or every device (`"all": true`) and answers
@@ -700,7 +705,7 @@ purged, so a removed device stops working at the next login instead of after `po
 `/api/v1/mfa-backchannel/webauthn/credential` mutations invalidate the same way. An identity that cannot be
 admitted, or that resolves to another backend than the requested one, answers 500.
 
-Both take the identity in the JSON body (`username`, optional `backend` `lua`/`ldap` and `backend_name`), so it
+Both take the identity in the JSON body (`username`, optional `backend` `lua`/`ldap`/`plugin` and `backend_name`), so it
 never appears in URLs or access logs. The identity is admitted through the same application lookup as the other
 MFA backchannel operations, and the operation runs only against the exact backend that admitted it. The device
 ID is the unpadded base64url encoding of the WebAuthn credential ID, the same ID the browser portal shows. The

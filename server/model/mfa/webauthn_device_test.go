@@ -43,6 +43,7 @@ func TestWebAuthnDeviceDescribesCredentialWithoutKeyMaterial(t *testing.T) {
 			},
 		},
 		Name:     "YubiKey",
+		RPID:     "login.acme.test",
 		LastUsed: lastUsed,
 	}
 
@@ -52,6 +53,7 @@ func TestWebAuthnDeviceDescribesCredentialWithoutKeyMaterial(t *testing.T) {
 		Transports:      []string{"usb", "nfc"},
 		ID:              "-_8B",
 		Name:            "YubiKey",
+		RPID:            "login.acme.test",
 		AAGUID:          "cb69481e-8ff7-4039-93ec-0a2729a154a8",
 		AttestationType: "packed",
 		SignCount:       42,

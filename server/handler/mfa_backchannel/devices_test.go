@@ -72,7 +72,7 @@ func devicesOf(store *fakeCredentialStore) webAuthnDevices {
 // newFakeCredentialStore returns a store with two named credentials.
 func newFakeCredentialStore() *fakeCredentialStore {
 	return &fakeCredentialStore{credentials: []mfa.PersistentCredential{
-		{Credential: webauthn.Credential{ID: []byte{0x01}}, Name: "laptop"},
+		{Credential: webauthn.Credential{ID: []byte{0x01}}, Name: "laptop", RPID: "login.example.test"},
 		{Credential: webauthn.Credential{ID: []byte{0x02}}, Name: "phone"},
 	}}
 }

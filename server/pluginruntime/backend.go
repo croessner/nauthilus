@@ -146,9 +146,13 @@ func (m *BackendManager) AccountDB(auth *core.AuthState) (core.AccountList, erro
 	return core.AccountList(slices.Clone(result.Accounts)), nil
 }
 
+// errEdgeSelectedMFAValue rejects caller-selected TOTP secrets and recovery codes. It stays an unknown-backend error
+// for callers that fall back on it and names the backend-owned enrollment for callers that report it.
+var errEdgeSelectedMFAValue = fmt.Errorf("%w: %w", servererrors.ErrBackendOwnsMFAEnrollment, servererrors.ErrUnknownDatabaseBackend)
+
 // AddTOTPSecret rejects edge-selected TOTP secrets; plugin-owned registration must use Begin/FinishTOTPRegistration.
 func (m *BackendManager) AddTOTPSecret(*core.AuthState, *mfa.TOTPSecret) error {
-	return servererrors.ErrUnknownDatabaseBackend
+	return errEdgeSelectedMFAValue
 }
 
 // DeleteTOTPSecret deletes TOTP state when the plugin implements TOTPBackend.
@@ -158,7 +162,7 @@ func (m *BackendManager) DeleteTOTPSecret(auth *core.AuthState) error {
 
 // AddTOTPRecoveryCodes rejects edge-selected recovery-code values; plugin-owned generation must be used.
 func (m *BackendManager) AddTOTPRecoveryCodes(*core.AuthState, *mfa.TOTPRecovery) error {
-	return servererrors.ErrUnknownDatabaseBackend
+	return errEdgeSelectedMFAValue
 }
 
 // DeleteTOTPRecoveryCodes deletes recovery-code state when the plugin implements RecoveryCodeBackend.

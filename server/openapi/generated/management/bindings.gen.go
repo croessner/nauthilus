@@ -3153,10 +3153,13 @@ type WebAuthnDevice struct {
 	Id string `json:"id"`
 
 	// LastUsed Absent for a device that was never used to log in.
-	LastUsed   *time.Time `json:"last_used,omitempty"`
-	Name       *string    `json:"name,omitempty"`
-	SignCount  int64      `json:"sign_count"`
-	Transports *[]string  `json:"transports,omitempty"`
+	LastUsed *time.Time `json:"last_used,omitempty"`
+	Name     *string    `json:"name,omitempty"`
+
+	// RpId WebAuthn relying party the device was registered for; absent for devices stored before Nauthilus recorded it.
+	RpId       *string   `json:"rp_id,omitempty"`
+	SignCount  int64     `json:"sign_count"`
+	Transports *[]string `json:"transports,omitempty"`
 }
 
 // WebAuthnDeviceDeletion defines model for WebAuthnDeviceDeletion.
@@ -3186,7 +3189,7 @@ type WebAuthnDeviceRequest struct {
 	// All Deletion only. Delete every device of the identity. Listing refuses it with 400.
 	All *bool `json:"all,omitempty"`
 
-	// Backend MFA backend type, `lua` or `ldap` (case-insensitive); defaults to lua. Others answer 500.
+	// Backend MFA backend type, `lua`, `ldap` or `plugin` (case-insensitive); defaults to lua. Others answer 500.
 	Backend *string `json:"backend,omitempty"`
 
 	// BackendName Named backend instance; defaults to the default backend.
