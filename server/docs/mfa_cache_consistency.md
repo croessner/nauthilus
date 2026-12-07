@@ -37,8 +37,13 @@ backend name is retained when resolving the manager:
   before the write-back; a guard that expired meanwhile fails the consumption
   closed without writing. The release confirms the guard once more: if it
   expired during the write-back, another request may have accepted the same
-  code, so this one is refused although its code is used up. An empty backend
+  code, so this one is refused although its code is used up; the positive cache
+  is purged after such a refusal as after any other failure. An empty backend
   name and `default` share one key.
+  A replacement write that stalls past the guard expiry can still land after a
+  later request consumed another code and so restore that code; the release
+  check refuses the stalled request but cannot undo its write. Only atomic
+  consumption in the backend (`TOTPRecoveryCodeConsumer`) closes this.
   Every instance shares Redis, so a code used concurrently is accepted once
   across processes. A request waits up to 5 s for a concurrent holder and then
   fails closed; after a holder died, recovery-code logins of that identity fail
