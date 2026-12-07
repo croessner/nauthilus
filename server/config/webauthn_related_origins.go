@@ -21,8 +21,12 @@ import (
 	"slices"
 )
 
-// globalWebAuthnRelatedOriginsPath is the configuration path of the related origins of the default tenant.
-const globalWebAuthnRelatedOriginsPath = "identity.mfa.webauthn.related_origins"
+const (
+	// globalWebAuthnPath is the configuration path of the WebAuthn relying party of the default tenant.
+	globalWebAuthnPath = "identity.mfa.webauthn"
+	// globalWebAuthnRelatedOriginsPath is the configuration path of the related origins of the default tenant.
+	globalWebAuthnRelatedOriginsPath = globalWebAuthnPath + ".related_origins"
+)
 
 // parseWebAuthnOrigin parses one configured WebAuthn origin and requires an absolute https origin; plain http is
 // accepted in developer mode only.

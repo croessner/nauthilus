@@ -130,7 +130,7 @@ tenants:
 
 - `related_origins` lists bare `https` origins (`http` in developer mode only, no trailing slash), each once. They
   need a relying party, so a tenant without `rp_id` and without OIDC issuer cannot set them. Named tenants never
-  inherit the global list. A related origin must not be on another tenant's domain.
+  inherit the global list. Neither a related origin nor an `rp_origins` entry may be on another tenant's domain.
 - The relying party accepts `rp_origins` and `related_origins`.
 - Every IdP listener serves `GET /.well-known/webauthn` with `{"origins": [...]}` (all accepted origins) for the
   tenant that its `Host` header selects, but only when that tenant lists related origins.

@@ -255,6 +255,13 @@ func tenantWebAuthnValidationCases() []tenantValidationCase {
 			want: "belongs to tenant \"beta\"",
 		},
 		{
+			name: "rp origin on another tenant",
+			tenants: "tenants:\n  acme:\n    domains: [a.corp.test]\n    identity:\n      oidc:\n        issuer: https://a.corp.test\n" +
+				"      webauthn:\n        rp_id: corp.test\n        rp_origins: [https://a.corp.test, https://b.corp.test]\n" +
+				"  beta:\n    domains: [b.corp.test]\n    identity:\n      oidc:\n        issuer: https://b.corp.test\n",
+			want: "belongs to tenant \"beta\"",
+		},
+		{
 			name: "related origin listed twice",
 			tenants: "tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
 				"      webauthn:\n        related_origins: [https://acme.example, https://acme.example]\n",

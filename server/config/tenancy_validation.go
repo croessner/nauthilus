@@ -204,8 +204,9 @@ func (f *FileSettings) validateTenantUniqueness(set *TenantSet) error {
 }
 
 // validateTenantHostClaims rejects hosts that two tenants would serve: a tenant domain that is the host of the global
-// OIDC issuer, which would take the default identity provider off its own issuer host, and a related origin on
-// another tenant's domain, which would let that tenant's pages use a foreign relying party.
+// OIDC issuer, which would take the default identity provider off its own issuer host, and a WebAuthn origin
+// (rp_origins or related_origins) on another tenant's domain, which would let one tenant's relying party accept
+// ceremonies from pages of another tenant.
 func (f *FileSettings) validateTenantHostClaims(set *TenantSet) error {
 	global := f.GetIDP()
 
@@ -218,14 +219,14 @@ func (f *FileSettings) validateTenantHostClaims(set *TenantSet) error {
 		}
 	}
 
-	if err := set.validateRelatedOriginOwner(globalWebAuthnRelatedOriginsPath, DefaultTenantName, global.WebAuthn.RelatedOrigins); err != nil {
+	if err := set.validateWebAuthnOriginOwners(globalWebAuthnPath, DefaultTenantName, global.WebAuthn); err != nil {
 		return err
 	}
 
 	for _, name := range set.names {
-		path := tenantsPath + "." + name + ".identity.webauthn.related_origins"
+		path := tenantsPath + "." + name + ".identity.webauthn"
 
-		if err := set.validateRelatedOriginOwner(path, name, set.byName[name].identity.WebAuthn.RelatedOrigins); err != nil {
+		if err := set.validateWebAuthnOriginOwners(path, name, set.byName[name].identity.WebAuthn); err != nil {
 			return err
 		}
 	}
@@ -233,8 +234,17 @@ func (f *FileSettings) validateTenantHostClaims(set *TenantSet) error {
 	return nil
 }
 
-// validateRelatedOriginOwner rejects a related origin of tenant whose host is a domain of another tenant.
-func (s *TenantSet) validateRelatedOriginOwner(path string, tenant string, origins []string) error {
+// validateWebAuthnOriginOwners rejects an rp_origins or related_origins entry of tenant on another tenant's domain.
+func (s *TenantSet) validateWebAuthnOriginOwners(path string, tenant string, webAuthn WebAuthn) error {
+	if err := s.validateOriginOwner(path+".rp_origins", tenant, webAuthn.RPOrigins); err != nil {
+		return err
+	}
+
+	return s.validateOriginOwner(path+".related_origins", tenant, webAuthn.RelatedOrigins)
+}
+
+// validateOriginOwner rejects an origin of tenant whose host is a domain of another tenant.
+func (s *TenantSet) validateOriginOwner(path string, tenant string, origins []string) error {
 	for index, origin := range origins {
 		parsed, err := url.Parse(origin)
 		if err != nil {
