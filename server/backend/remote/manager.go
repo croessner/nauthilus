@@ -10,7 +10,6 @@ import (
 	authv1 "github.com/croessner/nauthilus/v4/api/auth/v1"
 	commonv1 "github.com/croessner/nauthilus/v4/api/common/v1"
 	identityv1 "github.com/croessner/nauthilus/v4/api/identity/v1"
-	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
@@ -686,7 +685,7 @@ func (m *Manager) purgeWebAuthnCache(auth *core.AuthState) {
 		return
 	}
 
-	_ = backend.DeleteWebAuthnFromRedisInAllTenants(auth.Ctx(), auth.Logger(), auth.Cfg(), auth.Redis(), auth.WebAuthnCacheIDs()...)
+	_ = auth.DropCachedWebAuthnUsers()
 }
 
 // requestContext returns the context of one authority call: the request context with the edge's resolved tenant

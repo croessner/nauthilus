@@ -63,11 +63,17 @@ type webAuthnTraceSpan interface {
 // InvalidateWebAuthnUser drops the cached WebAuthn user of this identity, by unique user ID and username, in every
 // tenant and purges its positive cache, so a changed credential set takes effect on the next login.
 func (a *AuthState) InvalidateWebAuthnUser() error {
-	err := backend.DeleteWebAuthnFromRedisInAllTenants(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.WebAuthnCacheIDs()...)
+	err := a.DropCachedWebAuthnUsers()
 
 	a.PurgeCacheFor(a.GetUsername())
 
 	return err
+}
+
+// DropCachedWebAuthnUsers removes the cached WebAuthn users of this identity, by unique user ID and username, in every
+// tenant. Tenants may share the backend whose credentials changed, so each of them must reload.
+func (a *AuthState) DropCachedWebAuthnUsers() error {
+	return backend.DeleteWebAuthnFromRedisInAllTenants(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.WebAuthnCacheIDs()...)
 }
 
 // WebAuthnCacheIDs returns the identifiers a cached WebAuthn user of this identity may be stored under: the unique
@@ -389,25 +395,24 @@ func persistWebAuthnLoginCredentialUpdate(
 		return false
 	}
 
-	invalidateWebAuthnCachesAfterBinding(authState, oldCredential, newPersistentCredential)
+	invalidateWebAuthnCachesAfterLogin(authState)
 
 	return true
 }
 
-// invalidateWebAuthnCachesAfterBinding drops the cached WebAuthn users of every tenant when a login recorded the
-// relying party of a credential stored without one. The binding moves the credential out of the other tenants'
-// scope, which their cached copies would miss until they expire. A failure is logged; the caches expire anyway.
-func invalidateWebAuthnCachesAfterBinding(authState *AuthState, oldCredential, newCredential *mfa.PersistentCredential) {
-	if oldCredential.RPID == newCredential.RPID || !shouldPersistWebAuthnCache(authState) {
+// invalidateWebAuthnCachesAfterLogin drops the cached WebAuthn users of every tenant after a login stored the updated
+// credential. The sign count and last use change on every login, and a login may bind a credential stored without a
+// relying party, which moves it out of the other tenants' scope. Cached copies would keep the old state until they
+// expire and weaken the sign-count check. A failure is logged; the caches expire anyway.
+func invalidateWebAuthnCachesAfterLogin(authState *AuthState) {
+	if !shouldPersistWebAuthnCache(authState) {
 		return
 	}
 
-	if err := backend.DeleteWebAuthnFromRedisInAllTenants(
-		authState.Ctx(), authState.Logger(), authState.Cfg(), authState.Redis(), authState.WebAuthnCacheIDs()...,
-	); err != nil {
+	if err := authState.DropCachedWebAuthnUsers(); err != nil {
 		_ = level.Warn(authState.Logger()).Log(
 			definitions.LogKeyGUID, authState.Runtime.GUID,
-			definitions.LogKeyMsg, "Failed to drop cached WebAuthn users after binding a credential",
+			definitions.LogKeyMsg, "Failed to drop cached WebAuthn users after a login",
 			definitions.LogKeyError, err,
 		)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
@@ -169,35 +170,35 @@ func TestUpdateWebAuthnCredentialAfterLoginBindsRelyingParty(t *testing.T) {
 	}
 }
 
-// TestWebAuthnBindingOnLoginRefreshesEveryTenantCache drops the cached WebAuthn users of all tenants when a login binds
-// a legacy credential: the binding moves it out of the other tenants' scope, which their cached copies still miss.
-func TestWebAuthnBindingOnLoginRefreshesEveryTenantCache(t *testing.T) {
-	for _, test := range []struct {
-		name        string
-		updatedRPID string
-		wantCached  bool
-	}{
-		{name: "binding", updatedRPID: "login.example.test", wantCached: false},
-		{name: "relying party unchanged", updatedRPID: "", wantCached: true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			server := miniredis.RunT(t)
-			cfg := (&config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "nt:"}}}).
-				WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
-			redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: server.Addr()}))
-			auth := NewAuthStateFromContextWithDeps(nil, AuthDeps{Cfg: cfg, Logger: slog.Default(), Redis: redisClient}).(*AuthState)
-			auth.Request.Username = "alice"
+// TestWebAuthnLoginRefreshesEveryTenantCache drops the cached WebAuthn users of all tenants, by unique user ID and by
+// username, after a login stored the updated credential: its sign count changed, and a binding to the serving relying
+// party moves a legacy credential out of the other tenants' scope.
+func TestWebAuthnLoginRefreshesEveryTenantCache(t *testing.T) {
+	server := miniredis.RunT(t)
+	cfg := (&config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "nt:"}}}).
+		WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: server.Addr()}))
+	auth := NewAuthStateFromContextWithDeps(nil, AuthDeps{Cfg: cfg, Logger: slog.Default(), Redis: redisClient}).(*AuthState)
+	auth.Request.Username = "alice"
+	auth.Runtime.UniqueUserIDField = "entryUUID"
+	auth.ReplaceAllAttributes(bktype.AttributeMapping{"entryUUID": {"uid-42"}})
 
-			legacy := mfa.PersistentCredential{Credential: webauthn.Credential{ID: []byte("legacy")}}
-			user := &backend.User{ID: "alice", Name: "alice", Credentials: []mfa.PersistentCredential{legacy}}
-			assert.NoError(t, backend.SaveWebAuthnToRedis(context.Background(), slog.Default(), cfg, redisClient, "acme", user, time.Minute))
+	credential := mfa.PersistentCredential{Credential: webauthn.Credential{ID: []byte("legacy")}}
+	cached := []struct{ tenant, id string }{
+		{tenant: config.DefaultTenantName, id: "uid-42"},
+		{tenant: "acme", id: "uid-42"},
+		{tenant: "acme", id: "alice"},
+	}
 
-			updated := legacy
-			updated.RPID = test.updatedRPID
-			invalidateWebAuthnCachesAfterBinding(auth, &legacy, &updated)
+	for _, entry := range cached {
+		user := &backend.User{ID: entry.id, Name: "alice", Credentials: []mfa.PersistentCredential{credential}}
+		assert.NoError(t, backend.SaveWebAuthnToRedis(context.Background(), slog.Default(), cfg, redisClient, entry.tenant, user, time.Minute))
+	}
 
-			cached, _ := backend.GetWebAuthnFromRedis(context.Background(), cfg, slog.Default(), redisClient, "acme", "alice")
-			assert.Equal(t, test.wantCached, cached != nil)
-		})
+	invalidateWebAuthnCachesAfterLogin(auth)
+
+	for _, entry := range cached {
+		user, _ := backend.GetWebAuthnFromRedis(context.Background(), cfg, slog.Default(), redisClient, entry.tenant, entry.id)
+		assert.Nil(t, user, "%s/%s still cached", entry.tenant, entry.id)
 	}
 }
