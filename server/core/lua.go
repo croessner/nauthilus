@@ -207,7 +207,7 @@ func (lm *luaManagerImpl) fillLuaPassDBCommonRequest(commonRequest *lualib.Commo
 	commonRequest.EnvironmentName = "" // unavailable
 }
 
-// fillLuaMFACommonRequest prepares CommonRequest fields shared by Lua MFA mutation commands.
+// fillLuaMFACommonRequest prepares CommonRequest fields shared by Lua TOTP and WebAuthn commands.
 func (lm *luaManagerImpl) fillLuaMFACommonRequest(commonRequest *lualib.CommonRequest, auth *AuthState) {
 	lm.fillLuaCommonBase(commonRequest, auth)
 	commonRequest.Username = auth.Request.Username
@@ -216,14 +216,10 @@ func (lm *luaManagerImpl) fillLuaMFACommonRequest(commonRequest *lualib.CommonRe
 // fillLuaRecoveryCommonRequest prepares CommonRequest fields for Lua TOTP recovery mutations.
 func (lm *luaManagerImpl) fillLuaRecoveryCommonRequest(commonRequest *lualib.CommonRequest, auth *AuthState) {
 	lm.fillLuaCommonBase(commonRequest, auth)
+	fillLuaCommonRequestContext(commonRequest, auth)
+
 	commonRequest.UserFound = true
 	commonRequest.Authenticated = true
-	commonRequest.NoAuth = auth.Request.NoAuth
-	commonRequest.ClientHost = auth.Request.ClientHost
-	commonRequest.ClientID = auth.Request.XClientID
-	commonRequest.UserAgent = auth.Request.UserAgent
-	commonRequest.Username = auth.Request.Username
-	commonRequest.Account = auth.GetAccount()
 }
 
 // appendLuaBackendLogs appends backend-provided log fields while preserving existing entries.

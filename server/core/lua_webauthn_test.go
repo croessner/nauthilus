@@ -260,8 +260,8 @@ func TestLuaMFACommonRequestsCarryTenant(t *testing.T) {
 	auth.Request.Tenant = "acme"
 
 	fills := map[string]func(*lualib.CommonRequest, *AuthState){
-		"webauthn": lm.populateWebAuthnCommonRequest,
-		"recovery": lm.fillLuaRecoveryCommonRequest,
+		"totp and webauthn": lm.fillLuaMFACommonRequest,
+		"recovery":          lm.fillLuaRecoveryCommonRequest,
 	}
 
 	for name, fill := range fills {

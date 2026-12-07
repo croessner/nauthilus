@@ -46,7 +46,7 @@ func (lm *luaManagerImpl) GetWebAuthnCredentials(auth *AuthState) (credentials [
 	commonRequest := lualib.GetCommonRequest()
 	defer lualib.PutCommonRequest(commonRequest)
 
-	lm.populateWebAuthnCommonRequest(commonRequest, auth)
+	lm.fillLuaMFACommonRequest(commonRequest, auth)
 
 	dLua := lm.effectiveCfg().GetServer().GetTimeouts().GetLuaBackend()
 
@@ -83,12 +83,6 @@ func (lm *luaManagerImpl) GetWebAuthnCredentials(auth *AuthState) (credentials [
 	}
 
 	return
-}
-
-// populateWebAuthnCommonRequest fills common Lua request fields for WebAuthn calls, including the request tenant.
-func (lm *luaManagerImpl) populateWebAuthnCommonRequest(commonRequest *lualib.CommonRequest, auth *AuthState) {
-	lm.fillLuaCommonBase(commonRequest, auth)
-	commonRequest.Username = auth.Request.Username
 }
 
 // webAuthnLuaPriority upgrades queue priority for authenticated users.
@@ -133,7 +127,7 @@ func (lm *luaManagerImpl) executeWebAuthnCredentialOp(
 	commonRequest := lualib.GetCommonRequest()
 	defer lualib.PutCommonRequest(commonRequest)
 
-	lm.populateWebAuthnCommonRequest(commonRequest, auth)
+	lm.fillLuaMFACommonRequest(commonRequest, auth)
 	commonRequest.WebAuthnCredential = string(credBytes)
 
 	dLua := lm.effectiveCfg().GetServer().GetTimeouts().GetLuaBackend()
@@ -207,7 +201,7 @@ func (lm *luaManagerImpl) UpdateWebAuthnCredential(auth *AuthState, oldCredentia
 	commonRequest := lualib.GetCommonRequest()
 	defer lualib.PutCommonRequest(commonRequest)
 
-	lm.populateWebAuthnCommonRequest(commonRequest, auth)
+	lm.fillLuaMFACommonRequest(commonRequest, auth)
 	commonRequest.WebAuthnCredential = string(newCredBytes)
 	commonRequest.WebAuthnOldCredential = string(oldCredBytes)
 

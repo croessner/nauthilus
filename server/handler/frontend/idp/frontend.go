@@ -1157,34 +1157,26 @@ func (h *FrontendHandler) canonicalPasswordMFAMethodsForBackend(
 		return nil, sessionstate.ErrBindingMismatch
 	}
 
-	methods := make([]string, 0, 3)
-	if data.HaveTOTP {
-		methods = append(methods, definitions.MFAMethodTOTP)
-	}
-
-	if data.HaveWebAuthn {
-		methods = append(methods, definitions.MFAMethodWebAuthn)
-	}
-
-	if data.NumRecoveryCodes > 0 {
-		methods = append(methods, definitions.MFAMethodRecoveryCodes)
-	}
-
-	return methods, nil
+	return availableMFAMethods(data.HaveTOTP, data.HaveWebAuthn, data.NumRecoveryCodes > 0), nil
 }
 
 // canonicalPasswordMFAMethods lists the factors user can complete on the relying party that serves ctx.
 func (h *FrontendHandler) canonicalPasswordMFAMethods(ctx *gin.Context, user *backend.User) []string {
+	return availableMFAMethods(h.hasTOTP(user), user != nil && h.scopeWebAuthnUser(ctx, user), h.hasRecoveryCodes(user))
+}
+
+// availableMFAMethods lists the second factors a user can complete, in the order the login offers them.
+func availableMFAMethods(haveTOTP, haveWebAuthn, haveRecoveryCodes bool) []string {
 	methods := make([]string, 0, 3)
-	if h.hasTOTP(user) {
+	if haveTOTP {
 		methods = append(methods, definitions.MFAMethodTOTP)
 	}
 
-	if user != nil && h.scopeWebAuthnUser(ctx, user) {
+	if haveWebAuthn {
 		methods = append(methods, definitions.MFAMethodWebAuthn)
 	}
 
-	if h.hasRecoveryCodes(user) {
+	if haveRecoveryCodes {
 		methods = append(methods, definitions.MFAMethodRecoveryCodes)
 	}
 
