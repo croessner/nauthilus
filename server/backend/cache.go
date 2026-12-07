@@ -731,6 +731,28 @@ func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.Fi
 	return nil
 }
 
+// DeleteWebAuthnFromRedisInAllTenants removes the cached WebAuthn users of uniqueUserIDs in every tenant. Tenants may
+// resolve a user from the same backend, so a credential change there must reach the cache of each of them.
+func DeleteWebAuthnFromRedisInAllTenants(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, uniqueUserIDs ...string) error {
+	seen := make(map[string]struct{}, len(uniqueUserIDs))
+
+	var errs []error
+
+	for _, uniqueUserID := range uniqueUserIDs {
+		if _, ok := seen[uniqueUserID]; ok {
+			continue
+		}
+
+		seen[uniqueUserID] = struct{}{}
+
+		for _, tenant := range (accountcache.TenantSelection{}).Names(cfg) {
+			errs = append(errs, DeleteWebAuthnFromRedis(ctx, logger, cfg, redisClient, tenant, uniqueUserID))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
 // DeleteWebAuthnFromRedis removes a cached WebAuthn user entry of tenant by unique user ID.
 func DeleteWebAuthnFromRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, tenant string, uniqueUserID string) error {
 	if uniqueUserID == "" {

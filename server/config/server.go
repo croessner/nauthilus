@@ -123,6 +123,10 @@ const (
 	OpenAPIValidationOperationListBruteForceEntries = "listBruteForceEntries"
 	// OpenAPIValidationOperationListFilteredBruteForceEntries selects the filtered brute-force list operation.
 	OpenAPIValidationOperationListFilteredBruteForceEntries = "listFilteredBruteForceEntries"
+	// OpenAPIValidationOperationListWebAuthnDevices selects the WebAuthn device list operation.
+	OpenAPIValidationOperationListWebAuthnDevices = "listWebAuthnDevices"
+	// OpenAPIValidationOperationDeleteWebAuthnDevices selects the WebAuthn device deletion operation.
+	OpenAPIValidationOperationDeleteWebAuthnDevices = "deleteWebAuthnDevices"
 )
 
 var allowedRuntimeOpenAPIValidationOperations = map[string]struct{}{
@@ -132,6 +136,8 @@ var allowedRuntimeOpenAPIValidationOperations = map[string]struct{}{
 	OpenAPIValidationOperationFlushUserCache:                {},
 	OpenAPIValidationOperationListBruteForceEntries:         {},
 	OpenAPIValidationOperationListFilteredBruteForceEntries: {},
+	OpenAPIValidationOperationListWebAuthnDevices:           {},
+	OpenAPIValidationOperationDeleteWebAuthnDevices:         {},
 }
 
 // OpenAPIValidation configures the disabled-by-default runtime request

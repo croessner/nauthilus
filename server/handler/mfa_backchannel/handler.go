@@ -187,6 +187,7 @@ func (h *Handler) resolveBackend(ctx *gin.Context, backendType string, backendNa
 	return manager, authState, nil
 }
 
+// parseCredential decodes a credential and keeps its raw JSON.
 func parseCredential(raw string) (*mfa.PersistentCredential, error) {
 	var credential mfa.PersistentCredential
 	if err := json.Unmarshal([]byte(raw), &credential); err != nil {
@@ -297,7 +298,9 @@ func requireUsername[T mfaPayload](p T) string {
 }
 
 // executeWebAuthnOp is a specialization of executeMFAOp for WebAuthn operations that
-// need to parse a credential from the payload before calling the backend operation.
+// need to parse a credential from the payload before calling the backend operation. The validate function must
+// refuse a credential parseCredential cannot decode, so parsing never fails after admission. A successful change
+// invalidates the cached WebAuthn user of the identity.
 func executeWebAuthnOp(
 	h *Handler,
 	ctx *gin.Context,
@@ -308,12 +311,14 @@ func executeWebAuthnOp(
 		func(mgr core.BackendManager, auth *core.AuthState, p webauthnRequest) error {
 			credential, err := parseCredential(p.Credential)
 			if err != nil {
-				ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: mfaBackchannelCredentialJSONRequired})
-
-				return nil
+				return err
 			}
 
-			return operate(mgr, auth, credential)
+			if err = operate(mgr, auth, credential); err != nil {
+				return err
+			}
+
+			return auth.InvalidateWebAuthnUser()
 		},
 	)
 }
@@ -444,6 +449,12 @@ func (h *Handler) UpdateWebAuthnCredential(ctx *gin.Context) {
 		return
 	}
 
+	if err := authState.InvalidateWebAuthnUser(); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
+
+		return
+	}
+
 	ctx.JSON(http.StatusOK, gin.H{mfaBackchannelResponseKeyStatus: mfaBackchannelStatusOK})
 }
 
@@ -457,10 +468,15 @@ func (h *Handler) DeleteWebAuthnCredential(ctx *gin.Context) {
 	)
 }
 
-// validateWebAuthnCredentialPayload verifies the shared username and credential requirements.
+// validateWebAuthnCredentialPayload verifies the shared username and credential requirements, including that the
+// credential decodes.
 func validateWebAuthnCredentialPayload(payload webauthnRequest) string {
 	if payload.Username == "" || payload.Credential == "" {
 		return mfaBackchannelUsernameCredentialRequired
+	}
+
+	if _, err := parseCredential(payload.Credential); err != nil {
+		return mfaBackchannelCredentialJSONRequired
 	}
 
 	return ""

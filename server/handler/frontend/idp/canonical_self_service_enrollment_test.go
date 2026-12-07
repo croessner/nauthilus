@@ -13,6 +13,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -81,7 +82,7 @@ func TestWebAuthnDeleteInvalidatesCachedDuplicates(t *testing.T) {
 	ctx.Request = httptest.NewRequest(http.MethodDelete, "/mfa/webauthn/device/a", nil)
 	ctx.Request.Header.Set("HX-Request", "true")
 	auth := core.NewAuthStateFromContextWithDeps(ctx, handler.deps.Auth()).(*core.AuthState)
-	mockRedis.ExpectDel(webAuthnRedisUserKey(handler.deps.Cfg, "identity-42")).SetVal(1)
+	mockRedis.ExpectDel(backend.WebAuthnUserCacheKey(handler.deps.Cfg, config.DefaultTenantName, "identity-42")).SetVal(1)
 
 	user := &backend.User{ID: "identity-42", Credentials: make([]mfa.PersistentCredential, 2)}
 	handler.finishLocalWebAuthnDeviceDelete(ctx, &UserBackendData{UniqueUserID: user.ID, WebAuthnUser: user, AuthState: auth})

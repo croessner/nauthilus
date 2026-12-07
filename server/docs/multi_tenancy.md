@@ -151,6 +151,10 @@ With a tenant, the request:
 - resolves OIDC clients among the tenant's clients;
 - uses tenant-qualified account mappings (`username|protocol|<tenant>\x1f<oidc_cid>`) and positive-cache entries
   (`UCP:<cache>:<tenant>\x1f<account>`), so equal account names of different tenants never share cached state;
+- keys the in-process cache of backend decisions by tenant, because the tenant's backend order may resolve another
+  identity for the same credentials;
+- caches its WebAuthn user under `webauthn:user:<tenant>\x1f<unique_user_id>`. A credential change invalidates the
+  entry in every tenant, because tenants may share the backend that changed;
 - logs the key `tenant`, and exposes `request.tenant` to Lua and `RequestSnapshot.Tenant` to Go plugins.
   `request.redis_prefix` stays the global prefix.
 

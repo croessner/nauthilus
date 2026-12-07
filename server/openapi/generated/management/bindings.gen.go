@@ -1777,24 +1777,6 @@ func (e WebAuthnDeviceDeletionStatus) Valid() bool {
 	}
 }
 
-// Defines values for WebAuthnDeviceRequestBackend.
-const (
-	Ldap WebAuthnDeviceRequestBackend = "ldap"
-	Lua  WebAuthnDeviceRequestBackend = "lua"
-)
-
-// Valid indicates whether the value is a known member of the WebAuthnDeviceRequestBackend enum.
-func (e WebAuthnDeviceRequestBackend) Valid() bool {
-	switch e {
-	case Ldap:
-		return true
-	case Lua:
-		return true
-	default:
-		return false
-	}
-}
-
 // AsyncAcceptedPayload defines model for AsyncAcceptedPayload.
 type AsyncAcceptedPayload struct {
 	JobId string `json:"jobId"`
@@ -3185,7 +3167,8 @@ type WebAuthnDeviceDeletionStatus string
 
 // WebAuthnDeviceDeletionFailure defines model for WebAuthnDeviceDeletionFailure.
 type WebAuthnDeviceDeletionFailure struct {
-	Deleted int    `json:"deleted"`
+	// Deleted Devices removed before the failure; absent when the identity or its backend could not be admitted.
+	Deleted *int   `json:"deleted,omitempty"`
 	Error   string `json:"error"`
 }
 
@@ -3200,8 +3183,8 @@ type WebAuthnDeviceRequest struct {
 	// All Deletion only. Delete every device of the identity. Listing refuses it with 400.
 	All *bool `json:"all,omitempty"`
 
-	// Backend MFA backend type; defaults to lua.
-	Backend *WebAuthnDeviceRequestBackend `json:"backend,omitempty"`
+	// Backend MFA backend type, `lua` or `ldap` (case-insensitive); defaults to lua. Others answer 500.
+	Backend *string `json:"backend,omitempty"`
 
 	// BackendName Named backend instance; defaults to the default backend.
 	BackendName *string `json:"backend_name,omitempty"`
@@ -3211,9 +3194,6 @@ type WebAuthnDeviceRequest struct {
 	ExternalSessionId *string `json:"external_session_id,omitempty"`
 	Username          string  `json:"username"`
 }
-
-// WebAuthnDeviceRequestBackend MFA backend type; defaults to lua.
-type WebAuthnDeviceRequestBackend string
 
 // PageLimit defines model for PageLimit.
 type PageLimit = int

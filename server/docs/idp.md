@@ -689,8 +689,13 @@ Operators manage the devices of one identity through the backchannel, without a 
 - **`DELETE /api/v1/mfa-backchannel/webauthn/devices`** (scope `nauthilus:webauthn_write` or `nauthilus:admin`)
   deletes one device (`"device_id": "<id>"`) or every device (`"all": true`) and answers
   `{"status": "ok", "deleted": <n>}`. The request must name exactly one of both, so a missing device ID never
-  deletes every device. An unknown device ID answers 404. If the backend fails while deleting every device, the
-  500 response reports the devices deleted before the failure.
+  deletes every device. Every stored version of a device ID is removed. An unknown device ID answers 404. If the
+  backend fails, the 500 response reports the devices deleted before the failure.
+
+After any removal the cached WebAuthn user of the identity is dropped in every tenant and its positive cache is
+purged, so a removed device stops working at the next login instead of after `positive_cache_ttl`. The older
+`/api/v1/mfa-backchannel/webauthn/credential` mutations invalidate the same way. An identity that cannot be
+admitted, or that resolves to another backend than the requested one, answers 500.
 
 Both take the identity in the JSON body (`username`, optional `backend` `lua`/`ldap` and `backend_name`), so it
 never appears in URLs or access logs. The identity is admitted through the same application lookup as the other

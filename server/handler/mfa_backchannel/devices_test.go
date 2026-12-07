@@ -32,10 +32,13 @@ import (
 
 // fakeCredentialStore holds WebAuthn credentials in memory and records deletions.
 type fakeCredentialStore struct {
-	getErr      error
-	deleteErr   error
-	credentials []mfa.PersistentCredential
-	deleted     [][]byte
+	getErr        error
+	deleteErr     error
+	credentials   []mfa.PersistentCredential
+	deleted       [][]byte
+	failAfter     int
+	invalidated   int
+	invalidateErr error
 }
 
 // GetWebAuthnCredentials returns the stored credentials.
@@ -45,13 +48,25 @@ func (s *fakeCredentialStore) GetWebAuthnCredentials(*core.AuthState) ([]mfa.Per
 
 // DeleteWebAuthnCredential removes the credential with the same ID.
 func (s *fakeCredentialStore) DeleteWebAuthnCredential(_ *core.AuthState, credential *mfa.PersistentCredential) error {
-	if s.deleteErr != nil {
+	if s.deleteErr != nil && len(s.deleted) >= s.failAfter {
 		return s.deleteErr
 	}
 
 	s.deleted = append(s.deleted, credential.ID)
 
 	return nil
+}
+
+// InvalidateWebAuthnUser records a cache invalidation.
+func (s *fakeCredentialStore) InvalidateWebAuthnUser() error {
+	s.invalidated++
+
+	return s.invalidateErr
+}
+
+// devicesOf binds device management to the fake store, which also records cache invalidations.
+func devicesOf(store *fakeCredentialStore) webAuthnDevices {
+	return webAuthnDevices{store: store, cache: store}
 }
 
 // newFakeCredentialStore returns a store with two named credentials.
@@ -62,10 +77,11 @@ func newFakeCredentialStore() *fakeCredentialStore {
 	}}
 }
 
-func TestWebAuthnDevicesListDescribesEveryCredential(t *testing.T) {
-	devices := webAuthnDevices{store: newFakeCredentialStore()}
+func TestWebAuthnDevicesListDescribesEveryDeviceOnce(t *testing.T) {
+	store := newFakeCredentialStore()
+	store.credentials = append(store.credentials, mfa.PersistentCredential{Credential: webauthn.Credential{ID: []byte{0x01}}, Name: "laptop, older version"})
 
-	listed, err := devices.list()
+	listed, err := devicesOf(store).list()
 	if err != nil {
 		t.Fatalf("list() error = %v", err)
 	}
@@ -75,40 +91,64 @@ func TestWebAuthnDevicesListDescribesEveryCredential(t *testing.T) {
 	}
 }
 
-func TestWebAuthnDevicesDeleteOneMatchesTheCredentialID(t *testing.T) {
+func TestWebAuthnDevicesDeleteOneRemovesEveryVersionOfTheID(t *testing.T) {
 	store := newFakeCredentialStore()
-	devices := webAuthnDevices{store: store}
+	store.credentials = append(store.credentials, mfa.PersistentCredential{Credential: webauthn.Credential{ID: []byte{0x02}}})
 
-	if err := devices.deleteOne("Ag"); err != nil {
-		t.Fatalf("deleteOne(Ag) error = %v", err)
+	deleted, err := devicesOf(store).delete(webAuthnDeviceRequest{DeviceID: "Ag"})
+	if err != nil || deleted != 1 {
+		t.Fatalf("delete(Ag) = %d, %v; want one device", deleted, err)
 	}
 
-	if len(store.deleted) != 1 || !bytes.Equal(store.deleted[0], []byte{0x02}) {
-		t.Fatalf("deleted = %x, want only credential 02", store.deleted)
+	if len(store.deleted) != 2 || !bytes.Equal(store.deleted[0], []byte{0x02}) || !bytes.Equal(store.deleted[1], []byte{0x02}) {
+		t.Fatalf("deleted = %x, want both stored versions of credential 02", store.deleted)
 	}
 
-	if err := devices.deleteOne("Aw"); !errors.Is(err, errWebAuthnDeviceNotFound) {
-		t.Fatalf("deleteOne(unknown) error = %v, want errWebAuthnDeviceNotFound", err)
-	}
-
-	if err := devices.deleteOne("+/"); !errors.Is(err, mfa.ErrInvalidWebAuthnDeviceID) {
-		t.Fatalf("deleteOne(invalid) error = %v, want ErrInvalidWebAuthnDeviceID", err)
+	if store.invalidated != 1 {
+		t.Fatalf("cache invalidations = %d, want 1", store.invalidated)
 	}
 }
 
-func TestWebAuthnDevicesDeleteAllRemovesEveryCredential(t *testing.T) {
+func TestWebAuthnDevicesDeleteOneRefusesUnknownAndInvalidIDs(t *testing.T) {
 	store := newFakeCredentialStore()
-	devices := webAuthnDevices{store: store}
+	devices := devicesOf(store)
 
-	deleted, err := devices.deleteAll()
-	if err != nil || deleted != 2 || len(store.deleted) != 2 {
-		t.Fatalf("deleteAll() = %d, %v; deleted %x", deleted, err, store.deleted)
+	if _, err := devices.delete(webAuthnDeviceRequest{DeviceID: "Aw"}); !errors.Is(err, errWebAuthnDeviceNotFound) {
+		t.Fatalf("delete(unknown) error = %v, want errWebAuthnDeviceNotFound", err)
 	}
 
-	store.deleteErr = errors.New("backend down")
+	if _, err := devices.delete(webAuthnDeviceRequest{DeviceID: "+/"}); !errors.Is(err, mfa.ErrInvalidWebAuthnDeviceID) {
+		t.Fatalf("delete(invalid) error = %v, want ErrInvalidWebAuthnDeviceID", err)
+	}
 
-	if deleted, err = devices.deleteAll(); err == nil || deleted != 0 {
-		t.Fatalf("deleteAll() with failing backend = %d, %v; want an error", deleted, err)
+	if store.invalidated != 0 || len(store.deleted) != 0 {
+		t.Fatalf("nothing deleted, yet invalidations = %d, deleted = %x", store.invalidated, store.deleted)
+	}
+}
+
+func TestWebAuthnDevicesDeleteAllReportsDevicesRemovedBeforeAFailure(t *testing.T) {
+	store := newFakeCredentialStore()
+	store.credentials = append(store.credentials, mfa.PersistentCredential{Credential: webauthn.Credential{ID: []byte{0x03}}})
+	store.deleteErr = errors.New("backend down")
+	store.failAfter = 2
+
+	deleted, err := devicesOf(store).delete(webAuthnDeviceRequest{All: true})
+	if err == nil || deleted != 2 {
+		t.Fatalf("delete(all) = %d, %v; want 2 devices and the backend error", deleted, err)
+	}
+
+	if store.invalidated != 1 {
+		t.Fatalf("cache invalidations = %d, want 1 after a partial deletion", store.invalidated)
+	}
+}
+
+func TestWebAuthnDevicesDeleteReportsAFailedInvalidation(t *testing.T) {
+	store := newFakeCredentialStore()
+	store.invalidateErr = errors.New("redis down")
+
+	deleted, err := devicesOf(store).delete(webAuthnDeviceRequest{All: true})
+	if err == nil || deleted != 2 {
+		t.Fatalf("delete(all) = %d, %v; want the invalidation error with the deleted count", deleted, err)
 	}
 }
 
@@ -188,7 +228,7 @@ func TestWriteWebAuthnDeviceDeletionMapsOutcomes(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			ctx, _ := gin.CreateTestContext(recorder)
 
-			writeWebAuthnDeviceDeletion(ctx, webAuthnDevices{store: tc.store}, tc.request)
+			writeWebAuthnDeviceDeletion(ctx, devicesOf(tc.store), tc.request)
 
 			if recorder.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d: %s", recorder.Code, tc.wantStatus, recorder.Body.String())
@@ -201,7 +241,7 @@ func TestWriteWebAuthnDeviceListReturnsDevices(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 
-	writeWebAuthnDeviceList(ctx, webAuthnDevices{store: newFakeCredentialStore()}, "alice")
+	writeWebAuthnDeviceList(ctx, devicesOf(newFakeCredentialStore()), "alice")
 
 	var payload struct {
 		Username string               `json:"username"`

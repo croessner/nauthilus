@@ -17,6 +17,7 @@
 package mfa_backchannel
 
 const (
+	mfaBackchannelCacheInvalidationFailed    = "WebAuthn cache invalidation failed"
 	mfaBackchannelCredentialJSONRequired     = "credential must be valid JSON"
 	mfaBackchannelDeviceSelectionRequired    = "exactly one of device_id or all is required"
 	mfaBackchannelDeviceSelectionUnexpected  = "device_id and all are not accepted when listing devices"

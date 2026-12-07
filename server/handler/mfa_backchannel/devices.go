@@ -18,6 +18,7 @@ package mfa_backchannel
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/croessner/nauthilus/v4/server/core"
@@ -48,13 +49,25 @@ type webAuthnCredentialStore interface {
 	DeleteWebAuthnCredential(auth *core.AuthState, credential *mfa.PersistentCredential) error
 }
 
-// webAuthnDevices manages the registered devices of one admitted identity in its selected backend.
+// webAuthnCacheInvalidator drops cached WebAuthn state of the identity after its credentials changed.
+type webAuthnCacheInvalidator interface {
+	InvalidateWebAuthnUser() error
+}
+
+// webAuthnDevices manages the registered devices of one admitted identity in its selected backend. A device is one
+// credential ID; a backend may store several versions of it.
 type webAuthnDevices struct {
 	store webAuthnCredentialStore
+	cache webAuthnCacheInvalidator
 	auth  *core.AuthState
 }
 
-// list describes every registered device.
+// newWebAuthnDevices binds device management to the backend manager and state of an admitted identity.
+func newWebAuthnDevices(mgr core.BackendManager, authState *core.AuthState) webAuthnDevices {
+	return webAuthnDevices{store: mgr, cache: authState, auth: authState}
+}
+
+// list describes every registered device once.
 func (d webAuthnDevices) list() ([]mfa.WebAuthnDevice, error) {
 	credentials, err := d.store.GetWebAuthnCredentials(d.auth)
 	if err != nil {
@@ -62,73 +75,83 @@ func (d webAuthnDevices) list() ([]mfa.WebAuthnDevice, error) {
 	}
 
 	devices := make([]mfa.WebAuthnDevice, 0, len(credentials))
+	seen := make(map[string]struct{}, len(credentials))
 
 	for index := range credentials {
+		if _, ok := seen[string(credentials[index].ID)]; ok {
+			continue
+		}
+
+		seen[string(credentials[index].ID)] = struct{}{}
 		devices = append(devices, credentials[index].Device())
 	}
 
 	return devices, nil
 }
 
-// delete removes the devices a request selected and returns how many were removed.
+// delete removes the devices a request selected and returns how many were removed. Whenever a device was removed,
+// the cached WebAuthn user is invalidated, so the removed credentials stop working at once.
 func (d webAuthnDevices) delete(request webAuthnDeviceRequest) (int, error) {
-	if request.All {
-		return d.deleteAll()
+	match := func([]byte) bool { return true }
+
+	if !request.All {
+		credentialID, err := mfa.ParseWebAuthnDeviceID(request.DeviceID)
+		if err != nil {
+			return 0, err
+		}
+
+		match = func(id []byte) bool { return bytes.Equal(id, credentialID) }
 	}
 
-	if err := d.deleteOne(request.DeviceID); err != nil {
-		return 0, err
-	}
-
-	return 1, nil
-}
-
-// deleteOne removes the device with deviceID. The stored credential is handed to the backend, so a backend that
-// matches the exact stored record finds it.
-func (d webAuthnDevices) deleteOne(deviceID string) error {
-	credentialID, err := mfa.ParseWebAuthnDeviceID(deviceID)
-	if err != nil {
-		return err
-	}
-
-	credentials, err := d.store.GetWebAuthnCredentials(d.auth)
-	if err != nil {
-		return err
-	}
-
-	for index := range credentials {
-		if bytes.Equal(credentials[index].ID, credentialID) {
-			return d.store.DeleteWebAuthnCredential(d.auth, &credentials[index])
+	deleted, err := d.deleteMatching(match)
+	if deleted > 0 {
+		if cacheErr := d.cache.InvalidateWebAuthnUser(); cacheErr != nil {
+			err = errors.Join(err, fmt.Errorf("%s: %w", mfaBackchannelCacheInvalidationFailed, cacheErr))
 		}
 	}
 
-	return errWebAuthnDeviceNotFound
+	if err == nil && deleted == 0 && !request.All {
+		return 0, errWebAuthnDeviceNotFound
+	}
+
+	return deleted, err
 }
 
-// deleteAll removes every device. It stops at the first backend error and reports the devices removed before it.
-func (d webAuthnDevices) deleteAll() (int, error) {
+// deleteMatching removes every stored credential whose ID matches and returns the number of devices removed. It stops
+// at the first backend error; the device being removed then is not counted.
+func (d webAuthnDevices) deleteMatching(match func([]byte) bool) (int, error) {
 	credentials, err := d.store.GetWebAuthnCredentials(d.auth)
 	if err != nil {
 		return 0, err
 	}
 
+	removed := make(map[string]struct{}, len(credentials))
+
 	for index := range credentials {
+		if !match(credentials[index].ID) {
+			continue
+		}
+
 		if err = d.store.DeleteWebAuthnCredential(d.auth, &credentials[index]); err != nil {
-			return index, err
+			delete(removed, string(credentials[index].ID))
+
+			return len(removed), err
 		}
+
+		removed[string(credentials[index].ID)] = struct{}{}
 	}
 
-	return len(credentials), nil
+	return len(removed), nil
 }
 
 // ListWebAuthnDevices lists the registered WebAuthn devices of one identity.
 func (h *Handler) ListWebAuthnDevices(ctx *gin.Context) {
-	payload, mgr, authState, ok := bindMFARequest(h, ctx, validateWebAuthnDeviceList)
+	_, mgr, authState, ok := bindMFARequest(h, ctx, validateWebAuthnDeviceList)
 	if !ok {
 		return
 	}
 
-	writeWebAuthnDeviceList(ctx, webAuthnDevices{store: mgr, auth: authState}, payload.Username)
+	writeWebAuthnDeviceList(ctx, newWebAuthnDevices(mgr, authState), authState.GetUsername())
 }
 
 // DeleteWebAuthnDevices deletes one registered WebAuthn device of an identity, or all of them.
@@ -138,7 +161,7 @@ func (h *Handler) DeleteWebAuthnDevices(ctx *gin.Context) {
 		return
 	}
 
-	writeWebAuthnDeviceDeletion(ctx, webAuthnDevices{store: mgr, auth: authState}, payload)
+	writeWebAuthnDeviceDeletion(ctx, newWebAuthnDevices(mgr, authState), payload)
 }
 
 // writeWebAuthnDeviceList answers with the devices of username.

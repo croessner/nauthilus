@@ -599,7 +599,7 @@ func TestCanonicalSelfServiceWebAuthnMutationsUseSelectedBackendOnFreshSuccess(t
 			db, mockRedis := redismock.NewClientMock()
 			handler.deps.Redis = rediscli.NewTestClient(db)
 			handler.deps.AccountCache = accountcache.NewManager(handler.deps.Cfg)
-			mockRedis.ExpectDel(webAuthnRedisUserKey(handler.deps.Cfg, "identity-42")).SetVal(1)
+			mockRedis.ExpectDel(backend.WebAuthnUserCacheKey(handler.deps.Cfg, config.DefaultTenantName, "identity-42")).SetVal(1)
 
 			credential := mfa.PersistentCredential{
 				Name: "Original key",

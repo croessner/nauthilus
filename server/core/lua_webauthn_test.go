@@ -17,6 +17,7 @@ package core
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"testing"
 	"time"
@@ -216,4 +217,38 @@ func setupWebAuthnCredentialUpdateTest(t *testing.T) (*luaManagerImpl, *AuthStat
 	}
 
 	return lm, auth, oldCred, newCred
+}
+
+// TestLuaDeleteWebAuthnCredentialSendsTheStoredRecord is the reproducer for deleting a credential whose stored JSON
+// differs from its re-encoding: a Lua backend that deletes by the exact stored value must receive that value.
+func TestLuaDeleteWebAuthnCredentialSendsTheStoredRecord(t *testing.T) {
+	lm, auth, cred := setupWebAuthnCredentialTest(t)
+	stored := `{"id":"` + base64.StdEncoding.EncodeToString(cred.ID) + `","publicKey":"","legacyField":true}`
+
+	if err := json.Unmarshal([]byte(stored), cred); err != nil {
+		t.Fatalf("decode stored credential: %v", err)
+	}
+
+	sent := make(chan string, 1)
+
+	go func() {
+		req := priorityqueue.LuaQueue.Pop("test")
+		if req == nil {
+			sent <- ""
+
+			return
+		}
+
+		sent <- luaVisibleRequestField(t, req, definitions.LuaRequestWebAuthnCredential)
+
+		req.LuaReplyChan <- &lualib.LuaBackendResult{}
+	}()
+
+	if err := lm.DeleteWebAuthnCredential(auth, cred); err != nil {
+		t.Fatalf("DeleteWebAuthnCredential() error = %v", err)
+	}
+
+	if got := <-sent; got != stored {
+		t.Fatalf("delete sent %q, want the stored record %q", got, stored)
+	}
 }

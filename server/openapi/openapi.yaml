@@ -1183,7 +1183,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "500":
           description: >-
-            The backend failed. When deleting every device, deleted counts the devices removed before the failure.
+            The identity or its backend could not be admitted, the backend failed, or the cached WebAuthn user could
+            not be invalidated. After devices were removed, deleted counts them.
           content:
             application/json:
               schema:
@@ -4533,8 +4534,7 @@ components:
           minLength: 1
         backend:
           type: string
-          enum: [lua, ldap]
-          description: MFA backend type; defaults to lua.
+          description: MFA backend type, `lua` or `ldap` (case-insensitive); defaults to lua. Others answer 500.
         backend_name:
           type: string
           description: Named backend instance; defaults to the default backend.
@@ -4612,13 +4612,14 @@ components:
       type: object
       required:
         - error
-        - deleted
       properties:
         error:
           type: string
         deleted:
           type: integer
           minimum: 0
+          description: >-
+            Devices removed before the failure; absent when the identity or its backend could not be admitted.
     PageInfo:
       type: object
       required:

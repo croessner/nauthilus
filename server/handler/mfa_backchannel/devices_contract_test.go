@@ -21,6 +21,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/croessner/nauthilus/v4/server/core"
+	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/openapi/requesttest"
 	"github.com/gin-gonic/gin"
 )
@@ -54,9 +57,9 @@ func TestWebAuthnDeviceRequestsMatchOpenAPIContract(t *testing.T) {
 			WantErrorContains: "username",
 		},
 		{
-			Name:              "delete rejects an unknown backend",
-			Request:           requesttest.NewJSONRequest(http.MethodDelete, devicesContractDeletePath, `{"username":"alice","all":true,"backend":"sql"}`),
-			WantErrorContains: "backend",
+			Name:      "delete accepts the backend type in any case",
+			Request:   requesttest.NewJSONRequest(http.MethodDelete, devicesContractDeletePath, `{"username":"alice","all":true,"backend":"LDAP"}`),
+			WantValid: true,
 		},
 		{
 			Name: "list rejects unknown fields",
@@ -81,19 +84,19 @@ func TestWebAuthnDeviceResponsesMatchOpenAPIContract(t *testing.T) {
 		{
 			name: "device list", method: http.MethodPost, path: devicesContractListPath, body: `{"username":"alice"}`,
 			respond: func(ctx *gin.Context) {
-				writeWebAuthnDeviceList(ctx, webAuthnDevices{store: newFakeCredentialStore()}, "alice")
+				writeWebAuthnDeviceList(ctx, devicesOf(newFakeCredentialStore()), "alice")
 			},
 		},
 		{
 			name: "deletion", method: http.MethodDelete, path: devicesContractDeletePath, body: `{"username":"alice","all":true}`,
 			respond: func(ctx *gin.Context) {
-				writeWebAuthnDeviceDeletion(ctx, webAuthnDevices{store: newFakeCredentialStore()}, webAuthnDeviceRequest{All: true})
+				writeWebAuthnDeviceDeletion(ctx, devicesOf(newFakeCredentialStore()), webAuthnDeviceRequest{All: true})
 			},
 		},
 		{
 			name: "unknown device", method: http.MethodDelete, path: devicesContractDeletePath, body: `{"username":"alice","device_id":"Aw"}`,
 			respond: func(ctx *gin.Context) {
-				writeWebAuthnDeviceDeletion(ctx, webAuthnDevices{store: newFakeCredentialStore()}, webAuthnDeviceRequest{DeviceID: "Aw"})
+				writeWebAuthnDeviceDeletion(ctx, devicesOf(newFakeCredentialStore()), webAuthnDeviceRequest{DeviceID: "Aw"})
 			},
 		},
 		{
@@ -102,10 +105,33 @@ func TestWebAuthnDeviceResponsesMatchOpenAPIContract(t *testing.T) {
 				store := newFakeCredentialStore()
 				store.deleteErr = errors.New("backend down")
 
-				writeWebAuthnDeviceDeletion(ctx, webAuthnDevices{store: store}, webAuthnDeviceRequest{All: true})
+				writeWebAuthnDeviceDeletion(ctx, devicesOf(store), webAuthnDeviceRequest{All: true})
 			},
 		},
 	}
+
+	cases = append(cases, struct {
+		name    string
+		method  string
+		path    string
+		body    string
+		respond func(ctx *gin.Context)
+	}{
+		name: "admission failure", method: http.MethodDelete, path: devicesContractDeletePath, body: `{"username":"alice","all":true}`,
+		respond: func(ctx *gin.Context) {
+			// The admitted identity lives in another backend than the requested default Lua backend.
+			handler := newRecordingMFABackchannelHandler(&recordingMFABackchannelApplication{outcome: &core.AuthOutcome{
+				Decision: core.AuthDecisionOK, Account: "alice", Protocol: definitions.ProtoIDP,
+				Backend: definitions.BackendLDAP, BackendName: definitions.DefaultBackendName,
+			}})
+
+			ctx.Set(definitions.CtxGUIDKey, "devices-contract")
+			ctx.Set(definitions.CtxServiceKey, definitions.ServIDP)
+			ctx.Set(definitions.CtxDataExchangeKey, lualib.NewContext())
+
+			handler.DeleteWebAuthnDevices(ctx)
+		},
+	})
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

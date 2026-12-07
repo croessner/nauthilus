@@ -2314,11 +2314,6 @@ func (h *FrontendHandler) finishLocalWebAuthnDeviceDelete(ctx *gin.Context, user
 	redirectWebAuthnDevices(ctx)
 }
 
-// webAuthnRedisUserKey returns the Redis key for cached WebAuthn user data.
-func webAuthnRedisUserKey(cfg config.File, uniqueUserID string) string {
-	return cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + uniqueUserID
-}
-
 // UpdateWebAuthnDeviceName renames a specific WebAuthn credential for the user.
 func (h *FrontendHandler) UpdateWebAuthnDeviceName(ctx *gin.Context) {
 	spanCtx, sp := h.tracer.Start(ctx.Request.Context(), "frontend.update_webauthn_device_name")
@@ -2483,7 +2478,7 @@ func (h *FrontendHandler) finishLocalWebAuthnDeviceNameUpdate(
 
 // finishRemoteWebAuthnAuthorityChange invalidates local cache after an authority-owned mutation.
 func (h *FrontendHandler) finishRemoteWebAuthnAuthorityChange(ctx *gin.Context, userData *UserBackendData) {
-	if err := backend.DeleteWebAuthnFromRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, h.webAuthnCacheTenant(), userData.UniqueUserID); err != nil {
+	if err := backend.DeleteWebAuthnFromRedisInAllTenants(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, userData.UniqueUserID); err != nil {
 		level.Error(h.deps.Logger).Log(definitions.LogKeyMsg, "WebAuthn cache invalidation failed", definitions.LogKeyError, err)
 	}
 

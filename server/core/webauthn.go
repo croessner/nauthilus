@@ -60,6 +60,32 @@ type webAuthnTraceSpan interface {
 	SetAttributes(...attribute.KeyValue)
 }
 
+// InvalidateWebAuthnUser drops the cached WebAuthn user of this identity, by unique user ID and username, in every
+// tenant and purges its positive cache, so a changed credential set takes effect on the next login.
+func (a *AuthState) InvalidateWebAuthnUser() error {
+	err := backend.DeleteWebAuthnFromRedisInAllTenants(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.WebAuthnCacheIDs()...)
+
+	a.PurgeCacheFor(a.GetUsername())
+
+	return err
+}
+
+// WebAuthnCacheIDs returns the identifiers a cached WebAuthn user of this identity may be stored under: the unique
+// user ID and the username.
+func (a *AuthState) WebAuthnCacheIDs() []string {
+	ids := make([]string, 0, 2)
+
+	if uniqueUserID := a.GetUniqueUserID(); uniqueUserID != "" {
+		ids = append(ids, uniqueUserID)
+	}
+
+	if username := a.GetUsername(); username != "" {
+		ids = append(ids, username)
+	}
+
+	return ids
+}
+
 // updateUser refreshes the WebAuthn user cache after credential changes.
 func (a *AuthState) updateUser(user *backend.User) error {
 	return backend.SaveWebAuthnToRedis(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.TenantName(), user, a.Cfg().GetServer().Redis.PosCacheTTL)

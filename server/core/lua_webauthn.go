@@ -104,10 +104,11 @@ func webAuthnLuaPriority(auth *AuthState, defaultPriority int) int {
 }
 
 // executeWebAuthnCredentialOp is the shared implementation for saving or deleting
-// a single WebAuthn credential via the Lua backend. Only the span name and Lua command differ.
+// a single WebAuthn credential via the Lua backend. The span name, the Lua command and the credential encoding differ.
 func (lm *luaManagerImpl) executeWebAuthnCredentialOp(
 	auth *AuthState,
 	credential *mfa.PersistentCredential,
+	encode func(*mfa.PersistentCredential) ([]byte, error),
 	spanName string,
 	command definitions.LuaCommand,
 ) (err error) {
@@ -124,7 +125,7 @@ func (lm *luaManagerImpl) executeWebAuthnCredentialOp(
 		credBytes        []byte
 	)
 
-	if credBytes, err = json.Marshal(credential); err != nil {
+	if credBytes, err = encode(credential); err != nil {
 		lsp.RecordError(err)
 
 		return
@@ -170,13 +171,14 @@ func (lm *luaManagerImpl) executeWebAuthnCredentialOp(
 
 // SaveWebAuthnCredential saves a WebAuthn credential for the user in the Lua backend.
 func (lm *luaManagerImpl) SaveWebAuthnCredential(auth *AuthState, credential *mfa.PersistentCredential) error {
-	return lm.executeWebAuthnCredentialOp(auth, credential,
+	return lm.executeWebAuthnCredentialOp(auth, credential, marshalWebAuthnCredential,
 		"lua.save_webauthn_credential", definitions.LuaCommandSaveWebAuthnCredential)
 }
 
 // DeleteWebAuthnCredential removes a WebAuthn credential for the user in the Lua backend.
+// The stored record is sent unchanged, so a backend that deletes by the exact stored value finds it.
 func (lm *luaManagerImpl) DeleteWebAuthnCredential(auth *AuthState, credential *mfa.PersistentCredential) error {
-	return lm.executeWebAuthnCredentialOp(auth, credential,
+	return lm.executeWebAuthnCredentialOp(auth, credential, rawOrMarshalWebAuthnCredential,
 		"lua.delete_webauthn_credential", definitions.LuaCommandDeleteWebAuthnCredential)
 }
 
@@ -248,5 +250,10 @@ func rawOrMarshalWebAuthnCredential(credential *mfa.PersistentCredential) ([]byt
 		return []byte(credential.RawJSON), nil
 	}
 
+	return json.Marshal(credential)
+}
+
+// marshalWebAuthnCredential encodes a credential in the canonical stored form.
+func marshalWebAuthnCredential(credential *mfa.PersistentCredential) ([]byte, error) {
 	return json.Marshal(credential)
 }
