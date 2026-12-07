@@ -396,6 +396,17 @@ func (s *TenantSet) WithTestFrontend(name string, frontend *Frontend) *TenantSet
 	return s
 }
 
+// WithTestIdentity gives the named tenant of a set built by NewTestTenantSet its own identity settings. The identity
+// keeps the tenant name, so its Redis key segment stays tenant-qualified.
+func (s *TenantSet) WithTestIdentity(name string, identity *IDPSection) *TenantSet {
+	if tenant, ok := s.byName[name]; ok && identity != nil {
+		identity.tenant = name
+		tenant.identity = identity
+	}
+
+	return s
+}
+
 // WithTestTenantSet attaches a tenant set built by NewTestTenantSet to settings, so tests of other packages can
 // exercise tenant views without materializing a full configuration.
 func (f *FileSettings) WithTestTenantSet(set *TenantSet) *FileSettings {
