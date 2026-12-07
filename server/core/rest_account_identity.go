@@ -218,7 +218,8 @@ func userFlushFailureMessage(err error) string {
 // collectUserAccountMappings returns the accounts and owned hash fields stored for one login name.
 //
 // It uses the same read-only resolver as the brute-force list. A read failure is returned instead of
-// being swallowed, so a flush cannot report success while the canonical account was never resolved.
+// being swallowed, so a flush cannot report success while the canonical account was never resolved. A
+// tenant-restricted request keeps only the fields of that tenant and the accounts they map to.
 func collectUserAccountMappings(ctx context.Context, deps restAdminDeps, username string) (config.StringSet, config.StringSet, error) {
 	accountNames := config.NewStringSet()
 	fields := config.NewStringSet()
@@ -226,6 +227,12 @@ func collectUserAccountMappings(ctx context.Context, deps restAdminDeps, usernam
 
 	if lookup.Err != nil {
 		return accountNames, fields, fmt.Errorf("%w for %q: %w", errAccountMappingLookup, username, lookup.Err)
+	}
+
+	if !deps.tenants.IsAll() {
+		accountNames, fields = selectTenantMappings(deps.tenants, lookup.FieldAccounts)
+
+		return accountNames, fields, nil
 	}
 
 	for _, field := range lookup.Fields {

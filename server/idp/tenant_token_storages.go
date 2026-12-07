@@ -18,6 +18,7 @@ package idp
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"maps"
 
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -31,24 +32,42 @@ import (
 // all of them to leave no tenant behind.
 type TenantTokenStorages struct {
 	storages []*RedisTokenStorage
+	// tenants holds the tenant name of each storage at the same index.
+	tenants []string
 }
 
 // NewTenantTokenStorages builds one token storage per tenant, the default tenant first.
 func NewTenantTokenStorages(redisClient rediscli.Client, configured config.File) *TenantTokenStorages {
 	tenants := config.AllTenantsOf(configured)
 	storages := make([]*RedisTokenStorage, 0, len(tenants))
+	names := make([]string, 0, len(tenants))
 
 	for _, tenant := range tenants {
 		view := tenant.View(configured)
 		storages = append(storages, NewRedisTokenStorageWithConfig(redisClient, config.IdentityKeyPrefix(view), view))
+		names = append(names, tenant.Name())
 	}
 
-	return &TenantTokenStorages{storages: storages}
+	return &TenantTokenStorages{storages: storages, tenants: names}
 }
 
 // FlushAccountTokens revokes the tokens of account in every tenant.
 func (t *TenantTokenStorages) FlushAccountTokens(ctx context.Context, account string) error {
 	return t.each(func(storage *RedisTokenStorage) error { return storage.FlushAccountTokens(ctx, account) })
+}
+
+// ErrUnknownTokenTenant reports a tenant without token storage.
+var ErrUnknownTokenTenant = stderrors.New("no token storage for tenant")
+
+// FlushTenantAccountTokens revokes the tokens of account in one tenant and keeps those of the other tenants.
+func (t *TenantTokenStorages) FlushTenantAccountTokens(ctx context.Context, tenant string, account string) error {
+	for index, name := range t.tenants {
+		if name == tenant {
+			return t.storages[index].FlushAccountTokens(ctx, account)
+		}
+	}
+
+	return fmt.Errorf("%w %q", ErrUnknownTokenTenant, tenant)
 }
 
 // FlushUserTokens revokes the tokens of userID in every tenant.

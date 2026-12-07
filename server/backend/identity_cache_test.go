@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
@@ -126,7 +127,7 @@ func TestIdentityCacheLoadExpiredEntry(t *testing.T) {
 func TestPositiveCacheKeysIncludesDisabledIdentityCacheWithoutChannels(t *testing.T) {
 	cfg := &config.FileSettings{Server: &config.ServerSection{}, LDAP: &config.LDAPSection{Search: []config.LDAPSearchProtocol{{CacheName: "mail"}}}}
 
-	keys := PositiveCacheKeys(cfg, nil, "test:", []string{"jmap"}, []string{"alias", "account"})
+	keys := PositiveCacheKeys(cfg, accountcache.TenantSelection{}, nil, "test:", []string{"jmap"}, []string{"alias", "account"})
 	for _, name := range []string{"alias", "account"} {
 		assert.Contains(t, keys, IdentityCacheKey("test:", "mail", name))
 		assert.Contains(t, keys, PositivePasswordCacheKey("test:", "__default__", name))

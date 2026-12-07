@@ -41,6 +41,21 @@ class ManagementClientTest(unittest.TestCase):
                 data = send.call_args.kwargs["body"]
                 self.assertEqual(json.loads(data) if data else None, body)
 
+    def test_tenant_option_reaches_cache_flush_and_list_bodies(self):
+        cases = [
+            (["cache", "flush", "alice", "--tenant", "acme"], "DELETE", "/api/v1/cache/flush", {"user": "alice", "tenant": "acme"}),
+            (["cache", "flush", "alice"], "DELETE", "/api/v1/cache/flush", {"user": "alice"}),
+            (["bruteforce", "list", "--tenant", "acme"], "POST", "/api/v1/bruteforce/list?limit=100", {"tenant": "acme"}),
+        ]
+        for argv, method, path, body in cases:
+            with self.subTest(argv=argv):
+                args = ADMIN.build_parser().parse_args(["--bearer-token", "synthetic", *argv])
+                client = ADMIN.NauthilusClient(ADMIN.build_config(args))
+                with patch.object(client, "_send", return_value=ADMIN.Response(200, "OK", {}, b"{}", {})) as send:
+                    args.func(client, args)
+                self.assertEqual(send.call_args.args, (method, ADMIN.DEFAULT_URL + path))
+                self.assertEqual(json.loads(send.call_args.kwargs["body"]), body)
+
     def test_bruteforce_explicit_page_is_preserved(self):
         args = ADMIN.build_parser().parse_args(["--bearer-token", "synthetic", "bruteforce", "list", "--limit", "20", "--offset", "40"])
         client = ADMIN.NauthilusClient(ADMIN.build_config(args))

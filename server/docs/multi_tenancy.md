@@ -138,6 +138,23 @@ The affected-account index holds plain account names. Its listing shows the addr
 maintenance keeps a name while any tenant has history for it, and the administrative user flush removes the account
 state of every tenant.
 
+### Restricting administrative requests to one tenant
+
+`DELETE /api/v1/cache/flush`, its `/async` variant and `POST /api/v1/bruteforce/list` accept an optional `tenant`
+field (`default` names the implicit default tenant). An unknown tenant gets 400; without the field the request acts
+on every tenant as described above.
+
+- A restricted cache flush removes only the tenant's account-mapping fields and the accounts they map to, its
+  positive-cache entries, its account brute-force state and its OIDC tokens. The legacy bare-username mapping field
+  belongs to the default tenant. The network buckets and bans of the flushed history addresses are global and are
+  flushed as before. The account leaves the affected-account index only when no other tenant still has history for
+  it. The optional Lua cache-flush hook runs unchanged.
+- A restricted listing shows only the tenant's password-history addresses. Accounts stay listed with an empty list
+  when they have no history in that tenant, because the index cannot tell which tenant an expired history belonged
+  to. Ban entries stay global.
+
+The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field.
+
 ## Edge and authority
 
 An edge with a `remote` backend forwards a named tenant to the authority as `x-nauthilus-tenant`. The default tenant

@@ -39,6 +39,11 @@ func TestCacheRequestsMatchOpenAPIContract(t *testing.T) {
 			WantValid: true,
 		},
 		{
+			Name:      "cache flush accepts an optional tenant",
+			Request:   requesttest.NewJSONRequest(http.MethodDelete, "/api/v1/cache/flush", `{"user":"alice@example.test","tenant":"acme"}`),
+			WantValid: true,
+		},
+		{
 			Name: "cache flush rejects missing user",
 			Request: requesttest.NewJSONRequest(
 				http.MethodDelete,

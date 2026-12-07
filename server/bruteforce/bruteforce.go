@@ -3384,14 +3384,14 @@ type AccountHistoryKey struct {
 	Key string
 }
 
-// PWHistIPsRedisKeys returns the password-history address sets of accounts in every tenant, default tenant first
-// for each account. Administrative listings, flushes and the affected-account maintenance read all of them, because
-// the affected-account index holds plain account names.
-func PWHistIPsRedisKeys(cfg config.File, accounts ...string) []AccountHistoryKey {
+// PWHistIPsRedisKeys returns the password-history address sets of accounts in the selected tenants, default tenant
+// first for each account. Administrative listings, flushes and the affected-account maintenance use it, because the
+// affected-account index holds plain account names.
+func PWHistIPsRedisKeys(cfg config.File, tenants accountcache.TenantSelection, accounts ...string) []AccountHistoryKey {
 	keys := make([]AccountHistoryKey, 0, len(accounts))
 
 	for _, account := range accounts {
-		for _, tenantAccount := range accountcache.TenantScopedAccounts(cfg, []string{account}) {
+		for _, tenantAccount := range tenants.Accounts(cfg, []string{account}) {
 			keys = append(keys, AccountHistoryKey{Account: account, Key: GetPWHistIPsRedisKey(tenantAccount, cfg)})
 		}
 	}

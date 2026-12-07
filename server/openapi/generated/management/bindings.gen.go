@@ -1812,6 +1812,9 @@ type BruteForceFilterRequest struct {
 	AccountResolution *BruteForceFilterRequestAccountResolution `json:"account_resolution,omitempty"`
 	Accounts          *[]string                                 `json:"accounts,omitempty"`
 	IpAddresses       *[]string                                 `json:"ip_addresses,omitempty"`
+
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the password-history addresses of the listed accounts to that tenant; accounts without history in it keep an empty list. Ban entries stay global. An unknown tenant is rejected with 400. Omitted, every tenant is shown.
+	Tenant *string `json:"tenant,omitempty"`
 }
 
 // BruteForceFilterRequestAccountResolution `none` checks `accounts` literally. `account_mapping` also checks the accounts stored for each login name and reports per-name `resolutions`; it requires 1 to 100 distinct `accounts` and does not link accounts to `ip_addresses`.
@@ -1855,12 +1858,17 @@ type BruteForceListResult struct {
 type CacheFlushPayload struct {
 	RemovedKeys *[]string `json:"removed_keys,omitempty"`
 	Status      *string   `json:"status,omitempty"`
-	User        *string   `json:"user,omitempty"`
+
+	// Tenant Tenant the flush was restricted to; absent when it covered every tenant.
+	Tenant *string `json:"tenant,omitempty"`
+	User   *string `json:"user,omitempty"`
 }
 
 // CacheFlushRequest defines model for CacheFlushRequest.
 type CacheFlushRequest struct {
-	User string `json:"user"`
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the flush to that tenant's account mappings, positive-cache entries, account brute-force state and OIDC tokens. Network buckets and bans of the history addresses stay global and are flushed as before. An unknown tenant is rejected with 400. Omitted, every tenant is flushed.
+	Tenant *string `json:"tenant,omitempty"`
+	User   string  `json:"user"`
 }
 
 // CacheFlushResult defines model for CacheFlushResult.

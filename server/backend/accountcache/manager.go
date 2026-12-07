@@ -83,21 +83,6 @@ func TenantScoped(tenant, value string) string {
 	return tenant + tenantScopeSeparator + value
 }
 
-// TenantScopedAccounts returns every tenant form of accounts: the plain name for the default tenant and the
-// tenant-qualified name for each named tenant. Administrative flushes and listings act on all of them.
-func TenantScopedAccounts(cfg config.File, accounts []string) []string {
-	names := append([]string{config.DefaultTenantName}, config.TenantsOf(cfg).Names()...)
-	scoped := make([]string, 0, len(names)*len(accounts))
-
-	for _, tenant := range names {
-		for _, account := range accounts {
-			scoped = append(scoped, TenantScoped(tenant, account))
-		}
-	}
-
-	return scoped
-}
-
 // AccountMappingFieldUsername returns the username that owns an account-mapping field.
 //
 // The protocol and OIDC client ID are trusted, operator-controlled parts, while the username is chosen by

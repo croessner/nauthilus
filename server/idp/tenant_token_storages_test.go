@@ -66,3 +66,23 @@ func TestTenantTokenStoragesDeleteReportsMissingSessionAfterAllTenants(t *testin
 		t.Fatalf("DeleteUserSession() error = %v, want redis.Nil", err)
 	}
 }
+
+func TestTenantTokenStoragesFlushOneTenantOnly(t *testing.T) {
+	storages, mock := newTestTenantTokenStorages(t)
+	stop := errors.New("stop after the first read")
+
+	// Only the acme storage may be read; the failing read ends the flush before any write.
+	mock.ExpectSMembers(storages.storages[1].keys.accountSubjects("bob")).SetErr(stop)
+
+	if err := storages.FlushTenantAccountTokens(t.Context(), "acme", "bob"); !errors.Is(err, stop) {
+		t.Fatalf("FlushTenantAccountTokens() error = %v, want the acme read error", err)
+	}
+
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("unexpected Redis use: %v", err)
+	}
+
+	if err := storages.FlushTenantAccountTokens(t.Context(), "other", "bob"); !errors.Is(err, ErrUnknownTokenTenant) {
+		t.Fatalf("FlushTenantAccountTokens(other) error = %v, want ErrUnknownTokenTenant", err)
+	}
+}

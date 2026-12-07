@@ -141,6 +141,9 @@ type FilterCmd struct {
 	// AccountResolution selects how Accounts are matched: empty or AccountResolutionNone checks them
 	// literally, AccountResolutionAccountMapping also checks the accounts stored for each login name.
 	AccountResolution string `json:"account_resolution,omitempty"`
+
+	// Tenant optionally restricts the listed password-history addresses to one tenant; empty covers every tenant.
+	Tenant string `json:"tenant,omitempty"`
 }
 
 // UsesAccountMapping reports whether the filter asks for account-mapping resolution.

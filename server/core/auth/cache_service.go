@@ -17,6 +17,7 @@ package auth
 
 import (
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -124,7 +125,7 @@ func cachePurgeNames(auth *core.AuthState, username string, protocols []string) 
 
 // positiveCacheUserKeys builds all positive cache keys to purge.
 func positiveCacheUserKeys(auth *core.AuthState, namesToPurge config.StringSet, protocols []string) config.StringSet {
-	return backend.PositiveCacheKeys(auth.Cfg(), auth.Channel(), auth.Cfg().GetServer().GetRedis().GetPrefix(), protocols, (&namesToPurge).GetStringSlice())
+	return backend.PositiveCacheKeys(auth.Cfg(), accountcache.TenantSelection{}, auth.Channel(), auth.Cfg().GetServer().GetRedis().GetPrefix(), protocols, (&namesToPurge).GetStringSlice())
 }
 
 // deletePositiveCacheUserKeys deletes the selected positive-cache keys best-effort.

@@ -44,6 +44,11 @@ func TestBruteForceRequestsMatchOpenAPIContract(t *testing.T) {
 			WantValid: true,
 		},
 		{
+			Name:      "filtered list accepts an optional tenant",
+			Request:   requesttest.NewJSONRequest(http.MethodPost, "/api/v1/bruteforce/list", `{"accounts":["alice@example.test"],"tenant":"acme"}`),
+			WantValid: true,
+		},
+		{
 			Name:              "filtered list rejects unknown account resolution modes",
 			Request:           requesttest.NewJSONRequest(http.MethodPost, "/api/v1/bruteforce/list", `{"accounts":["alice@example.test"],"account_resolution":"ldap"}`),
 			WantErrorContains: "account_resolution",

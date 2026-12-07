@@ -16,7 +16,10 @@
 package core
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
@@ -24,6 +27,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	bf "github.com/croessner/nauthilus/v4/server/model/bruteforce"
+
+	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -95,13 +100,12 @@ func TestBlockedAccountListingMergesTenantHistories(t *testing.T) {
 // every tenant: the history address sets, the per-address history, the RWP account windows and the login budget.
 func TestUserFlushCoversEveryTenant(t *testing.T) {
 	fixture := newTenantAccountHistoryFixture(t)
-	cfg := fixture.deps.Cfg
 	prefix := fixture.prefix
 	tenantAccount := accountcache.TenantScoped(adminTenantName, adminTenantAccount)
 	tenantHistory := fixture.seedHistory(t, adminTenantName, adminTenantAccount, adminTenantIP)
 
 	ips, userKeys := prepareRedisUserKeys(t.Context(), fixture.deps, "guid", adminTenantAccount, nil)
-	addAffinityUserKeys(userKeys, cfg, adminTenantAccount, nil)
+	addAffinityUserKeys(userKeys, fixture.deps, adminTenantAccount, nil)
 
 	if !slices.Equal(ips, []string{adminTenantIP}) {
 		t.Fatalf("flush addresses = %v, want the tenant history address", ips)
@@ -132,5 +136,149 @@ func TestUserFlushCoversEveryTenant(t *testing.T) {
 
 	if fixture.server.Exists(prefix + definitions.RedisPWHistIPsKey + ":" + adminTenantAccount) {
 		t.Fatal("default history must not exist in this fixture")
+	}
+}
+
+// withTenant returns the fixture dependencies restricted to tenant.
+func (f *accountHistoryFixture) withTenant(t *testing.T, tenant string) restAdminDeps {
+	t.Helper()
+
+	selection, err := accountcache.SelectTenant(f.deps.Cfg, tenant)
+	if err != nil {
+		t.Fatalf("SelectTenant(%q) error = %v", tenant, err)
+	}
+
+	deps := f.deps
+	deps.tenants = selection
+
+	return deps
+}
+
+// TestUserFlushWithTenantKeepsOtherTenants checks that a tenant-restricted flush removes only that tenant's account
+// state and keeps the affected-account entry while another tenant still has history.
+func TestUserFlushWithTenantKeepsOtherTenants(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+	deps := fixture.withTenant(t, adminTenantName)
+	prefix := fixture.prefix
+	tenantAccount := accountcache.TenantScoped(adminTenantName, adminTenantAccount)
+	defaultHistory := fixture.seedHistory(t, config.DefaultTenantName, adminTenantAccount, adminDefaultIP)
+	tenantHistory := fixture.seedHistory(t, adminTenantName, adminTenantAccount, adminTenantIP)
+
+	if _, err := fixture.server.SetAdd(prefix+definitions.RedisAffectedAccountsKey, adminTenantAccount); err != nil {
+		t.Fatalf("seed affected account: %v", err)
+	}
+
+	ips, userKeys := prepareRedisUserKeys(t.Context(), deps, "guid", adminTenantAccount, nil)
+	addAffinityUserKeys(userKeys, deps, adminTenantAccount, nil)
+
+	if !slices.Equal(ips, []string{adminTenantIP}) {
+		t.Fatalf("flush addresses = %v, want only the tenant history address", ips)
+	}
+
+	for key, wantFlushed := range map[string]bool{
+		bruteforce.PasswordHistoryRedisKey(prefix, tenantAccount, adminTenantIP):      true,
+		bruteforce.RWPAllowanceRedisKey(prefix, adminTenantIP, tenantAccount):         true,
+		bruteforce.AffinityLoginBudgetRedisKey(prefix, tenantAccount):                 true,
+		bruteforce.PasswordHistoryRedisKey(prefix, adminTenantAccount, adminTenantIP): false,
+		bruteforce.RWPAllowanceRedisKey(prefix, adminTenantIP, adminTenantAccount):    false,
+		bruteforce.AffinityLoginBudgetRedisKey(prefix, adminTenantAccount):            false,
+	} {
+		if _, found := userKeys[key]; found != wantFlushed {
+			t.Fatalf("flush keys contain %q = %t, want %t", key, found, wantFlushed)
+		}
+	}
+
+	removed := config.NewStringSet()
+	flushPasswordHistorySets(t.Context(), deps, "guid", []string{adminTenantAccount}, removed)
+	flushAffectedAccounts(t.Context(), deps, "guid", []string{adminTenantAccount}, removed)
+
+	if fixture.server.Exists(tenantHistory) || !fixture.server.Exists(defaultHistory) {
+		t.Fatal("a tenant flush must remove the tenant history and keep the default history")
+	}
+
+	if isMember, _ := fixture.server.SIsMember(prefix+definitions.RedisAffectedAccountsKey, adminTenantAccount); !isMember {
+		t.Fatal("the account must stay affected while the default tenant has history")
+	}
+}
+
+// TestUserFlushWithTenantSelectsOnlyItsMappings checks that a tenant-restricted flush keeps the account mappings and
+// mapped accounts of other tenants.
+func TestUserFlushWithTenantSelectsOnlyItsMappings(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+	deps := fixture.withTenant(t, adminTenantName)
+	fieldAccounts := map[string]string{
+		"bob|imap|":                            "bob-default",
+		"bob|oidc|acme\x1fclient-a":            "bob-acme",
+		"bob|oidc|client-a":                    "bob-default-oidc",
+		"bob|imap|" + adminTenantName + "\x1f": "bob-acme",
+	}
+
+	accounts, fields := selectTenantMappings(deps.tenants, fieldAccounts)
+
+	if got := accounts.GetStringSlice(); !slices.Equal(got, []string{"bob-acme"}) {
+		t.Fatalf("selected accounts = %v, want only the acme account", got)
+	}
+
+	gotFields := fields.GetStringSlice()
+	slices.Sort(gotFields)
+
+	if want := []string{"bob|imap|acme\x1f", "bob|oidc|acme\x1fclient-a"}; !slices.Equal(gotFields, want) {
+		t.Fatalf("selected fields = %q, want %q", gotFields, want)
+	}
+}
+
+// TestBlockedAccountListingWithTenantShowsOnlyItsHistory checks that the tenant filter of the listing restricts the
+// shown addresses and keeps accounts without history in that tenant with an empty list.
+func TestBlockedAccountListingWithTenantShowsOnlyItsHistory(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+	fixture.seedHistory(t, config.DefaultTenantName, adminTenantAccount, adminDefaultIP)
+	fixture.seedHistory(t, adminTenantName, adminTenantAccount, adminTenantIP)
+	fixture.seedHistory(t, config.DefaultTenantName, "default-only@example.test", adminDefaultIP)
+
+	result := &bf.BlockedAccounts{Accounts: make(map[string][]string)}
+	accounts := []string{adminTenantAccount, "default-only@example.test"}
+
+	if err := populateBlockedAccountIPHistory(t.Context(), fixture.withTenant(t, adminTenantName), accounts, result, "guid"); err != nil {
+		t.Fatalf("populate history: %v", err)
+	}
+
+	if got := result.Accounts[adminTenantAccount]; !slices.Equal(got, []string{adminTenantIP}) {
+		t.Fatalf("addresses of %s = %v, want only the tenant address", adminTenantAccount, got)
+	}
+
+	if got := result.Accounts["default-only@example.test"]; got == nil || len(got) != 0 {
+		t.Fatalf("addresses of the default-only account = %#v, want an empty list", got)
+	}
+}
+
+// TestAdminEndpointsRejectUnknownTenant checks that the cache flush and the brute-force listing answer an unknown
+// tenant with 400 before touching any state.
+func TestAdminEndpointsRejectUnknownTenant(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+	cases := []struct {
+		name    string
+		method  string
+		path    string
+		body    string
+		handler func(*gin.Context)
+	}{
+		{name: "cache flush", method: http.MethodDelete, path: "/api/v1/cache/flush", body: `{"user":"bob","tenant":"other"}`, handler: fixture.deps.HandleUserFlush},
+		{name: "cache flush async", method: http.MethodDelete, path: "/api/v1/cache/flush/async", body: `{"user":"bob","tenant":"other"}`, handler: fixture.deps.HandleUserFlushAsync},
+		{name: "brute-force list", method: http.MethodPost, path: "/api/v1/bruteforce/list", body: `{"tenant":"other"}`, handler: func(ctx *gin.Context) { handleBruteForceList(ctx, fixture.deps) }},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+
+			tc.handler(ctx)
+
+			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "tenant") {
+				t.Fatalf("status = %d body = %s, want 400 naming the tenant", recorder.Code, recorder.Body.String())
+			}
+		})
 	}
 }

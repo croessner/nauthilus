@@ -28,6 +28,8 @@ DEFAULT_SCOPES = "nauthilus:authenticate nauthilus:admin nauthilus:security"
 DEFAULT_TIMEOUT = 15.0
 
 ACCOUNT_RESOLUTION_MAPPING = "account_mapping"
+TENANT_OPTION = "--tenant"
+TENANT_FLUSH_HELP = "restrict the flush to one tenant (default: every tenant)"
 
 REPUTATION_KINDS = ("ip", "network", "asn", "dns_domain", "account", "service")
 REPUTATION_BANDS = ("blocked", "trusted", "neutral")
@@ -691,11 +693,22 @@ def parse_key_values(items: list[str] | None) -> dict[str, str]:
     return result
 
 
+def cache_flush_body(args: argparse.Namespace, user: str) -> dict[str, str]:
+    """Build the cache flush body of one user with the optional tenant restriction."""
+
+    body = {"user": user}
+    tenant = getattr(args, "tenant", None)
+    if tenant:
+        body["tenant"] = tenant
+
+    return body
+
+
 def cache_flush(client: NauthilusClient, args: argparse.Namespace) -> Any:
     """Flush cache state for one user."""
 
     path = "/api/v1/cache/flush/async" if args.async_mode else "/api/v1/cache/flush"
-    response = client.delete(path, {"user": args.user})
+    response = client.delete(path, cache_flush_body(args, args.user))
     if args.wait:
         return wait_for_result(client, extract_job_id(response), args)
 
@@ -720,7 +733,7 @@ def cache_flush_file_sync(client: NauthilusClient, args: argparse.Namespace, use
 
     for user in users:
         try:
-            response = client.delete("/api/v1/cache/flush", {"user": user})
+            response = client.delete("/api/v1/cache/flush", cache_flush_body(args, user))
             payload = response.parsed
             if args.summary_only:
                 summary = summarize_flush_payload(payload)
@@ -748,7 +761,7 @@ def cache_flush_file_async(client: NauthilusClient, args: argparse.Namespace, us
 
     for user in users:
         try:
-            response = client.delete("/api/v1/cache/flush/async", {"user": user})
+            response = client.delete("/api/v1/cache/flush/async", cache_flush_body(args, user))
             job_id = extract_job_id(response)
             jobs.append({"user": user, "jobId": job_id, "status": "QUEUED"})
             emit_live(args, f"queued user={user} job={job_id}")
@@ -883,6 +896,8 @@ def bruteforce_list(client: NauthilusClient, args: argparse.Namespace) -> Respon
         body["accounts"] = args.account
     if args.ip:
         body["ip_addresses"] = args.ip
+    if args.tenant:
+        body["tenant"] = args.tenant
 
     if args.via_mapping:
         if not args.account:
@@ -2033,12 +2048,14 @@ def build_parser() -> argparse.ArgumentParser:
     cache_flush_parser = cache_sub.add_parser("flush", help="flush one user")
     cache_flush_parser.add_argument("user")
     cache_flush_parser.add_argument("--async", dest="async_mode", action="store_true", help="enqueue async flush")
+    cache_flush_parser.add_argument(TENANT_OPTION, help=TENANT_FLUSH_HELP)
     add_wait_args(cache_flush_parser)
     cache_flush_parser.set_defaults(func=cache_flush)
 
     cache_file_parser = cache_sub.add_parser("flush-file", help="flush users listed in a file or stdin")
     cache_file_parser.add_argument("file", help="file path or '-' for stdin")
     cache_file_parser.add_argument("--async", dest="async_mode", action="store_true", help="enqueue async flushes")
+    cache_file_parser.add_argument(TENANT_OPTION, help=TENANT_FLUSH_HELP)
     cache_file_parser.add_argument("--continue-on-error", action="store_true", help="continue after per-user failures")
     cache_file_parser.add_argument("--summary-only", action="store_true", help="omit per-user removed key lists")
     cache_file_parser.add_argument("--live", action="store_true", help="print per-user progress to stderr")
@@ -2055,6 +2072,7 @@ def build_parser() -> argparse.ArgumentParser:
     brute_list = brute_sub.add_parser("list", help="list bans and blocked accounts")
     brute_list.add_argument("--account", action="append", help="account filter; repeatable")
     brute_list.add_argument("--ip", action="append", help="IP filter; repeatable")
+    brute_list.add_argument(TENANT_OPTION, help="show only the password-history addresses of one tenant")
     brute_list.add_argument("--limit", type=int, default=100, help="page size (default: 100); inspect page.has_more")
     brute_list.add_argument("--offset", type=int)
     brute_list.add_argument(

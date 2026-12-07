@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log/level"
@@ -419,7 +420,7 @@ func (r *affectedAccountsRun) classifyCandidates(ctx context.Context, candidates
 		Primary:   true,
 	}
 
-	err := rediscli.RunReadPipelineBatches(ctx, batches, PWHistIPsRedisKeys(r.cfg, candidates...),
+	err := rediscli.RunReadPipelineBatches(ctx, batches, PWHistIPsRedisKeys(r.cfg, accountcache.TenantSelection{}, candidates...),
 		func(ctx context.Context, pipe redis.Pipeliner, history AccountHistoryKey) *redis.DurationCmd {
 			return pipe.PTTL(ctx, history.Key)
 		},

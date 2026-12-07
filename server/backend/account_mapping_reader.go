@@ -52,6 +52,10 @@ type AccountMappingLookup struct {
 
 	// Accounts lists the distinct non-empty mapped account names, sorted and treated as opaque values.
 	Accounts []string
+
+	// FieldAccounts maps every owned field to its stored account name, so callers can select the fields of one
+	// tenant together with their accounts.
+	FieldAccounts map[string]string
 }
 
 // AccountMappingReader reads stored login-name to account mappings without any side effect.
@@ -78,14 +82,15 @@ type scanGroup struct {
 
 // accountMappingScan tracks the incremental HSCAN state of one requested login name.
 type accountMappingScan struct {
-	err      error
-	fields   map[string]struct{}
-	accounts map[string]struct{}
-	username string
-	key      string
-	pattern  string
-	cursor   uint64
-	done     bool
+	err           error
+	fields        map[string]struct{}
+	accounts      map[string]struct{}
+	fieldAccounts map[string]string
+	username      string
+	key           string
+	pattern       string
+	cursor        uint64
+	done          bool
 }
 
 // Read resolves the stored mappings of one login name.
@@ -125,11 +130,12 @@ func (r AccountMappingReader) newScans(usernames []string) []*accountMappingScan
 
 	for index, username := range usernames {
 		scans[index] = &accountMappingScan{
-			fields:   make(map[string]struct{}),
-			accounts: make(map[string]struct{}),
-			username: username,
-			key:      rediscli.GetUserHashKey(prefix, username),
-			pattern:  escapeRedisGlob(username) + "|*",
+			fields:        make(map[string]struct{}),
+			accounts:      make(map[string]struct{}),
+			fieldAccounts: make(map[string]string),
+			username:      username,
+			key:           rediscli.GetUserHashKey(prefix, username),
+			pattern:       escapeRedisGlob(username) + "|*",
 		}
 
 		if r.Redis == nil {
@@ -266,6 +272,7 @@ func (s *accountMappingScan) add(field string, account string) {
 	}
 
 	s.fields[field] = struct{}{}
+	s.fieldAccounts[field] = account
 
 	if account != "" {
 		s.accounts[account] = struct{}{}
@@ -275,10 +282,11 @@ func (s *accountMappingScan) add(field string, account string) {
 // lookup converts the scan state into a sorted, deduplicated result.
 func (s *accountMappingScan) lookup() AccountMappingLookup {
 	return AccountMappingLookup{
-		Err:      s.err,
-		Username: s.username,
-		Fields:   sortedSetMembers(s.fields),
-		Accounts: sortedSetMembers(s.accounts),
+		Err:           s.err,
+		Username:      s.username,
+		Fields:        sortedSetMembers(s.fields),
+		Accounts:      sortedSetMembers(s.accounts),
+		FieldAccounts: s.fieldAccounts,
 	}
 }
 

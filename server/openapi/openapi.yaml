@@ -4285,6 +4285,12 @@ components:
             `none` checks `accounts` literally. `account_mapping` also checks the accounts stored for each login
             name and reports per-name `resolutions`; it requires 1 to 100 distinct `accounts` and does not link
             accounts to `ip_addresses`.
+        tenant:
+          type: string
+          description: >-
+            Optional tenant name (`default` for the implicit default tenant). Restricts the password-history
+            addresses of the listed accounts to that tenant; accounts without history in it keep an empty list.
+            Ban entries stay global. An unknown tenant is rejected with 400. Omitted, every tenant is shown.
     BruteForceFlushPayload:
       type: object
       properties:
@@ -4339,6 +4345,9 @@ components:
       properties:
         user:
           type: string
+        tenant:
+          type: string
+          description: Tenant the flush was restricted to; absent when it covered every tenant.
         removed_keys:
           type: array
           items:
@@ -4353,6 +4362,13 @@ components:
       properties:
         user:
           type: string
+        tenant:
+          type: string
+          description: >-
+            Optional tenant name (`default` for the implicit default tenant). Restricts the flush to that tenant's
+            account mappings, positive-cache entries, account brute-force state and OIDC tokens. Network buckets
+            and bans of the history addresses stay global and are flushed as before. An unknown tenant is rejected
+            with 400. Omitted, every tenant is flushed.
     CacheFlushResult:
       allOf:
         - $ref: "#/components/schemas/ResultEnvelope"
