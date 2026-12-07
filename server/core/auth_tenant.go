@@ -36,7 +36,8 @@ func (a *AuthState) tenant() *config.Tenant {
 }
 
 // TOTPSettings returns the TOTP settings of the tenant that owns the request, so enrollment uses its issuer and
-// validation its skew.
+// validation its skew. A tenant name the configuration no longer knows yields the global settings; such a request
+// has no backends and no identity, so it never reaches TOTP enrollment or validation.
 func (a *AuthState) TOTPSettings() TOTPSettings {
 	return NewTOTPSettings(a.tenant().View(a.Cfg()))
 }

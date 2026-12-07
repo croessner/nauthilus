@@ -89,7 +89,8 @@ func newTenantIdentityRouter(t *testing.T, view config.File, redisClient rediscl
 
 // TestTenantEnginesPublishTheirOwnIdentity serves discovery, JWKS and SAML metadata through the default tenant and
 // through the view of tenant acme, and signs a token with each IdP. Every published identity value, the token issuer
-// and its signing key must be the serving tenant's own.
+// and its signing key must be the serving tenant's own. The handlers are mounted per tenant view, as the Host
+// dispatcher does; the Host selection itself is covered by the dispatcher tests.
 func TestTenantEnginesPublishTheirOwnIdentity(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	util.SetDefaultEnvironment(config.NewTestEnvironmentConfig())

@@ -111,7 +111,12 @@ func (f *pluginCacheFixture) auth(t *testing.T, password string) *core.AuthState
 
 // cacheKey returns the single module/backend/account key shared by write and purge paths.
 func (f *pluginCacheFixture) cacheKey() string {
-	return f.cfg.Server.Redis.Prefix + definitions.RedisUserPositiveCachePrefix + backend.PluginPasswordCacheName(backendTestQualified) + ":" + backendTestAccount
+	return f.cacheKeyOf(backendTestAccount)
+}
+
+// cacheKeyOf returns the plugin positive-cache key of account.
+func (f *pluginCacheFixture) cacheKeyOf(account string) string {
+	return f.cfg.Server.Redis.Prefix + definitions.RedisUserPositiveCachePrefix + backend.PluginPasswordCacheName(backendTestQualified) + ":" + account
 }
 
 // cacheHash is the exact Redis wire representation, with a prepared digest rather than a raw password.
@@ -313,6 +318,26 @@ func TestPluginPositiveCachePurge(t *testing.T) {
 
 	if f.calls != 1 {
 		t.Fatalf("calls after purge=%d", f.calls)
+	}
+}
+
+// TestPluginPositiveCachePurgeFollowsAccountMappings purges a login name that an account mapping resolves to another
+// backend account: the positive cache of the mapped account must go as well as that of the login name.
+func TestPluginPositiveCachePurgeFollowsAccountMappings(t *testing.T) {
+	const mappedAccount = "alice-mapped"
+
+	f := newPluginCacheFixture(t, true)
+	auth := f.auth(t, backendTestPassword)
+
+	f.mock.MatchExpectationsInOrder(false)
+	f.mock.ExpectHScan(rediscli.GetUserHashKey(f.cfg.Server.Redis.Prefix, backendTestAccount), 0, backendTestAccount+"|*", 512).
+		SetVal([]string{backendTestAccount + "|imap|", mappedAccount}, 0)
+	f.mock.ExpectDel(f.cacheKey()).SetVal(1)
+	f.mock.ExpectDel(f.cacheKeyOf(mappedAccount)).SetVal(1)
+	(authservice.DefaultCacheService{}).Purge(auth, backendTestAccount)
+
+	if err := f.mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
 	}
 }
 
