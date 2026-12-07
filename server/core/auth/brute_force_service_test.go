@@ -130,3 +130,47 @@ func TestCachePurgeNamesFindsTenantMappings(t *testing.T) {
 		}
 	}
 }
+
+// TestCachePurgeOfTenantWithoutCacheBackendPurgesThePositiveCache is the reproducer for a credential change made
+// through a tenant whose own backend order lacks the cache backend: the default tenant still caches the account, so the
+// purge must not be skipped.
+func TestCachePurgeOfTenantWithoutCacheBackendPurgesThePositiveCache(t *testing.T) {
+	cacheBackend := &config.Backend{}
+	if err := cacheBackend.Set(definitions.BackendCacheName); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := (&config.FileSettings{Server: &config.ServerSection{
+		Backends: []*config.Backend{cacheBackend},
+		Redis:    config.Redis{Prefix: "nt_"},
+	}}).WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
+	config.SetTestFile(cfg)
+
+	storage := miniredis.RunT(t)
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: storage.Addr()}))
+	auth := core.NewAuthStateFromContextWithDeps(nil, core.AuthDeps{
+		Cfg: cfg, Logger: log.GetLogger(), Redis: redisClient,
+	}).(*core.AuthState)
+	auth.Request.Tenant = "acme"
+	auth.Request.Protocol = config.NewProtocol("imap")
+
+	names := config.NewStringSet()
+	(&names).Set(historyTenantAccount)
+
+	userKeys := positiveCacheUserKeys(auth, names, []string{"imap"})
+	if len(userKeys) == 0 {
+		t.Fatal("no positive cache keys to seed")
+	}
+
+	for _, key := range (&userKeys).GetStringSlice() {
+		storage.HSet(key, "account", historyTenantAccount)
+	}
+
+	DefaultCacheService{}.Purge(auth, historyTenantAccount)
+
+	for _, key := range (&userKeys).GetStringSlice() {
+		if storage.Exists(key) {
+			t.Fatalf("positive cache key %q survived the purge of tenant acme", key)
+		}
+	}
+}

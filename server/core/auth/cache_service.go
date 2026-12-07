@@ -98,9 +98,11 @@ func (DefaultCacheService) Purge(auth *core.AuthState, username string) {
 	deletePositiveCacheUserKeys(auth, userKeys)
 }
 
-// cacheBackendEnabled reports whether the cache backend participates in auth.
+// cacheBackendEnabled reports whether the cache backend participates in auth for any tenant. It reads the global
+// order, which contains every tenant order, because a purge after a credential change must reach the positive cache
+// of all tenants, not only of the tenant that made the change.
 func cacheBackendEnabled(auth *core.AuthState) bool {
-	for _, backendType := range auth.EffectiveBackends() {
+	for _, backendType := range config.DefaultTenantOf(auth.Cfg()).Backends() {
 		if backendType.Get() == definitions.BackendCache {
 			return true
 		}
