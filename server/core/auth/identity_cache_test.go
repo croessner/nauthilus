@@ -25,7 +25,8 @@ func TestIdentityCachePurgeInvalidatesAliasAndCanonicalAccount(t *testing.T) {
 
 	mock.MatchExpectationsInOrder(false)
 	mock.Regexp().ExpectSet("test:UCI:epoch", ".+", 0).SetVal("OK")
-	mock.ExpectHGet(rediscli.GetUserHashKey("test:", "alias"), accountcache.GetAccountMappingField("alias", "jmap", "")).SetVal("account")
+	mock.ExpectHScan(rediscli.GetUserHashKey("test:", "alias"), 0, "alias|*", 512).
+		SetVal([]string{accountcache.GetAccountMappingField("alias", "jmap", ""), "account"}, 0)
 
 	for _, name := range []string{"alias", "account"} {
 		mock.ExpectDel("test:UCI:mail:" + name).SetVal(1)

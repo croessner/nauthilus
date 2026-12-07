@@ -91,7 +91,7 @@ func (DefaultCacheService) Purge(auth *core.AuthState, username string) {
 	if auth.Request.Protocol != nil {
 		protocols = append(protocols, auth.Request.Protocol.Get())
 	}
-	namesToPurge := cachePurgeNames(auth, username, protocols)
+	namesToPurge := cachePurgeNames(auth, username)
 	userKeys := positiveCacheUserKeys(auth, namesToPurge, protocols)
 
 	deletePositiveCacheUserKeys(auth, userKeys)
@@ -108,16 +108,19 @@ func cacheBackendEnabled(auth *core.AuthState) bool {
 	return false
 }
 
-// cachePurgeNames returns the submitted username plus mapped account names.
-func cachePurgeNames(auth *core.AuthState, username string, protocols []string) config.StringSet {
+// cachePurgeNames returns the submitted username plus every account any tenant mapped it to, for any protocol or
+// OIDC client. A credential change in a backend may reach every tenant that resolves the user from it.
+func cachePurgeNames(auth *core.AuthState, username string) config.StringSet {
 	namesToPurge := config.NewStringSet()
 	(&namesToPurge).Set(username)
 
-	for _, protocol := range protocols {
-		accountName, err := backend.LookupUserAccountFromRedis(auth.Ctx(), auth.Cfg(), auth.Redis(), username, protocol, "")
-		if err == nil && accountName != "" {
-			(&namesToPurge).Set(accountName)
-		}
+	lookup := backend.AccountMappingReader{Cfg: auth.Cfg(), Redis: auth.Redis()}.Read(auth.Ctx(), username)
+	if lookup.Err != nil {
+		level.Warn(auth.Logger()).Log(definitions.LogKeyMsg, "Account mapping lookup for cache purge failed", definitions.LogKeyError, lookup.Err)
+	}
+
+	for _, accountName := range lookup.Accounts {
+		(&namesToPurge).Set(accountName)
 	}
 
 	return namesToPurge

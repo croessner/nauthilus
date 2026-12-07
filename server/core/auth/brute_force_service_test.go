@@ -104,3 +104,29 @@ func TestLoadHistoriesReadsTheRequestTenant(t *testing.T) {
 		t.Fatal("the request of tenant acme did not see the password history tenant acme recorded")
 	}
 }
+
+// TestCachePurgeNamesFindsTenantMappings is the reproducer for purging after a credential change: the accounts every
+// tenant mapped the login name to must be purged, not only the default tenant's protocol mappings.
+func TestCachePurgeNamesFindsTenantMappings(t *testing.T) {
+	cfg := historyTenantConfig(t)
+	config.SetTestFile(cfg)
+
+	storage := miniredis.RunT(t)
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: storage.Addr()}))
+	hashKey := rediscli.GetUserHashKey(cfg.GetServer().GetRedis().GetPrefix(), "bob")
+
+	storage.HSet(hashKey, "bob|imap|acme\x1f", "bob-acme")
+	storage.HSet(hashKey, "bob|oidc|client-a", "bob-oidc")
+
+	auth := core.NewAuthStateFromContextWithDeps(nil, core.AuthDeps{
+		Cfg: cfg, Logger: log.GetLogger(), Redis: redisClient,
+	}).(*core.AuthState)
+
+	names := cachePurgeNames(auth, "bob")
+
+	for _, want := range []string{"bob", "bob-acme", "bob-oidc"} {
+		if _, found := names[want]; !found {
+			t.Fatalf("purge names = %v, want %q", names.GetStringSlice(), want)
+		}
+	}
+}

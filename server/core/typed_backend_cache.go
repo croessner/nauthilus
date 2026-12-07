@@ -27,7 +27,7 @@ func (p *backendExecutionPlan) scopeTypedPasswordCache(family definitions.Backen
 		}
 
 		entry.fn = func(auth *AuthState) (*PassDBResult, error) {
-			names := backend.GetCacheNames(auth.Cfg(), auth.Channel(), auth.Request.Protocol.Get(), cacheFamily)
+			names := backend.GetCacheNames(auth.Cfg(), auth.Channel(), auth.Request.Protocol.Get(), cacheFamily, auth.EffectiveBackends())
 
 			return cachePassDBMatching(auth, names.GetStringSlice(), func(cached *bktype.PositivePasswordCache) bool {
 				return cached.Backend == family && instances[cached.BackendName]

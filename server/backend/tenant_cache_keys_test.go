@@ -22,6 +22,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/redis/go-redis/v9"
@@ -68,5 +69,24 @@ func TestWebAuthnUserCacheDoesNotCrossTenants(t *testing.T) {
 
 	if err := DeleteWebAuthnFromRedis(ctx, log.GetLogger(), cfg, client, "acme", "alice"); err != nil || len(storage.Keys()) != 0 {
 		t.Fatalf("DeleteWebAuthnFromRedis() error = %v, keys left %q", err, storage.Keys())
+	}
+}
+
+// TestGetCacheNamesFollowsTheGivenBackendOrder keeps the plugin cache namespaces of backends outside the tenant's
+// backend order out of its cache lookups.
+func TestGetCacheNamesFollowsTheGivenBackendOrder(t *testing.T) {
+	plugin := &config.Backend{}
+	if err := plugin.Set("plugin(directory.primary)"); err != nil {
+		t.Fatalf("backend.Set() error = %v", err)
+	}
+
+	cfg := &config.FileSettings{Server: &config.ServerSection{Backends: []*config.Backend{plugin}}}
+
+	if names := GetCacheNames(cfg, nil, "imap", definitions.CachePlugin, cfg.GetServer().GetBackends()); len(names) != 1 || names.GetStringSlice()[0] != PluginPasswordCacheName(plugin.GetName()) {
+		t.Fatalf("global order cache names = %v, want the plugin namespace", names.GetStringSlice())
+	}
+
+	if names := GetCacheNames(cfg, nil, "imap", definitions.CachePlugin, nil); names.GetStringSlice()[0] != "__default__" {
+		t.Fatalf("tenant order without the plugin = %v, want only the default name", names.GetStringSlice())
 	}
 }

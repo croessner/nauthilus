@@ -545,9 +545,10 @@ func collectCacheNames(
 	}
 }
 
-// GetCacheNames retrieves LDAP/Lua protocol cache names and native plugin instance namespaces.
+// GetCacheNames retrieves LDAP/Lua protocol cache names and the namespaces of the native plugin instances in
+// backendOrder, which is the backend order of the request tenant (or the global order for administrative work).
 // If no cache names are found, a default cache name "__default__" is returned.
-func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, backends definitions.CacheNameBackend) (cacheNames config.StringSet) {
+func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, backends definitions.CacheNameBackend, backendOrder []*config.Backend) (cacheNames config.StringSet) {
 	cacheNames = config.NewStringSet()
 
 	if (backends == definitions.CacheAll || backends == definitions.CacheLDAP) && channel != nil && channel.GetLdapChannel() != nil {
@@ -573,7 +574,7 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 	}
 
 	if backends == definitions.CacheAll || backends == definitions.CachePlugin {
-		for _, entry := range cfg.GetServer().GetBackends() {
+		for _, entry := range backendOrder {
 			if entry != nil && entry.Get() == definitions.BackendPlugin {
 				cacheNames.Set(PluginPasswordCacheName(entry.GetName()))
 			}

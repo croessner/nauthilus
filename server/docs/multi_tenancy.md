@@ -186,7 +186,8 @@ on every tenant as described above.
   it. The optional Lua cache-flush hook runs unchanged.
 - A restricted listing shows only the tenant's password-history addresses. Accounts stay listed with an empty list
   when they have no history in that tenant, because the index cannot tell which tenant an expired history belonged
-  to. Ban entries stay global.
+  to. Ban entries stay global. With `account_resolution: account_mapping`, login names resolve only through the
+  tenant's own account mappings.
 
 The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field.
 

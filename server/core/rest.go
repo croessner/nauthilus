@@ -1887,9 +1887,6 @@ func prepareRedisUserKeys(ctx context.Context, deps restAdminDeps, guid string, 
 	return ips, userKeys
 }
 
-// userHashRemovalCommands is the number of user-hash commands queued in front of the per-user UNLINKs.
-const userHashRemovalCommands = 1
-
 // removeUserFromCache removes the owned user-hash fields and the collected per-user keys in one pipeline.
 // It returns the keys whose UNLINK removed data.
 func removeUserFromCache(ctx context.Context, deps restAdminDeps, userCmd *admin.FlushUserCmd, userKeys config.StringSet, guid string, hashFields []string) []string {
@@ -1908,7 +1905,7 @@ func removeUserFromCache(ctx context.Context, deps restAdminDeps, userCmd *admin
 	sort.Strings(keys)
 
 	pipe := redisClient.GetWriteHandle().Pipeline()
-	queueUserHashRemoval(ctx, pipe, prefix, userCmd.User, hashFields)
+	hashCommands := queueUserHashRemoval(ctx, pipe, prefix, userCmd.User, hashFields)
 
 	// Queue deletion of all user keys
 	for _, userKey := range keys {
@@ -1927,20 +1924,23 @@ func removeUserFromCache(ctx context.Context, deps restAdminDeps, userCmd *admin
 		return removedKeys
 	}
 
-	return appendRemovedUserKeys(logger, guid, keys, cmds, userHashRemovalCommands, removedKeys)
+	return appendRemovedUserKeys(logger, guid, keys, cmds, hashCommands, removedKeys)
 }
 
-// queueUserHashRemoval queues the removal of the login name's owned user-hash fields.
-func queueUserHashRemoval(ctx context.Context, pipe redis.Pipeliner, prefix string, username string, hashFields []string) {
-	redisKey := rediscli.GetUserHashKey(prefix, username)
-
-	fields := append([]string(nil), hashFields...)
-	if len(fields) == 0 {
-		fields = []string{username}
+// queueUserHashRemoval queues the removal of the owned user-hash fields and returns the number of queued commands.
+// Without owned fields nothing is queued: a tenant-restricted flush must not fall back to the bare-username field,
+// which belongs to the default tenant.
+func queueUserHashRemoval(ctx context.Context, pipe redis.Pipeliner, prefix string, username string, hashFields []string) int {
+	if len(hashFields) == 0 {
+		return 0
 	}
 
+	fields := append([]string(nil), hashFields...)
+
 	sort.Strings(fields)
-	pipe.HDel(ctx, redisKey, fields...)
+	pipe.HDel(ctx, rediscli.GetUserHashKey(prefix, username), fields...)
+
+	return 1
 }
 
 // appendRemovedUserKeys appends keys whose Redis UNLINK result removed at least one key.

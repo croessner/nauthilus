@@ -85,7 +85,7 @@ func cachePassDBMatching(auth *AuthState, cacheNames []string, accept func(*bkty
 // loadPositivePasswordCache searches configured positive password caches for one account.
 func (auth *AuthState) loadPositivePasswordCache(tr monittrace.Tracer, accountName string, passDBResult *PassDBResult, cacheNames []string, accept func(*bktype.PositivePasswordCache) bool) error {
 	if cacheNames == nil {
-		names := backend.GetCacheNames(auth.Cfg(), auth.Channel(), auth.Request.Protocol.Get(), definitions.CacheAll)
+		names := backend.GetCacheNames(auth.Cfg(), auth.Channel(), auth.Request.Protocol.Get(), definitions.CacheAll, auth.EffectiveBackends())
 		cacheNames = names.GetStringSlice()
 	}
 

@@ -22,6 +22,7 @@ import (
 	"slices"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/config"
 	bf "github.com/croessner/nauthilus/v4/server/model/bruteforce"
 	"github.com/croessner/nauthilus/v4/server/util"
@@ -51,12 +52,41 @@ func (deps restAdminDeps) effectiveAccountMappingReader() accountMappingReader {
 	return backend.AccountMappingReader{Cfg: deps.effectiveCfg(), Redis: deps.effectiveRedis()}
 }
 
-// readAccountMappings resolves stored account mappings for names within one Redis read deadline.
+// readAccountMappings resolves stored account mappings for names within one Redis read deadline. A tenant-restricted
+// request sees only the mappings of its tenant.
 func readAccountMappings(ctx context.Context, deps restAdminDeps, names []string) []backend.AccountMappingLookup {
 	dCtx, cancel := util.GetCtxWithDeadlineRedisRead(ctx, deps.effectiveCfg())
 	defer cancel()
 
-	return deps.effectiveAccountMappingReader().ReadMany(dCtx, names)
+	lookups := deps.effectiveAccountMappingReader().ReadMany(dCtx, names)
+	if deps.tenants.IsAll() {
+		return lookups
+	}
+
+	for index := range lookups {
+		lookups[index] = restrictAccountMappingLookup(deps.tenants, lookups[index])
+	}
+
+	return lookups
+}
+
+// restrictAccountMappingLookup keeps only the mapping fields the selected tenants wrote and the accounts they map to.
+func restrictAccountMappingLookup(tenants accountcache.TenantSelection, lookup backend.AccountMappingLookup) backend.AccountMappingLookup {
+	accounts, fields := selectTenantMappings(tenants, lookup.FieldAccounts)
+	fieldAccounts := make(map[string]string, len(fields))
+
+	for field := range fields {
+		fieldAccounts[field] = lookup.FieldAccounts[field]
+	}
+
+	lookup.Accounts = accounts.GetStringSlice()
+	lookup.Fields = fields.GetStringSlice()
+	lookup.FieldAccounts = fieldAccounts
+
+	slices.Sort(lookup.Accounts)
+	slices.Sort(lookup.Fields)
+
+	return lookup
 }
 
 // validateBruteForceAccountResolution checks the requested account resolution mode and its cost bound.
@@ -227,12 +257,6 @@ func collectUserAccountMappings(ctx context.Context, deps restAdminDeps, usernam
 
 	if lookup.Err != nil {
 		return accountNames, fields, fmt.Errorf("%w for %q: %w", errAccountMappingLookup, username, lookup.Err)
-	}
-
-	if !deps.tenants.IsAll() {
-		accountNames, fields = selectTenantMappings(deps.tenants, lookup.FieldAccounts)
-
-		return accountNames, fields, nil
 	}
 
 	for _, field := range lookup.Fields {

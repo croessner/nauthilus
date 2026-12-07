@@ -20,7 +20,7 @@ func PositiveCacheKeys(
 	tenantAccounts := tenants.Accounts(cfg, accounts)
 
 	for _, protocol := range protocols {
-		names := GetCacheNames(cfg, channel, protocol, definitions.CacheAll)
+		names := GetCacheNames(cfg, channel, protocol, definitions.CacheAll, cfg.GetServer().GetBackends())
 		for _, name := range names.GetStringSlice() {
 			for _, account := range tenantAccounts {
 				keys.Set(PositivePasswordCacheKey(prefix, name, account))

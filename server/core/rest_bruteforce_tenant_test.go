@@ -22,11 +22,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/bruteforce"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/model/admin"
 	bf "github.com/croessner/nauthilus/v4/server/model/bruteforce"
+	"github.com/croessner/nauthilus/v4/server/rediscli"
 
 	"github.com/gin-gonic/gin"
 )
@@ -280,5 +283,43 @@ func TestAdminEndpointsRejectUnknownTenant(t *testing.T) {
 				t.Fatalf("status = %d body = %s, want 400 naming the tenant", recorder.Code, recorder.Body.String())
 			}
 		})
+	}
+}
+
+// TestUserFlushWithTenantKeepsTheLegacyDefaultField is the reproducer for a tenant flush of an account without a
+// mapping in that tenant: the bare-username field belongs to the default tenant and must stay.
+func TestUserFlushWithTenantKeepsTheLegacyDefaultField(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+	deps := fixture.withTenant(t, adminTenantName)
+	hashKey := rediscli.GetUserHashKey(fixture.prefix, adminTenantAccount)
+
+	fixture.server.HSet(hashKey, adminTenantAccount, "bob-default")
+
+	removeUserFromCache(t.Context(), deps, &admin.FlushUserCmd{User: adminTenantAccount, Tenant: adminTenantName},
+		config.NewStringSet(), "guid", nil)
+
+	if fixture.server.HGet(hashKey, adminTenantAccount) == "" {
+		t.Fatal("a flush of tenant acme removed the default tenant's bare-username mapping")
+	}
+}
+
+// TestAccountMappingsOfARestrictedRequestStayInItsTenant is the reproducer for the tenant-restricted listing with
+// account resolution: only the mappings of the selected tenant may resolve a login name.
+func TestAccountMappingsOfARestrictedRequestStayInItsTenant(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+	deps := fixture.withTenant(t, adminTenantName)
+	hashKey := rediscli.GetUserHashKey(fixture.prefix, "bob")
+
+	fixture.server.HSet(hashKey, "bob|imap|", "bob-default")
+	fixture.server.HSet(hashKey, "bob|imap|"+adminTenantName+"\x1f", "bob-acme")
+
+	lookup := readAccountMappings(t.Context(), deps, []string{"bob"})[0]
+
+	if !slices.Equal(lookup.Accounts, []string{"bob-acme"}) || !slices.Equal(lookup.Fields, []string{"bob|imap|acme\x1f"}) {
+		t.Fatalf("restricted lookup = accounts %q fields %q, want only tenant acme", lookup.Accounts, lookup.Fields)
+	}
+
+	if resolutions := newAccountResolutions([]backend.AccountMappingLookup{lookup}); resolutions[0].Status != bf.AccountResolutionStatusMapped {
+		t.Fatalf("resolution status = %q, want mapped to the single acme account", resolutions[0].Status)
 	}
 }

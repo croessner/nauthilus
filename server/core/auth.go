@@ -3279,7 +3279,7 @@ func (a *AuthState) GetCacheNameFor(usedBackend definitions.CacheNameBackend) (c
 	if usedBackend == definitions.CachePlugin && a.pluginPositiveCache != nil {
 		return backend.PluginPasswordCacheName(a.pluginPositiveCache.BackendName), nil
 	}
-	cacheNames := backend.GetCacheNames(a.Cfg(), a.Channel(), a.Request.Protocol.Get(), usedBackend)
+	cacheNames := backend.GetCacheNames(a.Cfg(), a.Channel(), a.Request.Protocol.Get(), usedBackend, a.EffectiveBackends())
 	if len(cacheNames) != 1 {
 		level.Error(a.Logger()).Log(
 			definitions.LogKeyGUID, a.Runtime.GUID,
