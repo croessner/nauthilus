@@ -183,27 +183,8 @@ func TestSAMLUnrestrictedAttributesPreservesAllowedAttribute(t *testing.T) {
 func TestSAMLHandler_Metadata(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	// Generate a self-signed certificate for the test
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	assert.NoError(t, err)
-
-	keyBytes := x509.MarshalPKCS1PrivateKey(priv)
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: keyBytes})
-
-	template := x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject: pkix.Name{
-			Organization: []string{"Test IDP"},
-		},
-		NotBefore: time.Now(),
-		NotAfter:  time.Now().Add(time.Hour),
-		KeyUsage:  x509.KeyUsageDigitalSignature,
-	}
-
-	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
-	assert.NoError(t, err)
-
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
+	priv, _, certPEM := mustGenerateRSACertificate(t, "Test IDP")
+	keyPEM := mustEncodeRSAPrivateKeyPEM(t, priv)
 
 	entityID := "https://auth.example.com/saml"
 	cfg := &mockSAMLCfg{
@@ -261,24 +242,7 @@ func assertSAMLAttributeValue(t *testing.T, attrs map[string]string, name string
 }
 
 func TestBuildSPKeyDescriptors(t *testing.T) {
-	// Generate a self-signed certificate for tests
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
-	assert.NoError(t, err)
-
-	template := x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject: pkix.Name{
-			Organization: []string{"Test SP"},
-		},
-		NotBefore: time.Now(),
-		NotAfter:  time.Now().Add(time.Hour),
-		KeyUsage:  x509.KeyUsageDigitalSignature,
-	}
-
-	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
-	assert.NoError(t, err)
-
-	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
+	_, _, certPEM := mustGenerateRSACertificate(t, "Test SP")
 
 	t.Run("NoCert", func(t *testing.T) {
 		sp := &config.SAML2ServiceProvider{
@@ -602,6 +566,8 @@ func assertSLOInboundMessageRouteCase(t *testing.T, tc sloInboundMessageRouteCas
 	assert.Equal(t, tc.wantRelay, message.RelayState)
 }
 
+// mustGenerateRSACertificate creates a fresh RSA key and a self-signed signing certificate for commonName, returned
+// parsed and PEM-encoded.
 func mustGenerateRSACertificate(t *testing.T, commonName string) (*rsa.PrivateKey, *x509.Certificate, []byte) {
 	t.Helper()
 
@@ -638,6 +604,7 @@ func mustGenerateRSACertificate(t *testing.T, commonName string) (*rsa.PrivateKe
 	return privateKey, certificate, certificatePEM
 }
 
+// mustEncodeRSAPrivateKeyPEM encodes key as a PKCS#1 PEM block and fails the test for a nil key.
 func mustEncodeRSAPrivateKeyPEM(t *testing.T, key *rsa.PrivateKey) []byte {
 	t.Helper()
 
@@ -645,6 +612,11 @@ func mustEncodeRSAPrivateKeyPEM(t *testing.T, key *rsa.PrivateKey) []byte {
 		t.Fatal("private key is nil")
 	}
 
+	return encodeRSAPrivateKeyPEM(key)
+}
+
+// encodeRSAPrivateKeyPEM encodes key as a PKCS#1 PEM block, the format of the configured IdP signing keys.
+func encodeRSAPrivateKeyPEM(key *rsa.PrivateKey) []byte {
 	return pem.EncodeToMemory(&pem.Block{
 		Type:  "RSA PRIVATE KEY",
 		Bytes: x509.MarshalPKCS1PrivateKey(key),

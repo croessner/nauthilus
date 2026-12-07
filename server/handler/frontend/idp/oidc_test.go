@@ -284,14 +284,11 @@ func authorizeValuesWithDuplicate(duplicateKey string) url.Values {
 	return values
 }
 
+// generateTestKey returns a fresh PEM-encoded RSA signing key.
 func generateTestKey() string {
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	pemData := pem.EncodeToMemory(&pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(key),
-	})
 
-	return string(pemData)
+	return string(encodeRSAPrivateKeyPEM(key))
 }
 
 const oidcTestJWTClaimSubject = "sub"
