@@ -124,6 +124,8 @@ Evidence:
 
 - [ ] Redis is not publicly reachable.
 - [ ] Redis authentication and TLS are configured where applicable.
+- [ ] HTTP and gRPC listeners use `min_tls_version: "TLS1.3"` wherever all clients support it. Only TLS 1.3 negotiates
+      the hybrid post-quantum key exchange (X25519MLKEM768) that Go enables by default.
 - [ ] Redis ACLs follow least privilege.
 - [ ] `runtime.servers.http.trusted_proxies` is explicitly configured (no broad trust).
 
@@ -136,6 +138,8 @@ Evidence:
 
 - [ ] No secrets in repository or plaintext deployment artifacts.
 - [ ] OIDC signing keys have a rotation process and owner.
+- [ ] New signing keys and certificates (OIDC, SAML, TLS) use RSA-3072 or larger, or ECDSA P-384, not P-256 or
+      Ed25519. Current US government guidance flags 256-bit elliptic curves and names these sizes as the base.
 - [ ] Client secrets have rotation and revocation procedures.
 
 Evidence:

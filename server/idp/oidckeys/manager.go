@@ -38,6 +38,10 @@ const (
 // a key does not exist, so token validation must not reject a token because of it.
 var ErrKeyStoreUnavailable = errors.New("OIDC key store unavailable")
 
+// GeneratedRSAKeyBits is the size of the RSA signing keys that rotation generates. 3072 bits is the base size that
+// current guidance names for signing roots; existing and configured keys keep their size.
+const GeneratedRSAKeyBits = 3072
+
 // KeyMetadata stores metadata about an OIDC signing key.
 type KeyMetadata struct {
 	ID        string    `json:"id"`
@@ -440,9 +444,9 @@ func loadKeysFromRedis[T any](
 
 // GenerateNewKey generates a new RSA key, stores it in Redis and sets it as active.
 func (m *Manager) GenerateNewKey(ctx context.Context) (string, error) {
-	level.Info(m.deps.Logger).Log("msg", "generating new OIDC RSA signing key")
+	level.Info(m.deps.Logger).Log("msg", "generating new OIDC RSA signing key", "bits", GeneratedRSAKeyBits)
 
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	key, err := rsa.GenerateKey(rand.Reader, GeneratedRSAKeyBits)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate RSA key: %w", err)
 	}

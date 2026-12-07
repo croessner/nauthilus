@@ -1676,6 +1676,11 @@ assertions with each client's configured public key.
 | RS256     | RSA     | Mandatory | Server-side token signing, default |
 | EdDSA     | Ed25519 | Optional  | Client assertion verification      |
 
+Automatic key rotation generates RSA keys of 3072 bits; `--gen-oidc-key` prints 4096-bit keys by default
+(`--key-bits`). Configured static keys keep their size. Use at least RSA-3072 for new static keys and prefer RS256
+over EdDSA, because current US government guidance on cryptography flags 256-bit elliptic curves, Ed25519 included,
+and names RSA-3072 or P-384 as the base size for signing roots.
+
 **Key interfaces:**
 
 ```go

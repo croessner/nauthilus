@@ -17,6 +17,7 @@ package oidckeys
 
 import (
 	"context"
+	"crypto/rsa"
 	"encoding/json"
 	"slices"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
+	"github.com/croessner/nauthilus/v4/server/idp/signing"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/redis/go-redis/v9"
 )
@@ -149,5 +151,25 @@ func TestRotationIntervalKeepsActiveKeyBeforeKeyMaxAge(t *testing.T) {
 				t.Fatalf("rotation interval = %s, want %s", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestGeneratedSigningKeysUseRSA3072 proves that rotation generates RSA keys of at least 3072 bits, the base size
+// current guidance names for signing roots.
+func TestGeneratedSigningKeysUseRSA3072(t *testing.T) {
+	manager := newKeyLifetimeTestManager(t, 0)
+
+	if _, err := manager.GenerateNewKey(t.Context()); err != nil {
+		t.Fatalf("generate key: %v", err)
+	}
+
+	signer, err := manager.GetActiveSigner(t.Context(), signing.AlgorithmRS256)
+	if err != nil {
+		t.Fatalf("active signer: %v", err)
+	}
+
+	publicKey, ok := signer.PublicKey().(*rsa.PublicKey)
+	if !ok || publicKey.N.BitLen() != GeneratedRSAKeyBits {
+		t.Fatalf("generated key = %T, want a %d-bit RSA key", signer.PublicKey(), GeneratedRSAKeyBits)
 	}
 }
