@@ -28,6 +28,10 @@ DEFAULT_SCOPES = "nauthilus:authenticate nauthilus:admin nauthilus:security"
 DEFAULT_TIMEOUT = 15.0
 
 ACCOUNT_RESOLUTION_MAPPING = "account_mapping"
+TENANT_OPTION = "--tenant"
+TENANT_HEADER = "X-Nauthilus-Tenant"
+WEBAUTHN_DEVICES_PATH = "/api/v1/mfa-backchannel/webauthn/devices"
+TENANT_FLUSH_HELP = "restrict the flush to one tenant (default: every tenant)"
 
 REPUTATION_KINDS = ("ip", "network", "asn", "dns_domain", "account", "service")
 REPUTATION_BANDS = ("blocked", "trusted", "neutral")
@@ -691,11 +695,22 @@ def parse_key_values(items: list[str] | None) -> dict[str, str]:
     return result
 
 
+def cache_flush_body(args: argparse.Namespace, user: str) -> dict[str, str]:
+    """Build the cache flush body of one user with the optional tenant restriction."""
+
+    body = {"user": user}
+    tenant = getattr(args, "tenant", None)
+    if tenant:
+        body["tenant"] = tenant
+
+    return body
+
+
 def cache_flush(client: NauthilusClient, args: argparse.Namespace) -> Any:
     """Flush cache state for one user."""
 
     path = "/api/v1/cache/flush/async" if args.async_mode else "/api/v1/cache/flush"
-    response = client.delete(path, {"user": args.user})
+    response = client.delete(path, cache_flush_body(args, args.user))
     if args.wait:
         return wait_for_result(client, extract_job_id(response), args)
 
@@ -720,7 +735,7 @@ def cache_flush_file_sync(client: NauthilusClient, args: argparse.Namespace, use
 
     for user in users:
         try:
-            response = client.delete("/api/v1/cache/flush", {"user": user})
+            response = client.delete("/api/v1/cache/flush", cache_flush_body(args, user))
             payload = response.parsed
             if args.summary_only:
                 summary = summarize_flush_payload(payload)
@@ -748,7 +763,7 @@ def cache_flush_file_async(client: NauthilusClient, args: argparse.Namespace, us
 
     for user in users:
         try:
-            response = client.delete("/api/v1/cache/flush/async", {"user": user})
+            response = client.delete("/api/v1/cache/flush/async", cache_flush_body(args, user))
             job_id = extract_job_id(response)
             jobs.append({"user": user, "jobId": job_id, "status": "QUEUED"})
             emit_live(args, f"queued user={user} job={job_id}")
@@ -883,6 +898,8 @@ def bruteforce_list(client: NauthilusClient, args: argparse.Namespace) -> Respon
         body["accounts"] = args.account
     if args.ip:
         body["ip_addresses"] = args.ip
+    if args.tenant:
+        body["tenant"] = args.tenant
 
     if args.via_mapping:
         if not args.account:
@@ -1075,11 +1092,18 @@ def read_password(args: argparse.Namespace) -> str:
     return args.password or ""
 
 
+def tenant_query(args: argparse.Namespace) -> dict[str, str] | None:
+    """Restrict a management request to the tenant named on the command line; no tenant means every tenant."""
+
+    tenant = getattr(args, "tenant", None)
+    return {"tenant": tenant} if tenant else None
+
+
 def oidc_sessions_list(client: NauthilusClient, args: argparse.Namespace) -> Response:
     """List OIDC sessions for a user identifier."""
 
     user_id = urllib.parse.quote(args.user_id, safe="")
-    return client.get(f"/api/v1/oidc/sessions/{user_id}")
+    return client.get(f"/api/v1/oidc/sessions/{user_id}", query=tenant_query(args))
 
 
 def oidc_sessions_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
@@ -1088,9 +1112,64 @@ def oidc_sessions_delete(client: NauthilusClient, args: argparse.Namespace) -> R
     user_id = urllib.parse.quote(args.user_id, safe="")
     if args.token:
         token = urllib.parse.quote(args.token, safe="")
-        return client.delete(f"/api/v1/oidc/sessions/{user_id}/{token}")
+        return client.delete(f"/api/v1/oidc/sessions/{user_id}/{token}", query=tenant_query(args))
 
-    return client.delete(f"/api/v1/oidc/sessions/{user_id}")
+    return client.delete(f"/api/v1/oidc/sessions/{user_id}", query=tenant_query(args))
+
+
+def webauthn_device_body(args: argparse.Namespace) -> dict[str, Any]:
+    """Build the identity and backend selection shared by WebAuthn device requests."""
+
+    return compact({"username": args.user, "backend": args.backend, "backend_name": args.backend_name})
+
+
+def tenant_headers(args: argparse.Namespace) -> dict[str, str]:
+    """Name the tenant of a management request in the default tenant header; no tenant means the server default."""
+
+    tenant = getattr(args, "tenant", None)
+    return {TENANT_HEADER: tenant} if tenant else {}
+
+
+def webauthn_devices_list(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """List the registered WebAuthn devices of one identity."""
+
+    return client.request("POST", WEBAUTHN_DEVICES_PATH + "/list", body=webauthn_device_body(args), headers=tenant_headers(args))
+
+
+def webauthn_devices_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Delete one WebAuthn device of an identity, or all of them."""
+
+    body = webauthn_device_body(args)
+    if args.all:
+        body["all"] = True
+    else:
+        body["device_id"] = args.device_id
+
+    return client.request("DELETE", WEBAUTHN_DEVICES_PATH, body=body, headers=tenant_headers(args))
+
+
+def add_mfa_commands(subcommands: Any) -> None:
+    """Register the MFA device administration commands."""
+
+    mfa = subcommands.add_parser("mfa", help="MFA device administration")
+    mfa_sub = mfa.add_subparsers(dest="mfa_command", required=True)
+    webauthn = mfa_sub.add_parser("webauthn", help="WebAuthn devices of one identity")
+    webauthn_sub = webauthn.add_subparsers(dest="webauthn_command", required=True)
+
+    devices_list = webauthn_sub.add_parser("list", help="list the registered devices of a user")
+    devices_delete = webauthn_sub.add_parser("delete", help="delete one device of a user, or all of them")
+    for parser in (devices_list, devices_delete):
+        parser.add_argument("user")
+        parser.add_argument("--backend", choices=("lua", "ldap"), help="MFA backend type (server default: lua)")
+        parser.add_argument("--backend-name", help="named backend instance (server default: the default backend)")
+        parser.add_argument(TENANT_OPTION, help=f"tenant of the identity, sent as {TENANT_HEADER} (server default: the listener tenant)")
+
+    selection = devices_delete.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--device-id", help="device id from 'mfa webauthn list'")
+    selection.add_argument("--all", action="store_true", help="delete every device of the user")
+
+    devices_list.set_defaults(func=webauthn_devices_list)
+    devices_delete.set_defaults(func=webauthn_devices_delete)
 
 
 def raw_request(client: NauthilusClient, args: argparse.Namespace) -> Response:
@@ -2033,12 +2112,14 @@ def build_parser() -> argparse.ArgumentParser:
     cache_flush_parser = cache_sub.add_parser("flush", help="flush one user")
     cache_flush_parser.add_argument("user")
     cache_flush_parser.add_argument("--async", dest="async_mode", action="store_true", help="enqueue async flush")
+    cache_flush_parser.add_argument(TENANT_OPTION, help=TENANT_FLUSH_HELP)
     add_wait_args(cache_flush_parser)
     cache_flush_parser.set_defaults(func=cache_flush)
 
     cache_file_parser = cache_sub.add_parser("flush-file", help="flush users listed in a file or stdin")
     cache_file_parser.add_argument("file", help="file path or '-' for stdin")
     cache_file_parser.add_argument("--async", dest="async_mode", action="store_true", help="enqueue async flushes")
+    cache_file_parser.add_argument(TENANT_OPTION, help=TENANT_FLUSH_HELP)
     cache_file_parser.add_argument("--continue-on-error", action="store_true", help="continue after per-user failures")
     cache_file_parser.add_argument("--summary-only", action="store_true", help="omit per-user removed key lists")
     cache_file_parser.add_argument("--live", action="store_true", help="print per-user progress to stderr")
@@ -2055,6 +2136,7 @@ def build_parser() -> argparse.ArgumentParser:
     brute_list = brute_sub.add_parser("list", help="list bans and blocked accounts")
     brute_list.add_argument("--account", action="append", help="account filter; repeatable")
     brute_list.add_argument("--ip", action="append", help="IP filter; repeatable")
+    brute_list.add_argument(TENANT_OPTION, help="show only the password-history addresses of one tenant")
     brute_list.add_argument("--limit", type=int, default=100, help="page size (default: 100); inspect page.has_more")
     brute_list.add_argument("--offset", type=int)
     brute_list.add_argument(
@@ -2088,11 +2170,15 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_sub = sessions.add_subparsers(dest="sessions_command", required=True)
     sessions_list = sessions_sub.add_parser("list", help="list sessions for a user")
     sessions_list.add_argument("user_id")
+    sessions_list.add_argument(TENANT_OPTION, help="list only the sessions of one tenant (default: every tenant)")
     sessions_list.set_defaults(func=oidc_sessions_list)
     sessions_delete = sessions_sub.add_parser("delete", help="delete sessions for a user")
     sessions_delete.add_argument("user_id")
     sessions_delete.add_argument("--token", help="delete only this access token/session key")
+    sessions_delete.add_argument(TENANT_OPTION, help="delete only in one tenant (default: every tenant)")
     sessions_delete.set_defaults(func=oidc_sessions_delete)
+
+    add_mfa_commands(subcommands)
 
     auth = subcommands.add_parser("auth", help="auth endpoint helpers")
     auth_sub = auth.add_subparsers(dest="auth_command", required=True)

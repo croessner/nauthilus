@@ -354,13 +354,8 @@ func (h *SAMLHandler) sloReplayTTL() time.Duration {
 }
 
 func (h *SAMLHandler) sloReplayRequestKey(issuer, requestID string) string {
-	redisPrefix := ""
-	if h != nil && h.deps != nil && h.deps.Cfg != nil {
-		redisPrefix = h.deps.Cfg.GetServer().GetRedis().GetPrefix()
-	}
-
 	replayScope := strings.TrimSpace(issuer) + "\x1f" + strings.TrimSpace(requestID)
 	sum := sha256.Sum256([]byte(replayScope))
 
-	return redisPrefix + "idp:saml:slo:replay:" + hex.EncodeToString(sum[:])
+	return h.redisPrefix() + "idp:saml:slo:replay:" + hex.EncodeToString(sum[:])
 }

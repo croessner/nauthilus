@@ -356,6 +356,9 @@ type AuthRequest struct {
 	// OIDCCID is the OIDC client ID.
 	OIDCCID string
 
+	// Tenant is the tenant that owns the request. Only transport adapters set it; empty means the default tenant.
+	Tenant string
+
 	// SAMLEntityID is the SAML Entity ID.
 	SAMLEntityID string
 
@@ -609,9 +612,6 @@ type IDPRequestContext struct {
 
 // AuthSecurity manages counters, managers and history related to brute-force and security.
 type AuthSecurity struct {
-	// Tolerate is the brute-force tolerance configuration.
-	Tolerate tolerate.Tolerate
-
 	// BruteForceName is the name of the brute-force protection profile.
 	BruteForceName string
 
@@ -734,7 +734,7 @@ func (a *AuthState) GetWebAuthnCredentials() (credentials []mfa.PersistentCreden
 	}
 
 	// No cookie (default login page), search all configured databases.
-	for _, backendType := range a.Cfg().GetServer().GetBackends() {
+	for _, backendType := range a.EffectiveBackends() {
 		if mgr := a.GetBackendManager(backendType.Get(), backendType.GetName()); mgr != nil {
 			credentials, err = mgr.GetWebAuthnCredentials(a)
 			if err != nil {
@@ -763,7 +763,7 @@ func (a *AuthState) SaveWebAuthnCredential(credential *mfa.PersistentCredential)
 
 	// Default to first LDAP backend if none specified (safest bet for registration).
 	// Skip backends that do not support this protocol.
-	for _, backendType := range a.Cfg().GetServer().GetBackends() {
+	for _, backendType := range a.EffectiveBackends() {
 		if mgr := a.GetBackendManager(backendType.Get(), backendType.GetName()); mgr != nil {
 			if err := mgr.SaveWebAuthnCredential(a, credential); err != nil {
 				if stderrors.Is(err, errors.ErrLDAPConfig) {
@@ -788,7 +788,7 @@ func (a *AuthState) DeleteWebAuthnCredential(credential *mfa.PersistentCredentia
 
 	// No cookie, search all backends to find where it is stored and delete it.
 	// GetWebAuthnCredentials already skips pools without protocol support (returns empty).
-	for _, backendType := range a.Cfg().GetServer().GetBackends() {
+	for _, backendType := range a.EffectiveBackends() {
 		if mgr := a.GetBackendManager(backendType.Get(), backendType.GetName()); mgr != nil {
 			credentials, _ := mgr.GetWebAuthnCredentials(a)
 			for _, cred := range credentials {
@@ -810,7 +810,7 @@ func (a *AuthState) UpdateWebAuthnCredential(oldCredential *mfa.PersistentCreden
 
 	// No cookie, search all backends to find where it is stored and update it.
 	// GetWebAuthnCredentials already skips pools without protocol support (returns empty).
-	for _, backendType := range a.Cfg().GetServer().GetBackends() {
+	for _, backendType := range a.EffectiveBackends() {
 		if mgr := a.GetBackendManager(backendType.Get(), backendType.GetName()); mgr != nil {
 			credentials, _ := mgr.GetWebAuthnCredentials(a)
 			for _, cred := range credentials {
@@ -1175,6 +1175,7 @@ func (a *AuthState) requestFields() []authStateField {
 		{"UserAgent", a.Request.UserAgent},
 		{"Service", a.Request.Service},
 		{"OIDCCID", a.Request.OIDCCID},
+		{"Tenant", a.Request.Tenant},
 		{"SAMLEntityID", a.Request.SAMLEntityID},
 		{"XSSL", a.Request.XSSL},
 		{"XSSLSessionID", a.Request.XSSLSessionID},
@@ -2248,7 +2249,7 @@ func (a *AuthState) syncUserAccountMapping(account string) {
 // currentUserAccountMapping reads the current user-to-account mapping with a bounded deadline.
 func (a *AuthState) currentUserAccountMapping() (string, bool) {
 	dReadCtx, cancelRead := util.GetCtxWithDeadlineRedisRead(a.Ctx(), a.Cfg())
-	current, err := backend.LookupUserAccountFromRedis(dReadCtx, a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID)
+	current, err := backend.LookupUserAccountFromRedis(dReadCtx, a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope())
 
 	cancelRead()
 
@@ -2270,7 +2271,7 @@ func (a *AuthState) setUserAccountMapping(account string) {
 	defer stats.GetMetrics().GetRedisWriteCounter().Inc()
 
 	dWriteCtx, cancelWrite := util.GetCtxWithDeadlineRedisWrite(context.TODO(), a.Cfg())
-	werr := backend.SetUserAccountMapping(dWriteCtx, a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID, account)
+	werr := backend.SetUserAccountMapping(dWriteCtx, a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope(), account)
 
 	cancelWrite()
 
@@ -2313,7 +2314,7 @@ func (a *AuthState) SetStatusCodes(service string) {
 // It returns true if the account name is found, otherwise false.
 // An error is returned if there are issues during the Redis lookup.
 func (a *AuthState) userExists() (bool, error) {
-	accountName, err := backend.LookupUserAccountFromRedis(a.Ctx(), a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID)
+	accountName, err := backend.LookupUserAccountFromRedis(a.Ctx(), a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope())
 	if err != nil {
 		return false, err
 	}
@@ -2331,7 +2332,7 @@ func (a *AuthState) refreshUserAccount() (accountName string) {
 
 	// Use request/service context with bounded deadline to avoid leaks and reuse caller context
 	dCtx, cancel := util.GetCtxWithDeadlineRedisRead(a.Ctx(), a.Cfg())
-	accountName = backend.GetUserAccountFromCache(dCtx, a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID, a.Runtime.GUID)
+	accountName = backend.GetUserAccountFromCache(dCtx, a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope(), a.Runtime.GUID)
 
 	cancel()
 
@@ -2361,6 +2362,7 @@ func (a *AuthState) traceSetupDetails(tsp trace.Span) {
 		attribute.String(definitions.LogKeyGUID, a.Runtime.GUID),
 		attribute.String(definitions.LogKeyMode, mode),
 		attribute.String(definitions.LogKeyProtocol, a.Request.Protocol.String()),
+		attribute.String(definitions.LogKeyTenant, a.TenantName()),
 		attribute.String(definitions.LogKeyOIDCCID, a.Request.OIDCCID),
 		attribute.String(definitions.LogKeySAMLEntityID, a.Request.SAMLEntityID),
 		attribute.String(definitions.LogKeyClientIP, a.Request.ClientIP),
@@ -2402,6 +2404,7 @@ func (a *AuthState) fillCommonIdentityFields(cr *lualib.CommonRequest) {
 	cr.DisplayName = a.GetDisplayName()
 	cr.Service = a.Request.Service
 	cr.OIDCCID = a.Request.OIDCCID
+	cr.Tenant = a.TenantName()
 	cr.SAMLEntityID = a.Request.SAMLEntityID
 	cr.Protocol = a.Request.Protocol.Get()
 	cr.Method = a.Request.Method
@@ -2518,14 +2521,13 @@ func (a *AuthState) IsBackendHealthCheckRequest() bool {
 	return false
 }
 
-// findOIDCClient looks up an OIDC client by its ID from the loaded configuration.
+// findOIDCClient looks up an OIDC client by its ID among the clients of the request tenant.
 func (a *AuthState) findOIDCClient(clientID string) *config.OIDCClient {
-	cfg := a.Cfg()
-	if cfg == nil || cfg.GetIDP() == nil {
+	if a.Cfg() == nil {
 		return nil
 	}
 
-	clients := cfg.GetIDP().OIDC.Clients
+	clients := a.tenant().IDP().OIDC.Clients
 
 	for i := range clients {
 		if clients[i].ClientID == clientID {
@@ -2838,12 +2840,7 @@ func (a *AuthState) PrepareNetcalc(rules []config.BruteForceRule) {
 }
 
 func (a *AuthState) createBucketManager(ctx context.Context) bruteforce.BucketManager {
-	return bruteforce.NewBucketManagerWithDeps(ctx, a.Runtime.GUID, a.Request.ClientIP, bruteforce.BucketManagerDeps{
-		Cfg:      a.deps.Cfg,
-		Logger:   a.deps.Logger,
-		Redis:    a.deps.Redis,
-		Tolerate: a.deps.Tolerate,
-	}).WithProtocol(a.Request.Protocol.Get()).WithOIDCCID(a.Request.OIDCCID).WithUsername(a.Request.Username).WithPassword(a.Request.Password).WithAccountName(a.Runtime.AccountField)
+	return bruteforce.NewBucketManagerWithDeps(ctx, a.Runtime.GUID, a.Request.ClientIP, a.BucketManagerDeps()).WithProtocol(a.Request.Protocol.Get()).WithOIDCCID(a.Request.OIDCCID).WithUsername(a.Request.Username).WithPassword(a.Request.Password).WithAccountName(a.Runtime.AccountField)
 }
 
 // GetAccountField returns the value of the AccountField field in the AuthState struct.
@@ -2905,9 +2902,7 @@ func (a *AuthState) buildBackendExecutionPlan() backendExecutionPlan {
 		positions: make(map[definitions.Backend]int),
 	}
 
-	cfg := a.Cfg()
-
-	for index, backendType := range cfg.GetServer().GetBackends() {
+	for index, backendType := range a.EffectiveBackends() {
 		before := len(plan.passDBs)
 
 		a.appendConfiguredBackend(&plan, backendType)
@@ -2950,7 +2945,7 @@ func (a *AuthState) buildAuthnTypedBackendExecutionPlan(providerID string) (back
 
 	plan := backendExecutionPlan{positions: make(map[definitions.Backend]int)}
 
-	for index, configured := range a.Cfg().GetServer().GetBackends() {
+	for index, configured := range a.EffectiveBackends() {
 		if configured == nil || (configured.Get() != backendType && configured.Get() != definitions.BackendCache) {
 			continue
 		}
@@ -3195,12 +3190,7 @@ func (a *AuthState) processUserFound(passDBResult *PassDBResult) (accountName st
 		}
 
 		if !passDBResult.Authenticated {
-			bm = bruteforce.NewBucketManagerWithDeps(a.Ctx(), a.Runtime.GUID, a.Request.ClientIP, bruteforce.BucketManagerDeps{
-				Cfg:      a.Cfg(),
-				Logger:   a.Logger(),
-				Redis:    a.Redis(),
-				Tolerate: a.deps.Tolerate,
-			}).
+			bm = bruteforce.NewBucketManagerWithDeps(a.Ctx(), a.Runtime.GUID, a.Request.ClientIP, a.BucketManagerDeps()).
 				WithUsername(a.Request.Username).
 				WithPassword(a.Request.Password).
 				WithAccountName(accountName)
@@ -3289,7 +3279,8 @@ func (a *AuthState) GetCacheNameFor(usedBackend definitions.CacheNameBackend) (c
 	if usedBackend == definitions.CachePlugin && a.pluginPositiveCache != nil {
 		return backend.PluginPasswordCacheName(a.pluginPositiveCache.BackendName), nil
 	}
-	cacheNames := backend.GetCacheNames(a.Cfg(), a.Channel(), a.Request.Protocol.Get(), usedBackend)
+
+	cacheNames := backend.GetCacheNames(a.Cfg(), a.Channel(), a.Request.Protocol.Get(), usedBackend, a.EffectiveBackends())
 	if len(cacheNames) != 1 {
 		level.Error(a.Logger()).Log(
 			definitions.LogKeyGUID, a.Runtime.GUID,
@@ -3471,7 +3462,7 @@ func (a *AuthState) listUserAccounts() (accountList AccountList, errSeen bool) {
 func (a *AuthState) accountListBackends() []*AccountListMap {
 	accounts := make([]*AccountListMap, 0)
 
-	for _, backendType := range a.cfg().GetServer().GetBackends() {
+	for _, backendType := range a.EffectiveBackends() {
 		if accountDB := a.accountListBackend(backendType); accountDB != nil {
 			accounts = append(accounts, accountDB)
 		}
@@ -3643,7 +3634,7 @@ func (a *AuthState) updateUserAccountInRedis() (accountName string, err error) {
 
 	// Service-scoped read to avoid inheriting a canceled request context
 	dReadCtx, cancelRead := util.GetCtxWithDeadlineRedisRead(context.TODO(), a.Cfg())
-	accountName = backend.GetUserAccountFromCache(dReadCtx, a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID, a.Runtime.GUID)
+	accountName = backend.GetUserAccountFromCache(dReadCtx, a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope(), a.Runtime.GUID)
 
 	cancelRead()
 
@@ -3670,7 +3661,7 @@ func (a *AuthState) updateUserAccountInRedis() (accountName string, err error) {
 
 		// Service-scoped write for robust cache update
 		dWriteCtx, cancelWrite := util.GetCtxWithDeadlineRedisWrite(context.TODO(), a.Cfg())
-		err = backend.SetUserAccountMapping(dWriteCtx, a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID, accountName)
+		err = backend.SetUserAccountMapping(dWriteCtx, a.Cfg(), a.deps.Redis, a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope(), accountName)
 
 		cancelWrite()
 	}
@@ -3873,6 +3864,7 @@ func NewAuthStateFromContextWithDeps(ctx *gin.Context, deps AuthDeps) State {
 		Request: AuthRequest{
 			HTTPClientContext: httpCtx,
 			HTTPClientRequest: httpRequest,
+			Tenant:            hostBoundTenant(httpRequest),
 		},
 		Runtime: AuthRuntime{
 			StartTime: time.Now(),
@@ -4170,6 +4162,7 @@ func (a *AuthState) ApplyContextData(x AuthContext) {
 		{x.SSLFingerprint, &a.Request.SSLFingerprint},
 		{x.OIDCCID, &a.Request.OIDCCID},
 		{x.SAMLEntityID, &a.Request.SAMLEntityID},
+		{x.Tenant, &a.Request.Tenant},
 	}
 
 	// Apply all string field mappings

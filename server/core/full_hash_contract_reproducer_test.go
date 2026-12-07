@@ -22,13 +22,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/policy"
+	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/util"
 
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 )
 
 type fullHashContractNamedMap map[string]any
@@ -324,7 +328,7 @@ func TestPositivePasswordCacheReadsAndWritesOnlyFullHash(t *testing.T) {
 			readAuth.Request.Username = auth.Request.Username
 			readAuth.Request.Password = auth.Request.Password
 			cacheName := fmt.Sprintf("contract-%d", index)
-			key := readAuth.positivePasswordCacheKey(cacheName, readAuth.Request.Username)
+			key := readAuth.PositivePasswordCacheKey(cacheName, readAuth.Request.Username)
 			mock.ExpectHGetAll(key).SetVal(map[string]string{
 				"backend":  fmt.Sprint(int(definitions.BackendLDAP)),
 				"password": testCase.stored,
@@ -355,6 +359,37 @@ func TestPositivePasswordCacheRejectsMalformedStoredPasswordHash(t *testing.T) {
 	for _, value := range malformed {
 		if positivePasswordCacheHashMatches(value, fullHash) {
 			t.Fatalf("malformed positive password-cache hash %q was accepted", value)
+		}
+	}
+}
+
+// TestPositivePasswordCacheMissesForAnotherTenant stores a verdict for alice of the default tenant and reads it back:
+// the default tenant hits, while the same account of tenant acme misses.
+func TestPositivePasswordCacheMissesForAnotherTenant(t *testing.T) {
+	cfg := newCurrentBehaviorConfig(t).
+		WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
+	auth, _ := newRequestOwnedContractAuth(t, cfg, "alice", "credential", "tenant-cache")
+	storage := miniredis.RunT(t)
+	db := redis.NewClient(&redis.Options{Addr: storage.Addr()})
+
+	t.Cleanup(func() { _ = db.Close() })
+
+	auth.deps.Redis = rediscli.NewTestClient(db)
+
+	const cacheName = "tenant-cache"
+
+	storage.HSet(auth.PositivePasswordCacheKey(cacheName, "alice"),
+		"backend", fmt.Sprint(int(definitions.BackendLDAP)), "password", preparedCredentialDigest(auth))
+
+	for _, tc := range []struct {
+		tenant    string
+		wantFound bool
+	}{{tenant: "", wantFound: true}, {tenant: "acme"}} {
+		auth.Request.Tenant = tc.tenant
+
+		_, found, _, err := auth.readPositivePasswordCache(monittrace.New("test/tenant-cache"), cacheName, "alice")
+		if err != nil || found != tc.wantFound {
+			t.Fatalf("tenant %q: readPositivePasswordCache() found = %t, %v; want %t", tc.tenant, found, err, tc.wantFound)
 		}
 	}
 }

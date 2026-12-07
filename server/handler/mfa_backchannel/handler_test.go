@@ -156,7 +156,7 @@ func TestBuildAuthStateUsesApplicationAdmissionAndExactBackendBinding(t *testing
 		t.Fatalf("newMFABackendSelection() error = %v", err)
 	}
 
-	authState, err := handler.buildAuthState(ctx, selection, "alice", "external-session-42")
+	authState, err := handler.buildAuthState(ctx, selection, "", "alice", "external-session-42")
 	if err != nil {
 		t.Fatalf("buildAuthState() error = %v", err)
 	}
@@ -177,7 +177,7 @@ func TestBuildAuthStateRejectsBackendMismatchBeforeMutation(t *testing.T) {
 		t.Fatalf("newMFABackendSelection() error = %v", err)
 	}
 
-	if _, err = handler.buildAuthState(ctx, selection, "alice", "external-session-42"); err == nil {
+	if _, err = handler.buildAuthState(ctx, selection, "", "alice", "external-session-42"); err == nil {
 		t.Fatal("buildAuthState() accepted a mismatched application backend")
 	}
 
@@ -304,4 +304,108 @@ type mfaBackchannelTokenValidator struct {
 // ValidateToken returns static claims for MFA backchannel route tests.
 func (v *mfaBackchannelTokenValidator) ValidateToken(context.Context, string) (jwt.MapClaims, error) {
 	return v.claims, nil
+}
+
+// TestWebAuthnCredentialEndpointsRejectMalformedCredentialJSONOnce is the reproducer for a malformed credential: it is
+// refused with one 400 response before any backend access, never followed by a second success body.
+func TestWebAuthnCredentialEndpointsRejectMalformedCredentialJSONOnce(t *testing.T) {
+	handler := New(&handlerdeps.Deps{})
+
+	for name, serve := range map[string]gin.HandlerFunc{
+		"save":   handler.SaveWebAuthnCredential,
+		"delete": handler.DeleteWebAuthnCredential,
+	} {
+		t.Run(name, func(t *testing.T) {
+			recorder := performRequest(t, serve, http.MethodPost, "/webauthn/credential", `{"username":"user","credential":"not-json"}`)
+			if recorder.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400: %s", recorder.Code, recorder.Body.String())
+			}
+
+			assertResponseField(t, recorder, mfaBackchannelResponseKeyError, mfaBackchannelCredentialJSONRequired)
+		})
+	}
+}
+
+// TestWebAuthnDeviceRoutesRequireTheirScopes keeps listing behind the read scope and deletion behind the write scope.
+func TestWebAuthnDeviceRoutesRequireTheirScopes(t *testing.T) {
+	cases := []struct {
+		scope   string
+		method  string
+		path    string
+		allowed bool
+	}{
+		{scope: definitions.ScopeWebAuthnRead, method: http.MethodPost, path: "/api/v1/mfa-backchannel/webauthn/devices/list", allowed: true},
+		{scope: definitions.ScopeWebAuthnRead, method: http.MethodDelete, path: "/api/v1/mfa-backchannel/webauthn/devices"},
+		{scope: definitions.ScopeWebAuthnWrite, method: http.MethodDelete, path: "/api/v1/mfa-backchannel/webauthn/devices", allowed: true},
+		{scope: definitions.ScopeWebAuthnWrite, method: http.MethodPost, path: "/api/v1/mfa-backchannel/webauthn/devices/list"},
+		{scope: definitions.ScopeAdmin, method: http.MethodDelete, path: "/api/v1/mfa-backchannel/webauthn/devices", allowed: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.scope+" "+tc.method, func(t *testing.T) {
+			request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
+			request.Header.Set("Authorization", "Bearer scoped-token")
+			request.Header.Set("Content-Type", "application/json")
+
+			response := httptest.NewRecorder()
+			newMFABackchannelScopeRouter(tc.scope).ServeHTTP(response, request)
+
+			// An allowed caller reaches request validation, which refuses the empty body with 400.
+			if allowed := response.Code != http.StatusForbidden; allowed != tc.allowed {
+				t.Fatalf("status = %d, want allowed %t", response.Code, tc.allowed)
+			}
+		})
+	}
+}
+
+// TestMFABackchannelAdmitsTheIdentityOfTheRequestTenant is the reproducer for the default-tenant admission: the
+// management caller names tenant acme in the tenant header, so the identity must be looked up in acme, and an unknown
+// tenant must be refused before any lookup.
+func TestMFABackchannelAdmitsTheIdentityOfTheRequestTenant(t *testing.T) {
+	cases := []struct {
+		name       string
+		tenant     string
+		wantStatus int
+		wantTenant string
+	}{
+		{name: "named tenant", tenant: "acme", wantTenant: "acme"},
+		{name: "no tenant header", wantTenant: config.DefaultTenantName},
+		{name: "unknown tenant", tenant: "ghost", wantStatus: http.StatusBadRequest},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			application := &recordingMFABackchannelApplication{outcome: &core.AuthOutcome{
+				Decision: core.AuthDecisionOK, Account: "alice", Protocol: definitions.ProtoIDP,
+				Backend: definitions.BackendLDAP, BackendName: definitions.DefaultBackendName,
+			}}
+			handler := newRecordingMFABackchannelHandler(application)
+			cfg := handler.deps.Cfg.(*config.FileSettings)
+			cfg.Server.DefaultHTTPRequestHeader.Tenant = "X-Nauthilus-Tenant"
+			cfg.WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}))
+
+			ctx := newMFABackchannelApplicationContext(t)
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/mfa-backchannel/webauthn/devices/list", strings.NewReader(`{"username":"alice"}`))
+			ctx.Request.Header.Set("Content-Type", "application/json")
+			ctx.Request.Header.Set("X-Nauthilus-Tenant", tc.tenant)
+
+			handler.ListWebAuthnDevices(ctx)
+
+			if tc.wantStatus != 0 {
+				if ctx.Writer.Status() != tc.wantStatus || len(application.lookupInputs) != 0 {
+					t.Fatalf("status = %d after %d lookups, want %d before any lookup", ctx.Writer.Status(), len(application.lookupInputs), tc.wantStatus)
+				}
+
+				return
+			}
+
+			if len(application.lookupInputs) != 1 || application.lookupInputs[0].Context.Tenant != tc.wantTenant {
+				t.Fatalf("lookups = %#v, want one lookup in tenant %q", application.lookupInputs, tc.wantTenant)
+			}
+
+			if _, leaked := application.lookupInputs[0].Context.RequestMetadata["x-nauthilus-tenant"]; leaked {
+				t.Fatal("the caller's tenant header crossed into request metadata")
+			}
+		})
+	}
 }

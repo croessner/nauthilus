@@ -75,11 +75,13 @@ type RequestSnapshot struct {
 	LocalPort         string
 	OIDCCID           string
 	SAMLEntityID      string
-	AuthLoginAttempt  uint
-	TLS               TLSInfo
-	Diagnostics       RequestDiagnostics
-	Runtime           RuntimeFlags
-	HealthCheck       bool
+	// Tenant names the tenant that owns the request; "default" for single-tenant deployments.
+	Tenant           string
+	AuthLoginAttempt uint
+	TLS              TLSInfo
+	Diagnostics      RequestDiagnostics
+	Runtime          RuntimeFlags
+	HealthCheck      bool
 }
 
 // TLSLegacyInfo preserves safe legacy ssl_* request metadata without exposing server internals.

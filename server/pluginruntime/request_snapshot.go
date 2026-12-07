@@ -111,6 +111,7 @@ func NewRequestSnapshotFromAuthState(auth *core.AuthState, options ...SnapshotOp
 		LocalPort:         auth.Request.XPort,
 		OIDCCID:           auth.Request.OIDCCID,
 		SAMLEntityID:      auth.Request.SAMLEntityID,
+		Tenant:            auth.TenantName(),
 		AuthLoginAttempt:  auth.Request.AuthLoginAttempt,
 		IDP:               idPInfoFromAuthState(auth),
 		TLS:               tlsInfoFromAuthState(auth),

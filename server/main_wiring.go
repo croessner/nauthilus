@@ -78,13 +78,63 @@ type configDeps struct {
 
 type policyHTTPTransportBaseline struct {
 	trustedProxies []string
-	cipherSuites   []string
-	cert           string
-	key            string
-	caFile         string
-	minTLSVersion  string
-	enabled        bool
-	skipVerify     bool
+	listeners      []policyHTTPListenerBaseline
+}
+
+// policyHTTPListenerBaseline is the frozen TLS setting of one HTTP listener that serves the auth role.
+type policyHTTPListenerBaseline struct {
+	cipherSuites  []string
+	name          string
+	cert          string
+	key           string
+	caFile        string
+	minTLSVersion string
+	enabled       bool
+	skipVerify    bool
+}
+
+// equal reports whether two listener baselines match.
+func (b policyHTTPListenerBaseline) equal(candidate policyHTTPListenerBaseline) bool {
+	return b.name == candidate.name && b.cert == candidate.cert && b.key == candidate.key &&
+		b.caFile == candidate.caFile && b.minTLSVersion == candidate.minTLSVersion &&
+		b.enabled == candidate.enabled && b.skipVerify == candidate.skipVerify &&
+		slices.Equal(b.cipherSuites, candidate.cipherSuites)
+}
+
+// protected reports whether every auth listener terminates TLS; Policy routes are served on auth listeners only.
+func (b policyHTTPTransportBaseline) protected() bool {
+	if len(b.trustedProxies) > 0 {
+		return true
+	}
+
+	return len(b.listeners) > 0 && !slices.ContainsFunc(b.listeners, func(listener policyHTTPListenerBaseline) bool {
+		return !listener.enabled
+	})
+}
+
+// capturePolicyHTTPListeners detaches the TLS settings of every listener that serves the auth role.
+func capturePolicyHTTPListeners(server *config.ServerSection) []policyHTTPListenerBaseline {
+	result := make([]policyHTTPListenerBaseline, 0)
+
+	for _, listener := range server.GetHTTPListeners() {
+		if !listener.HasRole(config.HTTPListenerRoleAuth) {
+			continue
+		}
+
+		tls := listener.TLS()
+		result = append(result, policyHTTPListenerBaseline{
+			name:          listener.Name(),
+			cipherSuites:  append([]string(nil), tls.GetCipherSuites()...),
+			cert:          tls.GetCert(),
+			key:           tls.GetKey(),
+			caFile:        tls.GetCAFile(),
+			minTLSVersion: tls.GetMinTLSVersion(),
+			enabled:       tls.IsEnabled(),
+			skipVerify:    tls.GetSkipVerify(),
+		})
+	}
+
+	return result
 }
 
 type policyGRPCTransportBaseline struct {
@@ -374,20 +424,13 @@ func capturePolicyTransportBaseline(candidate config.File) (policyTransportBasel
 	}
 
 	server := candidate.GetServer()
-	httpTLS := server.GetTLS()
 	grpcServer := grpcProvider.GetRuntimeGRPCAuthServer()
 	grpcTLS := grpcServer.GetTLS()
 
 	return policyTransportBaseline{
 		http: policyHTTPTransportBaseline{
 			trustedProxies: append([]string(nil), server.GetTrustedProxies()...),
-			cipherSuites:   append([]string(nil), httpTLS.GetCipherSuites()...),
-			cert:           httpTLS.GetCert(),
-			key:            httpTLS.GetKey(),
-			caFile:         httpTLS.GetCAFile(),
-			minTLSVersion:  httpTLS.GetMinTLSVersion(),
-			enabled:        httpTLS.IsEnabled(),
-			skipVerify:     httpTLS.GetSkipVerify(),
+			listeners:      capturePolicyHTTPListeners(server),
 		},
 		grpc: policyGRPCTransportBaseline{
 			address:           grpcServer.GetAddress(),
@@ -404,14 +447,8 @@ func capturePolicyTransportBaseline(candidate config.File) (policyTransportBasel
 
 // equal reports whether a candidate still matches every boot-instantiated transport setting.
 func (b policyTransportBaseline) equal(candidate policyTransportBaseline) bool {
-	return b.http.cert == candidate.http.cert &&
-		b.http.key == candidate.http.key &&
-		b.http.caFile == candidate.http.caFile &&
-		b.http.minTLSVersion == candidate.http.minTLSVersion &&
-		b.http.enabled == candidate.http.enabled &&
-		b.http.skipVerify == candidate.http.skipVerify &&
+	return slices.EqualFunc(b.http.listeners, candidate.http.listeners, policyHTTPListenerBaseline.equal) &&
 		slices.Equal(b.http.trustedProxies, candidate.http.trustedProxies) &&
-		slices.Equal(b.http.cipherSuites, candidate.http.cipherSuites) &&
 		b.grpc == candidate.grpc
 }
 
@@ -421,7 +458,7 @@ func (b policyTransportBaseline) capabilities(
 ) (callerauth.TransportCapabilities, error) {
 	httpEnabled := policyConfig.API.Enabled && policyConfig.API.HTTP.Enabled
 	grpcEnabled := policyConfig.API.Enabled && policyConfig.API.GRPC.Enabled
-	httpProtected := b.http.enabled || len(b.http.trustedProxies) > 0
+	httpProtected := b.http.protected()
 	grpcProtected := b.grpc.listenerEnabled && b.grpc.tlsEnabled
 
 	if err := validatePolicyHTTPTransport(httpEnabled, httpProtected); err != nil {

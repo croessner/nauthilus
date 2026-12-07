@@ -38,6 +38,11 @@ tags:
   - name: OIDCSessions
     x-displayName: /api/v1/oidc/sessions
     description: Backchannel OIDC session administration endpoints.
+  - name: WebAuthnDevices
+    x-displayName: /api/v1/mfa-backchannel/webauthn/devices
+    description: >-
+      Backchannel WebAuthn device administration for one identity in its MFA backend. The identity travels in the JSON
+      body, never in the URL.
   - name: Policy
     x-displayName: /api/v1/policy/decisions
     description: Unary Policy decision evaluation endpoint.
@@ -1035,6 +1040,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/SessionTenant"
       responses:
         "200":
           description: Active sessions without raw token material.
@@ -1064,6 +1070,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/SessionTenant"
       responses:
         "204":
           description: All sessions were deleted.
@@ -1095,6 +1102,7 @@ paths:
           required: true
           schema:
             type: string
+        - $ref: "#/components/parameters/SessionTenant"
       responses:
         "204":
           description: Session was deleted.
@@ -1106,6 +1114,84 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/Error"
+  /api/v1/mfa-backchannel/webauthn/devices/list:
+    post:
+      tags:
+        - WebAuthnDevices
+      operationId: listWebAuthnDevices
+      summary: List the registered WebAuthn devices of one identity.
+      description: >-
+        Requires nauthilus:webauthn_read or nauthilus:admin. The response describes each device without key material.
+        The device id is the unpadded base64url encoding of the WebAuthn credential ID.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebAuthnDeviceRequest"
+      responses:
+        "200":
+          description: Registered devices of the identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebAuthnDeviceList"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/Error"
+  /api/v1/mfa-backchannel/webauthn/devices:
+    delete:
+      tags:
+        - WebAuthnDevices
+      operationId: deleteWebAuthnDevices
+      summary: Delete one registered WebAuthn device of an identity, or all of them.
+      description: >-
+        Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true,
+        so a missing device id never deletes every device.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebAuthnDeviceRequest"
+      responses:
+        "200":
+          description: The selected devices were deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebAuthnDeviceDeletion"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The identity has no device with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: >-
+            The identity or its backend could not be admitted, the backend failed, or the cached WebAuthn user could
+            not be invalidated. After devices were removed, deleted counts them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebAuthnDeviceDeletionFailure"
   /api/v1/support/authentication-attempts/search:
     post:
       tags:
@@ -1445,6 +1531,15 @@ components:
         nauthilus:admin is accepted on the security and MFA routes as well; neither opens the authentication
         endpoints or the support routes.
   parameters:
+    SessionTenant:
+      name: tenant
+      in: query
+      required: false
+      schema:
+        type: string
+      description: >-
+        Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of
+        that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
     AuthMode:
       name: mode
       in: query
@@ -4285,6 +4380,12 @@ components:
             `none` checks `accounts` literally. `account_mapping` also checks the accounts stored for each login
             name and reports per-name `resolutions`; it requires 1 to 100 distinct `accounts` and does not link
             accounts to `ip_addresses`.
+        tenant:
+          type: string
+          description: >-
+            Optional tenant name (`default` for the implicit default tenant). Restricts the password-history
+            addresses of the listed accounts to that tenant; accounts without history in it keep an empty list.
+            Ban entries stay global. An unknown tenant is rejected with 400. Omitted, every tenant is shown.
     BruteForceFlushPayload:
       type: object
       properties:
@@ -4339,6 +4440,9 @@ components:
       properties:
         user:
           type: string
+        tenant:
+          type: string
+          description: Tenant the flush was restricted to; absent when it covered every tenant.
         removed_keys:
           type: array
           items:
@@ -4353,6 +4457,13 @@ components:
       properties:
         user:
           type: string
+        tenant:
+          type: string
+          description: >-
+            Optional tenant name (`default` for the implicit default tenant). Restricts the flush to that tenant's
+            account mappings, positive-cache entries, account brute-force state and OIDC tokens. Network buckets
+            and bans of the history addresses stay global and are flushed as before. An unknown tenant is rejected
+            with 400. Omitted, every tenant is flushed.
     CacheFlushResult:
       allOf:
         - $ref: "#/components/schemas/ResultEnvelope"
@@ -4396,6 +4507,7 @@ components:
       type: object
       required:
         - id
+        - tenant
         - client_id
         - user_id
         - auth_time
@@ -4403,6 +4515,9 @@ components:
         id:
           type: string
           description: Stable non-secret session identifier derived from the stored token.
+        tenant:
+          type: string
+          description: Tenant whose identity state holds the session (`default` for the implicit default tenant).
         client_id:
           type: string
         user_id:
@@ -4424,6 +4539,103 @@ components:
           format: date-time
         mfa_completed:
           type: boolean
+    WebAuthnDeviceRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+      properties:
+        username:
+          type: string
+          minLength: 1
+        backend:
+          type: string
+          description: MFA backend type, `lua` or `ldap` (case-insensitive); defaults to lua. Others answer 500.
+        backend_name:
+          type: string
+          description: Named backend instance; defaults to the default backend.
+        external_session_id:
+          type: string
+        device_id:
+          type: string
+          description: >-
+            Deletion only. Unpadded base64url credential ID of the device to delete. Listing refuses it with 400.
+        all:
+          type: boolean
+          description: Deletion only. Delete every device of the identity. Listing refuses it with 400.
+    WebAuthnDeviceList:
+      type: object
+      required:
+        - username
+        - devices
+      properties:
+        username:
+          type: string
+        devices:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebAuthnDevice"
+    WebAuthnDevice:
+      type: object
+      required:
+        - id
+        - sign_count
+        - backup_eligible
+        - backup_state
+        - clone_warning
+      properties:
+        id:
+          type: string
+          description: Unpadded base64url encoding of the WebAuthn credential ID.
+        name:
+          type: string
+        last_used:
+          type: string
+          format: date-time
+          description: Absent for a device that was never used to log in.
+        aaguid:
+          type: string
+          description: Authenticator model in UUID notation; absent when the authenticator did not attest it.
+        attestation_type:
+          type: string
+        transports:
+          type: array
+          items:
+            type: string
+        sign_count:
+          type: integer
+          format: int64
+          minimum: 0
+        backup_eligible:
+          type: boolean
+        backup_state:
+          type: boolean
+        clone_warning:
+          type: boolean
+    WebAuthnDeviceDeletion:
+      type: object
+      required:
+        - status
+        - deleted
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        deleted:
+          type: integer
+          minimum: 0
+    WebAuthnDeviceDeletionFailure:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+        deleted:
+          type: integer
+          minimum: 0
+          description: >-
+            Devices removed before the failure; absent when the identity or its backend could not be admitted.
     PageInfo:
       type: object
       required:

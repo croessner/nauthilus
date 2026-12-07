@@ -85,17 +85,20 @@ type SupportedManagementClient interface {
 	ListOIDCSessions(
 		context.Context,
 		string,
+		*management.ListOIDCSessionsParams,
 		...management.RequestEditorFn,
 	) (*management.ListOIDCSessionsResponse, error)
 	DeleteOIDCSessions(
 		context.Context,
 		string,
+		*management.DeleteOIDCSessionsParams,
 		...management.RequestEditorFn,
 	) (*management.DeleteOIDCSessionsResponse, error)
 	DeleteOIDCSession(
 		context.Context,
 		string,
 		string,
+		*management.DeleteOIDCSessionParams,
 		...management.RequestEditorFn,
 	) (*management.DeleteOIDCSessionResponse, error)
 	LookupReputation(context.Context, management.LookupReputationJSONRequestBody, ...management.RequestEditorFn) (*management.LookupReputationResponse, error)
@@ -321,10 +324,11 @@ func (client *ManagementClient) GetAsyncJobStatus(
 }
 
 // ListOIDCSessions lists OIDC sessions for one user through the generated
-// management contract.
+// management contract. Optional params restrict the listing to one tenant.
 func (client *ManagementClient) ListOIDCSessions(
 	ctx context.Context,
 	userID string,
+	params *management.ListOIDCSessionsParams,
 	requestEditors ...management.RequestEditorFn,
 ) (*management.ListOIDCSessionsResponse, error) {
 	generated, err := client.generatedClient()
@@ -332,14 +336,15 @@ func (client *ManagementClient) ListOIDCSessions(
 		return nil, err
 	}
 
-	return generated.ListOIDCSessionsWithResponse(ctx, userID, requestEditors...)
+	return generated.ListOIDCSessionsWithResponse(ctx, userID, params, requestEditors...)
 }
 
 // DeleteOIDCSessions deletes all OIDC sessions for one user through the
-// generated management contract.
+// generated management contract. Optional params restrict it to one tenant.
 func (client *ManagementClient) DeleteOIDCSessions(
 	ctx context.Context,
 	userID string,
+	params *management.DeleteOIDCSessionsParams,
 	requestEditors ...management.RequestEditorFn,
 ) (*management.DeleteOIDCSessionsResponse, error) {
 	generated, err := client.generatedClient()
@@ -347,15 +352,16 @@ func (client *ManagementClient) DeleteOIDCSessions(
 		return nil, err
 	}
 
-	return generated.DeleteOIDCSessionsWithResponse(ctx, userID, requestEditors...)
+	return generated.DeleteOIDCSessionsWithResponse(ctx, userID, params, requestEditors...)
 }
 
 // DeleteOIDCSession deletes one OIDC session through the generated management
-// contract.
+// contract. Optional params restrict it to one tenant.
 func (client *ManagementClient) DeleteOIDCSession(
 	ctx context.Context,
 	userID string,
 	token string,
+	params *management.DeleteOIDCSessionParams,
 	requestEditors ...management.RequestEditorFn,
 ) (*management.DeleteOIDCSessionResponse, error) {
 	generated, err := client.generatedClient()
@@ -363,7 +369,7 @@ func (client *ManagementClient) DeleteOIDCSession(
 		return nil, err
 	}
 
-	return generated.DeleteOIDCSessionWithResponse(ctx, userID, token, requestEditors...)
+	return generated.DeleteOIDCSessionWithResponse(ctx, userID, token, params, requestEditors...)
 }
 
 func (client *ManagementClient) generatedClient() (generatedManagementClient, error) {

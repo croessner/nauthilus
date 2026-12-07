@@ -41,12 +41,7 @@ func (DefaultBruteForceService) WaitDelay(maxWaitDelay, loginAttempt uint) int {
 func (DefaultBruteForceService) LoadHistories(ctx *gin.Context, auth *core.AuthState, accountName string) {
 	var bm bruteforce.BucketManager
 
-	bm = bruteforce.NewBucketManagerWithDeps(ctx.Request.Context(), auth.Runtime.GUID, auth.Request.ClientIP, bruteforce.BucketManagerDeps{
-		Cfg:      auth.Cfg(),
-		Logger:   auth.Logger(),
-		Redis:    auth.Redis(),
-		Tolerate: auth.Security.Tolerate,
-	}).
+	bm = bruteforce.NewBucketManagerWithDeps(ctx.Request.Context(), auth.Runtime.GUID, auth.Request.ClientIP, auth.BucketManagerDeps()).
 		WithUsername(auth.Request.Username).
 		WithPassword(auth.Request.Password).
 		WithAccountName(accountName)

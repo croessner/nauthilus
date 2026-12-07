@@ -27,6 +27,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// aliasDispatcher holds the handler that serves custom hook aliases from an engine's NoRoute. It is process-wide on
+// purpose: every engine with the auth role registers an equivalent handler, built from the same config provider,
+// logger, Redis client and native hooks with a validator over the same configuration and Redis state, and that
+// handler reads the configuration and the request tenant per request. The last registration is therefore equivalent
+// to every earlier one. This holds only while handlers capture no engine- or tenant-specific state; such state must
+// come from the request context. Engines without the auth role never call DispatchAlias, so aliases stay off
+// listeners that do not serve custom hooks.
 var aliasDispatcher = struct {
 	sync.RWMutex
 	handler       gin.HandlerFunc

@@ -4,6 +4,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -17,21 +18,11 @@ import (
 )
 
 func TestConfiguredWebAuthnUserVerificationReachesLoginOptions(t *testing.T) {
-	originalWebAuthn := webAuthn
-
-	t.Cleanup(func() { webAuthn = originalWebAuthn })
-
 	idpCfg := &config.IDPSection{WebAuthn: config.WebAuthn{
 		ResidentKey: "preferred", UserVerification: "required",
 	}}
-	configuredWebAuthn, err := webauthn.New(newWebAuthnConfig(
-		idpCfg, "login.example.test", []string{"https://login.example.test"},
-	))
-	if !assert.NoError(t, err) {
-		return
-	}
+	useTestWebAuthnParties(t, idpCfg, map[string]string{config.DefaultTenantName: "login.example.test"})
 
-	webAuthn = configuredWebAuthn
 	user := &backend.User{
 		ID: "user-id", Name: "alice",
 		Credentials: []mfa.PersistentCredential{{
@@ -46,7 +37,7 @@ func TestConfiguredWebAuthnUserVerificationReachesLoginOptions(t *testing.T) {
 		{name: "discoverable", user: nil},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
-			options, sessionData, beginErr := beginWebAuthnLoginOptions(testCase.user)
+			options, sessionData, beginErr := beginWebAuthnLoginOptions(context.Background(), testCase.user)
 			if !assert.NoError(t, beginErr) {
 				return
 			}

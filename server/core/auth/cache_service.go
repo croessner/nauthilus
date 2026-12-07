@@ -17,6 +17,7 @@ package auth
 
 import (
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -52,7 +53,7 @@ func (DefaultCacheService) OnSuccess(auth *core.AuthState, accountName string) e
 
 	ppc := auth.CreatePositivePasswordCache()
 
-	key := positiveCacheUserKey(auth, cacheName, accountName)
+	key := auth.PositivePasswordCacheKey(cacheName, accountName)
 
 	// Write hash with TTL
 	backend.SaveUserDataToRedis(auth.Ctx(), auth.Cfg(), auth.Logger(), auth.Redis(), auth.Runtime.GUID, key, auth.Cfg().GetServer().GetRedis().GetPosCacheTTL(), ppc)
@@ -90,15 +91,18 @@ func (DefaultCacheService) Purge(auth *core.AuthState, username string) {
 	if auth.Request.Protocol != nil {
 		protocols = append(protocols, auth.Request.Protocol.Get())
 	}
-	namesToPurge := cachePurgeNames(auth, username, protocols)
+
+	namesToPurge := cachePurgeNames(auth, username)
 	userKeys := positiveCacheUserKeys(auth, namesToPurge, protocols)
 
 	deletePositiveCacheUserKeys(auth, userKeys)
 }
 
-// cacheBackendEnabled reports whether the cache backend participates in auth.
+// cacheBackendEnabled reports whether the cache backend participates in auth for any tenant. It reads the global
+// order, which contains every tenant order, because a purge after a credential change must reach the positive cache
+// of all tenants, not only of the tenant that made the change.
 func cacheBackendEnabled(auth *core.AuthState) bool {
-	for _, backendType := range auth.Cfg().GetServer().GetBackends() {
+	for _, backendType := range config.DefaultTenantOf(auth.Cfg()).Backends() {
 		if backendType.Get() == definitions.BackendCache {
 			return true
 		}
@@ -107,16 +111,19 @@ func cacheBackendEnabled(auth *core.AuthState) bool {
 	return false
 }
 
-// cachePurgeNames returns the submitted username plus mapped account names.
-func cachePurgeNames(auth *core.AuthState, username string, protocols []string) config.StringSet {
+// cachePurgeNames returns the submitted username plus every account any tenant mapped it to, for any protocol or
+// OIDC client. A credential change in a backend may reach every tenant that resolves the user from it.
+func cachePurgeNames(auth *core.AuthState, username string) config.StringSet {
 	namesToPurge := config.NewStringSet()
 	(&namesToPurge).Set(username)
 
-	for _, protocol := range protocols {
-		accountName, err := backend.LookupUserAccountFromRedis(auth.Ctx(), auth.Cfg(), auth.Redis(), username, protocol, "")
-		if err == nil && accountName != "" {
-			(&namesToPurge).Set(accountName)
-		}
+	lookup := backend.AccountMappingReader{Cfg: auth.Cfg(), Redis: auth.Redis()}.Read(auth.Ctx(), username)
+	if lookup.Err != nil {
+		level.Warn(auth.Logger()).Log(definitions.LogKeyMsg, "Account mapping lookup for cache purge failed", definitions.LogKeyError, lookup.Err)
+	}
+
+	for _, accountName := range lookup.Accounts {
+		(&namesToPurge).Set(accountName)
 	}
 
 	return namesToPurge
@@ -124,12 +131,7 @@ func cachePurgeNames(auth *core.AuthState, username string, protocols []string) 
 
 // positiveCacheUserKeys builds all positive cache keys to purge.
 func positiveCacheUserKeys(auth *core.AuthState, namesToPurge config.StringSet, protocols []string) config.StringSet {
-	return backend.PositiveCacheKeys(auth.Cfg(), auth.Channel(), auth.Cfg().GetServer().GetRedis().GetPrefix(), protocols, (&namesToPurge).GetStringSlice())
-}
-
-// positiveCacheUserKey builds one Redis positive-cache key.
-func positiveCacheUserKey(auth *core.AuthState, cacheName string, name string) string {
-	return backend.PositivePasswordCacheKey(auth.Cfg().GetServer().GetRedis().GetPrefix(), cacheName, name)
+	return backend.PositiveCacheKeys(auth.Cfg(), accountcache.TenantSelection{}, auth.Channel(), auth.Cfg().GetServer().GetRedis().GetPrefix(), protocols, (&namesToPurge).GetStringSlice())
 }
 
 // deletePositiveCacheUserKeys deletes the selected positive-cache keys best-effort.

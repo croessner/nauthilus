@@ -5,6 +5,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -124,16 +125,7 @@ func (a *testWebAuthnAuthenticator) assertion(
 func useTestWebAuthn(t *testing.T) {
 	t.Helper()
 
-	originalWebAuthn := webAuthn
-
-	t.Cleanup(func() { webAuthn = originalWebAuthn })
-
-	configured, err := webauthn.New(newWebAuthnConfig(
-		&config.IDPSection{}, testWebAuthnRPID, []string{testWebAuthnOrigin},
-	))
-	requireNoError(t, err)
-
-	webAuthn = configured
+	useTestWebAuthnParties(t, &config.IDPSection{}, map[string]string{config.DefaultTenantName: testWebAuthnRPID})
 }
 
 // TestVerifyWebAuthnLoginResponseToleratesUnsolicitedAppIDOutput reproduces the Safari 27 login failure: the browser
@@ -162,12 +154,12 @@ func TestVerifyWebAuthnLoginResponseToleratesUnsolicitedAppIDOutput(t *testing.T
 		t.Run(testCase.name, func(t *testing.T) {
 			user := authenticator.user()
 
-			_, sessionData, err := beginWebAuthnLoginOptions(user)
+			_, sessionData, err := beginWebAuthnLoginOptions(context.Background(), user)
 			requireNoError(t, err)
 
 			body := authenticator.assertion(t, user, sessionData, testCase.clientExtensionResults)
 
-			credential, err := verifyWebAuthnLoginResponse(user, sessionData, bytes.NewReader(body))
+			credential, err := verifyWebAuthnLoginResponse(context.Background(), user, sessionData, bytes.NewReader(body))
 			if testCase.wantErr != "" {
 				assert.Error(t, err)
 				assert.Contains(t, webAuthnErrorDetail(err), testCase.wantErr)
@@ -202,7 +194,7 @@ func TestFinishWebAuthnLoginAssertionHidesVerificationDetails(t *testing.T) {
 	authenticator := newTestWebAuthnAuthenticator(t)
 	user := authenticator.user()
 
-	_, sessionData, err := beginWebAuthnLoginOptions(user)
+	_, sessionData, err := beginWebAuthnLoginOptions(context.Background(), user)
 	requireNoError(t, err)
 
 	body := authenticator.assertion(t, user, sessionData, `{"credProps":{"rk":true}}`)

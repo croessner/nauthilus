@@ -401,7 +401,7 @@ func (a *AuthState) markBruteForceWhitelist(value string) {
 func (a *AuthState) newBruteForceBucketManager(ctx *gin.Context) bruteforce.BucketManager {
 	bm := a.newBruteForceRequestBucketManager(ctx, bruteforce.DiagnosticContext{})
 
-	accountName := backend.GetUserAccountFromCache(ctx.Request.Context(), a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID, a.Runtime.GUID)
+	accountName := backend.GetUserAccountFromCache(ctx.Request.Context(), a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope(), a.Runtime.GUID)
 
 	return bm.WithPassword(a.Request.Password).WithAccountName(accountName).WithUsername(a.Request.Username)
 }
@@ -801,10 +801,11 @@ func (a *AuthState) newBruteForceRequestBucketManager(
 	ctx *gin.Context,
 	diagnostic bruteforce.DiagnosticContext,
 ) bruteforce.BucketManager {
-	bm := bruteforce.NewBucketManagerWithDeps(ctx.Request.Context(), a.Runtime.GUID, a.Request.ClientIP, bruteforce.BucketManagerDeps{
-		Cfg: a.Cfg(), Logger: a.Logger(), Redis: a.Redis(), Tolerate: a.deps.Tolerate,
-		Events: a.deps.BruteForceEvents, Diagnostic: diagnostic,
-	})
+	deps := a.BucketManagerDeps()
+	deps.Events = a.deps.BruteForceEvents
+	deps.Diagnostic = diagnostic
+
+	bm := bruteforce.NewBucketManagerWithDeps(ctx.Request.Context(), a.Runtime.GUID, a.Request.ClientIP, deps)
 	if a.Request.Protocol != nil {
 		bm = bm.WithProtocol(a.Request.Protocol.Get())
 	}
@@ -830,11 +831,11 @@ func (a *AuthState) bruteForceUpdateAccountName(ctx *gin.Context) string {
 		return accountName
 	}
 
-	if acc, ok := a.AccountCache().Get(a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID); ok {
+	if acc, ok := a.AccountCache().Get(a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope()); ok {
 		return acc
 	}
 
-	return backend.GetUserAccountFromCache(ctx.Request.Context(), a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.Request.OIDCCID, a.Runtime.GUID)
+	return backend.GetUserAccountFromCache(ctx.Request.Context(), a.Cfg(), a.Logger(), a.deps.Redis, a.AccountCache(), a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope(), a.Runtime.GUID)
 }
 
 // activateRWPAllowance records a confirmed failed request that must not increase brute-force buckets.

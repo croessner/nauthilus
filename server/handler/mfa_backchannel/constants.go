@@ -17,11 +17,18 @@
 package mfa_backchannel
 
 const (
+	mfaBackchannelCacheInvalidationFailed    = "WebAuthn cache invalidation failed"
 	mfaBackchannelCredentialJSONRequired     = "credential must be valid JSON"
+	mfaBackchannelDeviceSelectionRequired    = "exactly one of device_id or all is required"
+	mfaBackchannelDeviceSelectionUnexpected  = "device_id and all are not accepted when listing devices"
 	mfaBackchannelInvalidJSON                = "Invalid JSON payload"
+	mfaBackchannelResponseKeyDeleted         = "deleted"
+	mfaBackchannelResponseKeyDevices         = "devices"
 	mfaBackchannelResponseKeyError           = "error"
 	mfaBackchannelResponseKeyStatus          = "status"
+	mfaBackchannelResponseKeyUsername        = "username"
 	mfaBackchannelStatusOK                   = "ok"
+	mfaBackchannelTenantInvalid              = "unknown tenant or a tenant this host does not serve"
 	mfaBackchannelUsernameCredentialRequired = "username and credential are required"
 	mfaBackchannelUsernameRequired           = "username is required"
 )

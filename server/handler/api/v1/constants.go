@@ -23,4 +23,7 @@ const (
 	apiResponseUnauthorized   = "Unauthorized"
 	apiResponseStatusSuccess  = "success"
 	apiResponseUserIDRequired = "user_id is required"
+
+	// apiQueryTenant names the optional query parameter that restricts a request to one tenant.
+	apiQueryTenant = "tenant"
 )

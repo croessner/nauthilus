@@ -101,7 +101,7 @@ func TestPluginPositiveCacheFSMHostEvidence(t *testing.T) {
 				hash = strings.Repeat("0", 64)
 			}
 
-			key := auth.positivePasswordCacheKey(backend.PluginPasswordCacheName("example.identity"), auth.Request.Username)
+			key := auth.PositivePasswordCacheKey(backend.PluginPasswordCacheName("example.identity"), auth.Request.Username)
 			mock.ExpectHGetAll(key).SetVal(map[string]string{"backend": fmt.Sprint(int(definitions.BackendPlugin)), "backend_name": "example.identity", "password": hash, "plugin_result": "cached-original"})
 			h.runBackendPlan(t, auth.buildBackendExecutionPlan())
 			h.patchNativeSubjectAuthenticated(t)
@@ -173,7 +173,7 @@ func TestPluginPositiveCachePreservesLegacyPluginPrefix(t *testing.T) {
 	legacyName := "plugin.example.identity"
 
 	mock.Regexp().ExpectHGet(".*", ".*").SetVal(auth.Request.Username)
-	mock.ExpectHGetAll(auth.positivePasswordCacheKey(legacyName, auth.Request.Username)).SetVal(map[string]string{
+	mock.ExpectHGetAll(auth.PositivePasswordCacheKey(legacyName, auth.Request.Username)).SetVal(map[string]string{
 		"backend": fmt.Sprint(int(definitions.BackendLDAP)), "password": preparedCredentialDigest(auth),
 		"account_field": "uid", "attributes": `{"uid":["legacy-user"]}`,
 	})
@@ -227,7 +227,7 @@ func newTypedPluginCacheHarness(t *testing.T, manager *guardedPluginCacheManager
 		values = map[string]string{"backend": fmt.Sprint(int(stored.Backend)), "backend_name": stored.BackendName, "password": stored.Password, "plugin_result": stored.PluginResult}
 	}
 
-	key := auth.positivePasswordCacheKey(backend.PluginPasswordCacheName("example.identity"), auth.Request.Username)
+	key := auth.PositivePasswordCacheKey(backend.PluginPasswordCacheName("example.identity"), auth.Request.Username)
 	mock.ExpectHGetAll(key).SetVal(values)
 
 	return h, mock

@@ -33,6 +33,7 @@ type idpAuthApplicationRequest struct {
 	oidcClientID     string
 	samlEntityID     string
 	protocol         string
+	tenant           string
 	entryPoint       core.AuthnEntryPoint
 }
 
@@ -50,6 +51,8 @@ type MFAIdentityLookupRequest struct {
 	Protocol        string
 	OIDCClientID    string
 	SAMLEntityID    string
+	// Tenant names the tenant whose identity is looked up; empty means the tenant of the serving configuration.
+	Tenant string
 }
 
 // MFAIdentityLookup contains admitted identity data and its non-evaluating specialized state.
@@ -183,7 +186,6 @@ func (b *idpAuthApplicationBridge) authContext(
 	clientIP, clientPort, peer := b.clientEndpoint(ctx)
 	localIP, localPort := splitIDPEndpoint(ctx.Request.Host)
 	protocol := idpApplicationProtocol(request)
-	passwordHeader, encodedPasswordHeader := b.credentialHeaderNames()
 
 	return core.NewAuthContext(
 		core.WithMethod(method),
@@ -195,6 +197,7 @@ func (b *idpAuthApplicationBridge) authContext(
 		core.WithProtocol(protocol),
 		core.WithOIDCCID(request.oidcClientID),
 		core.WithSAMLEntityID(request.samlEntityID),
+		core.WithTenant(b.requestTenant(request)),
 		core.WithAuthTransportContext(core.AuthTransportContext{
 			Kind:       definitions.ServIDP,
 			Listener:   idpAuthApplicationListener,
@@ -203,11 +206,7 @@ func (b *idpAuthApplicationBridge) authContext(
 			Peer:       peer,
 			Protected:  ctx.Request.TLS != nil,
 		}),
-		core.WithRequestMetadata(core.SanitizeHTTPMetadata(
-			ctx.Request.Header,
-			passwordHeader,
-			encodedPasswordHeader,
-		)),
+		core.WithRequestMetadata(core.SanitizeHTTPMetadata(ctx.Request.Header, b.blockedHeaderNames()...)),
 	)
 }
 
@@ -223,13 +222,27 @@ func (b *idpAuthApplicationBridge) clientEndpoint(ctx *gin.Context) (string, str
 	return clientIP, port, peer
 }
 
-// credentialHeaderNames returns configured password-bearing headers for metadata exclusion.
-func (b *idpAuthApplicationBridge) credentialHeaderNames() (string, string) {
+// blockedHeaderNames returns the configured headers that never cross into request metadata: the password-bearing
+// headers and the tenant header, whose value is decided by the adapter, not by the caller.
+func (b *idpAuthApplicationBridge) blockedHeaderNames() []string {
 	if b == nil || b.deps == nil || b.deps.Cfg == nil {
-		return "", ""
+		return nil
 	}
 
-	return b.deps.Cfg.GetPassword(), b.deps.Cfg.GetPasswordEncoded()
+	return []string{
+		b.deps.Cfg.GetPassword(),
+		b.deps.Cfg.GetPasswordEncoded(),
+		b.deps.Cfg.GetServer().GetDefaultHTTPRequestHeader().GetTenant(),
+	}
+}
+
+// requestTenant returns the tenant an operation named, else the tenant of the serving configuration view.
+func (b *idpAuthApplicationBridge) requestTenant(request idpAuthApplicationRequest) string {
+	if request.tenant != "" {
+		return request.tenant
+	}
+
+	return b.deps.Cfg.GetIDP().TenantName()
 }
 
 // splitIDPEndpoint separates one observed host and optional port without forwarded-header interpretation.
@@ -448,6 +461,7 @@ func (n *NauthilusIDP) LookupMFAIdentity(
 		oidcClientID:    request.OIDCClientID,
 		samlEntityID:    request.SAMLEntityID,
 		protocol:        request.Protocol,
+		tenant:          request.Tenant,
 		entryPoint:      core.AuthnEntryIDPMFABackend,
 	}
 

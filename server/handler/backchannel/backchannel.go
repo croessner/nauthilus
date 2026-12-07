@@ -39,6 +39,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/support"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/croessner/nauthilus/v4/server/util"
 
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
@@ -430,7 +431,7 @@ func oidcSessionStoreFromDeps(deps *handlerdeps.Deps) handlerapiv1.OIDCSessionSt
 		return nil
 	}
 
-	if storage, ok := deps.TokenFlusher.(*idp.RedisTokenStorage); ok && storage != nil {
+	if storage, ok := deps.TokenFlusher.(handlerapiv1.OIDCSessionStore); ok && storage != nil {
 		return storage
 	}
 
@@ -438,11 +439,7 @@ func oidcSessionStoreFromDeps(deps *handlerdeps.Deps) handlerapiv1.OIDCSessionSt
 		return nil
 	}
 
-	return idp.NewRedisTokenStorageWithConfig(
-		deps.Redis,
-		deps.Cfg.GetServer().GetRedis().GetPrefix(),
-		deps.Cfg,
-	)
+	return idp.NewTenantTokenStorages(deps.Redis, deps.Cfg)
 }
 
 // registerCustomHookRoutes registers unauthenticated custom hook routes.
@@ -507,7 +504,8 @@ func newNativeHookRequestBuilder(logger *slog.Logger) custom.NativeHookRequestBu
 
 // nativeHookRequest builds the public plugin hook request from the Gin boundary.
 // The client IP follows the host's trusted-proxy semantics (util.RequestClientIPWithConfig), so plugins see
-// the same address as the rest of the request pipeline.
+// the same address as the rest of the request pipeline. The tenant comes from the entry point (the Host-bound engine
+// or the listener default), never from a caller header, because hooks have their own authorization.
 func nativeHookRequest(
 	ctx *gin.Context,
 	cfg config.File,
@@ -516,12 +514,18 @@ func nativeHookRequest(
 	caller custom.NativeHookCaller,
 	body []byte,
 ) (pluginapi.HookRequest, error) {
+	tenant, ok := tenancy.ResolveOwn(ctx, cfg)
+	if !ok {
+		return pluginapi.HookRequest{}, tenancy.ErrUnresolvedTenant
+	}
+
 	clientPort := ""
 	if ctx != nil && ctx.Request != nil {
 		_, clientPort, _ = net.SplitHostPort(ctx.Request.RemoteAddr)
 	}
 
 	return pluginruntime.NewHookRequestFromHTTPRequest(ctx.Request, body, pluginruntime.HookRequestMetadata{
+		Tenant:        tenant,
 		Session:       ctx.GetString(definitions.CtxGUIDKey),
 		Service:       "custom_hook",
 		Protocol:      "http",

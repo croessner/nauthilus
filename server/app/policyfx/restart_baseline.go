@@ -150,6 +150,8 @@ type restartBruteForceCarrier struct {
 
 type restartRouteCarrier struct {
 	identity          *config.IDPSection
+	tenants           map[string]*config.TenantSection
+	tenancy           *config.TenancySection
 	frontend          restartFrontendCarrier
 	disabledEndpoints config.Endpoint
 	backchannelBasic  config.BackchannelBasicAuth
@@ -172,6 +174,7 @@ type restartRemoteAuthorityCarrier struct {
 
 type restartTransportCarrier struct {
 	grpc                *config.RuntimeGRPCAuthServerSection
+	httpListeners       map[string]*config.RuntimeHTTPListenerSection
 	trustedProxies      []string
 	middlewares         config.Middlewares
 	httpTLS             config.TLS
@@ -472,7 +475,7 @@ func projectRestartClassInputs(
 			},
 		},
 		{
-			name: restartClassRoutes, value: restartRoutes(server, identity),
+			name: restartClassRoutes, value: restartRoutes(configured, server, identity),
 			artifacts: append(append([]string(nil), manifest.Identity...), paths.frontend...),
 		},
 		{
@@ -577,12 +580,24 @@ func restartLuaConfiguration(input *config.LuaConf) restartLuaConfigCarrier {
 	}
 }
 
-// restartRoutes excludes system-localization fields owned by StartupCatalog.
-func restartRoutes(server *config.ServerSection, identity *config.IDPSection) restartRouteCarrier {
+// restartRoutes excludes system-localization fields owned by StartupCatalog. Tenants are part of the route class
+// because every tenant owns its own IdP route engine.
+func restartRoutes(configured config.File, server *config.ServerSection, identity *config.IDPSection) restartRouteCarrier {
 	frontend := server.GetFrontend()
+
+	var (
+		tenants map[string]*config.TenantSection
+		tenancy *config.TenancySection
+	)
+
+	if settings, ok := configured.(*config.FileSettings); ok {
+		tenants, tenancy = settings.Tenants, settings.Tenancy
+	}
 
 	return restartRouteCarrier{
 		identity: identity,
+		tenants:  tenants,
+		tenancy:  tenancy,
 		frontend: restartFrontendCarrier{
 			securityHeaders: frontend.SecurityHeaders, encryptionSecret: frontend.EncryptionSecret,
 			htmlStaticContentPath: frontend.HTMLStaticContentPath,
@@ -629,6 +644,7 @@ func restartTransport(configured config.File, server *config.ServerSection) rest
 		address: server.Address, runAsUser: server.RunAsUser, runAsGroup: server.RunAsGroup,
 		chroot: server.Chroot, rateLimitPerSecond: server.RateLimitPerSecond,
 		rateLimitBurst: server.RateLimitBurst, http3: server.HTTP3, haProxyV2: server.HAproxyV2,
+		httpListeners: server.HTTPListeners,
 	}
 	if provider, ok := configured.(config.RuntimeGRPCAuthServerProvider); ok {
 		result.grpc = provider.GetRuntimeGRPCAuthServer()

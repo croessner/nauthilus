@@ -1,6 +1,7 @@
 # Disposable Prometheus of the identity-proxy E2E stack. It scrapes the authority and both edges once per second under
 # the single job the edge-a diagnostics selector names, so the Prometheus diagnostics source sees every instance.
-# The instance label carries the plain Compose service name.
+# The instance label carries the plain Compose service name. Edge-a serves metrics only on its plain-HTTP internal
+# listener; edge-b keeps the legacy single TLS listener that serves every route group.
 
 global:
   scrape_interval: 1s
@@ -9,7 +10,8 @@ global:
 scrape_configs:
   - job_name: nauthilus
     metrics_path: /metrics
-    # The E2E certificates are self-signed for the stack hostnames; the authority serves plain HTTP.
+    # The E2E certificates are self-signed for the stack hostnames; the authority and the edge-a internal listener
+    # serve plain HTTP.
     tls_config:
       insecure_skip_verify: true
     static_configs:
@@ -17,10 +19,10 @@ scrape_configs:
         labels:
           instance: authority
           __scheme__: http
-      - targets: ["edge-a:38080"]
+      - targets: ["edge-a:38084"]
         labels:
           instance: edge-a
-          __scheme__: https
+          __scheme__: http
       - targets: ["edge-b:38082"]
         labels:
           instance: edge-b

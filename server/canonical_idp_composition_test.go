@@ -20,17 +20,18 @@ func TestIDPCompositionRootUsesOnlyCanonicalBrowserRuntime(t *testing.T) {
 		t.Fatalf("read server composition root: %v", err)
 	}
 
-	setup := sourceFunctionText(t, string(source), "func buildIDPSetupCallback(", "func frontendHandlerDeps(")
-	registrar := sourceFunctionText(t, string(source), "func registerIDPRoutes(", "func buildBackchannelSetupCallback(")
+	setup := sourceFunctionText(t, string(source), "func buildTenantIDPRoutes(", "func frontendHandlerDeps(")
+	registrar := setup[strings.Index(setup, "return func(e *gin.Engine) {"):]
 
 	for _, required := range []string{
 		"handleridp.NewCanonicalBrowserRuntime(deps)",
 		"handleridp.NewCanonicalFrontendHandler(deps, canonicalRuntime)",
 		"frontendHandler.Register(e)",
-		"oidcHandler := handleridp.NewOIDCHandler(deps, nauthilusIDP, frontendHandler)",
+		"oidcHandler = handleridp.NewOIDCHandler(deps, nauthilusIDP, frontendHandler)",
 		"frontendHandler.SetCanonicalOIDCDeviceLoginContinuer(oidcHandler.ContinueDeviceLoginCanonical)",
 		"oidcHandler.Register(e, canonicalRuntime)",
-		"NewSAMLHandler(deps, nauthilusIDP).Register(e, canonicalRuntime)",
+		"samlHandler = handleridp.NewSAMLHandler(deps, nauthilusIDP)",
+		"samlHandler.Register(e, canonicalRuntime)",
 	} {
 		if !strings.Contains(setup+registrar, required) {
 			t.Fatalf("canonical IDP composition missing %q", required)
@@ -63,28 +64,15 @@ func TestIDPCompositionRootSuppliesSharedAuthApplicationBeforeAdapters(t *testin
 		t.Fatal("frontend IDP dependencies return before AuthApplication initialization")
 	}
 
-	setup := requireCompositionFunction(t, functions, "buildIDPSetupCallback")
+	setup := requireCompositionFunction(t, functions, "buildTenantIDPRoutes")
 	setupDependency, setupDependencyPosition := requireAssignedCompositionCall(t, setup, "frontendHandlerDeps")
 
-	for _, adapter := range []string{"NewCanonicalBrowserRuntime", "NewCanonicalFrontendHandler"} {
+	for _, adapter := range []string{"NewCanonicalBrowserRuntime", "NewCanonicalFrontendHandler", "NewNauthilusIDP"} {
 		call := requireSingleCompositionCall(t, setup, adapter)
 
 		if call.Pos() <= setupDependencyPosition || !compositionCallArgumentIs(call, 0, setupDependency) {
 			t.Fatalf("%s does not consume the initialized frontend dependency", adapter)
 		}
-	}
-
-	registration := requireSingleCompositionCall(t, setup, "registerIDPRoutes")
-	if !compositionCallArgumentIs(registration, 2, setupDependency) {
-		t.Fatal("IDP route registration does not receive the initialized frontend dependency")
-	}
-
-	registrar := requireCompositionFunction(t, functions, "registerIDPRoutes")
-	registrarDependency := requireCompositionParameter(t, registrar, "Deps")
-	nauthilusIDP := requireSingleCompositionCall(t, registrar, "NewNauthilusIDP")
-
-	if !compositionCallArgumentIs(nauthilusIDP, 0, registrarDependency) {
-		t.Fatal("canonical OIDC and SAML adapters do not share the registered frontend dependency")
 	}
 }
 

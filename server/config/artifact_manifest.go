@@ -84,7 +84,7 @@ func ProductionArtifactManifestFor(configured File) ProductionArtifactManifest {
 		PolicyLua:          artifactPolicyLuaPaths(configured),
 		HTTPClientTLS:      artifactHTTPClientTLSPaths(server.GetHTTPClient()),
 		Diagnostics:        artifactOperationsDiagnosticsPaths(configured),
-		Identity:           artifactIdentityPaths(configured.GetIDP()),
+		Identity:           artifactAllIdentityPaths(configured),
 		RemoteAuthority:    artifactRemoteAuthorityPaths(configured),
 		Hooks:              artifactHookPaths(lua.GetHooks()),
 		Transport:          artifactTransportPaths(configured, server),
@@ -334,6 +334,19 @@ func artifactIdentityPaths(identity *IDPSection) []string {
 	return paths
 }
 
+// artifactAllIdentityPaths returns the identity inputs of the global section and of every named tenant.
+func artifactAllIdentityPaths(configured File) []string {
+	paths := artifactIdentityPaths(configured.GetIDP())
+
+	tenants := TenantsOf(configured)
+	for _, name := range tenants.Names() {
+		tenant, _ := tenants.Lookup(name)
+		paths = append(paths, artifactIdentityPaths(tenant.IDP())...)
+	}
+
+	return paths
+}
+
 type artifactAuthorityProvider interface {
 	GetNauthilusAuthorityClients() map[string]*NauthilusAuthorityClientSection
 }
@@ -362,7 +375,11 @@ func artifactRemoteAuthorityPaths(configured File) []string {
 
 // artifactTransportPaths returns HTTP, tracing, and gRPC listener TLS inputs.
 func artifactTransportPaths(configured File, server *ServerSection) []string {
-	paths := artifactTLSPaths(*server.GetTLS())
+	paths := make([]string, 0)
+	for _, listener := range server.GetHTTPListeners() {
+		paths = append(paths, artifactTLSPaths(*listener.TLS())...)
+	}
+
 	paths = append(paths, artifactTLSPaths(server.GetInsights().Tracing.TLS)...)
 	security := server.GetSecurityTxt()
 	paths = append(paths, security.GetEncryptionFile(), security.GetPolicyFile())

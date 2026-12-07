@@ -9,6 +9,7 @@ Related architecture and flow documents:
 1. [Browser session contract](development/browser_session_contract.md)
 2. [IdP and MFA flow](development/idp-mfa-flow.md)
 3. [SAML SLO test strategy](saml_slo_test_strategy.md)
+4. [Multiple HTTP listeners, tenants and domains](multi_tenancy.md)
 
 ## 1. High-Level Architecture
 
@@ -659,7 +660,10 @@ compatibility surface.
 
 Machine-to-machine MFA operations use the scoped
 `/api/v1/mfa-backchannel/*` API with Basic or Bearer authentication. They never
-consume browser-session state.
+consume browser-session state. The target identity belongs to the tenant named by
+the tenant header (`auth.request.headers.tenant`, default `X-Nauthilus-Tenant`),
+else to the listener `default_tenant`, else to `default`; an unknown tenant gets
+400.
 
 ### 4.1 WebAuthn Devices Portal
 
@@ -676,6 +680,31 @@ The IdP includes a dedicated view for managing registered WebAuthn devices:
 
 The "Last Used" timestamp is updated automatically upon every successful WebAuthn login and stored in the persistent
 backend (LDAP or Lua).
+
+### 4.2 WebAuthn Device Administration API
+
+Operators manage the devices of one identity through the backchannel, without a browser session:
+
+- **`POST /api/v1/mfa-backchannel/webauthn/devices/list`** (scope `nauthilus:webauthn_read` or `nauthilus:admin`)
+  returns `{"username": ..., "devices": [...]}`. Each device carries `id`, `name`, `last_used` (absent when never
+  used), `sign_count`, `aaguid`, `attestation_type`, `transports`, `backup_eligible`, `backup_state` and
+  `clone_warning`. Key material is never returned.
+- **`DELETE /api/v1/mfa-backchannel/webauthn/devices`** (scope `nauthilus:webauthn_write` or `nauthilus:admin`)
+  deletes one device (`"device_id": "<id>"`) or every device (`"all": true`) and answers
+  `{"status": "ok", "deleted": <n>}`. The request must name exactly one of both, so a missing device ID never
+  deletes every device. Every stored version of a device ID is removed. An unknown device ID answers 404. If the
+  backend fails, the 500 response reports the devices deleted before the failure.
+
+After any removal the cached WebAuthn user of the identity is dropped in every tenant and its positive cache is
+purged, so a removed device stops working at the next login instead of after `positive_cache_ttl`. The older
+`/api/v1/mfa-backchannel/webauthn/credential` mutations invalidate the same way. An identity that cannot be
+admitted, or that resolves to another backend than the requested one, answers 500.
+
+Both take the identity in the JSON body (`username`, optional `backend` `lua`/`ldap` and `backend_name`), so it
+never appears in URLs or access logs. The identity is admitted through the same application lookup as the other
+MFA backchannel operations, and the operation runs only against the exact backend that admitted it. The device
+ID is the unpadded base64url encoding of the WebAuthn credential ID, the same ID the browser portal shows. The
+standalone admin client wraps both as `mfa webauthn list` and `mfa webauthn delete`.
 
 ## 5. Protocol-Specific Flows
 

@@ -62,7 +62,7 @@ func (a *AuthState) restorePluginPositiveCache(cacheName string, cached *bktype.
 func (a *AuthState) buildTypedPluginBackendExecutionPlan() (backendExecutionPlan, error) {
 	plan := backendExecutionPlan{positions: make(map[definitions.Backend]int)}
 
-	for index, entry := range a.Cfg().GetServer().GetBackends() {
+	for index, entry := range a.EffectiveBackends() {
 		if entry == nil || (entry.Get() != definitions.BackendPlugin && entry.Get() != definitions.BackendCache) {
 			continue
 		}

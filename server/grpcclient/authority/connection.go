@@ -311,6 +311,8 @@ func (m *ConnectionManager) outgoingMetadata(ctx context.Context) (metadata.MD, 
 		"x-nauthilus-edge-instance", m.cfg.GetEdgeInstanceID(),
 	)
 
+	appendTenantMetadata(ctx, md)
+
 	var bearer string
 
 	if m.tokenSource != nil {

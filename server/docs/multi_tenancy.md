@@ -1,0 +1,221 @@
+# Multiple HTTP listeners, tenants and domains
+
+Nauthilus can serve several HTTP listeners from one process and host several identity tenants, each on its own
+domains. A deployment without the new settings behaves exactly as before: one listener, one identity, unchanged
+Redis keys and cookies.
+
+## HTTP listeners
+
+`runtime.servers.http.listeners` is a map of named listeners. Each listener has its own address and TLS material and
+serves only the route groups of its roles.
+
+```yaml
+runtime:
+  servers:
+    http:
+      trusted_proxies: [10.0.0.0/8]   # stays global, like haproxy_v2 and http3
+      listeners:
+        public:
+          address: "[::]:9443"
+          roles: [idp, auth, health]
+          tls:
+            enabled: true
+            cert: /etc/nauthilus/tls/public.crt
+            key: /etc/nauthilus/tls/public.key
+        internal:
+          address: "127.0.0.1:9080"
+          roles: [metrics, health, pprof]
+          default_tenant: acme
+```
+
+| Role | Routes |
+|---|---|
+| `idp` | OIDC, SAML, login, consent, MFA, the frontend assets and `security.txt`. Requires the frontend to be enabled. |
+| `auth` | `/api/v1/*` backchannel, custom hooks, custom aliases and `security.txt`. |
+| `metrics` | `/metrics`. |
+| `health` | `/ping` and `/healthz`. |
+| `pprof` | `/debug/pprof`. At most one listener may carry it. |
+
+Rules:
+
+- With `listeners` set, the top-level `address` and the top-level TLS block must be empty; TLS is configured per
+  listener.
+- Without `listeners`, an implicit listener named `default` with all roles is built from the top-level fields.
+- Every listener binds before any serves. A bind error stops startup with a clear error.
+- Listen addresses must not collide with each other, with the gRPC authority or with the MCP server.
+- `default_tenant` names the tenant that auth requests on this listener use when they do not name one.
+- Without a listener that has the `idp` role, the IdP is not built and its signing key rotation does not run on this
+  instance.
+- Changing listeners requires a restart.
+
+## Tenants
+
+A tenant is an identity (OIDC issuer, clients and signing keys, SAML entity, WebAuthn relying party, TOTP issuer,
+frontend links) bound to a set of domains, plus an optional subset of the global backend order.
+
+```yaml
+tenancy:
+  strict_hosts: true
+
+tenants:
+  acme:
+    domains: [login.acme.example]
+    identity:
+      oidc:
+        issuer: https://login.acme.example
+        signing_keys: [...]
+        clients: [...]
+      webauthn:
+        rp_id: login.acme.example
+        rp_display_name: ACME
+        rp_origins: [https://login.acme.example]
+      totp_issuer: ACME
+    auth:
+      backends:
+        order: [ldap(acme)]
+```
+
+- The global `identity` section is the implicit tenant `default`. Named tenants inherit its protocol settings
+  (lifetimes, scopes, MFA policy) but never its issuer, clients, signing keys or SAML service providers.
+- Names match `^[a-z0-9][a-z0-9-]{0,62}$`; `default` is reserved.
+- A domain belongs to one tenant only and must not be the host of the global OIDC issuer. The issuer must be an
+  absolute `https` URL on a tenant domain (`http` is accepted in developer mode only). Issuers and SAML entity IDs
+  are unique across all tenants.
+- The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one. A tenant
+  `webauthn` block overrides only the fields it sets; the authenticator settings come from the global block and the
+  origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. A tenant without issuer and
+  without `rp_id` has no WebAuthn, and its ceremonies fail closed.
+- Every entry of a tenant backend order must exist in the global order.
+- Changing tenants requires a restart.
+
+### Host dispatch
+
+IdP listeners select the tenant by the `Host` header only. `X-Forwarded-Host` is never trusted for this, so a
+reverse proxy must preserve `Host`. A host owned by no tenant goes to the default tenant, or gets
+`421 Misdirected Request` with `tenancy.strict_hosts: true`.
+
+### Identity state
+
+Tokens, codes, consents, signing keys, DCR registrations, SAML SLO state and browser sessions of a named tenant live
+under `<redis prefix>tenant:<name>:`. The default tenant keeps the unprefixed keys. Browser cookies are host-only, so
+sessions never cross tenant domains.
+
+JWTs are checked for the `iss` of the serving tenant before any token-state read, so tenants that share a static
+signing key still cannot accept each other's tokens.
+
+The administrative user flush and the OIDC session API act on all tenants unless the request names one: a flushed
+account loses its tokens in every tenant, and the session listing merges the sessions of all tenants and labels each
+with its `tenant`.
+
+### WebAuthn related origins
+
+A passkey is bound to its relying-party ID (`rp_id`). Login hosts below that domain can use it directly. Hosts on
+other registrable domains need WebAuthn Related Origin Requests: the browser fetches
+`https://<rp_id>/.well-known/webauthn` and accepts the ceremony when the calling origin is listed there.
+
+```yaml
+identity:
+  mfa:
+    webauthn:
+      rp_id: example.com
+      rp_origins: [https://login.example.com]
+      related_origins: [https://login.example.net, https://login.example.org]
+
+tenants:
+  acme:
+    identity:
+      webauthn:
+        rp_id: login.acme.example
+        related_origins: [https://login.acme-group.example]
+```
+
+- `related_origins` lists bare `https` origins (`http` in developer mode only, no trailing slash), each once. They
+  need a relying party, so a tenant without `rp_id` and without OIDC issuer cannot set them. Named tenants never
+  inherit the global list. Neither a related origin nor an `rp_origins` entry may be on another tenant's domain.
+- The relying party accepts `rp_origins` and `related_origins`.
+- Every IdP listener serves `GET /.well-known/webauthn` with `{"origins": [...]}` (all accepted origins) for the
+  tenant that its `Host` header selects, but only when that tenant lists related origins.
+- Browsers fetch the document from the `rp_id` host itself. That host must reach the tenant's IdP engine: make it a
+  tenant domain, or let the web server that owns it proxy this one path with the `Host` header of a tenant domain.
+
+## Tenant of an authentication request
+
+The tenant is a typed field of the auth request. Only the transport adapters set it.
+
+| Entry point | Tenant |
+|---|---|
+| HTTP `/api/v1/auth/*` | The header `auth.request.headers.tenant` (default `X-Nauthilus-Tenant`), else the listener `default_tenant`, else `default`. An unknown tenant gets 400. On a Host-dispatched IdP engine the engine tenant wins and a contradicting header gets 400. |
+| HTTP `/api/v1/mfa-backchannel/*` | As for `/api/v1/auth/*`. The target identity is looked up and changed in that tenant. |
+| Custom hooks (Lua and native) | The engine tenant on a Host-dispatched engine, else the listener `default_tenant`, else `default`. The tenant header is not honoured; hooks have their own authorization. Lua sees it as `request.tenant`, native hooks as `RequestSnapshot.Tenant`. |
+| IdP login and MFA flows | The tenant of the serving engine. |
+| gRPC authority | The metadata `x-nauthilus-tenant`; absent means `default`. An unknown or repeated value fails with `InvalidArgument`. |
+
+The tenant header and metadata are removed from the request metadata that policies and plugins see.
+
+With a tenant, the request:
+
+- walks only the tenant's backends;
+- resolves OIDC clients among the tenant's clients;
+- uses tenant-qualified account mappings (`username|protocol|<tenant>\x1f<oidc_cid>`) and positive-cache entries
+  (`UCP:<cache>:<tenant>\x1f<account>`), so equal account names of different tenants never share cached state;
+- keys the in-process cache of backend decisions by tenant, because the tenant's backend order may resolve another
+  identity for the same credentials;
+- caches its WebAuthn user under `webauthn:user:<tenant>\x1f<unique_user_id>`. A credential change invalidates the
+  entry in every tenant, because tenants may share the backend that changed;
+- logs the key `tenant`, and exposes `request.tenant` to Lua and `RequestSnapshot.Tenant` to Go plugins.
+  `request.redis_prefix` stays the global prefix.
+
+### Brute force
+
+Network buckets, bans, verification leases, tolerations and the address-wide password history stay global: they
+protect the client network, whatever tenant the request named.
+
+Account state is tenant-qualified like the positive cache, so equal account names of different tenants never share
+it: the account-scoped password history (`pw_hist:{<tenant>\x1f<account>:<ip>}:...`), the address set of an account
+(`pw_hist_ips:<tenant>\x1f<account>`), the repeating-wrong-password window of a request without a username, and the
+pass-through login budget of account affinity. Windows, known networks and known facts of a named login follow its
+account-mapping field, which is tenant-qualified already. The default tenant keeps its keys.
+
+The affected-account index holds plain account names. Its listing shows the addresses of all tenants, its
+maintenance keeps a name while any tenant has history for it, and the administrative user flush removes the account
+state of every tenant.
+
+### Restricting administrative requests to one tenant
+
+`DELETE /api/v1/cache/flush`, its `/async` variant and `POST /api/v1/bruteforce/list` accept an optional `tenant`
+field, and the OIDC session routes `/api/v1/oidc/sessions/{user_id}[/{token}]` an optional `tenant` query parameter
+(`default` names the implicit default tenant). An unknown tenant gets 400; without it the request acts on every
+tenant as described above.
+
+- A restricted cache flush removes only the tenant's account-mapping fields and the accounts they map to, its
+  positive-cache entries, its account brute-force state and its OIDC tokens. The legacy bare-username mapping field
+  belongs to the default tenant. The network buckets and bans of the flushed history addresses are global and are
+  flushed as before. The account leaves the affected-account index only when no other tenant still has history for
+  it. The optional Lua cache-flush hook runs unchanged.
+- A restricted listing shows only the tenant's password-history addresses. Accounts stay listed with an empty list
+  when they have no history in that tenant, because the index cannot tell which tenant an expired history belonged
+  to. Ban entries stay global. With `account_resolution: account_mapping`, login names resolve only through the
+  tenant's own account mappings.
+
+- A restricted session request lists, deletes or flushes only the sessions stored in the tenant's identity state.
+
+The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field.
+
+## Edge and authority
+
+An edge with a `remote` backend forwards a named tenant to the authority as `x-nauthilus-tenant`. The default tenant
+is not sent, so single-tenant edges stay compatible with older authorities. The authority must define the same
+tenant names, and at least the backend orders and OIDC clients that the edge's requests reference. TOTP enrollment
+and validation on the authority use the TOTP issuer and skew of the forwarded tenant, so the authority also needs the
+tenant's `totp_issuer`.
+
+## Limitations
+
+- Templates and languages are shared. Only links, the TOTP issuer and the WebAuthn display name are per tenant.
+- Management bearer tokens (backchannel, gRPC caller auth) are validated by the default tenant's IdP.
+- Custom hooks learn their tenant but keep the global configuration and Redis prefix; a hook that keeps per-tenant
+  data must qualify it with `request.tenant` itself.
+- WebAuthn credentials are stored in the user backend. Tenants that share a backend share credentials; an
+  assertion against another tenant's relying party fails closed.
+- Nauthilus does not check the browser limit of related origins (five distinct registrable domains); origins beyond
+  it are ignored by browsers.

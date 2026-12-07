@@ -149,7 +149,7 @@ func TestPositivePasswordCacheTraceKeepsNestedParents(t *testing.T) {
 	cfg.Server.Redis.AccountLocalCache.Enabled = true
 	auth, ctx, mock := newCurrentBehaviorAuthState(t, cfg)
 	auth.AccountCache().Set(cfg, auth.Request.Username, auth.Request.Protocol.Get(), "", auth.Request.Username)
-	cacheKey := auth.positivePasswordCacheKey("__default__", auth.Request.Username)
+	cacheKey := auth.PositivePasswordCacheKey("__default__", auth.Request.Username)
 	mock.ExpectHGetAll(cacheKey).SetVal(map[string]string{})
 
 	collector := tracetest.Setup(t)

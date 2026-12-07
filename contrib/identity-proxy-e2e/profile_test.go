@@ -38,6 +38,7 @@ const (
 	composeFile               = "docker-compose.yml"
 	browserScript             = "scripts/browser-e2e.js"
 	runScript                 = "scripts/run.sh"
+	materialsScript           = "scripts/prepare-materials.sh"
 	smokePlanFile             = "smoke-plan.yml"
 	authorityName             = "authority"
 	authorityData             = "authority-data"
@@ -209,6 +210,142 @@ func clientScopes(t *testing.T, cfg map[string]any, clientID string) []string {
 	return nil
 }
 
+// TestEdgeListenerAndTenantProfile pins the listener and tenant topology of the stack: edge-a splits its public and
+// internal listeners and serves the named tenant tenant-b, the authority knows that tenant, and edge-b keeps the
+// legacy single listener without tenants.
+func TestEdgeListenerAndTenantProfile(t *testing.T) {
+	root := fixtureRoot(t)
+	edgeA := loadYAML(t, filepath.Join(root, configDir, edgeAConfig))
+	edgeB := loadYAML(t, filepath.Join(root, configDir, edgeBConfig))
+	authority := loadYAML(t, filepath.Join(root, configDir, authorityConfig))
+
+	assertEdgeAListeners(t, edgeA)
+	assertEdgeATenant(t, edgeA)
+	assertAuthorityTenant(t, authority)
+
+	if mapping(edgeB, "runtime", "servers", "http", "listeners") != nil || mapping(edgeB, "tenants") != nil {
+		t.Fatal("edge-b must keep the legacy single listener without tenants")
+	}
+
+	if scalar(edgeB, "runtime", "servers", "http", "address") != "0.0.0.0:38082" {
+		t.Fatalf("edge-b address = %q", scalar(edgeB, "runtime", "servers", "http", "address"))
+	}
+
+	assertEdgeAMetricsScrape(t, loadYAML(t, filepath.Join(root, configDir, prometheusConfig)))
+	assertServicePorts(t, loadYAML(t, filepath.Join(root, composeFile)), "edge-a",
+		[]string{"127.0.0.1:38080:38080", "127.0.0.1:38084:38084"})
+	assertFileMarkers(t, filepath.Join(root, browserScript), "browser script", []string{
+		"'tenant-b.example.test'", "runTenantIsolationChecks", "runListenerRoleChecks", "loopbackFetch", tenantBIssuer,
+	})
+	assertFileMarkers(t, filepath.Join(root, runScript), "run script", []string{"http://127.0.0.1:38084/ping"})
+	assertFileMarkers(t, filepath.Join(root, materialsScript), "material script", []string{
+		`TENANT_B_HOST="tenant-b.example.test"`, "DNS.2 = ${TENANT_B_HOST}", "edge-tenant-b-oidc-signing.key",
+	})
+}
+
+// assertEdgeAListeners verifies the public TLS listener and the plain internal metrics listener of edge-a.
+func assertEdgeAListeners(t *testing.T, cfg map[string]any) {
+	t.Helper()
+
+	httpServer := mapping(cfg, "runtime", "servers", "http")
+	if _, exists := httpServer["address"]; exists || mapping(httpServer, "tls") != nil {
+		t.Fatal("edge-a must not set the top-level HTTP address or TLS next to named listeners")
+	}
+
+	listeners := mapping(httpServer, "listeners")
+	if !reflect.DeepEqual(sortedMapKeys(listeners), []string{"internal", "public"}) {
+		t.Fatalf("edge-a listeners = %v, want internal and public", sortedMapKeys(listeners))
+	}
+
+	for name, want := range map[string]struct {
+		address string
+		roles   []string
+		tls     bool
+	}{
+		"public":   {address: "0.0.0.0:38080", roles: []string{"idp", "auth", "health", "pprof"}, tls: true},
+		"internal": {address: "0.0.0.0:38084", roles: []string{"metrics", "health"}},
+	} {
+		listener := mapping(listeners, name)
+		if scalar(listener, "address") != want.address || !reflect.DeepEqual(sequence(listener, "roles"), want.roles) ||
+			boolValue(mapping(listener, "tls"), "enabled") != want.tls {
+			t.Fatalf("edge-a listener %s = %v, want %+v", name, listener, want)
+		}
+	}
+}
+
+// assertEdgeATenant verifies the identity and auth settings of tenant-b on edge-a and that its client stays out of
+// the default tenant.
+func assertEdgeATenant(t *testing.T, cfg map[string]any) {
+	t.Helper()
+
+	tenant := mapping(cfg, "tenants", tenantBName)
+	if !reflect.DeepEqual(sequence(tenant, "domains"), []string{tenantBHost}) {
+		t.Fatalf("edge-a tenant-b domains = %v", sequence(tenant, "domains"))
+	}
+
+	oidc := mapping(tenant, identitySection, "oidc")
+	if scalar(oidc, "issuer") != tenantBIssuer {
+		t.Fatalf("edge-a tenant-b issuer = %q, want %s", scalar(oidc, "issuer"), tenantBIssuer)
+	}
+
+	keys := sequenceMaps(oidc, "signing_keys")
+	if len(keys) != 1 || scalar(keys[0], "key_file") != "/etc/nauthilus/e2e/keys/edge-tenant-b-oidc-signing.key" {
+		t.Fatalf("edge-a tenant-b signing keys = %v", keys)
+	}
+
+	findClient(t, sequenceMaps(oidc, "clients"), "tenant-b-browser")
+
+	if scalar(tenant, identitySection, "webauthn", "rp_id") != tenantBHost || scalar(tenant, identitySection, "totp_issuer") == "" {
+		t.Fatalf("edge-a tenant-b needs its own WebAuthn relying party and TOTP issuer: %v", mapping(tenant, identitySection))
+	}
+
+	if !reflect.DeepEqual(sequence(tenant, "auth", "backends", "order"), []string{"remote"}) {
+		t.Fatalf("edge-a tenant-b backend order = %v, want [remote]", sequence(tenant, "auth", "backends", "order"))
+	}
+
+	for _, client := range sequenceMaps(cfg, identitySection, "oidc", "clients") {
+		if scalar(client, "client_id") == "tenant-b-browser" {
+			t.Fatal("the tenant-b client must not be a default-tenant client")
+		}
+	}
+}
+
+// assertAuthorityTenant verifies that the authority knows tenant-b with its local backend and the edge client.
+func assertAuthorityTenant(t *testing.T, cfg map[string]any) {
+	t.Helper()
+
+	tenant := mapping(cfg, "tenants", tenantBName)
+	if !reflect.DeepEqual(sequence(tenant, "auth", "backends", "order"), []string{"test"}) {
+		t.Fatalf("authority tenant-b backend order = %v, want [test]", sequence(tenant, "auth", "backends", "order"))
+	}
+
+	findClient(t, sequenceMaps(tenant, identitySection, "oidc", "clients"), "tenant-b-browser")
+}
+
+// assertEdgeAMetricsScrape verifies that Prometheus scrapes edge-a on its plain internal listener.
+func assertEdgeAMetricsScrape(t *testing.T, scrape map[string]any) {
+	t.Helper()
+
+	jobs, _ := scrape["scrape_configs"].([]any)
+	for _, raw := range jobs {
+		job, _ := raw.(map[string]any)
+		for _, group := range sequenceMaps(job, "static_configs") {
+			if scalar(group, "labels", "instance") != "edge-a" {
+				continue
+			}
+
+			if !reflect.DeepEqual(sequence(group, "targets"), []string{"edge-a:38084"}) ||
+				scalar(group, "labels", "__scheme__") != "http" {
+				t.Fatalf("edge-a scrape target = %v", group)
+			}
+
+			return
+		}
+	}
+
+	t.Fatal("prometheus does not scrape edge-a")
+}
+
 func TestSmokePlanCoversPositiveNegativeAndContinuityChecks(t *testing.T) {
 	root := fixtureRoot(t)
 	plan := loadYAML(t, filepath.Join(root, smokePlanFile))
@@ -240,6 +377,7 @@ func requiredSmokePlanScenarios() []string {
 		continuitySmokePlanScenarios(),
 		failureSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
+		tenancySmokePlanScenarios(),
 	)
 }
 
@@ -418,6 +556,22 @@ func failureSmokePlanScenarios() []string {
 	}
 }
 
+// tenancySmokePlanScenarios returns the listener-role and named-tenant checks of the browser smoke.
+func tenancySmokePlanScenarios() []string {
+	return []string{
+		"tenant-discovery-issuer-per-host",
+		"tenant-webauthn-related-origins",
+		"tenant-client-unknown-on-default-host",
+		"tenant-default-client-unknown-on-tenant-host",
+		"tenant-authorization-code-issuer",
+		"tenant-token-inactive-on-default-introspection",
+		"tenant-token-rejected-by-default-userinfo",
+		"listener-metrics-internal-only",
+		"legacy-edge-tenant-client-unknown",
+		"legacy-edge-single-listener-unchanged",
+	}
+}
+
 // pluginReloadSmokePlanScenarios returns required native plugin reload checks.
 func pluginReloadSmokePlanScenarios() []string {
 	return []string{
@@ -428,37 +582,17 @@ func pluginReloadSmokePlanScenarios() []string {
 }
 
 func TestSmokeRunnerUsesGeneratedOpenAPIManagementClient(t *testing.T) {
-	root := fixtureRoot(t)
-
-	raw, err := os.ReadFile(filepath.Join(root, "cmd", "smoke", "main.go"))
-	if err != nil {
-		t.Fatalf("read smoke runner: %v", err)
-	}
-
-	source := string(raw)
-	for _, marker := range []string{
+	assertFileMarkers(t, filepath.Join(fixtureRoot(t), "cmd", "smoke", "main.go"), "smoke runner", []string{
 		`openapiclient "github.com/croessner/nauthilus/v4/server/openapi/client"`,
 		`openapiclient.NewManagementClient`,
 		`management.EnqueueUserCacheFlushJSONRequestBody`,
 		`GetAsyncJobStatus`,
 		openAPIManagementScenario,
-	} {
-		if !strings.Contains(source, marker) {
-			t.Fatalf("smoke runner missing %q marker", marker)
-		}
-	}
+	})
 }
 
 func TestBrowserAutomationUsesCDPVirtualAuthenticator(t *testing.T) {
-	root := fixtureRoot(t)
-
-	raw, err := os.ReadFile(filepath.Join(root, browserScript))
-	if err != nil {
-		t.Fatalf("read browser script: %v", err)
-	}
-
-	script := string(raw)
-	for _, marker := range []string{
+	assertFileMarkers(t, filepath.Join(fixtureRoot(t), browserScript), "browser script", []string{
 		"WebAuthn.enable",
 		"WebAuthn.addVirtualAuthenticator",
 		"WebAuthn.getCredentials",
@@ -500,11 +634,7 @@ func TestBrowserAutomationUsesCDPVirtualAuthenticator(t *testing.T) {
 		"runMultiEdgeWebAuthnContinuity",
 		"https://split.example.test",
 		"OIDC callback timed out",
-	} {
-		if !strings.Contains(script, marker) {
-			t.Fatalf("browser script missing %q marker", marker)
-		}
-	}
+	})
 }
 
 func assertEdgeBackchannelAuth(t *testing.T, cfg map[string]any, edgeName string) {
@@ -519,7 +649,7 @@ func assertEdgeBackchannelAuth(t *testing.T, cfg map[string]any, edgeName string
 func assertEdgeHTTPProfile(t *testing.T, cfg map[string]any, edgeName string) {
 	t.Helper()
 
-	tls := mapping(cfg, "runtime", "servers", "http", "tls")
+	tls := publicHTTPTLS(cfg)
 	if !boolValue(tls, "enabled") {
 		t.Fatalf("%s HTTP TLS must be enabled for secure browser WebAuthn flows", edgeName)
 	}
@@ -531,6 +661,19 @@ func assertEdgeHTTPProfile(t *testing.T, cfg map[string]any, edgeName string) {
 	if scalar(tls, "min_tls_version") != tls13Version {
 		t.Fatalf("%s HTTP TLS min_tls_version = %q, want %s", edgeName, scalar(tls, "min_tls_version"), tls13Version)
 	}
+}
+
+// publicHTTPTLS returns the TLS block of the listener that serves the browser IdP: the idp listener of a named
+// listener set, otherwise the top-level HTTP TLS block of the legacy single listener.
+func publicHTTPTLS(cfg map[string]any) map[string]any {
+	listeners := mapping(cfg, "runtime", "servers", "http", "listeners")
+	for _, name := range sortedMapKeys(listeners) {
+		if contains(sequence(listeners, name, "roles"), "idp") {
+			return mapping(listeners, name, "tls")
+		}
+	}
+
+	return mapping(cfg, "runtime", "servers", "http", "tls")
 }
 
 func assertWebAuthnProfile(t *testing.T, cfg map[string]any, label string, wantRPID string) {
@@ -560,15 +703,7 @@ func assertEdgeWebAuthnOrigins(t *testing.T, cfg map[string]any, label string) {
 }
 
 func TestRunScriptIncludesExecutablePositiveNegativeAndTopologyChecks(t *testing.T) {
-	root := fixtureRoot(t)
-
-	raw, err := os.ReadFile(filepath.Join(root, runScript))
-	if err != nil {
-		t.Fatalf("read run script: %v", err)
-	}
-
-	script := string(raw)
-	for _, marker := range []string{
+	assertFileMarkers(t, filepath.Join(fixtureRoot(t), runScript), "run script", []string{
 		"go run ./contrib/identity-proxy-e2e/cmd/smoke --mode pre-browser",
 		"go run ./contrib/identity-proxy-e2e/cmd/smoke --mode post-browser",
 		`up -d authority edge-a edge-b`,
@@ -581,9 +716,21 @@ func TestRunScriptIncludesExecutablePositiveNegativeAndTopologyChecks(t *testing
 		`up -d prometheus`,
 		"diagnostics_check || status=$?",
 		"/api/v1/support/operations/diagnostics",
-	} {
-		if !strings.Contains(script, marker) {
-			t.Fatalf("run script missing %q marker", marker)
+	})
+}
+
+// assertFileMarkers fails when the file at path lacks one of the markers; label names the file in failures.
+func assertFileMarkers(t *testing.T, path string, label string, markers []string) {
+	t.Helper()
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", label, err)
+	}
+
+	for _, marker := range markers {
+		if !strings.Contains(string(raw), marker) {
+			t.Fatalf("%s missing %q marker", label, marker)
 		}
 	}
 }

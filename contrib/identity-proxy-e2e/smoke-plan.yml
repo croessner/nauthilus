@@ -142,6 +142,16 @@ scenarios:
   - plugin-config-reload-applied
   - plugin-artifact-change-restart-required
   - plugin-reload-without-restart
+  - tenant-discovery-issuer-per-host
+  - tenant-webauthn-related-origins
+  - tenant-client-unknown-on-default-host
+  - tenant-default-client-unknown-on-tenant-host
+  - tenant-authorization-code-issuer
+  - tenant-token-inactive-on-default-introspection
+  - tenant-token-rejected-by-default-userinfo
+  - listener-metrics-internal-only
+  - legacy-edge-tenant-client-unknown
+  - legacy-edge-single-listener-unchanged
 
 commands:
   profile-check: "GOEXPERIMENT=runtimesecret go test ./contrib/identity-proxy-e2e"
@@ -157,4 +167,5 @@ notes:
   - "The Go smoke uses the supported generated OpenAPI management client with the authority security scope against the live authority management API."
   - "The browser smoke uses Playwright and must create a CDP virtual authenticator before WebAuthn registration or login."
   - "The Compose topology keeps authority Redis and edge Redis on separate internal networks so neither Nauthilus role can address the other role's Redis."
+  - "Edge-a runs named listeners (public IdP/auth/health/pprof on 38080, internal metrics/health on 38084) and serves the named tenant tenant-b on tenant-b.example.test; edge-b keeps the legacy single listener without tenants."
   - "The plugin reload instance runs the bundled clickhouse plugin; SIGHUP applies a changed flush_interval without a restart and reports a changed artifact path as restart_required."

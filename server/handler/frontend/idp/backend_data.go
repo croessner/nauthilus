@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -293,6 +294,7 @@ func (h *FrontendHandler) applyPublicMFAState(ctx *gin.Context, data *UserBacken
 				h.deps.Logger,
 				h.deps.Cfg,
 				h.deps.Redis,
+				h.webAuthnCacheTenant(),
 				user,
 				h.deps.Cfg.GetServer().GetRedis().GetPosCacheTTL(),
 			)
@@ -302,7 +304,7 @@ func (h *FrontendHandler) applyPublicMFAState(ctx *gin.Context, data *UserBacken
 	}
 
 	if data.UniqueUserID != "" {
-		return true, backend.DeleteWebAuthnFromRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, data.UniqueUserID)
+		return true, backend.DeleteWebAuthnFromRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, h.webAuthnCacheTenant(), data.UniqueUserID)
 	}
 
 	return true, nil
@@ -353,13 +355,23 @@ func (h *FrontendHandler) resolveWebAuthnUser(
 	h.cacheWebAuthnUser(ctx, user)
 }
 
+// webAuthnCacheTenant returns the tenant whose WebAuthn user cache this handler reads and writes: the tenant of its
+// configuration view.
+func (h *FrontendHandler) webAuthnCacheTenant() string {
+	if h.deps == nil || h.deps.Cfg == nil {
+		return config.DefaultTenantName
+	}
+
+	return h.deps.Cfg.GetIDP().TenantName()
+}
+
 // applyCachedWebAuthnUser loads WebAuthn credentials from Redis when available.
 func (h *FrontendHandler) applyCachedWebAuthnUser(ctx *gin.Context, data *UserBackendData) bool {
 	if data.UniqueUserID == "" {
 		return false
 	}
 
-	user, err := backend.GetWebAuthnFromRedis(ctx.Request.Context(), h.deps.Cfg, h.deps.Logger, h.deps.Redis, data.UniqueUserID)
+	user, err := backend.GetWebAuthnFromRedis(ctx.Request.Context(), h.deps.Cfg, h.deps.Logger, h.deps.Redis, h.webAuthnCacheTenant(), data.UniqueUserID)
 	if err != nil || user == nil {
 		return false
 	}
@@ -397,6 +409,7 @@ func (h *FrontendHandler) cacheWebAuthnUser(ctx *gin.Context, user *backend.User
 		h.deps.Logger,
 		h.deps.Cfg,
 		h.deps.Redis,
+		h.webAuthnCacheTenant(),
 		user,
 		h.deps.Cfg.GetServer().GetRedis().GetPosCacheTTL(),
 	); err != nil {

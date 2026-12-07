@@ -1,17 +1,26 @@
 # Split identity-proxy edge profile for the first edge instance.
-# This edge owns public IdP state and uses only the remote backend.
+# This edge owns public IdP state and uses only the remote backend. It runs named HTTP listeners and serves the
+# named tenant "tenant-b" next to the default tenant; edge-b keeps the legacy single-listener form.
 
 runtime:
   instance_name: "edge-a"
 
   servers:
     http:
-      address: "0.0.0.0:38080"
-      tls:
-        enabled: true
-        cert: "/etc/nauthilus/e2e/certs/edge-http.crt"
-        key: "/etc/nauthilus/e2e/certs/edge-http.key"
-        min_tls_version: "TLS1.3"
+      # The public listener serves the browser IdP, the auth API, health and the PGO profiles; the internal listener
+      # serves metrics and health only. Keep-alive and middlewares stay shared by both listeners.
+      listeners:
+        public:
+          address: "0.0.0.0:38080"
+          tls:
+            enabled: true
+            cert: "/etc/nauthilus/e2e/certs/edge-http.crt"
+            key: "/etc/nauthilus/e2e/certs/edge-http.key"
+            min_tls_version: "TLS1.3"
+          roles: [idp, auth, health, pprof]
+        internal:
+          address: "0.0.0.0:38084"
+          roles: [metrics, health]
       keep_alive:
         enabled: true
       middlewares:
@@ -413,6 +422,60 @@ identity:
         allowed_attributes:
           - uid
           - displayName
+
+tenancy:
+  # Hosts owned by no tenant, such as 127.0.0.1 of the host API calls, keep reaching the default tenant.
+  strict_hosts: false
+
+# The named tenant "tenant-b" owns tenant-b.example.test. Its OIDC issuer, signing key, client, WebAuthn relying party
+# and TOTP issuer are its own; its IdP state lives below "edge:tenant:tenant-b:". Its auth requests reach the
+# authority with the tenant name, so config/authority.yml carries the same tenant.
+tenants:
+  tenant-b:
+    domains:
+      - "tenant-b.example.test"
+    identity:
+      totp_issuer: "Nauthilus Tenant B E2E"
+      webauthn:
+        rp_display_name: "Nauthilus Tenant B E2E"
+        rp_id: "tenant-b.example.test"
+        rp_origins:
+          - "https://tenant-b.example.test:38080"
+        related_origins:
+          - "https://tenant-b-partner.example.test:38080"
+        authenticator_attachment: "cross-platform"
+        resident_key: "discouraged"
+        user_verification: "preferred"
+      oidc:
+        issuer: "https://tenant-b.example.test:38080"
+        signing_keys:
+          - id: "edge-tenant-b-rs256"
+            key_file: "/etc/nauthilus/e2e/keys/edge-tenant-b-oidc-signing.key"
+            algorithm: "RS256"
+            active: true
+        clients:
+          - name: "Tenant B Browser Client"
+            client_id: "tenant-b-browser"
+            client_secret: "tenant-b-browser-secret"
+            redirect_uris:
+              - "https://split.example.test:39094/callback"
+            grant_types:
+              - authorization_code
+            token_endpoint_auth_method: "client_secret_post"
+            skip_consent: true
+            scopes:
+              - openid
+              - profile
+              - email
+            id_token_claims:
+              mappings:
+                - claim: "email"
+                  attribute: "uid"
+                - claim: "name"
+                  attribute: "displayName"
+    auth:
+      backends:
+        order: [remote]
 
 plugins:
   # The E2E image builds the bundled plugins without a signing key.

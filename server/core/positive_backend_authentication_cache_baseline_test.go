@@ -1381,3 +1381,21 @@ func closePositiveBackendAuthenticationCacheConcurrently(cache *PositiveBackendA
 }
 
 var _ backendAuthenticationSweepRunner = (*deterministicBackendAuthenticationSweepRunner)(nil)
+
+// TestBackendAuthenticationCacheKeySeparatesTenants keeps a cached backend decision of one tenant from answering the
+// same credentials on another tenant, whose backend order may resolve a different identity.
+func TestBackendAuthenticationCacheKeySeparatesTenants(t *testing.T) {
+	cfg := newCurrentBehaviorConfig(t)
+	auth, _ := newRequestOwnedContractAuth(t, cfg, "bob@example.test", "shared-credential", "tenant-key")
+	defaultKey := mustBuildBackendAuthenticationCacheKey(t, auth)
+
+	auth.Request.Tenant = config.DefaultTenantName
+	if mustBuildBackendAuthenticationCacheKey(t, auth) != defaultKey {
+		t.Fatal("the explicit default tenant must share the key of the implicit default tenant")
+	}
+
+	auth.Request.Tenant = "acme"
+	if mustBuildBackendAuthenticationCacheKey(t, auth) == defaultKey {
+		t.Fatal("tenant acme reuses the backend authentication cache key of the default tenant")
+	}
+}

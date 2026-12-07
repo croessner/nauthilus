@@ -634,7 +634,7 @@ func (m *Manager) rotationInterval() time.Duration {
 
 // redisPrefix returns the Redis key prefix.
 func (m *Manager) redisPrefix() string {
-	return m.deps.Cfg.GetServer().GetRedis().GetPrefix()
+	return config.IdentityKeyPrefix(m.deps.Cfg)
 }
 
 // StartRotationJob starts a background job that periodically checks and rotates the signing key.

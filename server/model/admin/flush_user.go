@@ -21,6 +21,9 @@ type FlushUserCmdStatus struct {
 	// User holds the identifier of a user.
 	User string `json:"user"`
 
+	// Tenant echoes the tenant the flush was restricted to; empty when it covered every tenant.
+	Tenant string `json:"tenant,omitempty"`
+
 	// RemovedKeys contains a list of keys that have been removed during the user's command execution.
 	RemovedKeys []string `json:"removed_keys"`
 
@@ -32,4 +35,7 @@ type FlushUserCmdStatus struct {
 type FlushUserCmd struct {
 	// User is the field representing the name of the user to be flushed.
 	User string `json:"user" binding:"required"`
+
+	// Tenant optionally restricts the flush to the account state of one tenant; empty covers every tenant.
+	Tenant string `json:"tenant,omitempty"`
 }

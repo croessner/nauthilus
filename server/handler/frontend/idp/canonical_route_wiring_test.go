@@ -5,6 +5,7 @@ package idp
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
@@ -351,4 +353,70 @@ func TestSAMLRegisterCanonicalSplitsProtocolEntryFromSLOContinuation(t *testing.
 	assertCanonicalContinuationRejectsAbsentEnvelope(
 		t, router, frontendSAMLLogoutPath+"?SAMLResponse=opaque",
 	)
+}
+
+// TestCanonicalBrowserSessionOfOneTenantIsRejectedByAnother replays the session cookie of each tenant against its own
+// browser runtime and against the other tenant's. Both share the frontend secret and Redis; only the tenant keyspace
+// differs, and it alone must reject the foreign session while the owner keeps opening its own.
+func TestCanonicalBrowserSessionOfOneTenantIsRejectedByAnother(t *testing.T) {
+	const frontendSecret = "canonical-runtime-tenant-secret-32-bytes"
+
+	mini := miniredis.RunT(t)
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: mini.Addr()}))
+	tenants := config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}).
+		WithTestFrontend("acme", &config.Frontend{EncryptionSecret: secret.New(frontendSecret)})
+	cfg := (&config.FileSettings{Server: &config.ServerSection{
+		Redis:    config.Redis{Prefix: "canonical-tenant:"},
+		Frontend: config.Frontend{EncryptionSecret: secret.New(frontendSecret)},
+	}}).WithTestTenantSet(tenants)
+
+	acme, ok := config.ResolveTenant(cfg, "acme")
+	if !ok {
+		t.Fatal("tenant acme is not resolvable")
+	}
+
+	runtimeOf := func(view config.File) *cookie.CanonicalRuntime {
+		runtime, err := NewCanonicalBrowserRuntime(&deps.Deps{Cfg: view, Env: &config.EnvironmentSettings{DevMode: true}, Redis: redisClient})
+		if err != nil {
+			t.Fatalf("compose canonical browser runtime: %v", err)
+		}
+
+		return runtime
+	}
+
+	if config.IdentityKeyPrefix(cfg) == config.IdentityKeyPrefix(acme.View(cfg)) {
+		t.Fatalf("tenants share the identity keyspace %q", config.IdentityKeyPrefix(cfg))
+	}
+
+	runtimes := map[string]*cookie.CanonicalRuntime{config.DefaultTenantName: runtimeOf(cfg), "acme": runtimeOf(acme.View(cfg))}
+
+	for owner, other := range map[string]string{config.DefaultTenantName: "acme", "acme": config.DefaultTenantName} {
+		request := newTenantSessionRequest(t, runtimes[owner])
+
+		if _, err := runtimes[owner].Open(context.Background(), request); err != nil {
+			t.Fatalf("tenant %s reopens its own session: %v", owner, err)
+		}
+
+		if _, err := runtimes[other].Open(context.Background(), request); !errors.Is(err, cookie.ErrEnvelopeRejected) {
+			t.Fatalf("tenant %s opened the session of tenant %s: error = %v, want envelope rejected", other, owner, err)
+		}
+	}
+}
+
+// newTenantSessionRequest creates a browser session with runtime and returns a request that carries its cookies.
+func newTenantSessionRequest(t *testing.T, runtime *cookie.CanonicalRuntime) *http.Request {
+	t.Helper()
+
+	response := httptest.NewRecorder()
+
+	if _, err := runtime.Create(context.Background(), response, false); err != nil {
+		t.Fatalf("create tenant session: %v", err)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/login", nil)
+	for _, sessionCookie := range response.Result().Cookies() {
+		request.AddCookie(sessionCookie)
+	}
+
+	return request
 }

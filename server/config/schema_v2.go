@@ -83,6 +83,8 @@ type RuntimeHTTPServerSection struct {
 	RateLimit         HTTPRateLimit     `mapstructure:"rate_limit" validate:"omitempty"`
 	CORS              CORS              `mapstructure:"cors" validate:"omitempty"`
 	SecurityTxt       SecurityTxt       `mapstructure:"security_txt" validate:"omitempty"`
+	// Listeners replaces the top-level address and TLS settings with named listeners and route-group roles.
+	Listeners map[string]*RuntimeHTTPListenerSection `mapstructure:"listeners" validate:"omitempty,dive"`
 }
 
 // RuntimeGRPCServersSection groups inbound gRPC servers.
@@ -1123,6 +1125,7 @@ func (f *FileSettings) applyRuntimeSection(server *ServerSection) {
 	server.Timeouts = runtime.Timeouts
 	server.CORS = httpServer.CORS
 	server.SecurityTxt = httpServer.SecurityTxt
+	server.HTTPListeners = httpServer.Listeners
 	server.HTTPClient = runtime.Clients.HTTP
 	server.DNS = runtime.Clients.DNS
 	server.RunAsUser = runtime.Process.RunAsUser

@@ -17,7 +17,6 @@ package idp
 
 import (
 	"bytes"
-	"encoding/base64"
 	stderrors "errors"
 	"maps"
 	"net/http"
@@ -123,7 +122,7 @@ type mfaAvailability struct {
 
 // NewFrontendHandler creates a new FrontendHandler.
 func NewFrontendHandler(d *deps.Deps) *FrontendHandler {
-	prefix := d.Cfg.GetServer().GetRedis().GetPrefix()
+	prefix := config.IdentityKeyPrefix(d.Cfg)
 
 	return &FrontendHandler{
 		deps:        d,
@@ -308,6 +307,8 @@ func (h *FrontendHandler) renderExpiredSelfServiceSessionError(ctx *gin.Context)
 
 // Register adds frontend routes using only the canonical browser-session boundary.
 func (h *FrontendHandler) Register(router gin.IRouter) {
+	// The well-known document is registered before the frontend middlewares, so it stays a plain JSON response.
+	registerWebAuthnRelatedOrigins(router, &h.deps.Cfg.GetIDP().WebAuthn)
 	registerFrontendStaticAssets(router, h.deps.RouteArtifacts)
 	registerIDPContextMiddleware(router)
 
@@ -2222,7 +2223,7 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 				lastUsed = cred.LastUsed.Format("2006-01-02 15:04:05")
 			}
 
-			encodedID := base64.RawURLEncoding.EncodeToString(cred.ID)
+			encodedID := mfa.WebAuthnDeviceID(cred.ID)
 			devices = append(devices, device{
 				Name:           name,
 				ID:             encodedID,
@@ -2297,7 +2298,7 @@ func (h *FrontendHandler) webAuthnDeviceID(ctx *gin.Context) ([]byte, bool) {
 		return nil, false
 	}
 
-	decodedID, err := base64.RawURLEncoding.DecodeString(id)
+	decodedID, err := mfa.ParseWebAuthnDeviceID(id)
 	if err != nil {
 		h.renderErrorModal(ctx, "Invalid device ID")
 
@@ -2311,11 +2312,6 @@ func (h *FrontendHandler) webAuthnDeviceID(ctx *gin.Context) ([]byte, bool) {
 func (h *FrontendHandler) finishLocalWebAuthnDeviceDelete(ctx *gin.Context, userData *UserBackendData) {
 	h.finishRemoteWebAuthnAuthorityChange(ctx, userData)
 	redirectWebAuthnDevices(ctx)
-}
-
-// webAuthnRedisUserKey returns the Redis key for cached WebAuthn user data.
-func webAuthnRedisUserKey(cfg config.File, uniqueUserID string) string {
-	return cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + uniqueUserID
 }
 
 // UpdateWebAuthnDeviceName renames a specific WebAuthn credential for the user.
@@ -2475,14 +2471,14 @@ func (h *FrontendHandler) finishLocalWebAuthnDeviceNameUpdate(
 	name string,
 ) {
 	userData.WebAuthnUser.Credentials[targetIndex].Name = name
-	_ = backend.SaveWebAuthnToRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, userData.WebAuthnUser, h.deps.Cfg.GetServer().GetTimeouts().GetRedisWrite())
+	_ = backend.SaveWebAuthnToRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, h.webAuthnCacheTenant(), userData.WebAuthnUser, h.deps.Cfg.GetServer().GetTimeouts().GetRedisWrite())
 
 	userData.AuthState.PurgeCacheFor(userData.Username)
 }
 
 // finishRemoteWebAuthnAuthorityChange invalidates local cache after an authority-owned mutation.
 func (h *FrontendHandler) finishRemoteWebAuthnAuthorityChange(ctx *gin.Context, userData *UserBackendData) {
-	if err := backend.DeleteWebAuthnFromRedis(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, userData.UniqueUserID); err != nil {
+	if err := backend.DeleteWebAuthnFromRedisInAllTenants(ctx.Request.Context(), h.deps.Logger, h.deps.Cfg, h.deps.Redis, userData.UniqueUserID); err != nil {
 		level.Error(h.deps.Logger).Log(definitions.LogKeyMsg, "WebAuthn cache invalidation failed", definitions.LogKeyError, err)
 	}
 

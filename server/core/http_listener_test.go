@@ -30,24 +30,44 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// TestHTTPBaseListenerPrefersProxyListener pins that a configured PROXY protocol listener is used
-// as the base below the cause listener, and that a TCP listener is opened otherwise.
-func TestHTTPBaseListenerPrefersProxyListener(t *testing.T) {
-	proxy := &proxyproto.Listener{}
+// TestListenerProviderBindsSynchronously pins that a listener socket is bound before serving starts, that PROXY
+// protocol wraps it when enabled, and that a bind conflict is returned as an error instead of exiting.
+func TestListenerProviderBindsSynchronously(t *testing.T) {
+	listener := listenerAt(t, "127.0.0.1:0")
 
-	listener, err := httpBaseListener("127.0.0.1:0", proxy, false)
-	assert.NoError(t, err)
-	assert.Same(t, proxy, listener)
+	plain := NewHAProxyListenerProvider(HTTPDeps{Cfg: &config.FileSettings{Server: &config.ServerSection{}}})
 
-	listener, err = httpBaseListener("127.0.0.1:0", nil, true)
+	stream, err := plain.Listen(listener)
 	if !assert.NoError(t, err) {
 		return
 	}
 
-	t.Cleanup(func() { _ = listener.Close() })
+	t.Cleanup(func() { _ = stream.Close() })
 
-	_, isTCP := listener.(*net.TCPListener)
+	_, isTCP := stream.(*net.TCPListener)
 	assert.True(t, isTCP)
+
+	proxied := NewHAProxyListenerProvider(HTTPDeps{Cfg: &config.FileSettings{Server: &config.ServerSection{HAproxyV2: true}}})
+
+	wrapped, err := proxied.Listen(listenerAt(t, "127.0.0.1:0"))
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	t.Cleanup(func() { _ = wrapped.Close() })
+
+	_, isProxy := wrapped.(*proxyproto.Listener)
+	assert.True(t, isProxy)
+
+	_, err = plain.Listen(listenerAt(t, stream.Addr().String()))
+	assert.Error(t, err)
+}
+
+// listenerAt returns the implicit listener for address.
+func listenerAt(t *testing.T, address string) *config.HTTPListener {
+	t.Helper()
+
+	return (&config.ServerSection{Address: address}).GetHTTPListeners()[0]
 }
 
 // TestHTTPServerAnchorsRequestContext pins that the HTTP server anchors each request context, so failure logs below
@@ -66,7 +86,7 @@ func TestHTTPServerAnchorsRequestContext(t *testing.T) {
 		Cfg:    &config.FileSettings{Server: &config.ServerSection{}},
 		Logger: slog.New(slog.DiscardHandler),
 	})
-	server := factory.New(router)
+	server := factory.New(router, "127.0.0.1:0")
 
 	server.Handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/anchor", nil))
 

@@ -98,7 +98,11 @@ func TestPreparedRouteArtifactsKeepSealedHTTPIdentityAndTrustAfterLiveMutation(t
 	writeRouteArtifact(t, keyPath, mutatedKey)
 	writeRouteArtifact(t, caPath, mutatedCert)
 
-	tlsConfig := NewDefaultTLSConfigurator(HTTPDeps{Cfg: cfg, RouteArtifacts: prepared}).Build()
+	tlsConfig, err := NewDefaultTLSConfigurator(HTTPDeps{Cfg: cfg, RouteArtifacts: prepared}).Build(cfg.GetServer().GetHTTPListeners()[0])
+	if err != nil {
+		t.Fatalf("build HTTP TLS config: %v", err)
+	}
+
 	if tlsConfig == nil || len(tlsConfig.Certificates) != 1 {
 		t.Fatalf("HTTP TLS certificates = %#v, want one sealed identity", tlsConfig)
 	}

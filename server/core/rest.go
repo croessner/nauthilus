@@ -27,6 +27,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ import (
 
 	pluginapi "github.com/croessner/nauthilus/v4/pluginapi/v1"
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/bruteforce"
 	"github.com/croessner/nauthilus/v4/server/bruteforce/tolerate"
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -105,6 +107,8 @@ type restAdminDeps struct {
 	BruteForceEvents bruteforce.EventEmitter
 	// flushAudit is the operator reference of the flush request being served.
 	flushAudit bruteForceFlushAudit
+	// tenants restricts a flush or listing to the tenant the request named; the zero value covers every tenant.
+	tenants accountcache.TenantSelection
 }
 
 const (
@@ -939,14 +943,14 @@ func populateBlockedAccountIPHistory(
 		BatchSize:     bruteForceAccountHistoryBatchSize,
 	}
 
-	err := rediscli.RunReadPipelineBatches(ctx, batches, accounts,
-		func(ctx context.Context, pipe redis.Pipeliner, account string) *redis.StringSliceCmd {
+	err := rediscli.RunReadPipelineBatches(ctx, batches, bruteforce.PWHistIPsRedisKeys(deps.effectiveCfg(), deps.tenants, accounts...),
+		func(ctx context.Context, pipe redis.Pipeliner, history bruteforce.AccountHistoryKey) *redis.StringSliceCmd {
 			// The same key builder decides history existence in the affected-account maintenance.
-			return pipe.SMembers(ctx, bruteforce.GetPWHistIPsRedisKey(account, deps.effectiveCfg()))
+			return pipe.SMembers(ctx, history.Key)
 		},
-		func(account string, cmd *redis.StringSliceCmd) error {
+		func(history bruteforce.AccountHistoryKey, cmd *redis.StringSliceCmd) error {
 			if accountIPs, cmdErr := cmd.Result(); cmdErr == nil {
-				blockedAccounts.Accounts[account] = accountIPs
+				blockedAccounts.Accounts[history.Account] = mergeHistoryIPs(blockedAccounts.Accounts[history.Account], accountIPs)
 			}
 
 			return nil
@@ -966,6 +970,22 @@ func populateBlockedAccountIPHistory(
 	blockedAccounts.Error = &errMsg
 
 	return err
+}
+
+// mergeHistoryIPs adds the addresses of one tenant's history set to those already read for the account. The first
+// set is kept as read, so an account without history keeps its empty list; later sets add unseen addresses only.
+func mergeHistoryIPs(known []string, added []string) []string {
+	if known == nil {
+		return added
+	}
+
+	for _, ip := range added {
+		if !slices.Contains(known, ip) {
+			known = append(known, ip)
+		}
+	}
+
+	return known
 }
 
 // selectBlockedAccountNames applies the requested account resolution mode and records its per-name
@@ -1206,6 +1226,14 @@ func handleBruteForceList(ctx *gin.Context, deps restAdminDeps) {
 
 			return
 		}
+
+		if filterCmd != nil {
+			var selected bool
+
+			if deps, selected = deps.withTenantSelection(ctx, filterCmd.Tenant); !selected {
+				return
+			}
+		}
 	}
 
 	blockedIPAddresses, err := listBlockedIPAddresses(ctx, deps, filterCmd, pageQuery, guid)
@@ -1266,6 +1294,11 @@ func (deps restAdminDeps) HandleUserFlush(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(userCmd); err != nil {
 		HandleJSONError(ctx, err)
 
+		return
+	}
+
+	deps, selected := deps.withTenantSelection(ctx, userCmd.Tenant)
+	if !selected {
 		return
 	}
 
@@ -1427,7 +1460,11 @@ func resolveUserCacheFlushScope(ctx context.Context, deps restAdminDeps, usernam
 	}
 
 	cleanupAccounts.Set(username)
-	hashFields.Set(username)
+
+	// The bare-username field predates composite mapping fields and belongs to the default tenant.
+	if deps.tenants.Includes(config.DefaultTenantName) {
+		hashFields.Set(username)
+	}
 
 	if len(tokenAccounts) == 0 {
 		tokenAccounts.Set(username)
@@ -1496,7 +1533,7 @@ func collectUserCacheFlushKeys(ctx context.Context, deps restAdminDeps, guid str
 	loginIdentities := scope.hashFields.GetStringSlice()
 
 	sort.Strings(loginIdentities)
-	addAffinityUserKeys(userKeys, deps.effectiveCfg(), scope.username, loginIdentities)
+	addAffinityUserKeys(userKeys, deps, scope.username, loginIdentities)
 
 	for _, accountName := range scope.cleanupAccountNames {
 		ipAddresses, keys := prepareRedisUserKeys(ctx, deps, guid, accountName, loginIdentities)
@@ -1543,17 +1580,17 @@ func flushUserBruteForceIPKeys(ctx *gin.Context, deps restAdminDeps, guid string
 	return removedKeySet
 }
 
-// flushPasswordHistorySets removes password-history IP sets for all affected accounts.
+// flushPasswordHistorySets removes the password-history IP sets of all affected accounts in the selected tenants.
 func flushPasswordHistorySets(ctx context.Context, deps restAdminDeps, guid string, accountNames []string, removedKeySet config.StringSet) {
 	logger := deps.effectiveLogger()
 	redisClient := deps.effectiveRedis()
 	cfg := deps.effectiveCfg()
 
-	for _, accountName := range accountNames {
+	for _, history := range bruteforce.PWHistIPsRedisKeys(cfg, deps.tenants, accountNames...) {
 		stats.GetMetrics().GetRedisWriteCounter().Inc()
 
 		// Remove PW_HIST_SET from Redis (use UNLINK to avoid blocking)
-		key := bruteforce.GetPWHistIPsRedisKey(accountName, cfg)
+		key := history.Key
 		if result, err := redisClient.GetWriteHandle().Unlink(ctx, key).Result(); err != nil {
 			level.Error(logger).Log(
 				definitions.LogKeyGUID, guid,
@@ -1570,13 +1607,25 @@ func flushPasswordHistorySets(ctx context.Context, deps restAdminDeps, guid stri
 //
 // All removals share one explicit write pipeline and are evaluated per command. SREM runs before ZREM of the
 // retention entry on the same slot; a writer that lands in between only leaves a member without deadline,
-// which maintenance adopts with a fresh deadline. The index lives in another slot and is not atomic with them.
+// which maintenance adopts with a fresh deadline. The index lives in another slot and is not atomic with them. A
+// tenant-restricted flush keeps the accounts that other tenants still hold history for.
 func flushAffectedAccounts(ctx context.Context, deps restAdminDeps, guid string, accountNames []string, removedKeySet config.StringSet) {
+	logger := deps.effectiveLogger()
+
+	if !deps.tenants.IsAll() {
+		var err error
+
+		if accountNames, err = accountsWithoutHistory(ctx, deps, accountNames); err != nil {
+			logAffectedAccountFlushError(logger, guid, "Error while checking the history of other tenants", err)
+
+			return
+		}
+	}
+
 	if len(accountNames) == 0 {
 		return
 	}
 
-	logger := deps.effectiveLogger()
 	members := rediscli.StringsToArgs(accountNames)
 
 	keys, keysErr := bruteforce.NewAffectedAccountKeys(deps.effectiveCfg().GetServer().GetRedis().GetPrefix())
@@ -1633,7 +1682,7 @@ func flushIDPTokens(ctx context.Context, deps restAdminDeps, guid string, accoun
 		logger := deps.effectiveLogger()
 
 		for _, accountName := range accountNames {
-			if err := deps.TokenFlusher.FlushAccountTokens(ctx, accountName); err != nil {
+			if err := deps.flushAccountTokens(ctx, guid, accountName); err != nil {
 				level.Error(logger).Log(
 					definitions.LogKeyGUID, guid,
 					definitions.LogKeyMsg, "Error while flushing IDP tokens",
@@ -1679,33 +1728,38 @@ func unlinkLuaAdditionalKeys(ctx context.Context, deps restAdminDeps, guid strin
 	}
 }
 
+// getIPsFromPWHistSet returns the password-history addresses of accountName in the selected tenants.
 func getIPsFromPWHistSet(ctx context.Context, deps restAdminDeps, accountName string) ([]string, error) {
 	var ips []string
 
 	redisClient := deps.effectiveRedis()
-	key := bruteforce.GetPWHistIPsRedisKey(accountName, deps.Cfg)
 
-	if result, err := redisClient.GetReadHandle().SMembers(ctx, key).Result(); err != nil {
-		if !stderrors.Is(err, redis.Nil) {
+	for _, history := range bruteforce.PWHistIPsRedisKeys(deps.Cfg, deps.tenants, accountName) {
+		result, err := redisClient.GetReadHandle().SMembers(ctx, history.Key).Result()
+		if err != nil && !stderrors.Is(err, redis.Nil) {
 			return nil, err
 		}
 
-		return nil, nil
-	} else if result != nil {
-		ips = result
+		ips = mergeHistoryIPs(ips, result)
 	}
 
 	return ips, nil
 }
 
-// addDefaultPositiveCacheKey adds the legacy default positive-cache key.
-func addDefaultPositiveCacheKey(userKeys config.StringSet, prefix string, accountName string) {
-	userKeys.Set(backend.PositivePasswordCacheKey(prefix, definitions.DefaultPositiveCacheName, accountName))
+// addDefaultPositiveCacheKey adds the legacy default positive-cache key of the account in the selected tenants.
+func addDefaultPositiveCacheKey(userKeys config.StringSet, deps restAdminDeps, prefix string, accountName string) {
+	for _, account := range deps.tenants.Accounts(deps.effectiveCfg(), []string{accountName}) {
+		userKeys.Set(backend.PositivePasswordCacheKey(prefix, definitions.DefaultPositiveCacheName, account))
+	}
 }
 
-// addPasswordHistoryKeys adds account-scoped and IP-scoped password-history set keys for one scoped address.
-func addPasswordHistoryKeys(userKeys config.StringSet, prefix string, accountName string, scopedIP string) {
-	userKeys.Set(bruteforce.PasswordHistoryRedisKey(prefix, accountName, scopedIP))
+// addPasswordHistoryKeys adds the account-scoped password-history sets of the selected tenant account forms and the
+// IP-scoped set for one scoped address.
+func addPasswordHistoryKeys(userKeys config.StringSet, prefix string, tenantAccounts []string, scopedIP string) {
+	for _, account := range tenantAccounts {
+		userKeys.Set(bruteforce.PasswordHistoryRedisKey(prefix, account, scopedIP))
+	}
+
 	userKeys.Set(bruteforce.PasswordHistoryRedisKey(prefix, "", scopedIP))
 }
 
@@ -1724,9 +1778,10 @@ func addRWPAllowanceKeys(userKeys config.StringSet, prefix string, scopedIP stri
 }
 
 // addAffinityUserKeys adds the known networks and known fact values of every login identity and the pass-through
-// budget of the username. Known networks or fact values of a compromised login would otherwise keep admitting its
+// budget of the username in the selected tenants. Known networks or fact values of a compromised login would otherwise keep admitting its
 // attacker through later bans.
-func addAffinityUserKeys(userKeys config.StringSet, cfg config.File, username string, identities []string) {
+func addAffinityUserKeys(userKeys config.StringSet, deps restAdminDeps, username string, identities []string) {
+	cfg := deps.effectiveCfg()
 	prefix := cfg.GetServer().GetRedis().GetPrefix()
 	facts := cfg.GetBruteForce().GetAffinityFacts()
 
@@ -1738,8 +1793,12 @@ func addAffinityUserKeys(userKeys config.StringSet, cfg config.File, username st
 		}
 	}
 
-	if username != "" {
-		budgetKey := bruteforce.AffinityLoginBudgetRedisKey(prefix, username)
+	if username == "" {
+		return
+	}
+
+	for _, budgetIdentity := range deps.tenants.Accounts(cfg, []string{username}) {
+		budgetKey := bruteforce.AffinityLoginBudgetRedisKey(prefix, budgetIdentity)
 		userKeys.Set(budgetKey)
 		userKeys.Set(bruteforce.AffinityBudgetHoldersRedisKey(budgetKey))
 	}
@@ -1777,22 +1836,24 @@ func rwpScopedIPs(scoper ipscoper.IPScoper, ip string) []string {
 // addIPScopedUserKeys adds all IP-derived keys for an account.
 //
 // RWP windows are keyed by login identity: the account-mapping fields of the flushed login name for named
-// logins, and the account name for requests without a username.
-func addIPScopedUserKeys(userKeys config.StringSet, cfg config.File, prefix string, accountName string, ip string, loginIdentities []string) {
-	rwpIdentities := append([]string{accountName}, loginIdentities...)
+// logins, and the account names of the selected tenants for requests without a username.
+func addIPScopedUserKeys(userKeys config.StringSet, deps restAdminDeps, prefix string, accountName string, ip string, loginIdentities []string) {
+	cfg := deps.effectiveCfg()
+	tenantAccounts := deps.tenants.Accounts(cfg, []string{accountName})
+	rwpIdentities := append(slices.Clone(tenantAccounts), loginIdentities...)
 	scoper := ipscoper.NewIPScoper().WithCfg(cfg)
 
 	for _, scopedIP := range rwpScopedIPs(scoper, ip) {
-		addPasswordHistoryKeys(userKeys, prefix, accountName, scopedIP)
+		addPasswordHistoryKeys(userKeys, prefix, tenantAccounts, scopedIP)
 		addRWPAllowanceKeys(userKeys, prefix, scopedIP, rwpIdentities)
 	}
 
 	addTolerationKeys(userKeys, prefix, scoper.Scope(ipscoper.ScopeTolerations, ip))
 }
 
-// addProtocolPositiveCacheKeys adds positive-cache keys for all configured protocols.
+// addProtocolPositiveCacheKeys adds positive-cache keys for all configured protocols in the selected tenants.
 func addProtocolPositiveCacheKeys(userKeys config.StringSet, cfg config.File, deps restAdminDeps, prefix string, accountName string) {
-	keys := backend.PositiveCacheKeys(cfg, deps.effectiveChannel(), prefix, backend.PositiveCacheProtocols(cfg), []string{accountName})
+	keys := backend.PositiveCacheKeys(cfg, deps.tenants, deps.effectiveChannel(), prefix, backend.PositiveCacheProtocols(cfg), []string{accountName})
 	for _, key := range keys.GetStringSlice() {
 		userKeys.Set(key)
 	}
@@ -1815,19 +1876,16 @@ func prepareRedisUserKeys(ctx context.Context, deps restAdminDeps, guid string, 
 	userKeys := config.NewStringSet()
 	prefix := cfg.GetServer().GetRedis().GetPrefix()
 
-	addDefaultPositiveCacheKey(userKeys, prefix, accountName)
+	addDefaultPositiveCacheKey(userKeys, deps, prefix, accountName)
 
 	for _, ip := range ips {
-		addIPScopedUserKeys(userKeys, cfg, prefix, accountName, ip, loginIdentities)
+		addIPScopedUserKeys(userKeys, deps, prefix, accountName, ip, loginIdentities)
 	}
 
 	addProtocolPositiveCacheKeys(userKeys, cfg, deps, prefix, accountName)
 
 	return ips, userKeys
 }
-
-// userHashRemovalCommands is the number of user-hash commands queued in front of the per-user UNLINKs.
-const userHashRemovalCommands = 1
 
 // removeUserFromCache removes the owned user-hash fields and the collected per-user keys in one pipeline.
 // It returns the keys whose UNLINK removed data.
@@ -1847,7 +1905,7 @@ func removeUserFromCache(ctx context.Context, deps restAdminDeps, userCmd *admin
 	sort.Strings(keys)
 
 	pipe := redisClient.GetWriteHandle().Pipeline()
-	queueUserHashRemoval(ctx, pipe, prefix, userCmd.User, hashFields)
+	hashCommands := queueUserHashRemoval(ctx, pipe, prefix, userCmd.User, hashFields)
 
 	// Queue deletion of all user keys
 	for _, userKey := range keys {
@@ -1866,20 +1924,23 @@ func removeUserFromCache(ctx context.Context, deps restAdminDeps, userCmd *admin
 		return removedKeys
 	}
 
-	return appendRemovedUserKeys(logger, guid, keys, cmds, userHashRemovalCommands, removedKeys)
+	return appendRemovedUserKeys(logger, guid, keys, cmds, hashCommands, removedKeys)
 }
 
-// queueUserHashRemoval queues the removal of the login name's owned user-hash fields.
-func queueUserHashRemoval(ctx context.Context, pipe redis.Pipeliner, prefix string, username string, hashFields []string) {
-	redisKey := rediscli.GetUserHashKey(prefix, username)
-
-	fields := append([]string(nil), hashFields...)
-	if len(fields) == 0 {
-		fields = []string{username}
+// queueUserHashRemoval queues the removal of the owned user-hash fields and returns the number of queued commands.
+// Without owned fields nothing is queued: a tenant-restricted flush must not fall back to the bare-username field,
+// which belongs to the default tenant.
+func queueUserHashRemoval(ctx context.Context, pipe redis.Pipeliner, prefix string, username string, hashFields []string) int {
+	if len(hashFields) == 0 {
+		return 0
 	}
 
+	fields := append([]string(nil), hashFields...)
+
 	sort.Strings(fields)
-	pipe.HDel(ctx, redisKey, fields...)
+	pipe.HDel(ctx, rediscli.GetUserHashKey(prefix, username), fields...)
+
+	return 1
 }
 
 // appendRemovedUserKeys appends keys whose Redis UNLINK result removed at least one key.
@@ -1921,6 +1982,7 @@ func sendCacheStatus(ctx *gin.Context, logger *slog.Logger, guid string, userCmd
 		Operation: definitions.ServFlush,
 		Result: &admin.FlushUserCmdStatus{
 			User:        userCmd.User,
+			Tenant:      userCmd.Tenant,
 			RemovedKeys: removedKeys,
 			Status:      statusMsg,
 		},
@@ -2325,6 +2387,11 @@ func (deps restAdminDeps) HandleUserFlushAsync(ctx *gin.Context) {
 	if err := ctx.ShouldBindJSON(userCmd); err != nil {
 		HandleJSONError(ctx, err)
 
+		return
+	}
+
+	deps, selected := deps.withTenantSelection(ctx, userCmd.Tenant)
+	if !selected {
 		return
 	}
 

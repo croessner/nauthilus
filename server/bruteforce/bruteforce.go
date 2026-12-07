@@ -661,7 +661,7 @@ func (bm *bucketManagerImpl) preparePasswordHistoryLoad(readHandle redis.Univers
 	}
 
 	if account.name != "" {
-		plan.accountSetKey = PasswordHistoryRedisKey(prefix, account.name, scopedIP)
+		plan.accountSetKey = PasswordHistoryRedisKey(prefix, bm.tenantAccount(account.name), scopedIP)
 	}
 
 	return plan
@@ -1997,7 +1997,7 @@ func (bm *bucketManagerImpl) ProcessPWHist() (accountName string) {
 
 	bm.updateAffectedAccount()
 
-	key := GetPWHistIPsRedisKey(accountName, bm.cfg())
+	key := GetPWHistIPsRedisKey(bm.tenantAccount(accountName), bm.cfg())
 	logger := bm.logger()
 
 	if alreadyLearned, abort := bm.passwordHistoryIPAlreadyLearned(logger, key); abort || alreadyLearned {
@@ -2687,13 +2687,23 @@ func (bm *bucketManagerImpl) buildRWPKeyAndHash() (allowKey string, passwordHash
 }
 
 // rwpIdentity returns the login identity segment of the RWP key: the account-mapping field of a named
-// login, otherwise the resolved account name. The user flush relies on this order to find the windows.
+// login, otherwise the tenant-qualified account name. The user flush relies on this order to find the windows.
 func (bm *bucketManagerImpl) rwpIdentity() string {
 	if bm.username != "" {
-		return accountcache.GetAccountMappingField(bm.username, bm.protocol, bm.oidcCID)
+		return accountcache.GetAccountMappingField(bm.username, bm.protocol, bm.tenantAccount(bm.oidcCID))
 	}
 
-	return bm.accountName
+	if bm.accountName == "" {
+		return ""
+	}
+
+	return bm.tenantAccount(bm.accountName)
+}
+
+// tenantAccount qualifies an account-scoped key segment with the request tenant. The default tenant keeps the
+// segment unchanged, so single-tenant deployments keep their keys.
+func (bm *bucketManagerImpl) tenantAccount(segment string) string {
+	return accountcache.TenantScoped(bm.deps.Tenant, segment)
 }
 
 // currentPasswordHash returns the full normalized password hash used by every Redis read and write.
@@ -3343,6 +3353,8 @@ type BucketManagerDeps struct {
 	Logger     *slog.Logger
 	Redis      rediscli.Client
 	Tolerate   tolerate.Tolerate
+	// Tenant qualifies the account-mapping identity of RWP windows for named tenants.
+	Tenant string
 }
 
 // NewBucketManagerWithDeps creates a new BucketManager instance.
@@ -3357,10 +3369,34 @@ func NewBucketManagerWithDeps(ctx context.Context, guid, clientIP string, deps B
 }
 
 // GetPWHistIPsRedisKey generates the Redis key for storing password history associated with IPs for a specific account.
+// A request of a named tenant passes the tenant-qualified account name.
 func GetPWHistIPsRedisKey(accountName string, cfg config.File) string {
 	key := cfg.GetServer().GetRedis().GetPrefix() + definitions.RedisPWHistIPsKey + ":" + accountName
 
 	return key
+}
+
+// AccountHistoryKey names the password-history address set of one account in one tenant.
+type AccountHistoryKey struct {
+	// Account is the plain account name the set belongs to.
+	Account string
+	// Key is the Redis key of the set.
+	Key string
+}
+
+// PWHistIPsRedisKeys returns the password-history address sets of accounts in the selected tenants, default tenant
+// first for each account. Administrative listings, flushes and the affected-account maintenance use it, because the
+// affected-account index holds plain account names.
+func PWHistIPsRedisKeys(cfg config.File, tenants accountcache.TenantSelection, accounts ...string) []AccountHistoryKey {
+	keys := make([]AccountHistoryKey, 0, len(accounts))
+
+	for _, account := range accounts {
+		for _, tenantAccount := range tenants.Accounts(cfg, []string{account}) {
+			keys = append(keys, AccountHistoryKey{Account: account, Key: GetPWHistIPsRedisKey(tenantAccount, cfg)})
+		}
+	}
+
+	return keys
 }
 
 // logBucketRuleDebug logs debug information for a brute force rule, including client IP, rule details, and request counts.

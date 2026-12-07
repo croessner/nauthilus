@@ -178,7 +178,6 @@ func (h *FrontendHandler) beginCanonicalWebAuthnEnrollment(
 
 	return core.BeginCanonicalWebAuthnRegistration(
 		ctx.Request.Context(),
-		h.deps.Auth(),
 		selection.session,
 		selection.enrollment.Value.Handle,
 		selection.identity.Reference,

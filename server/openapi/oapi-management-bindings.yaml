@@ -13,4 +13,5 @@ output-options:
     - Policy
     - Reputation
     - SupportHistory
+    - WebAuthnDevices
 output: server/openapi/generated/management/bindings.gen.go

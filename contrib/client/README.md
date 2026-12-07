@@ -66,6 +66,38 @@ older server with request validation rejects it.
 ./nauthilus-admin.py bruteforce list --account alias@example.test --via-mapping
 ```
 
+On a multi-tenant server, `--tenant <name>` restricts `cache flush`,
+`cache flush-file`, `bruteforce list` and `oidc sessions list|delete` to one
+tenant (`default` names the implicit default tenant). A flush then removes
+only that tenant's account mappings, positive-cache entries, account
+brute-force state and OIDC tokens; a brute-force listing shows only that
+tenant's password-history addresses; the session commands see only that
+tenant's sessions. Without `--tenant`, they act on every tenant, and each
+listed session names its `tenant`. An unknown tenant is rejected with 400.
+
+```sh
+./nauthilus-admin.py cache flush alice@example.test --tenant acme
+./nauthilus-admin.py bruteforce list --account alice@example.test --tenant acme
+./nauthilus-admin.py oidc sessions delete alice --tenant acme
+```
+
+`mfa webauthn` manages the WebAuthn devices of one user through the MFA
+backchannel. `list` shows each device with its `id`, name, last use, sign
+count and authenticator metadata; `delete` removes one device by `--device-id`
+or every device with `--all` (exactly one of both is required). `--backend`
+(`lua` or `ldap`) and `--backend-name` select the MFA backend; the server
+defaults to the default Lua backend. `--tenant` looks the user up in that
+tenant and is sent as `X-Nauthilus-Tenant`; without it the server uses the
+listener tenant. Listing needs the `nauthilus:webauthn_read` scope, deleting
+`nauthilus:webauthn_write` (or `nauthilus:admin` for both).
+
+```sh
+./nauthilus-admin.py mfa webauthn list alice@example.test
+./nauthilus-admin.py mfa webauthn delete alice@example.test --device-id 5Wq0...
+./nauthilus-admin.py mfa webauthn delete alice@example.test --all --backend ldap
+./nauthilus-admin.py mfa webauthn list alice@acme.test --tenant acme
+```
+
 Repeated `--resolve` flags replace `NAUTHILUS_RESOLVE`; without CLI overrides,
 the process environment takes precedence over the env file. Comma-separated
 environment values remain supported.

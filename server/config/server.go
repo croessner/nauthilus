@@ -86,6 +86,9 @@ type ServerSection struct {
 
 	TrustedProxies []string `mapstructure:"trusted_proxies" validate:"omitempty,dive,ip|cidr"`
 
+	// HTTPListeners holds the named listeners of runtime.servers.http.listeners; empty means one implicit listener.
+	HTTPListeners map[string]*RuntimeHTTPListenerSection `mapstructure:"-" validate:"-"`
+
 	// RunAsUser specifies the unprivileged user to switch to after startup.
 	RunAsUser string `mapstructure:"run_as_user" validate:"omitempty"`
 	// RunAsGroup specifies the unprivileged group to switch to after startup.
@@ -120,6 +123,10 @@ const (
 	OpenAPIValidationOperationListBruteForceEntries = "listBruteForceEntries"
 	// OpenAPIValidationOperationListFilteredBruteForceEntries selects the filtered brute-force list operation.
 	OpenAPIValidationOperationListFilteredBruteForceEntries = "listFilteredBruteForceEntries"
+	// OpenAPIValidationOperationListWebAuthnDevices selects the WebAuthn device list operation.
+	OpenAPIValidationOperationListWebAuthnDevices = "listWebAuthnDevices"
+	// OpenAPIValidationOperationDeleteWebAuthnDevices selects the WebAuthn device deletion operation.
+	OpenAPIValidationOperationDeleteWebAuthnDevices = "deleteWebAuthnDevices"
 )
 
 var allowedRuntimeOpenAPIValidationOperations = map[string]struct{}{
@@ -129,6 +136,8 @@ var allowedRuntimeOpenAPIValidationOperations = map[string]struct{}{
 	OpenAPIValidationOperationFlushUserCache:                {},
 	OpenAPIValidationOperationListBruteForceEntries:         {},
 	OpenAPIValidationOperationListFilteredBruteForceEntries: {},
+	OpenAPIValidationOperationListWebAuthnDevices:           {},
+	OpenAPIValidationOperationDeleteWebAuthnDevices:         {},
 }
 
 // OpenAPIValidation configures the disabled-by-default runtime request
@@ -1074,6 +1083,13 @@ type TLS struct {
 	Key           string   `mapstructure:"key" validate:"omitempty,file"`
 	CAFile        string   `mapstructure:"ca_file" validate:"omitempty,file"`
 	CipherSuites  []string `mapstructure:"cipher_suites" validate:"omitempty,dive,alphanumsymbol"`
+}
+
+// isConfigured reports whether any TLS field is set. The top-level HTTP TLS section must stay empty when named
+// listeners carry their own TLS settings, because it would be ignored.
+func (t TLS) isConfigured() bool {
+	return t.Enabled || t.SkipVerify || t.MinTLSVersion != "" || t.Cert != "" || t.Key != "" || t.CAFile != "" ||
+		len(t.CipherSuites) > 0
 }
 
 // IsEnabled returns true if TLS is enabled, otherwise false.
@@ -3016,6 +3032,7 @@ type DefaultHTTPRequestHeader struct {
 	SSLSerial          string `mapstructure:"ssl_serial" validate:"omitempty,printascii,excludesall= "`
 	SSLFingerprint     string `mapstructure:"ssl_fingerprint" validate:"omitempty,printascii,excludesall= "`
 	OIDCCID            string `mapstructure:"oidc_cid" validate:"omitempty,printascii,excludesall= "`
+	Tenant             string `mapstructure:"tenant" validate:"omitempty,printascii,excludesall= "`
 }
 
 // GetUsername retrieves the username value from the DefaultHTTPRequestHeader struct.
@@ -3316,6 +3333,15 @@ func (d *DefaultHTTPRequestHeader) GetOIDCCID() string {
 	}
 
 	return d.OIDCCID
+}
+
+// GetTenant returns the request header that selects the tenant of an auth request on an auth listener.
+func (d *DefaultHTTPRequestHeader) GetTenant() string {
+	if d == nil {
+		return ""
+	}
+
+	return d.Tenant
 }
 
 // Compression represents the configuration for HTTP response compression.

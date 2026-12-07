@@ -77,7 +77,10 @@ func ResetAffinityRecordThrottle() {
 type AffinityLogin struct {
 	Username string
 	Protocol string
-	OIDCCID  string
+	// OIDCCID is the operator-controlled mapping tail: the OIDC client ID, tenant-qualified for named tenants.
+	OIDCCID string
+	// Tenant is the tenant of the request; it separates the login budgets of equal usernames in different tenants.
+	Tenant string
 }
 
 // identity returns the key segment of the known networks: the login on one protocol and OIDC client, or an empty
@@ -90,10 +93,10 @@ func (l AffinityLogin) identity() string {
 	return accountcache.GetAccountMappingField(l.Username, l.Protocol, l.OIDCCID)
 }
 
-// budgetIdentity returns the key segment of the login failure budget: the username alone, so one person's budget is
-// shared across protocols and OIDC clients instead of multiplied by them.
+// budgetIdentity returns the key segment of the login failure budget: the username within its tenant, so one
+// person's budget is shared across protocols and OIDC clients instead of multiplied by them, but never across tenants.
 func (l AffinityLogin) budgetIdentity() string {
-	return AffinityBudgetIdentity(l.Username)
+	return AffinityBudgetIdentity(accountcache.TenantScoped(l.Tenant, l.Username))
 }
 
 // AffinityNetwork returns the known-network form of clientIP under the affinity scope of ip_scoping, or an empty

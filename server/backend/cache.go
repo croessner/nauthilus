@@ -545,12 +545,13 @@ func collectCacheNames(
 	}
 }
 
-// GetCacheNames retrieves LDAP/Lua protocol cache names and native plugin instance namespaces.
+// GetCacheNames retrieves LDAP/Lua protocol cache names and the namespaces of the native plugin instances in
+// backendOrder, which is the backend order of the request tenant (or the global order for administrative work).
 // If no cache names are found, a default cache name "__default__" is returned.
-func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, backends definitions.CacheNameBackend) (cacheNames config.StringSet) {
+func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, backends definitions.CacheNameBackend, backendOrder []*config.Backend) (cacheNames config.StringSet) {
 	cacheNames = config.NewStringSet()
 
-	if (backends == definitions.CacheAll || backends == definitions.CacheLDAP) && channel != nil && channel.GetLdapChannel() != nil {
+	if includesCacheBackend(backends, definitions.CacheLDAP) && channel != nil && channel.GetLdapChannel() != nil {
 		collectCacheNames(
 			channel.GetLdapChannel().GetPoolNames(),
 			requestedProtocol,
@@ -561,7 +562,7 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 		)
 	}
 
-	if (backends == definitions.CacheAll || backends == definitions.CacheLua) && channel != nil && channel.GetLuaChannel() != nil {
+	if includesCacheBackend(backends, definitions.CacheLua) && channel != nil && channel.GetLuaChannel() != nil {
 		collectCacheNames(
 			channel.GetLuaChannel().GetBackendNames(),
 			requestedProtocol,
@@ -572,12 +573,8 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 		)
 	}
 
-	if backends == definitions.CacheAll || backends == definitions.CachePlugin {
-		for _, entry := range cfg.GetServer().GetBackends() {
-			if entry != nil && entry.Get() == definitions.BackendPlugin {
-				cacheNames.Set(PluginPasswordCacheName(entry.GetName()))
-			}
-		}
+	if includesCacheBackend(backends, definitions.CachePlugin) {
+		collectPluginCacheNames(backendOrder, cacheNames)
 	}
 
 	if len(cacheNames) == 0 {
@@ -587,10 +584,34 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 	return
 }
 
-// GetWebAuthnFromRedis retrieves a User object from Redis Hash using the provided unique user ID.
+// includesCacheBackend reports whether a cache-name selection covers the backend kind.
+func includesCacheBackend(selection definitions.CacheNameBackend, kind definitions.CacheNameBackend) bool {
+	return selection == definitions.CacheAll || selection == kind
+}
+
+// collectPluginCacheNames adds the cache namespace of every native plugin instance in backendOrder.
+func collectPluginCacheNames(backendOrder []*config.Backend, out config.StringSet) {
+	for _, entry := range backendOrder {
+		if entry != nil && entry.Get() == definitions.BackendPlugin {
+			out.Set(PluginPasswordCacheName(entry.GetName()))
+		}
+	}
+}
+
+// webAuthnUserKeyPrefix is the key segment of cached WebAuthn users.
+const webAuthnUserKeyPrefix = "webauthn:user:"
+
+// WebAuthnUserCacheKey returns the Redis key of the cached WebAuthn user uniqueUserID in tenant. Tenants may resolve
+// the same unique ID from different backends, so a named tenant qualifies the key; the default tenant keeps the
+// historic key.
+func WebAuthnUserCacheKey(cfg config.File, tenant string, uniqueUserID string) string {
+	return cfg.GetServer().GetRedis().GetPrefix() + webAuthnUserKeyPrefix + accountcache.TenantScoped(tenant, uniqueUserID)
+}
+
+// GetWebAuthnFromRedis retrieves a User object of tenant from Redis Hash using the provided unique user ID.
 // Returns the User object or an error if retrieval or unmarshaling fails.
-func GetWebAuthnFromRedis(ctx context.Context, cfg config.File, logger *slog.Logger, redisClient rediscli.Client, uniqueUserID string) (user *User, err error) {
-	key := cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + uniqueUserID
+func GetWebAuthnFromRedis(ctx context.Context, cfg config.File, logger *slog.Logger, redisClient rediscli.Client, tenant string, uniqueUserID string) (user *User, err error) {
+	key := WebAuthnUserCacheKey(cfg, tenant, uniqueUserID)
 
 	defer stats.GetMetrics().GetRedisReadCounter().Inc()
 
@@ -659,10 +680,10 @@ func GetWebAuthnFromRedis(ctx context.Context, cfg config.File, logger *slog.Log
 	return user, nil
 }
 
-// SaveWebAuthnToRedis saves a user's WebAuthn credentials to Redis with a specified TTL using Redis Hash.
+// SaveWebAuthnToRedis saves a user's WebAuthn credentials of tenant to Redis with a specified TTL using Redis Hash.
 // Returns an error if serialization or Redis storage operation fails.
-func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, user *User, ttl time.Duration) error {
-	key := cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + user.ID
+func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, tenant string, user *User, ttl time.Duration) error {
+	key := WebAuthnUserCacheKey(cfg, tenant, user.ID)
 
 	// Create a map for the hash fields
 	hashFields := make(map[string]any)
@@ -721,13 +742,35 @@ func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.Fi
 	return nil
 }
 
-// DeleteWebAuthnFromRedis removes a cached WebAuthn user entry by unique user ID.
-func DeleteWebAuthnFromRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, uniqueUserID string) error {
+// DeleteWebAuthnFromRedisInAllTenants removes the cached WebAuthn users of uniqueUserIDs in every tenant. Tenants may
+// resolve a user from the same backend, so a credential change there must reach the cache of each of them.
+func DeleteWebAuthnFromRedisInAllTenants(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, uniqueUserIDs ...string) error {
+	seen := make(map[string]struct{}, len(uniqueUserIDs))
+
+	var errs []error
+
+	for _, uniqueUserID := range uniqueUserIDs {
+		if _, ok := seen[uniqueUserID]; ok {
+			continue
+		}
+
+		seen[uniqueUserID] = struct{}{}
+
+		for _, tenant := range (accountcache.TenantSelection{}).Names(cfg) {
+			errs = append(errs, DeleteWebAuthnFromRedis(ctx, logger, cfg, redisClient, tenant, uniqueUserID))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// DeleteWebAuthnFromRedis removes a cached WebAuthn user entry of tenant by unique user ID.
+func DeleteWebAuthnFromRedis(ctx context.Context, logger *slog.Logger, cfg config.File, redisClient rediscli.Client, tenant string, uniqueUserID string) error {
 	if uniqueUserID == "" {
 		return nil
 	}
 
-	key := cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + uniqueUserID
+	key := WebAuthnUserCacheKey(cfg, tenant, uniqueUserID)
 
 	defer stats.GetMetrics().GetRedisWriteCounter().Inc()
 

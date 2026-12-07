@@ -151,6 +151,7 @@ func (lm *luaManagerImpl) fillLuaCommonBase(commonRequest *lualib.CommonRequest,
 	commonRequest.LocalIP = auth.Request.XLocalIP
 	commonRequest.LocalPort = auth.Request.XPort
 	commonRequest.OIDCCID = auth.Request.OIDCCID
+	commonRequest.Tenant = auth.TenantName()
 }
 
 // fillLuaCommonRequestContext copies request identity and connection details for Lua commands.

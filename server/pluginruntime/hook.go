@@ -6,11 +6,14 @@ import (
 	"slices"
 
 	pluginapi "github.com/croessner/nauthilus/v4/pluginapi/v1"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
 )
 
 // HookRequestMetadata contains host-owned caller metadata for HTTP hooks.
 type HookRequestMetadata struct {
+	// Tenant names the tenant that owns the hook request; empty means the default tenant.
+	Tenant                   string
 	Session                  string
 	ExternalSessionID        string
 	Service                  string
@@ -115,6 +118,7 @@ func hookRequestSnapshot(
 ) pluginapi.RequestSnapshot {
 	return pluginapi.RequestSnapshot{
 		Headers:           headers,
+		Tenant:            hookTenant(metadata),
 		Session:           metadata.Session,
 		ExternalSessionID: metadata.ExternalSessionID,
 		Service:           metadata.Service,
@@ -140,6 +144,15 @@ func hookRequestSnapshot(
 		Diagnostics:       hookRequestDiagnostics(metadata),
 		Runtime:           hookRuntimeFlags(metadata),
 	}
+}
+
+// hookTenant returns the tenant of the hook metadata, or the default tenant, so plugins never see an empty tenant.
+func hookTenant(metadata HookRequestMetadata) string {
+	if metadata.Tenant == "" {
+		return config.DefaultTenantName
+	}
+
+	return metadata.Tenant
 }
 
 // hookRequestDiagnostics maps hook metadata to public request diagnostics.

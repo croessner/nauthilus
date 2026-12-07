@@ -24,6 +24,7 @@ import (
 	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/croessner/nauthilus/v4/server/util"
 
 	"github.com/gin-gonic/gin"
@@ -66,8 +67,16 @@ func (b *httpAuthInputBuilder) Build(ctx *gin.Context) (core.AuthInput, bool) {
 		return core.AuthInput{}, false
 	}
 
+	tenant, ok := tenancy.ResolveHTTP(ctx, b.deps.Cfg)
+	if !ok {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+
+		return core.AuthInput{}, false
+	}
+
 	input := surface.input
 	input.Context = mergeHTTPAuthContext(b.baseContext(ctx), input.Context)
+	input.Context.Tenant = tenant
 	input.CorrelationID = ctx.GetString(definitions.CtxGUIDKey)
 	input.Mode = mode
 	input.Service = service
@@ -373,7 +382,7 @@ func (b *httpAuthInputBuilder) baseContext(ctx *gin.Context) core.AuthContext {
 		core.WithSSLFingerprint(decodedHTTPAuthHeader(ctx, headers.GetSSLFingerprint())),
 		core.WithOIDCCID(decodedHTTPAuthHeader(ctx, cfg.GetOIDCCID())),
 		core.WithAuthTransportContext(transport),
-		core.WithRequestMetadata(core.SanitizeHTTPMetadata(ctx.Request.Header, cfg.GetPassword(), cfg.GetPasswordEncoded())),
+		core.WithRequestMetadata(core.SanitizeHTTPMetadata(ctx.Request.Header, cfg.GetPassword(), cfg.GetPasswordEncoded(), headers.GetTenant())),
 	)
 }
 

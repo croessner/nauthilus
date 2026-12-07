@@ -680,35 +680,21 @@ func (m *Manager) finishRemoteWebAuthnMutation(auth *core.AuthState, response *i
 	return nil
 }
 
+// purgeWebAuthnCache drops the cached WebAuthn user of auth in every tenant after an authority-owned change.
 func (m *Manager) purgeWebAuthnCache(auth *core.AuthState) {
 	if auth == nil || auth.Cfg() == nil || auth.Cfg().GetServer() == nil || auth.Redis() == nil {
 		return
 	}
 
-	ids := make([]string, 0, 2)
-	if uniqueUserID := auth.GetUniqueUserID(); uniqueUserID != "" {
-		ids = append(ids, uniqueUserID)
-	}
-
-	if username := auth.GetUsername(); username != "" {
-		ids = append(ids, username)
-	}
-
-	seen := make(map[string]struct{}, len(ids))
-	for _, id := range ids {
-		if _, ok := seen[id]; ok {
-			continue
-		}
-
-		seen[id] = struct{}{}
-		_ = backend.DeleteWebAuthnFromRedis(auth.Ctx(), auth.Logger(), auth.Cfg(), auth.Redis(), id)
-	}
+	_ = backend.DeleteWebAuthnFromRedisInAllTenants(auth.Ctx(), auth.Logger(), auth.Cfg(), auth.Redis(), auth.WebAuthnCacheIDs()...)
 }
 
+// requestContext returns the context of one authority call: the request context with the edge's resolved tenant
+// and the configured timeout.
 func (m *Manager) requestContext(auth *core.AuthState) (context.Context, context.CancelFunc) {
 	ctx := context.Background()
 	if auth != nil {
-		ctx = auth.Ctx()
+		ctx = authorityclient.WithTenant(auth.Ctx(), auth.TenantName())
 	}
 
 	if m != nil && m.cfg != nil && m.cfg.GetTimeout() > 0 {

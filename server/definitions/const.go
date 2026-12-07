@@ -473,6 +473,15 @@ const (
 	// LogKeyError represents the log key for logging error messages or errors in the application.
 	LogKeyError = "error"
 
+	// GRPCMetadataTenant carries the tenant of an authority call. The edge forwards the tenant it resolved there.
+	GRPCMetadataTenant = "x-nauthilus-tenant"
+
+	// LogKeyTenant names the tenant that owns a request or a per-tenant runtime object.
+	LogKeyTenant = "tenant"
+
+	// LogKeyListener names the HTTP listener that accepted a request or was bound.
+	LogKeyListener = "listener"
+
 	// LogKeyInstance represents instance identification in log entries.
 	LogKeyInstance = "instance"
 
@@ -2318,6 +2327,9 @@ const (
 
 	// LuaRequestOIDCCID represents the OpenID Connect Client ID used for authentication.
 	LuaRequestOIDCCID = "oidc_cid"
+
+	// LuaRequestTenant names the tenant that owns the request. redis_prefix stays the global prefix.
+	LuaRequestTenant = "tenant"
 
 	// LuaRequestSAMLEntityID represents the SAML Entity ID used for authentication.
 	LuaRequestSAMLEntityID = "saml_entity_id"

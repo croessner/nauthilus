@@ -1,0 +1,416 @@
+// Copyright (C) 2026 Christian Rößner
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+package config
+
+import (
+	"slices"
+	"strings"
+)
+
+const (
+	// DefaultTenantName names the implicit tenant that carries the global identity and auth configuration.
+	DefaultTenantName = "default"
+
+	// identityKeySegmentPrefix starts the Redis key segment that isolates the identity state of a named tenant.
+	identityKeySegmentPrefix = "tenant:"
+)
+
+// TenancySection configures process-wide multi-tenant behavior.
+type TenancySection struct {
+	// StrictHosts answers 421 Misdirected Request on IdP listeners for hosts that no tenant owns instead of
+	// serving them with the default tenant.
+	StrictHosts bool `mapstructure:"strict_hosts"`
+}
+
+// TenantSection configures one named tenant.
+type TenantSection struct {
+	Domains  []string              `mapstructure:"domains" validate:"omitempty,dive,hostname_rfc1123"`
+	Identity TenantIdentitySection `mapstructure:"identity" validate:"omitempty"`
+	Auth     TenantAuthSection     `mapstructure:"auth" validate:"omitempty"`
+}
+
+// TenantIdentitySection holds the identity-provider overrides of one tenant.
+type TenantIdentitySection struct {
+	SAML       *SAML2Config           `mapstructure:"saml" validate:"omitempty"`
+	WebAuthn   *WebAuthn              `mapstructure:"webauthn" validate:"omitempty"`
+	Links      *IdentityFrontendLinks `mapstructure:"links" validate:"omitempty"`
+	OIDC       TenantOIDCSection      `mapstructure:"oidc" validate:"omitempty"`
+	TOTPIssuer string                 `mapstructure:"totp_issuer" validate:"omitempty"`
+}
+
+// TenantOIDCSection holds the OIDC settings that belong to exactly one tenant.
+type TenantOIDCSection struct {
+	Enabled     *bool        `mapstructure:"enabled"`
+	SigningKeys []OIDCKey    `mapstructure:"signing_keys"`
+	Clients     []OIDCClient `mapstructure:"clients" validate:"omitempty,dive"`
+	Issuer      string       `mapstructure:"issuer"`
+}
+
+// TenantAuthSection holds the authentication-pipeline overrides of one tenant.
+type TenantAuthSection struct {
+	Backends TenantBackendsSection `mapstructure:"backends" validate:"omitempty"`
+}
+
+// TenantBackendsSection selects the backend order of one tenant from the globally configured backends.
+type TenantBackendsSection struct {
+	Order []*Backend `mapstructure:"order" validate:"omitempty,dive"`
+}
+
+// Tenant is the materialized, immutable configuration of one tenant.
+type Tenant struct {
+	identity *IDPSection `mapstructure:"-"`
+	frontend *Frontend   `mapstructure:"-"`
+	backends []*Backend  `mapstructure:"-"`
+	domains  []string    `mapstructure:"-"`
+	name     string      `mapstructure:"-"`
+}
+
+// Name returns the tenant name.
+func (t *Tenant) Name() string {
+	if t == nil || t.name == "" {
+		return DefaultTenantName
+	}
+
+	return t.name
+}
+
+// IsDefault reports whether this is the implicit default tenant.
+func (t *Tenant) IsDefault() bool {
+	return t.Name() == DefaultTenantName
+}
+
+// Domains returns a copy of the hostnames owned by the tenant.
+func (t *Tenant) Domains() []string {
+	if t == nil {
+		return nil
+	}
+
+	return slices.Clone(t.domains)
+}
+
+// IDP returns the tenant identity-provider section; never nil.
+func (t *Tenant) IDP() *IDPSection {
+	if t == nil || t.identity == nil {
+		return &IDPSection{}
+	}
+
+	return t.identity
+}
+
+// Frontend returns the tenant frontend section; never nil.
+func (t *Tenant) Frontend() *Frontend {
+	if t == nil || t.frontend == nil {
+		return &Frontend{}
+	}
+
+	return t.frontend
+}
+
+// Backends returns the effective backend order of the tenant.
+func (t *Tenant) Backends() []*Backend {
+	if t == nil {
+		return nil
+	}
+
+	return t.backends
+}
+
+// View returns the configuration seen by identity-provider handlers of this tenant. The default tenant sees the
+// global configuration unchanged; a named tenant sees a view whose GetIDP and GetServer carry the tenant data.
+func (t *Tenant) View(configured File) File {
+	if t == nil || t.IsDefault() || configured == nil {
+		return configured
+	}
+
+	settings := underlyingFileSettings(configured)
+	if settings == nil {
+		return configured
+	}
+
+	server := *settings.GetServer()
+	server.Frontend = *t.Frontend()
+
+	return &TenantFile{FileSettings: settings, tenant: t, server: &server}
+}
+
+// TenantFile is the tenant configuration view. It embeds the concrete settings so every optional provider
+// interface (sealed artifacts, gRPC, history, operations) is promoted unchanged.
+type TenantFile struct {
+	*FileSettings
+
+	tenant *Tenant        `mapstructure:"-"`
+	server *ServerSection `mapstructure:"-"`
+}
+
+var _ File = (*TenantFile)(nil)
+
+// GetIDP returns the tenant identity-provider section.
+func (v *TenantFile) GetIDP() *IDPSection {
+	return v.tenant.IDP()
+}
+
+// GetServer returns the global server section with the tenant frontend overrides.
+func (v *TenantFile) GetServer() *ServerSection {
+	return v.server
+}
+
+// Tenant returns the tenant this view belongs to.
+func (v *TenantFile) Tenant() *Tenant {
+	return v.tenant
+}
+
+// underlyingFileSettings returns the concrete settings behind a configuration or a tenant view.
+func underlyingFileSettings(configured File) *FileSettings {
+	switch typed := configured.(type) {
+	case *FileSettings:
+		return typed
+	case *TenantFile:
+		return typed.FileSettings
+	default:
+		return nil
+	}
+}
+
+// TenantSet indexes the named tenants by name and by host.
+type TenantSet struct {
+	byName      map[string]*Tenant `mapstructure:"-"`
+	byHost      map[string]*Tenant `mapstructure:"-"`
+	names       []string           `mapstructure:"-"`
+	strictHosts bool               `mapstructure:"-"`
+}
+
+// emptyTenantSet is returned for configurations without named tenants.
+var emptyTenantSet = &TenantSet{}
+
+// Len returns the number of named tenants.
+func (s *TenantSet) Len() int {
+	if s == nil {
+		return 0
+	}
+
+	return len(s.names)
+}
+
+// Names returns the sorted names of the named tenants.
+func (s *TenantSet) Names() []string {
+	if s == nil {
+		return nil
+	}
+
+	return slices.Clone(s.names)
+}
+
+// Lookup returns the named tenant with the given name.
+func (s *TenantSet) Lookup(name string) (*Tenant, bool) {
+	if s == nil {
+		return nil, false
+	}
+
+	tenant, ok := s.byName[name]
+
+	return tenant, ok
+}
+
+// ForHost returns the named tenant that owns host. The host may carry a port; matching is case-insensitive.
+func (s *TenantSet) ForHost(host string) (*Tenant, bool) {
+	if s == nil || len(s.byHost) == 0 {
+		return nil, false
+	}
+
+	tenant, ok := s.byHost[NormalizeTenantHost(host)]
+
+	return tenant, ok
+}
+
+// StrictHosts reports whether hosts owned by no tenant are rejected on IdP listeners.
+func (s *TenantSet) StrictHosts() bool {
+	return s != nil && s.strictHosts
+}
+
+// NormalizeTenantHost lower-cases a host, strips a port and a trailing dot.
+func NormalizeTenantHost(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+
+	if strings.HasPrefix(host, "[") {
+		if end := strings.Index(host, "]"); end > 0 {
+			return host[1:end]
+		}
+	}
+
+	if index := strings.LastIndex(host, ":"); index >= 0 && strings.Count(host, ":") == 1 {
+		host = host[:index]
+	}
+
+	return strings.TrimSuffix(host, ".")
+}
+
+// tenantSetProvider is implemented by configurations that carry named tenants.
+type tenantSetProvider interface {
+	GetTenantSet() *TenantSet
+}
+
+// GetTenantSet returns the named tenants; never nil.
+func (f *FileSettings) GetTenantSet() *TenantSet {
+	if f == nil || f.tenantSet == nil {
+		return emptyTenantSet
+	}
+
+	return f.tenantSet
+}
+
+// TenantsOf returns the named tenants of a configuration; never nil.
+func TenantsOf(configured File) *TenantSet {
+	provider, ok := configured.(tenantSetProvider)
+	if !ok {
+		return emptyTenantSet
+	}
+
+	return provider.GetTenantSet()
+}
+
+// DefaultTenantOf builds the implicit default tenant from the global configuration.
+func DefaultTenantOf(configured File) *Tenant {
+	if configured == nil {
+		return &Tenant{name: DefaultTenantName}
+	}
+
+	if settings := underlyingFileSettings(configured); settings != nil {
+		configured = settings
+	}
+
+	server := configured.GetServer()
+
+	return &Tenant{
+		name:     DefaultTenantName,
+		identity: configured.GetIDP(),
+		frontend: server.GetFrontend(),
+		backends: server.GetBackends(),
+	}
+}
+
+// ResolveTenant returns the tenant with the given name. An empty name or "default" yields the default tenant;
+// an unknown name yields nil and false so callers can fail closed.
+func ResolveTenant(configured File, name string) (*Tenant, bool) {
+	if name == "" || name == DefaultTenantName {
+		return DefaultTenantOf(configured), true
+	}
+
+	return TenantsOf(configured).Lookup(name)
+}
+
+// AllTenantsOf returns the default tenant followed by the named tenants in name order.
+func AllTenantsOf(configured File) []*Tenant {
+	named := TenantsOf(configured)
+	tenants := make([]*Tenant, 0, named.Len()+1)
+	tenants = append(tenants, DefaultTenantOf(configured))
+
+	for _, name := range named.Names() {
+		tenant, _ := named.Lookup(name)
+		tenants = append(tenants, tenant)
+	}
+
+	return tenants
+}
+
+// TenantOfView returns the tenant behind a tenant view or the default tenant for the global configuration.
+func TenantOfView(configured File) *Tenant {
+	if view, ok := configured.(*TenantFile); ok {
+		return view.Tenant()
+	}
+
+	return DefaultTenantOf(configured)
+}
+
+// TenantName returns the tenant this identity section belongs to.
+func (i *IDPSection) TenantName() string {
+	if i == nil || i.tenant == "" {
+		return DefaultTenantName
+	}
+
+	return i.tenant
+}
+
+// IdentityKeySegment returns the Redis key segment that isolates the identity state of a named tenant; it is
+// empty for the default tenant so existing keys stay unchanged.
+func (i *IDPSection) IdentityKeySegment() string {
+	if i == nil || i.tenant == "" || i.tenant == DefaultTenantName {
+		return ""
+	}
+
+	return identityKeySegmentPrefix + i.tenant + ":"
+}
+
+// IdentityKeyPrefix returns the Redis key prefix of identity-provider state: tokens, codes, consents, signing keys,
+// DCR registrations, SAML SLO state and browser sessions.
+func IdentityKeyPrefix(configured File) string {
+	if configured == nil {
+		return ""
+	}
+
+	return configured.GetServer().GetRedis().GetPrefix() + configured.GetIDP().IdentityKeySegment()
+}
+
+// NewTestTenantSet builds a tenant set from tenant names and their domains for tests of packages that dispatch or
+// resolve tenants. Every tenant gets an identity section that carries only its name.
+func NewTestTenantSet(strictHosts bool, domains map[string][]string) *TenantSet {
+	set := &TenantSet{byName: make(map[string]*Tenant), byHost: make(map[string]*Tenant), strictHosts: strictHosts}
+
+	for name, hosts := range domains {
+		tenant := &Tenant{name: name, identity: &IDPSection{tenant: name}}
+
+		for _, host := range hosts {
+			normalized := NormalizeTenantHost(host)
+			tenant.domains = append(tenant.domains, normalized)
+			set.byHost[normalized] = tenant
+		}
+
+		set.byName[name] = tenant
+		set.names = append(set.names, name)
+	}
+
+	slices.Sort(set.names)
+
+	return set
+}
+
+// WithTestFrontend gives the named tenant of a set built by NewTestTenantSet its own frontend settings, so tests
+// of other packages can exercise tenant-specific frontend values such as the TOTP issuer.
+func (s *TenantSet) WithTestFrontend(name string, frontend *Frontend) *TenantSet {
+	if tenant, ok := s.byName[name]; ok {
+		tenant.frontend = frontend
+	}
+
+	return s
+}
+
+// WithTestIdentity gives the named tenant of a set built by NewTestTenantSet its own identity settings. The identity
+// keeps the tenant name, so its Redis key segment stays tenant-qualified.
+func (s *TenantSet) WithTestIdentity(name string, identity *IDPSection) *TenantSet {
+	if tenant, ok := s.byName[name]; ok && identity != nil {
+		identity.tenant = name
+		tenant.identity = identity
+	}
+
+	return s
+}
+
+// WithTestTenantSet attaches a tenant set built by NewTestTenantSet to settings, so tests of other packages can
+// exercise tenant views without materializing a full configuration.
+func (f *FileSettings) WithTestTenantSet(set *TenantSet) *FileSettings {
+	f.tenantSet = set
+
+	return f
+}

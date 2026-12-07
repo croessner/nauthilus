@@ -108,7 +108,10 @@ services:
       - edge-data
       - authority-grpc
     ports:
+      # Public listener: browser IdP for the default tenant and tenant-b.example.test, auth API, health and pprof.
       - "127.0.0.1:38080:38080"
+      # Internal listener: metrics and health only; Prometheus scrapes it on the Compose network.
+      - "127.0.0.1:38084:38084"
 
   edge-b:
     <<: *nauthilus-service

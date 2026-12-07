@@ -4,6 +4,7 @@
 package core
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -99,8 +100,10 @@ func withoutUnsolicitedAppIDOutputs(
 	return cleaned, true
 }
 
-// verifyWebAuthnLoginResponse parses one bounded assertion body and validates it against the stored ceremony.
+// verifyWebAuthnLoginResponse parses one bounded assertion body and validates it against the stored ceremony with
+// the relying party of the request tenant.
 func verifyWebAuthnLoginResponse(
+	ctx context.Context,
 	user *backend.User,
 	sessionData *webauthn.SessionData,
 	body io.Reader,
@@ -117,7 +120,12 @@ func verifyWebAuthnLoginResponse(
 		return nil, err
 	}
 
-	return webAuthn.ValidateLogin(user, *sessionData, parsed)
+	party, err := webAuthnFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return party.ValidateLogin(user, *sessionData, parsed)
 }
 
 // webAuthnErrorDetail returns the loggable text of a WebAuthn verification error. go-webauthn protocol errors print

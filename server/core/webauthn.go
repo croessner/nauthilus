@@ -17,6 +17,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -40,8 +41,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
-var webAuthn *webauthn.WebAuthn
-
 type webAuthnLoginAssertion struct {
 	credential          *webauthn.Credential
 	existingCredentials []mfa.PersistentCredential
@@ -61,27 +60,64 @@ type webAuthnTraceSpan interface {
 	SetAttributes(...attribute.KeyValue)
 }
 
-// updateUser refreshes the WebAuthn user cache after credential changes.
-func (a *AuthState) updateUser(user *backend.User) error {
-	return backend.SaveWebAuthnToRedis(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), user, a.Cfg().GetServer().Redis.PosCacheTTL)
+// InvalidateWebAuthnUser drops the cached WebAuthn user of this identity, by unique user ID and username, in every
+// tenant and purges its positive cache, so a changed credential set takes effect on the next login.
+func (a *AuthState) InvalidateWebAuthnUser() error {
+	err := backend.DeleteWebAuthnFromRedisInAllTenants(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.WebAuthnCacheIDs()...)
+
+	a.PurgeCacheFor(a.GetUsername())
+
+	return err
 }
 
-// beginRegistrationOptions starts the WebAuthn registration ceremony.
-func beginRegistrationOptions(deps AuthDeps, user *backend.User) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
-	return webAuthn.BeginRegistration(
+// WebAuthnCacheIDs returns the identifiers a cached WebAuthn user of this identity may be stored under: the unique
+// user ID and the username.
+func (a *AuthState) WebAuthnCacheIDs() []string {
+	ids := make([]string, 0, 2)
+
+	if uniqueUserID := a.GetUniqueUserID(); uniqueUserID != "" {
+		ids = append(ids, uniqueUserID)
+	}
+
+	if username := a.GetUsername(); username != "" {
+		ids = append(ids, username)
+	}
+
+	return ids
+}
+
+// updateUser refreshes the WebAuthn user cache after credential changes.
+func (a *AuthState) updateUser(user *backend.User) error {
+	return backend.SaveWebAuthnToRedis(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), a.TenantName(), user, a.Cfg().GetServer().Redis.PosCacheTTL)
+}
+
+// beginRegistrationOptions starts the WebAuthn registration ceremony with the relying party of the request tenant.
+func beginRegistrationOptions(ctx context.Context, user *backend.User) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
+	party, err := webAuthnFor(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return party.BeginRegistration(
 		user,
-		webauthn.WithAuthenticatorSelection(buildAuthenticatorSelection(deps.Cfg.GetIDP().WebAuthn)),
+		webauthn.WithAuthenticatorSelection(party.Config.AuthenticatorSelection),
 		webauthn.WithConveyancePreference(protocol.PreferNoAttestation),
 	)
 }
 
-// beginWebAuthnLoginOptions starts either discoverable or user-bound login.
-func beginWebAuthnLoginOptions(user *backend.User) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
-	if user == nil {
-		return webAuthn.BeginDiscoverableLogin()
+// beginWebAuthnLoginOptions starts either discoverable or user-bound login with the relying party of the request
+// tenant.
+func beginWebAuthnLoginOptions(ctx context.Context, user *backend.User) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
+	party, err := webAuthnFor(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	return webAuthn.BeginLogin(user)
+	if user == nil {
+		return party.BeginDiscoverableLogin()
+	}
+
+	return party.BeginLogin(user)
 }
 
 // parseRegistrationFinishResponse parses the registration finish payload and optional device name. AppID outputs the
@@ -179,7 +215,7 @@ func finishWebAuthnLoginAssertion(
 	sessionData *webauthn.SessionData,
 	sp webAuthnTraceSpan,
 ) (webAuthnLoginAssertion, bool) {
-	credential, err := verifyWebAuthnLoginResponse(user, sessionData, ctx.Request.Body)
+	credential, err := verifyWebAuthnLoginResponse(ctx.Request.Context(), user, sessionData, ctx.Request.Body)
 	if err != nil {
 		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, webAuthnErrorDetail(err))
 

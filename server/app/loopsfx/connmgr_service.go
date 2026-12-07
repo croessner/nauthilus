@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib/connmgr"
@@ -84,7 +85,9 @@ func (s *ConnMgrService) Start(parent context.Context) error {
 	level.Info(s.logger).Log(definitions.LogKeyMsg, "Starting connection monitoring")
 
 	manager := connmgr.GetConnectionManager()
-	manager.Register(s.ctx, snap.File, snap.File.GetServer().Address, "local", "HTTP server")
+	for _, listener := range snap.File.GetServer().GetHTTPListeners() {
+		manager.Register(s.ctx, snap.File, listener.Address(), "local", httpListenerConnectionDescription(listener))
+	}
 
 	s.wg.Go(func() {
 		manager.StartTickerWithContext(s.ctx, s.interval)
@@ -136,4 +139,14 @@ func (s *ConnMgrService) Stop(stopCtx context.Context) error {
 	case <-stopCtx.Done():
 		return stopCtx.Err()
 	}
+}
+
+// httpListenerConnectionDescription keeps the legacy "HTTP server" label for the implicit listener so existing
+// connection metrics stay stable, and names explicit listeners.
+func httpListenerConnectionDescription(listener *config.HTTPListener) string {
+	if listener.Name() == config.DefaultHTTPListenerName {
+		return "HTTP server"
+	}
+
+	return "HTTP server " + listener.Name()
 }

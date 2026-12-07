@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/gin-gonic/gin"
 )
 
@@ -57,6 +58,9 @@ func (h *Handler) Register(router gin.IRouter) {
 	group.POST("/webauthn/credential", webauthnWrite, h.SaveWebAuthnCredential)
 	group.PUT("/webauthn/credential", webauthnWrite, h.UpdateWebAuthnCredential)
 	group.DELETE("/webauthn/credential", webauthnWrite, h.DeleteWebAuthnCredential)
+
+	group.POST("/webauthn/devices/list", webauthnRead, h.ListWebAuthnDevices)
+	group.DELETE("/webauthn/devices", webauthnWrite, h.DeleteWebAuthnDevices)
 }
 
 type backendRequest struct {
@@ -90,10 +94,14 @@ type mfaBackendSelection struct {
 	backend    definitions.Backend
 }
 
-// buildAuthState admits the target identity and adds only operation-specific external-session context.
+// errMFABackchannelTenantInvalid is returned when a request names an unknown tenant or one its engine does not serve.
+var errMFABackchannelTenantInvalid = errors.New(mfaBackchannelTenantInvalid)
+
+// buildAuthState admits the target identity of tenant and adds only operation-specific external-session context.
 func (h *Handler) buildAuthState(
 	ctx *gin.Context,
 	selection mfaBackendSelection,
+	tenant string,
 	username string,
 	externalSessionID string,
 ) (*core.AuthState, error) {
@@ -105,6 +113,7 @@ func (h *Handler) buildAuthState(
 		BackendRef: selection.backendRef,
 		Username:   username,
 		Protocol:   definitions.ProtoIDP,
+		Tenant:     tenant,
 	})
 	if err != nil {
 		return nil, err
@@ -164,14 +173,34 @@ func (s mfaBackendSelection) matches(authState *core.AuthState) bool {
 	return resolvedName == s.name
 }
 
-// resolveBackend admits the identity and returns only its exact selected backend manager.
+// requestTenant resolves the tenant of a management request like an auth request: the tenant header, else the
+// listener default, else the default tenant. A Host-bound engine keeps its own tenant.
+func (h *Handler) requestTenant(ctx *gin.Context) (string, error) {
+	if h.deps == nil || h.deps.Cfg == nil {
+		return "", nil
+	}
+
+	tenant, ok := tenancy.ResolveHTTP(ctx, h.deps.Cfg)
+	if !ok {
+		return "", errMFABackchannelTenantInvalid
+	}
+
+	return tenant, nil
+}
+
+// resolveBackend admits the identity in the request tenant and returns only its exact selected backend manager.
 func (h *Handler) resolveBackend(ctx *gin.Context, backendType string, backendName string, username string, externalSessionID string) (core.BackendManager, *core.AuthState, error) {
+	tenant, err := h.requestTenant(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	selection, err := newMFABackendSelection(backendType, backendName)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	authState, err := h.buildAuthState(ctx, selection, username, externalSessionID)
+	authState, err := h.buildAuthState(ctx, selection, tenant, username, externalSessionID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -184,6 +213,25 @@ func (h *Handler) resolveBackend(ctx *gin.Context, backendType string, backendNa
 	return manager, authState, nil
 }
 
+// admitTarget resolves the target identity and its backend manager. On failure it writes the response itself and
+// returns false: 400 for an invalid tenant, 500 otherwise.
+func (h *Handler) admitTarget(ctx *gin.Context, backendType string, backendName string, username string, externalSessionID string) (core.BackendManager, *core.AuthState, bool) {
+	mgr, authState, err := h.resolveBackend(ctx, backendType, backendName, username, externalSessionID)
+	if err == nil {
+		return mgr, authState, true
+	}
+
+	status := http.StatusInternalServerError
+	if errors.Is(err, errMFABackchannelTenantInvalid) {
+		status = http.StatusBadRequest
+	}
+
+	ctx.JSON(status, gin.H{mfaBackchannelResponseKeyError: err.Error()})
+
+	return nil, nil, false
+}
+
+// parseCredential decodes a credential and keeps its raw JSON.
 func parseCredential(raw string) (*mfa.PersistentCredential, error) {
 	var credential mfa.PersistentCredential
 	if err := json.Unmarshal([]byte(raw), &credential); err != nil {
@@ -195,7 +243,7 @@ func parseCredential(raw string) (*mfa.PersistentCredential, error) {
 
 // AddTOTP provides the exported AddTOTP method.
 func (h *Handler) AddTOTP(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		func(p totpRequest) string {
 			if p.Username == "" || p.TOTPSecret == "" {
 				return "username and totp_secret are required"
@@ -230,8 +278,37 @@ func (r webauthnRequest) getBackendName() string            { return r.BackendNa
 func (r webauthnRequest) getUsername() string               { return r.Username }
 func (r webauthnRequest) getExternalSessionID() string      { return r.ExternalSessionID }
 
-// executeMFAOp binds JSON, validates the payload, resolves the backend, and executes the operation.
+// bindMFARequest binds and validates the JSON payload and admits its identity in the selected backend. It answers the
+// request itself and reports false when the caller must stop.
 // The validate function performs payload-specific checks (return error message or empty string).
+func bindMFARequest[T mfaPayload](
+	h *Handler,
+	ctx *gin.Context,
+	validate func(T) string,
+) (T, core.BackendManager, *core.AuthState, bool) {
+	var payload T
+
+	if err := ctx.ShouldBindJSON(&payload); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: mfaBackchannelInvalidJSON})
+
+		return payload, nil, nil, false
+	}
+
+	if msg := validate(payload); msg != "" {
+		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: msg})
+
+		return payload, nil, nil, false
+	}
+
+	mgr, authState, ok := h.admitTarget(ctx, payload.getBackend(), payload.getBackendName(), payload.getUsername(), payload.getExternalSessionID())
+	if !ok {
+		return payload, nil, nil, false
+	}
+
+	return payload, mgr, authState, true
+}
+
+// executeMFAOp binds and admits the request through bindMFARequest and executes the operation.
 // The operate function receives the resolved backend manager, auth state, and the original payload.
 func executeMFAOp[T mfaPayload](
 	h *Handler,
@@ -239,24 +316,8 @@ func executeMFAOp[T mfaPayload](
 	validate func(T) string,
 	operate func(core.BackendManager, *core.AuthState, T) error,
 ) {
-	var payload T
-
-	if err := ctx.ShouldBindJSON(&payload); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: mfaBackchannelInvalidJSON})
-
-		return
-	}
-
-	if msg := validate(payload); msg != "" {
-		ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: msg})
-
-		return
-	}
-
-	mgr, authState, err := h.resolveBackend(ctx, payload.getBackend(), payload.getBackendName(), payload.getUsername(), payload.getExternalSessionID())
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
-
+	payload, mgr, authState, ok := bindMFARequest(h, ctx, validate)
+	if !ok {
 		return
 	}
 
@@ -269,6 +330,33 @@ func executeMFAOp[T mfaPayload](
 	ctx.JSON(http.StatusOK, gin.H{mfaBackchannelResponseKeyStatus: mfaBackchannelStatusOK})
 }
 
+// executeMFAMutation is executeMFAOp for operations that change the MFA state of the identity. A successful change
+// purges the cached authentication of the identity, as the IdP and the authority do after their MFA changes.
+func executeMFAMutation[T mfaPayload](
+	h *Handler,
+	ctx *gin.Context,
+	validate func(T) string,
+	operate func(core.BackendManager, *core.AuthState, T) error,
+) {
+	executeMFAOp(h, ctx, validate, purgingMFAMutation(operate))
+}
+
+// purgingMFAMutation wraps operate so that its success purges the cached authentication of the target identity in
+// every tenant. A failed operation leaves the cache alone.
+func purgingMFAMutation[T mfaPayload](
+	operate func(core.BackendManager, *core.AuthState, T) error,
+) func(core.BackendManager, *core.AuthState, T) error {
+	return func(mgr core.BackendManager, auth *core.AuthState, payload T) error {
+		if err := operate(mgr, auth, payload); err != nil {
+			return err
+		}
+
+		auth.PurgeCache()
+
+		return nil
+	}
+}
+
 // requireUsername validates that the username field is present.
 func requireUsername[T mfaPayload](p T) string {
 	if p.getUsername() == "" {
@@ -279,7 +367,9 @@ func requireUsername[T mfaPayload](p T) string {
 }
 
 // executeWebAuthnOp is a specialization of executeMFAOp for WebAuthn operations that
-// need to parse a credential from the payload before calling the backend operation.
+// need to parse a credential from the payload before calling the backend operation. The validate function must
+// refuse a credential parseCredential cannot decode, so parsing never fails after admission. A successful change
+// invalidates the cached WebAuthn user of the identity.
 func executeWebAuthnOp(
 	h *Handler,
 	ctx *gin.Context,
@@ -290,19 +380,21 @@ func executeWebAuthnOp(
 		func(mgr core.BackendManager, auth *core.AuthState, p webauthnRequest) error {
 			credential, err := parseCredential(p.Credential)
 			if err != nil {
-				ctx.JSON(http.StatusBadRequest, gin.H{mfaBackchannelResponseKeyError: mfaBackchannelCredentialJSONRequired})
-
-				return nil
+				return err
 			}
 
-			return operate(mgr, auth, credential)
+			if err = operate(mgr, auth, credential); err != nil {
+				return err
+			}
+
+			return auth.InvalidateWebAuthnUser()
 		},
 	)
 }
 
 // DeleteTOTP provides the exported DeleteTOTP method.
 func (h *Handler) DeleteTOTP(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		requireUsername[totpRequest],
 		func(mgr core.BackendManager, auth *core.AuthState, _ totpRequest) error {
 			return mgr.DeleteTOTPSecret(auth)
@@ -312,7 +404,7 @@ func (h *Handler) DeleteTOTP(ctx *gin.Context) {
 
 // AddRecoveryCodes provides the exported AddRecoveryCodes method.
 func (h *Handler) AddRecoveryCodes(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		func(p recoveryCodesRequest) string {
 			if p.Username == "" || len(p.Codes) == 0 {
 				return "username and codes are required"
@@ -328,7 +420,7 @@ func (h *Handler) AddRecoveryCodes(ctx *gin.Context) {
 
 // DeleteRecoveryCodes provides the exported DeleteRecoveryCodes method.
 func (h *Handler) DeleteRecoveryCodes(ctx *gin.Context) {
-	executeMFAOp(h, ctx,
+	executeMFAMutation(h, ctx,
 		requireUsername[recoveryCodesRequest],
 		func(mgr core.BackendManager, auth *core.AuthState, _ recoveryCodesRequest) error {
 			return mgr.DeleteTOTPRecoveryCodes(auth)
@@ -345,10 +437,8 @@ func (h *Handler) GetWebAuthnCredential(ctx *gin.Context) {
 		return
 	}
 
-	mgr, authState, err := h.resolveBackend(ctx, ctx.Query("backend"), ctx.Query("backend_name"), username, ctx.Query("external_session_id"))
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
-
+	mgr, authState, ok := h.admitTarget(ctx, ctx.Query("backend"), ctx.Query("backend_name"), username, ctx.Query("external_session_id"))
+	if !ok {
 		return
 	}
 
@@ -399,10 +489,8 @@ func (h *Handler) UpdateWebAuthnCredential(ctx *gin.Context) {
 		return
 	}
 
-	mgr, authState, err := h.resolveBackend(ctx, payload.Backend, payload.BackendName, payload.Username, payload.ExternalSessionID)
-	if err != nil {
-		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
-
+	mgr, authState, ok := h.admitTarget(ctx, payload.Backend, payload.BackendName, payload.Username, payload.ExternalSessionID)
+	if !ok {
 		return
 	}
 
@@ -426,6 +514,12 @@ func (h *Handler) UpdateWebAuthnCredential(ctx *gin.Context) {
 		return
 	}
 
+	if err := authState.InvalidateWebAuthnUser(); err != nil {
+		ctx.JSON(http.StatusInternalServerError, gin.H{mfaBackchannelResponseKeyError: err.Error()})
+
+		return
+	}
+
 	ctx.JSON(http.StatusOK, gin.H{mfaBackchannelResponseKeyStatus: mfaBackchannelStatusOK})
 }
 
@@ -439,10 +533,15 @@ func (h *Handler) DeleteWebAuthnCredential(ctx *gin.Context) {
 	)
 }
 
-// validateWebAuthnCredentialPayload verifies the shared username and credential requirements.
+// validateWebAuthnCredentialPayload verifies the shared username and credential requirements, including that the
+// credential decodes.
 func validateWebAuthnCredentialPayload(payload webauthnRequest) string {
 	if payload.Username == "" || payload.Credential == "" {
 		return mfaBackchannelUsernameCredentialRequired
+	}
+
+	if _, err := parseCredential(payload.Credential); err != nil {
+		return mfaBackchannelCredentialJSONRequired
 	}
 
 	return ""

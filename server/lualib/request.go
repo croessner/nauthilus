@@ -136,6 +136,9 @@ type CommonRequest struct {
 	// OIDCCID represents the OpenID Connect Client ID used for authentication.
 	OIDCCID string
 
+	// Tenant is the tenant that owns the request.
+	Tenant string
+
 	// SAMLEntityID represents the SAML Entity ID used for authentication.
 	SAMLEntityID string
 
@@ -420,6 +423,7 @@ func (c *CommonRequest) setRequestAuthFields(L *lua.LState, request *lua.LTable)
 	request.RawSetString(definitions.LuaRequestProtocol, lua.LString(c.Protocol))
 	request.RawSetString(definitions.LuaRequestMethod, lua.LString(c.Method))
 	request.RawSetString(definitions.LuaRequestOIDCCID, lua.LString(c.OIDCCID))
+	request.RawSetString(definitions.LuaRequestTenant, lua.LString(c.Tenant))
 	request.RawSetString(definitions.LuaRequestSAMLEntityID, lua.LString(c.SAMLEntityID))
 	request.RawSetString(definitions.LuaRequestAuthLoginAttempt, lua.LNumber(c.AuthLoginAttempt))
 }
