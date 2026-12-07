@@ -592,18 +592,16 @@ func buildIDPRouteSetups(runtime httpServerRuntime) (func(tenant string) func(*g
 		return nil, nil
 	}
 
-	names := append([]string{config.DefaultTenantName}, config.TenantsOf(runtime.cfg).Names()...)
-	bundles := make(map[string]func(*gin.Engine), len(names))
+	tenants := config.AllTenantsOf(runtime.cfg)
+	bundles := make(map[string]func(*gin.Engine), len(tenants))
 
-	for _, name := range names {
-		tenant, _ := config.ResolveTenant(runtime.cfg, name)
-
+	for _, tenant := range tenants {
 		register, err := buildTenantIDPRoutes(runtime, tenant)
 		if err != nil {
-			return nil, fmt.Errorf("tenant %s: %w", name, err)
+			return nil, fmt.Errorf("tenant %s: %w", tenant.Name(), err)
 		}
 
-		bundles[name] = register
+		bundles[tenant.Name()] = register
 	}
 
 	return func(tenant string) func(*gin.Engine) {
@@ -701,11 +699,7 @@ func logMissingInternalIDP(runtime httpServerRuntime) {
 }
 
 func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) {
-	tokenStorage := idp.NewRedisTokenStorageWithConfig(
-		runtime.store.redisClient,
-		runtime.cfg.GetServer().GetRedis().GetPrefix(),
-		runtime.cfg,
-	)
+	tokenStorage := idp.NewTenantTokenStorages(runtime.store.redisClient, runtime.cfg)
 
 	return func(e *gin.Engine) {
 		deps := &handlerdeps.Deps{

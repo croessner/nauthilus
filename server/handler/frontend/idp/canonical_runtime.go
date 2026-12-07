@@ -49,7 +49,7 @@ func NewCanonicalBrowserRuntime(handlerDeps *deps.Deps) (*cookie.CanonicalRuntim
 		frontendSecret,
 		canonicalBrowserEnvelopeKeyEpoch,
 		handlerDeps.Redis.GetWriteHandle(),
-		server.GetRedis().GetPrefix(),
+		config.IdentityKeyPrefix(handlerDeps.Cfg),
 		canonicalSystemClock{},
 		sessionstate.NewRandomHandleGenerator(nil),
 		!handlerDeps.Env.GetDevMode(),

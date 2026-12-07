@@ -123,7 +123,7 @@ type mfaAvailability struct {
 
 // NewFrontendHandler creates a new FrontendHandler.
 func NewFrontendHandler(d *deps.Deps) *FrontendHandler {
-	prefix := d.Cfg.GetServer().GetRedis().GetPrefix()
+	prefix := config.IdentityKeyPrefix(d.Cfg)
 
 	return &FrontendHandler{
 		deps:        d,

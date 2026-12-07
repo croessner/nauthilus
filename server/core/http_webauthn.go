@@ -29,33 +29,45 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-// InitWebAuthn initializes the global WebAuthn configuration using values
-// from the environment/config. The legacy behavior (logging on error) is preserved.
+// InitWebAuthn builds one WebAuthn relying party per tenant: the default tenant from the global configuration and
+// every named tenant from its tenant view. The legacy behavior (logging on error) is preserved.
 func (b DefaultBootstrap) InitWebAuthn() error {
-	var err error
+	parties := make(map[string]*webauthn.WebAuthn)
 
-	cfg := b.cfg
-	idpCfg := cfg.GetIDP()
-	serverCfg := cfg.GetServer()
+	for _, tenant := range config.AllTenantsOf(b.cfg) {
+		idpCfg := tenant.View(b.cfg).GetIDP()
 
-	if !shouldInitWebAuthn(idpCfg, serverCfg) {
-		return nil
+		if tenant.IsDefault() && !shouldInitWebAuthn(idpCfg, b.cfg.GetServer()) {
+			continue
+		}
+
+		party, err := b.newRelyingParty(tenant.Name(), idpCfg)
+		if err != nil {
+			level.Error(b.logger).Log(
+				definitions.LogKeyMsg, "Failed to create WebAuthn from environment",
+				definitions.LogKeyTenant, tenant.Name(),
+				definitions.LogKeyError, err,
+			)
+
+			return err
+		}
+
+		parties[tenant.Name()] = party
 	}
 
+	webAuthnParties.replace(parties)
+
+	return nil
+}
+
+// newRelyingParty builds the WebAuthn relying party of one tenant identity section.
+func (b DefaultBootstrap) newRelyingParty(tenant string, idpCfg *config.IDPSection) (*webauthn.WebAuthn, error) {
 	rpID := resolvedWebAuthnRPID(idpCfg.WebAuthn.RPID, idpCfg.OIDC.Issuer)
 	origins := resolvedWebAuthnOrigins(idpCfg.WebAuthn.RPOrigins, b.env.GetDevMode())
 
-	logWebAuthnConfig(b, rpID, origins)
+	logWebAuthnConfig(b, tenant, idpCfg, rpID, origins)
 
-	webAuthn, err = webauthn.New(newWebAuthnConfig(idpCfg, rpID, origins))
-	if err != nil {
-		level.Error(b.logger).Log(
-			definitions.LogKeyMsg, "Failed to create WebAuthn from environment",
-			definitions.LogKeyError, err,
-		)
-	}
-
-	return err
+	return webauthn.New(newWebAuthnConfig(idpCfg, rpID, origins))
 }
 
 // shouldInitWebAuthn reports whether configured server features need WebAuthn bootstrap.
@@ -93,16 +105,15 @@ func resolvedWebAuthnOrigins(origins []string, devMode bool) []string {
 	return append(origins, "https://localhost:9443", "http://localhost:9094")
 }
 
-// logWebAuthnConfig emits the resolved WebAuthn bootstrap values.
-func logWebAuthnConfig(b DefaultBootstrap, rpID string, origins []string) {
-	idpCfg := b.cfg.GetIDP()
-
+// logWebAuthnConfig emits the resolved WebAuthn bootstrap values of one tenant.
+func logWebAuthnConfig(b DefaultBootstrap, tenant string, idpCfg *config.IDPSection, rpID string, origins []string) {
 	util.DebugModuleWithCfg(
 		context.Background(),
 		b.cfg,
 		b.logger,
 		definitions.DbgWebAuthn,
 		definitions.LogKeyMsg, "WebAuthn config resolved",
+		definitions.LogKeyTenant, tenant,
 		"rp_id", rpID,
 		"rp_display_name", idpCfg.WebAuthn.RPDisplayName,
 		"rp_origins", origins,

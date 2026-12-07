@@ -17,6 +17,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -39,8 +40,6 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"go.opentelemetry.io/otel/attribute"
 )
-
-var webAuthn *webauthn.WebAuthn
 
 type webAuthnLoginAssertion struct {
 	credential          *webauthn.Credential
@@ -66,22 +65,33 @@ func (a *AuthState) updateUser(user *backend.User) error {
 	return backend.SaveWebAuthnToRedis(a.Ctx(), a.Logger(), a.Cfg(), a.Redis(), user, a.Cfg().GetServer().Redis.PosCacheTTL)
 }
 
-// beginRegistrationOptions starts the WebAuthn registration ceremony.
-func beginRegistrationOptions(deps AuthDeps, user *backend.User) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
-	return webAuthn.BeginRegistration(
+// beginRegistrationOptions starts the WebAuthn registration ceremony with the relying party of the request tenant.
+func beginRegistrationOptions(ctx context.Context, user *backend.User) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
+	party, err := webAuthnFor(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return party.BeginRegistration(
 		user,
-		webauthn.WithAuthenticatorSelection(buildAuthenticatorSelection(deps.Cfg.GetIDP().WebAuthn)),
+		webauthn.WithAuthenticatorSelection(party.Config.AuthenticatorSelection),
 		webauthn.WithConveyancePreference(protocol.PreferNoAttestation),
 	)
 }
 
-// beginWebAuthnLoginOptions starts either discoverable or user-bound login.
-func beginWebAuthnLoginOptions(user *backend.User) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
-	if user == nil {
-		return webAuthn.BeginDiscoverableLogin()
+// beginWebAuthnLoginOptions starts either discoverable or user-bound login with the relying party of the request
+// tenant.
+func beginWebAuthnLoginOptions(ctx context.Context, user *backend.User) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
+	party, err := webAuthnFor(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	return webAuthn.BeginLogin(user)
+	if user == nil {
+		return party.BeginDiscoverableLogin()
+	}
+
+	return party.BeginLogin(user)
 }
 
 // parseRegistrationFinishResponse parses the registration finish payload and optional device name. AppID outputs the
@@ -179,7 +189,7 @@ func finishWebAuthnLoginAssertion(
 	sessionData *webauthn.SessionData,
 	sp webAuthnTraceSpan,
 ) (webAuthnLoginAssertion, bool) {
-	credential, err := verifyWebAuthnLoginResponse(user, sessionData, ctx.Request.Body)
+	credential, err := verifyWebAuthnLoginResponse(ctx.Request.Context(), user, sessionData, ctx.Request.Body)
 	if err != nil {
 		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, webAuthnErrorDetail(err))
 

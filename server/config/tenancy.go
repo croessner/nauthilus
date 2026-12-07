@@ -311,6 +311,20 @@ func ResolveTenant(configured File, name string) (*Tenant, bool) {
 	return TenantsOf(configured).Lookup(name)
 }
 
+// AllTenantsOf returns the default tenant followed by the named tenants in name order.
+func AllTenantsOf(configured File) []*Tenant {
+	named := TenantsOf(configured)
+	tenants := make([]*Tenant, 0, named.Len()+1)
+	tenants = append(tenants, DefaultTenantOf(configured))
+
+	for _, name := range named.Names() {
+		tenant, _ := named.Lookup(name)
+		tenants = append(tenants, tenant)
+	}
+
+	return tenants
+}
+
 // TenantOfView returns the tenant behind a tenant view or the default tenant for the global configuration.
 func TenantOfView(configured File) *Tenant {
 	if view, ok := configured.(*TenantFile); ok {
@@ -370,4 +384,12 @@ func NewTestTenantSet(strictHosts bool, domains map[string][]string) *TenantSet 
 	slices.Sort(set.names)
 
 	return set
+}
+
+// WithTestTenantSet attaches a tenant set built by NewTestTenantSet to settings, so tests of other packages can
+// exercise tenant views without materializing a full configuration.
+func (f *FileSettings) WithTestTenantSet(set *TenantSet) *FileSettings {
+	f.tenantSet = set
+
+	return f
 }

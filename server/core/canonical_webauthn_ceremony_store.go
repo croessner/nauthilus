@@ -133,7 +133,7 @@ func BeginCanonicalWebAuthnLogin(
 		return nil, "", sessionstate.ErrBindingMismatch
 	}
 
-	options, data, err := beginWebAuthnLoginOptions(user)
+	options, data, err := beginWebAuthnLoginOptions(ctx, user)
 	if err != nil {
 		return nil, "", err
 	}
@@ -237,7 +237,6 @@ func canonicalWebAuthnCeremonyError(err error) error {
 // BeginCanonicalWebAuthnRegistration creates one typed, enrollment-bound registration ceremony.
 func BeginCanonicalWebAuthnRegistration(
 	ctx context.Context,
-	deps AuthDeps,
 	session *cookie.CanonicalSession,
 	flow sessionstate.Handle,
 	identity string,
@@ -249,7 +248,7 @@ func BeginCanonicalWebAuthnRegistration(
 		return nil, "", sessionstate.ErrBindingMismatch
 	}
 
-	options, data, err := beginRegistrationOptions(deps, user)
+	options, data, err := beginRegistrationOptions(ctx, user)
 	if err != nil {
 		return nil, "", err
 	}
@@ -299,7 +298,12 @@ func CompleteCanonicalWebAuthnRegistration(
 		return fmt.Errorf("canonical webauthn registration: invalid response")
 	}
 
-	credential, err := webAuthn.CreateCredential(user, *data, response)
+	party, err := webAuthnFor(ctx.Request.Context())
+	if err != nil {
+		return err
+	}
+
+	credential, err := party.CreateCredential(user, *data, response)
 	if err != nil {
 		ctx.JSON(http.StatusBadRequest, fmt.Sprintf("%+v", util.ProtoErrToFields(err)))
 

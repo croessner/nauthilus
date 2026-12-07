@@ -52,6 +52,8 @@ type NauthilusIDP struct {
 }
 
 var (
+	// ErrTokenIssuerMismatch indicates a JWT whose iss claim names another issuer, for example another tenant.
+	ErrTokenIssuerMismatch = errors.New("token issuer mismatch")
 	// ErrInvalidRefreshToken indicates the submitted refresh token was unknown or expired.
 	ErrInvalidRefreshToken = errors.New("invalid refresh token")
 	// ErrRefreshTokenClientMismatch indicates the refresh token was not issued to the requesting client.
@@ -60,7 +62,7 @@ var (
 
 // NewNauthilusIDP creates a new instance of NauthilusIDP.
 func NewNauthilusIDP(d *deps.Deps) *NauthilusIDP {
-	prefix := d.Cfg.GetServer().GetRedis().GetPrefix()
+	prefix := config.IdentityKeyPrefix(d.Cfg)
 	dynamicPolicy := d.Cfg.GetIDP().OIDC.DynamicClientRegistration
 
 	return &NauthilusIDP{
@@ -885,6 +887,12 @@ func (n *NauthilusIDP) ValidateToken(ctx context.Context, tokenString string) (j
 	}
 
 	if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
+		if !userAccessTokenIssuerMatches(claims, n.deps.Cfg.GetIDP().OIDC.Issuer, false) {
+			sp.RecordError(ErrTokenIssuerMismatch)
+
+			return nil, ErrTokenIssuerMismatch
+		}
+
 		if claims[definitions.ClaimTokenType] == definitions.TokenTypeAccessToken {
 			if err := n.validateJWTAccessTokenState(ctx, tokenString, claims); err != nil {
 				sp.RecordError(err)

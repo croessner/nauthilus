@@ -202,7 +202,7 @@ type frontChannelLogoutTask struct {
 
 // NewOIDCHandler creates a new OIDCHandler.
 func NewOIDCHandler(d *deps.Deps, idpInstance *idp.NauthilusIDP, frontendHandler *FrontendHandler) *OIDCHandler {
-	prefix := d.Cfg.GetServer().GetRedis().GetPrefix()
+	prefix := config.IdentityKeyPrefix(d.Cfg)
 	registrationPolicy := d.Cfg.GetIDP().OIDC.DynamicClientRegistration
 	registrationAuditor := dcr.NewSlogAuditor(d.Logger)
 	registrationRepository := dcr.NewRepository(d.Redis, prefix, registrationPolicy.GetLifecycle(), registrationAuditor)

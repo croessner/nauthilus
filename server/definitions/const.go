@@ -473,6 +473,12 @@ const (
 	// LogKeyError represents the log key for logging error messages or errors in the application.
 	LogKeyError = "error"
 
+	// LogKeyTenant names the tenant that owns a request or a per-tenant runtime object.
+	LogKeyTenant = "tenant"
+
+	// LogKeyListener names the HTTP listener that accepted a request or was bound.
+	LogKeyListener = "listener"
+
 	// LogKeyInstance represents instance identification in log entries.
 	LogKeyInstance = "instance"
 

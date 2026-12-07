@@ -430,7 +430,7 @@ func oidcSessionStoreFromDeps(deps *handlerdeps.Deps) handlerapiv1.OIDCSessionSt
 		return nil
 	}
 
-	if storage, ok := deps.TokenFlusher.(*idp.RedisTokenStorage); ok && storage != nil {
+	if storage, ok := deps.TokenFlusher.(handlerapiv1.OIDCSessionStore); ok && storage != nil {
 		return storage
 	}
 
@@ -438,11 +438,7 @@ func oidcSessionStoreFromDeps(deps *handlerdeps.Deps) handlerapiv1.OIDCSessionSt
 		return nil
 	}
 
-	return idp.NewRedisTokenStorageWithConfig(
-		deps.Redis,
-		deps.Cfg.GetServer().GetRedis().GetPrefix(),
-		deps.Cfg,
-	)
+	return idp.NewTenantTokenStorages(deps.Redis, deps.Cfg)
 }
 
 // registerCustomHookRoutes registers unauthenticated custom hook routes.

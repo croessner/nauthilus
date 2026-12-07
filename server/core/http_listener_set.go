@@ -99,7 +99,7 @@ func (a *DefaultHTTPApp) bindListeners(routes RouteSetups) ([]*BoundListener, er
 
 		_ = level.Info(a.logger).Log(
 			definitions.LogKeyMsg, "HTTP listener bound",
-			"listener", listener.Name(),
+			definitions.LogKeyListener, listener.Name(),
 			"address", item.Addr().String(),
 			"roles", listener.Roles(),
 			"tls", listener.TLS().IsEnabled(),

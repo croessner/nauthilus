@@ -253,9 +253,7 @@ func (h *SAMLHandler) sloSessionRegistry() *slodomain.SessionRegistry {
 		return nil
 	}
 
-	redisPrefix := h.deps.Cfg.GetServer().GetRedis().GetPrefix()
-
-	return slodomain.NewSessionRegistry(h.deps.Redis.GetWriteHandle(), redisPrefix+"idp:saml:slo")
+	return slodomain.NewSessionRegistry(h.deps.Redis.GetWriteHandle(), h.redisPrefix()+"idp:saml:slo")
 }
 
 func (h *SAMLHandler) registerSLOParticipantSession(ctx context.Context, account, spEntityID string, session *saml.Session) error {
@@ -1429,10 +1427,11 @@ func appendSAMLStringValues(attributes *[]saml.Attribute, name string, values []
 	})
 }
 
+// redisPrefix returns the identity key prefix of the tenant this SAML handler serves.
 func (h *SAMLHandler) redisPrefix() string {
 	if h == nil || h.deps == nil || h.deps.Cfg == nil || h.deps.Cfg.GetServer() == nil {
 		return ""
 	}
 
-	return h.deps.Cfg.GetServer().GetRedis().GetPrefix()
+	return config.IdentityKeyPrefix(h.deps.Cfg)
 }
