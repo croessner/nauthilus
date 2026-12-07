@@ -551,7 +551,7 @@ func collectCacheNames(
 func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, backends definitions.CacheNameBackend, backendOrder []*config.Backend) (cacheNames config.StringSet) {
 	cacheNames = config.NewStringSet()
 
-	if (backends == definitions.CacheAll || backends == definitions.CacheLDAP) && channel != nil && channel.GetLdapChannel() != nil {
+	if includesCacheBackend(backends, definitions.CacheLDAP) && channel != nil && channel.GetLdapChannel() != nil {
 		collectCacheNames(
 			channel.GetLdapChannel().GetPoolNames(),
 			requestedProtocol,
@@ -562,7 +562,7 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 		)
 	}
 
-	if (backends == definitions.CacheAll || backends == definitions.CacheLua) && channel != nil && channel.GetLuaChannel() != nil {
+	if includesCacheBackend(backends, definitions.CacheLua) && channel != nil && channel.GetLuaChannel() != nil {
 		collectCacheNames(
 			channel.GetLuaChannel().GetBackendNames(),
 			requestedProtocol,
@@ -573,12 +573,8 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 		)
 	}
 
-	if backends == definitions.CacheAll || backends == definitions.CachePlugin {
-		for _, entry := range backendOrder {
-			if entry != nil && entry.Get() == definitions.BackendPlugin {
-				cacheNames.Set(PluginPasswordCacheName(entry.GetName()))
-			}
-		}
+	if includesCacheBackend(backends, definitions.CachePlugin) {
+		collectPluginCacheNames(backendOrder, cacheNames)
 	}
 
 	if len(cacheNames) == 0 {
@@ -586,6 +582,20 @@ func GetCacheNames(cfg config.File, channel Channel, requestedProtocol string, b
 	}
 
 	return
+}
+
+// includesCacheBackend reports whether a cache-name selection covers the backend kind.
+func includesCacheBackend(selection definitions.CacheNameBackend, kind definitions.CacheNameBackend) bool {
+	return selection == definitions.CacheAll || selection == kind
+}
+
+// collectPluginCacheNames adds the cache namespace of every native plugin instance in backendOrder.
+func collectPluginCacheNames(backendOrder []*config.Backend, out config.StringSet) {
+	for _, entry := range backendOrder {
+		if entry != nil && entry.Get() == definitions.BackendPlugin {
+			out.Set(PluginPasswordCacheName(entry.GetName()))
+		}
+	}
 }
 
 // webAuthnUserKeyPrefix is the key segment of cached WebAuthn users.

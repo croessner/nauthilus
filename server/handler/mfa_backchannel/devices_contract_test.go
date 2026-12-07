@@ -72,15 +72,18 @@ func TestWebAuthnDeviceRequestsMatchOpenAPIContract(t *testing.T) {
 	})
 }
 
+// deviceResponseContractCase serves one device management response for OpenAPI response validation.
+type deviceResponseContractCase struct {
+	name    string
+	method  string
+	path    string
+	body    string
+	respond func(ctx *gin.Context)
+}
+
 func TestWebAuthnDeviceResponsesMatchOpenAPIContract(t *testing.T) {
 	validator := requesttest.NewManagementValidator(t)
-	cases := []struct {
-		name    string
-		method  string
-		path    string
-		body    string
-		respond func(ctx *gin.Context)
-	}{
+	cases := []deviceResponseContractCase{
 		{
 			name: "device list", method: http.MethodPost, path: devicesContractListPath, body: `{"username":"alice"}`,
 			respond: func(ctx *gin.Context) {
@@ -108,30 +111,11 @@ func TestWebAuthnDeviceResponsesMatchOpenAPIContract(t *testing.T) {
 				writeWebAuthnDeviceDeletion(ctx, devicesOf(store), webAuthnDeviceRequest{All: true})
 			},
 		},
-	}
-
-	cases = append(cases, struct {
-		name    string
-		method  string
-		path    string
-		body    string
-		respond func(ctx *gin.Context)
-	}{
-		name: "admission failure", method: http.MethodDelete, path: devicesContractDeletePath, body: `{"username":"alice","all":true}`,
-		respond: func(ctx *gin.Context) {
-			// The admitted identity lives in another backend than the requested default Lua backend.
-			handler := newRecordingMFABackchannelHandler(&recordingMFABackchannelApplication{outcome: &core.AuthOutcome{
-				Decision: core.AuthDecisionOK, Account: "alice", Protocol: definitions.ProtoIDP,
-				Backend: definitions.BackendLDAP, BackendName: definitions.DefaultBackendName,
-			}})
-
-			ctx.Set(definitions.CtxGUIDKey, "devices-contract")
-			ctx.Set(definitions.CtxServiceKey, definitions.ServIDP)
-			ctx.Set(definitions.CtxDataExchangeKey, lualib.NewContext())
-
-			handler.DeleteWebAuthnDevices(ctx)
+		{
+			name: "admission failure", method: http.MethodDelete, path: devicesContractDeletePath, body: `{"username":"alice","all":true}`,
+			respond: respondWithDeviceAdmissionFailure,
 		},
-	})
+	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -147,4 +131,19 @@ func TestWebAuthnDeviceResponsesMatchOpenAPIContract(t *testing.T) {
 			})
 		})
 	}
+}
+
+// respondWithDeviceAdmissionFailure serves a deletion whose admitted identity lives in another backend than the
+// requested default Lua backend.
+func respondWithDeviceAdmissionFailure(ctx *gin.Context) {
+	handler := newRecordingMFABackchannelHandler(&recordingMFABackchannelApplication{outcome: &core.AuthOutcome{
+		Decision: core.AuthDecisionOK, Account: "alice", Protocol: definitions.ProtoIDP,
+		Backend: definitions.BackendLDAP, BackendName: definitions.DefaultBackendName,
+	}})
+
+	ctx.Set(definitions.CtxGUIDKey, "devices-contract")
+	ctx.Set(definitions.CtxServiceKey, definitions.ServIDP)
+	ctx.Set(definitions.CtxDataExchangeKey, lualib.NewContext())
+
+	handler.DeleteWebAuthnDevices(ctx)
 }
