@@ -1,0 +1,82 @@
+// Copyright 2026 Nauthilus authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package core
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/redis/go-redis/v9"
+)
+
+// newRecoveryGuardTestRequest returns a Lua-backend request for alice whose Redis is server.
+func newRecoveryGuardTestRequest(server *miniredis.Miniredis) *AuthState {
+	cfg := &config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "nt:"}}}
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: server.Addr()}))
+	auth := NewAuthStateFromContextWithDeps(nil, AuthDeps{Cfg: cfg, Logger: slog.Default(), Redis: redisClient}).(*AuthState)
+	auth.Runtime.AccountName = "alice"
+	auth.Runtime.UsedPassDBBackend = definitions.BackendLua
+	auth.Runtime.BackendName = definitions.DefaultBackendName
+
+	return auth
+}
+
+// TestRecoveryConsumeGuardGivesUpOnABusyIdentity fails a consumption whose identity stays guarded by another request
+// instead of reading the codes unguarded.
+func TestRecoveryConsumeGuardGivesUpOnABusyIdentity(t *testing.T) {
+	server := miniredis.RunT(t)
+
+	holder := newRecoveryConsumeGuard(newRecoveryGuardTestRequest(server))
+	if err := holder.acquire(context.Background()); err != nil {
+		t.Fatalf("holder acquire() error = %v", err)
+	}
+
+	waiter := newRecoveryConsumeGuard(newRecoveryGuardTestRequest(server))
+	waiter.wait = 60 * time.Millisecond
+
+	if err := waiter.acquire(context.Background()); !errors.Is(err, ErrRecoveryConsumeBusy) {
+		t.Fatalf("waiter acquire() error = %v, want ErrRecoveryConsumeBusy", err)
+	}
+
+	if err := waiter.release(context.Background()); err != nil {
+		t.Fatalf("waiter release() error = %v", err)
+	}
+
+	if !server.Exists(holder.key) {
+		t.Fatal("a request that never held the guard released it")
+	}
+
+	if err := holder.release(context.Background()); err != nil {
+		t.Fatalf("holder release() error = %v", err)
+	}
+
+	if server.Exists(holder.key) {
+		t.Fatal("holder release() left the guard behind")
+	}
+}
+
+// TestRecoveryConsumeGuardKeyHidesTheAccount keys the guard by backend and hashed identity, without the account name.
+func TestRecoveryConsumeGuardKeyHidesTheAccount(t *testing.T) {
+	server := miniredis.RunT(t)
+	key := recoveryConsumeGuardKey(newRecoveryGuardTestRequest(server))
+
+	if !strings.HasPrefix(key, "nt:"+recoveryConsumeGuardKeyInfix) || strings.Contains(key, "alice") {
+		t.Fatalf("guard key = %q", key)
+	}
+
+	other := newRecoveryGuardTestRequest(server)
+	other.Runtime.BackendName = "secondary"
+
+	if recoveryConsumeGuardKey(other) == key {
+		t.Fatal("two backends share one guard key")
+	}
+}

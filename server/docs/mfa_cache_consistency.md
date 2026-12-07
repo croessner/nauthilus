@@ -26,11 +26,17 @@ backend name is retained when resolving the manager:
   rejects a competing consumer; other LDAP errors fail closed. No replacement of
   the remaining set can restore codes consumed by another request.
 - Backends implementing `TOTPRecoveryCodeConsumer` own atomic consumption.
-- Legacy replacement-only backends are read directly through `PassDB` before
-  consumption. This prevents sequential replay from a stale cache, but cannot
-  guarantee concurrent single use across processes. Such backends must implement
-  `TOTPRecoveryCodeConsumer` for that guarantee; a process-local lock would not
-  establish distributed atomicity.
+- Replacement-only backends such as Lua are read directly through `PassDB`
+  before consumption, which prevents sequential replay from a stale cache. The
+  read, the removal of the used code and the write-back of the rest run under a
+  Redis guard (`<prefix>recovery_consume:<sha256(backend, name, identity)>`,
+  `SET NX` with a 10 s expiry, released only by its holder). Every instance
+  shares Redis, so a code used concurrently is accepted once across processes.
+  A request waits up to 5 s for a concurrent holder and then fails closed. The
+  guard does not cover writes that bypass Nauthilus; a backend that needs that
+  implements `TOTPRecoveryCodeConsumer`. The key names the backend and the
+  identity but not the tenant, because tenants that share a backend share its
+  codes.
 
 A successful consume also invalidates the account cache. `PurgeCacheFor` evicts
 in-process positive backend authentication snapshots by identity as well as the

@@ -4,14 +4,17 @@
 package core
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
+	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 )
 
-// ConsumeRecoveryCode uses backend-owned atomic consumption or a fresh legacy backend lookup.
-// Legacy backends must implement TOTPRecoveryCodeConsumer to guarantee concurrent single use.
+// ConsumeRecoveryCode uses backend-owned atomic consumption or, for backends without it such as Lua, a fresh lookup
+// under a Redis guard that keeps a concurrently used code single-use.
 func ConsumeRecoveryCode(auth *AuthState, manager BackendManager, code string) (valid bool, remaining int, err error) {
 	defer func() {
 		if valid && err == nil {
@@ -22,6 +25,29 @@ func ConsumeRecoveryCode(auth *AuthState, manager BackendManager, code string) (
 	if consumer, ok := manager.(TOTPRecoveryCodeConsumer); ok {
 		return consumer.ConsumeTOTPRecoveryCode(auth, code)
 	}
+
+	return consumeGuardedRecoveryCode(auth, manager, code)
+}
+
+// consumeGuardedRecoveryCode runs the read-modify-write of a legacy backend under the identity's consume guard, so a
+// code used concurrently on any instance is accepted once.
+func consumeGuardedRecoveryCode(auth *AuthState, manager BackendManager, code string) (valid bool, remaining int, err error) {
+	guard := newRecoveryConsumeGuard(auth)
+	if guard == nil {
+		return consumeFreshRecoveryCode(auth, manager, code)
+	}
+
+	ctx := auth.Ctx()
+	if err = guard.acquire(ctx); err != nil {
+		return false, 0, err
+	}
+
+	defer func() {
+		if releaseErr := guard.release(context.WithoutCancel(ctx)); releaseErr != nil {
+			level.Warn(auth.Logger()).Log(definitions.LogKeyMsg, "Releasing the recovery-code consume guard failed",
+				definitions.LogKeyError, releaseErr)
+		}
+	}()
 
 	return consumeFreshRecoveryCode(auth, manager, code)
 }

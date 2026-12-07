@@ -5,10 +5,19 @@ package core
 
 import (
 	"errors"
+	"log/slog"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
+	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
+	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -80,5 +89,93 @@ func TestRecoveryFallbackReadsFreshAndRejectsErrors(t *testing.T) {
 			assert.False(t, valid)
 			assert.Equal(t, 1, backend.writes)
 		})
+	}
+}
+
+// slowReplacementRecoveryBackend is a legacy backend whose read-modify-write leaves a window for a concurrent
+// consumption of the same code, like a Lua backend that stores the codes in a database.
+type slowReplacementRecoveryBackend struct {
+	BackendManager
+	codes []string
+	mu    sync.Mutex
+}
+
+// PassDB returns the stored codes after a pause, so concurrent consumptions overlap.
+func (b *slowReplacementRecoveryBackend) PassDB(_ *AuthState) (*PassDBResult, error) {
+	b.mu.Lock()
+	values := make([]any, len(b.codes))
+	for i, code := range b.codes {
+		values[i] = code
+	}
+	b.mu.Unlock()
+
+	time.Sleep(50 * time.Millisecond)
+
+	return &PassDBResult{UserFound: true, TOTPRecoveryField: "recovery", Attributes: bktype.AttributeMapping{"recovery": values}}, nil
+}
+
+// AddTOTPRecoveryCodes replaces the stored codes.
+func (b *slowReplacementRecoveryBackend) AddTOTPRecoveryCodes(_ *AuthState, recovery *mfa.TOTPRecovery) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	b.codes = recovery.GetCodes()
+
+	return nil
+}
+
+// DeleteTOTPRecoveryCodes removes every stored code.
+func (b *slowReplacementRecoveryBackend) DeleteTOTPRecoveryCodes(auth *AuthState) error {
+	return b.AddTOTPRecoveryCodes(auth, mfa.NewTOTPRecovery(nil))
+}
+
+// TestRecoveryFallbackAcceptsAConcurrentlyUsedCodeOnce is the reproducer for legacy backends without atomic consume
+// support: two requests that use the same code at the same time, possibly on different instances sharing Redis, must
+// not both succeed.
+func TestRecoveryFallbackAcceptsAConcurrentlyUsedCodeOnce(t *testing.T) {
+	server := miniredis.RunT(t)
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: server.Addr()}))
+	cfg := &config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "nt:"}}}
+	backend := &slowReplacementRecoveryBackend{codes: []string{"once", "spare"}}
+
+	newRequest := func() *AuthState {
+		auth := NewAuthStateFromContextWithDeps(nil, AuthDeps{Cfg: cfg, Logger: slog.Default(), Redis: redisClient}).(*AuthState)
+		auth.Runtime.AccountName = "alice"
+		auth.Runtime.UsedPassDBBackend = definitions.BackendLua
+		auth.Runtime.BackendName = definitions.DefaultBackendName
+
+		return auth
+	}
+
+	var (
+		wg        sync.WaitGroup
+		successes atomic.Int32
+	)
+
+	for range 2 {
+		wg.Go(func() {
+			valid, _, err := ConsumeRecoveryCode(newRequest(), backend, "once")
+			if err != nil {
+				t.Errorf("ConsumeRecoveryCode() error = %v", err)
+			}
+
+			if valid {
+				successes.Add(1)
+			}
+		})
+	}
+
+	wg.Wait()
+
+	if got := successes.Load(); got != 1 {
+		t.Fatalf("concurrent uses of one code accepted %d times, want 1", got)
+	}
+
+	if len(backend.codes) != 1 || backend.codes[0] != "spare" {
+		t.Fatalf("stored codes = %v, want [spare]", backend.codes)
+	}
+
+	if keys := server.Keys(); len(keys) != 0 {
+		t.Fatalf("consume guard left Redis keys behind: %v", keys)
 	}
 }
