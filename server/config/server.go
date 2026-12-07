@@ -3611,7 +3611,7 @@ func (t *Timeouts) GetLuaBackend() time.Duration {
 
 // GetLuaScript provides the exported GetLuaScript method.
 func (t *Timeouts) GetLuaScript() time.Duration {
-	if t.LuaScript == 0 {
+	if t == nil || t.LuaScript == 0 {
 		return 30 * time.Second
 	}
 

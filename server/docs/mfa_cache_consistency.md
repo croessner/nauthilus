@@ -35,7 +35,10 @@ backend name is retained when resolving the manager:
   `timeouts.lua_backend` plus 2 s, at least 10 s (62 s with the defaults). Queue
   waits have no bound, so the holder renews the guard with its token right
   before the write-back; a guard that expired meanwhile fails the consumption
-  closed without writing. An empty backend name and `default` share one key.
+  closed without writing. The release confirms the guard once more: if it
+  expired during the write-back, another request may have accepted the same
+  code, so this one is refused although its code is used up. An empty backend
+  name and `default` share one key.
   Every instance shares Redis, so a code used concurrently is accepted once
   across processes. A request waits up to 5 s for a concurrent holder and then
   fails closed; after a holder died, recovery-code logins of that identity fail

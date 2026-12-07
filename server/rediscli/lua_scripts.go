@@ -15,6 +15,15 @@
 
 package rediscli
 
+// Names of the token lock scripts in LuaScripts, shared by every lock that SET NX takes with a random token.
+const (
+	// ScriptExtendIfTokenMatches renews a lock only for the holder of its token.
+	ScriptExtendIfTokenMatches = "ExtendIfTokenMatches"
+
+	// ScriptUnlockIfTokenMatches deletes a lock only for the holder of its token.
+	ScriptUnlockIfTokenMatches = "UnlockIfTokenMatches"
+)
+
 // LuaScripts contains all the Lua scripts used in the application
 var LuaScripts = map[string]string{
 	// IncrementAndExpire increments a counter and sets an expiration time in a single atomic operation

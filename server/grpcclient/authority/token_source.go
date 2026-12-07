@@ -72,7 +72,7 @@ return raw
 
 // releaseRefreshLockScript deletes the refresh lock only while it still carries the caller's lock token, so a
 // refresh that outlived the lock TTL never releases the lock another replica acquired afterwards.
-var releaseRefreshLockScript = redis.NewScript(rediscli.LuaScripts["UnlockIfTokenMatches"])
+var releaseRefreshLockScript = redis.NewScript(rediscli.LuaScripts[rediscli.ScriptUnlockIfTokenMatches])
 
 // tokenCacheDigestNamespace separates the cache digest of caller bearer tokens from other keyed digests.
 const tokenCacheDigestNamespace = "authority-caller-token-cache-v1"

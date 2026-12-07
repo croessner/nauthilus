@@ -43,13 +43,35 @@ func consumeGuardedRecoveryCode(auth *AuthState, manager BackendManager, code st
 	}
 
 	defer func() {
-		if releaseErr := guard.release(context.WithoutCancel(ctx)); releaseErr != nil {
-			level.Warn(auth.Logger()).Log(definitions.LogKeyMsg, "Releasing the recovery-code consume guard failed",
-				definitions.LogKeyError, releaseErr)
-		}
+		valid, err = settleRecoveryConsumeGuard(auth, guard.release, valid, err)
 	}()
 
 	return consumeFreshRecoveryCode(auth, manager, code, func() error { return guard.renew(ctx) })
+}
+
+// settleRecoveryConsumeGuard releases the guard after a consumption and keeps an accepted code only if the guard was
+// still held. A guard that expired during the write-back may have let another request accept the same code, so this
+// request fails closed; the code is used up either way. An unconfirmed release fails an accepted code closed too.
+func settleRecoveryConsumeGuard(auth *AuthState, release func(context.Context) (bool, error), valid bool, err error) (bool, error) {
+	held, releaseErr := release(context.WithoutCancel(auth.Ctx()))
+	if releaseErr != nil {
+		level.Warn(auth.Logger()).Log(definitions.LogKeyMsg, "Releasing the recovery-code consume guard failed",
+			definitions.LogKeyError, releaseErr)
+	}
+
+	if !valid || err != nil {
+		return valid, err
+	}
+
+	if releaseErr != nil {
+		return false, releaseErr
+	}
+
+	if !held {
+		return false, ErrRecoveryConsumeGuardLost
+	}
+
+	return true, nil
 }
 
 // consumeFreshRecoveryCode bypasses passdb caches for legacy replacement-only backends. A non-nil fence runs after the

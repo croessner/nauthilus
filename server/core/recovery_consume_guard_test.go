@@ -31,7 +31,7 @@ func newRecoveryGuardTestRequest(server *miniredis.Miniredis) *AuthState {
 }
 
 // TestRecoveryConsumeGuardGivesUpOnABusyIdentity fails a consumption whose identity stays guarded by another request
-// instead of reading the codes unguarded.
+// instead of reading the codes unguarded, and lets only the token holder renew or release the guard.
 func TestRecoveryConsumeGuardGivesUpOnABusyIdentity(t *testing.T) {
 	server := miniredis.RunT(t)
 
@@ -47,16 +47,24 @@ func TestRecoveryConsumeGuardGivesUpOnABusyIdentity(t *testing.T) {
 		t.Fatalf("waiter acquire() error = %v, want ErrRecoveryConsumeBusy", err)
 	}
 
-	if err := waiter.release(context.Background()); err != nil {
-		t.Fatalf("waiter release() error = %v", err)
+	if err := waiter.renew(context.Background()); !errors.Is(err, ErrRecoveryConsumeGuardLost) {
+		t.Fatalf("waiter renew() error = %v, want ErrRecoveryConsumeGuardLost", err)
+	}
+
+	if held, err := waiter.release(context.Background()); err != nil || held {
+		t.Fatalf("waiter release() = %v, %v, want not held", held, err)
 	}
 
 	if !server.Exists(holder.key) {
 		t.Fatal("a request that never held the guard released it")
 	}
 
-	if err := holder.release(context.Background()); err != nil {
-		t.Fatalf("holder release() error = %v", err)
+	if err := holder.renew(context.Background()); err != nil {
+		t.Fatalf("holder renew() error = %v", err)
+	}
+
+	if held, err := holder.release(context.Background()); err != nil || !held {
+		t.Fatalf("holder release() = %v, %v, want held", held, err)
 	}
 
 	if server.Exists(holder.key) {

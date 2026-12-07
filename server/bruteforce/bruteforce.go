@@ -1892,7 +1892,7 @@ func ReleaseVerificationLease(ctx context.Context, cfg config.File, redisClient 
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, cfg)
 	defer cancel()
 
-	deleted, err := rediscli.ExecuteScript(dCtx, redisClient, "UnlockIfTokenMatches", rediscli.LuaScripts["UnlockIfTokenMatches"],
+	deleted, err := rediscli.ExecuteScript(dCtx, redisClient, rediscli.ScriptUnlockIfTokenMatches, rediscli.LuaScripts[rediscli.ScriptUnlockIfTokenMatches],
 		[]string{key}, guid)
 	if err != nil {
 		observeVerificationLease(VerificationLeaseReleaseFailed)

@@ -224,3 +224,37 @@ func TestRecoveryFallbackRefusesTheWriteBackAfterLosingTheGuard(t *testing.T) {
 		t.Fatalf("write-backs after losing the guard = %d, want 0", backend.writes)
 	}
 }
+
+// writeExpiringGuardRecoveryBackend lets the consume guard expire during the write-back, like a write that waited in
+// a busy Lua queue beyond the renewed guard.
+type writeExpiringGuardRecoveryBackend struct {
+	slowReplacementRecoveryBackend
+	server *miniredis.Miniredis
+}
+
+// AddTOTPRecoveryCodes stores the codes and then lets every Redis key expire.
+func (b *writeExpiringGuardRecoveryBackend) AddTOTPRecoveryCodes(auth *AuthState, recovery *mfa.TOTPRecovery) error {
+	err := b.slowReplacementRecoveryBackend.AddTOTPRecoveryCodes(auth, recovery)
+	b.server.FastForward(time.Hour)
+
+	return err
+}
+
+// TestRecoveryFallbackRejectsAWriteThatOutlivedTheGuard refuses the code when the guard expired during the
+// write-back: another request may have taken the guard meanwhile and accepted the same code.
+func TestRecoveryFallbackRejectsAWriteThatOutlivedTheGuard(t *testing.T) {
+	server := miniredis.RunT(t)
+	redisClient := rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: server.Addr()}))
+	cfg := &config.FileSettings{Server: &config.ServerSection{Redis: config.Redis{Prefix: "nt:"}}}
+	backend := &writeExpiringGuardRecoveryBackend{slowReplacementRecoveryBackend: slowReplacementRecoveryBackend{codes: []string{"once", "spare"}}, server: server}
+
+	auth := NewAuthStateFromContextWithDeps(nil, AuthDeps{Cfg: cfg, Logger: slog.Default(), Redis: redisClient}).(*AuthState)
+	auth.Runtime.AccountName = "alice"
+	auth.Runtime.UsedPassDBBackend = definitions.BackendLua
+	auth.Runtime.BackendName = definitions.DefaultBackendName
+
+	valid, _, err := ConsumeRecoveryCode(auth, backend, "once")
+	if !errors.Is(err, ErrRecoveryConsumeGuardLost) || valid {
+		t.Fatalf("ConsumeRecoveryCode() = %v, %v, want a lost guard and no acceptance", valid, err)
+	}
+}

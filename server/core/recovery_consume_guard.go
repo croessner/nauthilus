@@ -148,7 +148,7 @@ func (g *recoveryConsumeGuard) renew(ctx context.Context) error {
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, g.cfg)
 	defer cancel()
 
-	renewed, err := rediscli.ExecuteScript(dCtx, g.redis, "ExtendIfTokenMatches", rediscli.LuaScripts["ExtendIfTokenMatches"],
+	renewed, err := rediscli.ExecuteScript(dCtx, g.redis, rediscli.ScriptExtendIfTokenMatches, rediscli.LuaScripts[rediscli.ScriptExtendIfTokenMatches],
 		[]string{g.key}, g.token, g.ttl.Milliseconds())
 	if err != nil {
 		return err
@@ -161,13 +161,19 @@ func (g *recoveryConsumeGuard) renew(ctx context.Context) error {
 	return nil
 }
 
-// release drops the guard if this request still holds it. A guard that expired meanwhile belongs to someone else.
-func (g *recoveryConsumeGuard) release(ctx context.Context) error {
+// release drops the guard and reports whether this request still held it. A guard that expired meanwhile may belong
+// to another request and stays untouched.
+func (g *recoveryConsumeGuard) release(ctx context.Context) (bool, error) {
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, g.cfg)
 	defer cancel()
 
-	_, err := rediscli.ExecuteScript(dCtx, g.redis, "UnlockIfTokenMatches", rediscli.LuaScripts["UnlockIfTokenMatches"],
-		[]string{g.key}, g.token)
+	deleted, err := rediscli.ExecuteScript(dCtx, g.redis, rediscli.ScriptUnlockIfTokenMatches,
+		rediscli.LuaScripts[rediscli.ScriptUnlockIfTokenMatches], []string{g.key}, g.token)
+	if err != nil {
+		return false, err
+	}
 
-	return err
+	count, ok := deleted.(int64)
+
+	return ok && count > 0, nil
 }
