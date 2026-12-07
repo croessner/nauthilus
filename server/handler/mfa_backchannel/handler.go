@@ -171,12 +171,7 @@ func (s mfaBackendSelection) matches(authState *core.AuthState) bool {
 		return false
 	}
 
-	resolvedName := strings.TrimSpace(authState.Runtime.BackendName)
-	if resolvedName == "" {
-		resolvedName = definitions.DefaultBackendName
-	}
-
-	return resolvedName == s.name
+	return authState.EffectiveBackendName() == s.name
 }
 
 // requestTenant resolves the tenant of a management request like an auth request: the tenant header, else the

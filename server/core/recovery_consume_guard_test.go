@@ -80,3 +80,32 @@ func TestRecoveryConsumeGuardKeyHidesTheAccount(t *testing.T) {
 		t.Fatal("two backends share one guard key")
 	}
 }
+
+// TestRecoveryConsumeGuardKeyTreatsEmptyBackendNameAsDefault lets requests that name the default backend implicitly
+// and explicitly exclude each other.
+func TestRecoveryConsumeGuardKeyTreatsEmptyBackendNameAsDefault(t *testing.T) {
+	server := miniredis.RunT(t)
+	named := newRecoveryGuardTestRequest(server)
+	implicit := newRecoveryGuardTestRequest(server)
+	implicit.Runtime.BackendName = ""
+
+	if recoveryConsumeGuardKey(implicit) != recoveryConsumeGuardKey(named) {
+		t.Fatal("the implicit and the named default backend use different guard keys")
+	}
+}
+
+// TestRecoveryConsumeGuardOutlivesTheGuardedLuaCalls keeps the guard alive for the backend read and the write-back,
+// each bounded by the Lua backend timeout, so it cannot expire under a slow holder.
+func TestRecoveryConsumeGuardOutlivesTheGuardedLuaCalls(t *testing.T) {
+	for _, luaTimeout := range []time.Duration{0, 30 * time.Second} {
+		t.Run(luaTimeout.String(), func(t *testing.T) {
+			auth := newRecoveryGuardTestRequest(miniredis.RunT(t))
+			auth.Cfg().GetServer().Timeouts.LuaBackend = luaTimeout
+
+			guarded := 2 * auth.Cfg().GetServer().GetTimeouts().GetLuaBackend()
+			if ttl := newRecoveryConsumeGuard(auth).ttl; ttl <= guarded {
+				t.Fatalf("guard TTL = %s, want more than the guarded %s", ttl, guarded)
+			}
+		})
+	}
+}

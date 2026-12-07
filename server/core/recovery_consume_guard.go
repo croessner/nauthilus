@@ -17,8 +17,15 @@ import (
 )
 
 const (
-	// recoveryConsumeGuardTTL bounds how long a holder that died keeps others out.
-	recoveryConsumeGuardTTL = 10 * time.Second
+	// recoveryConsumeGuardMinTTL is the shortest time a holder that died keeps others out.
+	recoveryConsumeGuardMinTTL = 10 * time.Second
+
+	// recoveryConsumeGuardTTLMargin covers the Redis round trips around the guarded backend calls.
+	recoveryConsumeGuardTTLMargin = 2 * time.Second
+
+	// recoveryConsumeGuardedBackendCalls is the number of backend calls the guard covers: the read of the codes and
+	// the write-back of the remaining ones.
+	recoveryConsumeGuardedBackendCalls = 2
 
 	// recoveryConsumeGuardWait bounds how long a request waits for a concurrent consumption to finish.
 	recoveryConsumeGuardWait = 5 * time.Second
@@ -43,6 +50,7 @@ type recoveryConsumeGuard struct {
 	key   string
 	token string
 	wait  time.Duration
+	ttl   time.Duration
 }
 
 // newRecoveryConsumeGuard returns the guard for the identity and backend of auth, or nil without a Redis client.
@@ -57,7 +65,19 @@ func newRecoveryConsumeGuard(auth *AuthState) *recoveryConsumeGuard {
 		key:   recoveryConsumeGuardKey(auth),
 		token: rand.Text(),
 		wait:  recoveryConsumeGuardWait,
+		ttl:   recoveryConsumeGuardTTLFor(auth.Cfg()),
 	}
+}
+
+// recoveryConsumeGuardTTLFor returns a guard lifetime that outlasts both guarded backend calls, each bounded by the
+// Lua backend timeout, so the guard cannot expire while its holder still works. It never drops below the minimum.
+func recoveryConsumeGuardTTLFor(cfg config.File) time.Duration {
+	luaBackend := (*config.Timeouts)(nil).GetLuaBackend()
+	if cfg != nil && cfg.GetServer() != nil {
+		luaBackend = cfg.GetServer().GetTimeouts().GetLuaBackend()
+	}
+
+	return max(recoveryConsumeGuardMinTTL, recoveryConsumeGuardedBackendCalls*luaBackend+recoveryConsumeGuardTTLMargin)
 }
 
 // recoveryConsumeGuardKey derives the guard key from the backend and the identity. The identity is hashed, so account
@@ -72,7 +92,7 @@ func recoveryConsumeGuardKey(auth *AuthState) string {
 		identity = auth.Request.Username
 	}
 
-	digest := sha256.Sum256([]byte(auth.Runtime.UsedPassDBBackend.String() + "\x1f" + auth.Runtime.BackendName + "\x1f" + identity))
+	digest := sha256.Sum256([]byte(auth.Runtime.UsedPassDBBackend.String() + "\x1f" + auth.EffectiveBackendName() + "\x1f" + identity))
 
 	prefix := ""
 	if auth.Cfg() != nil {
@@ -85,6 +105,9 @@ func recoveryConsumeGuardKey(auth *AuthState) string {
 // acquire takes the guard, waiting up to g.wait for a concurrent holder.
 func (g *recoveryConsumeGuard) acquire(ctx context.Context) error {
 	deadline := time.Now().Add(g.wait)
+	poll := time.NewTicker(recoveryConsumeGuardPoll)
+
+	defer poll.Stop()
 
 	for {
 		taken, err := g.tryAcquire(ctx)
@@ -99,7 +122,7 @@ func (g *recoveryConsumeGuard) acquire(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-time.After(recoveryConsumeGuardPoll):
+		case <-poll.C:
 		}
 	}
 }
@@ -109,7 +132,7 @@ func (g *recoveryConsumeGuard) tryAcquire(ctx context.Context) (bool, error) {
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, g.cfg)
 	defer cancel()
 
-	return g.redis.GetWriteHandle().SetNX(dCtx, g.key, g.token, recoveryConsumeGuardTTL).Result()
+	return g.redis.GetWriteHandle().SetNX(dCtx, g.key, g.token, g.ttl).Result()
 }
 
 // release drops the guard if this request still holds it. A guard that expired meanwhile belongs to someone else.

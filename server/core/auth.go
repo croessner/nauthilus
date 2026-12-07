@@ -1843,6 +1843,17 @@ func (a *AuthState) PurgeCacheFor(username string) {
 	}
 }
 
+// EffectiveBackendName returns the name of the backend that answered this request. An empty name denotes the default
+// backend, so both spellings yield one value for keys and comparisons.
+func (a *AuthState) EffectiveBackendName() string {
+	name := strings.TrimSpace(a.Runtime.BackendName)
+	if name == "" {
+		return definitions.DefaultBackendName
+	}
+
+	return name
+}
+
 // GetUniqueUserID returns the unique WebAuthn user identifier for a user. If there is no id, it returns the empty string "".
 func (a *AuthState) GetUniqueUserID() string {
 	if webAuthnUserID, okay := a.GetAttribute(a.GetUniqueUserIDField()); okay {

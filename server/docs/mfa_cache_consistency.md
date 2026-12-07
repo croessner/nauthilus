@@ -30,9 +30,13 @@ backend name is retained when resolving the manager:
   before consumption, which prevents sequential replay from a stale cache. The
   read, the removal of the used code and the write-back of the rest run under a
   Redis guard (`<prefix>recovery_consume:<sha256(backend, name, identity)>`,
-  `SET NX` with a 10 s expiry, released only by its holder). Every instance
-  shares Redis, so a code used concurrently is accepted once across processes.
-  A request waits up to 5 s for a concurrent holder and then fails closed. The
+  `SET NX`, released only by its holder). The expiry outlasts both guarded
+  backend calls: twice `timeouts.lua_backend` plus 2 s, at least 10 s (12 s with
+  the default 5 s timeout). An empty backend name and `default` share one key.
+  Every instance shares Redis, so a code used concurrently is accepted once
+  across processes. A request waits up to 5 s for a concurrent holder and then
+  fails closed; after a holder died, recovery-code logins of that identity fail
+  until its guard expires. The
   guard does not cover writes that bypass Nauthilus; a backend that needs that
   implements `TOTPRecoveryCodeConsumer`. The key names the backend and the
   identity but not the tenant, because tenants that share a backend share its
