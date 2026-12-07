@@ -22,6 +22,7 @@ import (
 
 	commonv1 "github.com/croessner/nauthilus/v4/api/common/v1"
 	identityv1 "github.com/croessner/nauthilus/v4/api/identity/v1"
+	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/grpcapi/identitymapper"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 
@@ -241,6 +242,12 @@ func (h *Handler) UseRecoveryCode(
 	input.IdempotencyKey = request.GetIdempotencyKey()
 
 	result, err := h.resolveIdentityService().UseRecoveryCode(ctx, input)
+	if retryableRecoveryConsume(err) {
+		if releaseErr := h.releaseIdempotency(ctx, AuthorityOperationUseRecoveryCode, request.GetIdempotencyKey()); releaseErr != nil {
+			return nil, releaseErr
+		}
+	}
+
 	if err != nil {
 		return nil, grpcErrorFromAuthorityError(err)
 	}
@@ -532,6 +539,12 @@ func retryableTOTPValidation(result *AuthorityIdentityResult, err error) bool {
 	return err == nil && result != nil && result.Status != nil && result.Status.GetErrorCode() == "totp_invalid"
 }
 
+// retryableRecoveryConsume identifies consume-guard conflicts that did not accept the code. A retry with the same key
+// either succeeds or finds the code already used up, so the reservation must not block it.
+func retryableRecoveryConsume(err error) bool {
+	return errors.Is(err, core.ErrRecoveryConsumeBusy) || errors.Is(err, core.ErrRecoveryConsumeGuardLost)
+}
+
 func identityUsername(username string, requestContext *identityv1.RequestContext) string {
 	if username != "" {
 		return username
@@ -663,6 +676,10 @@ func grpcErrorFromAuthorityError(err error) error {
 		return status.Error(codes.PermissionDenied, err.Error())
 	case errors.Is(err, ErrWebAuthnCredentialStateMismatch):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, core.ErrRecoveryConsumeBusy):
+		return status.Error(codes.Unavailable, err.Error())
+	case errors.Is(err, core.ErrRecoveryConsumeGuardLost):
+		return status.Error(codes.Aborted, err.Error())
 	case errors.Is(err, ErrBackendRefInvalid),
 		errors.Is(err, ErrBackendRefExpired),
 		errors.Is(err, ErrBackendRefOperationDenied),

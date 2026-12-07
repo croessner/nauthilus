@@ -32,8 +32,10 @@ type canonicalMFACacheFixture struct {
 	coreauth.DefaultCacheService
 	mu     sync.Mutex
 	stored bktype.AttributeMapping
-	cached *core.AuthOutcome
-	purged []string
+	// modifyErr, when set, fails every LDAP modification like an unreachable directory.
+	modifyErr error
+	cached    *core.AuthOutcome
+	purged    []string
 }
 
 // LookupIdentity returns the cached snapshot until the account is explicitly purged.
@@ -74,9 +76,12 @@ func (f *canonicalMFACacheFixture) serve(pool string, done chan<- struct{}) {
 		f.mu.Lock()
 
 		reply := &bktype.LDAPReply{}
-		if req.Command == definitions.LDAPSearch {
+		switch {
+		case req.Command == definitions.LDAPSearch:
 			reply.Result = maps.Clone(f.stored)
-		} else {
+		case f.modifyErr != nil:
+			reply.Err = f.modifyErr
+		default:
 			for field, values := range req.ModifyAttributes {
 				switch req.SubCommand {
 				case definitions.LDAPModifyDelete:
@@ -230,6 +235,35 @@ func TestCanonicalRecoveryRejectsCachedReplay(t *testing.T) {
 			assert.NoError(t, err)
 			assert.False(t, valid, "consumed recovery code must not be accepted from a stale cache")
 			assert.Contains(t, f.purged, enrollment.identity.Account)
+		})
+	}
+}
+
+// TestCanonicalRecoveryReportsAFailedConsumeAsVerifierError keeps a backend fault during recovery-code consumption
+// apart from a wrong code on both entry points, so the browser sees a retryable error instead of "invalid code".
+func TestCanonicalRecoveryReportsAFailedConsumeAsVerifierError(t *testing.T) {
+	for _, totpStep := range []bool{false, true} {
+		name := "recovery"
+		if totpStep {
+			name = "totp"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			h, ctx, enrollment, f := newCanonicalMFACacheFixture(t)
+
+			f.stored[backendDataAttrRecoveryCode] = encryptedRecoveryFixtureValues(t, h, "single-use-code")
+			f.modifyErr = ldap.NewError(ldap.LDAPResultBusy, nil)
+
+			selection := canonicalMFASelectionState{identity: enrollment.identity, parent: enrollment.parent, session: enrollment.session}
+
+			verify := h.verifyCanonicalRecovery
+			if totpStep {
+				verify = h.verifyCanonicalTOTP
+			}
+
+			valid, err := verify(ctx, selection, "single-use-code")
+			assert.False(t, valid)
+			assert.Error(t, err, "a failed consumption must not read as a wrong code")
 		})
 	}
 }

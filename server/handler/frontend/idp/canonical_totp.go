@@ -4,11 +4,13 @@
 package idp
 
 import (
+	stderrors "errors"
 	"fmt"
 	"net/http"
 
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/errors"
 	"github.com/croessner/nauthilus/v4/server/frontend"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
@@ -168,11 +170,21 @@ func (h *FrontendHandler) verifyCanonicalTOTP(
 		return operations.VerifyTOTP(data.AuthState, code)
 	}
 
-	if err = core.TotpValidation(ctx, data.AuthState, code, h.deps.Auth()); err != nil {
+	return totpValidationOutcome(core.TotpValidation(ctx, data.AuthState, code, h.deps.Auth()))
+}
+
+// totpValidationOutcome separates a wrong code from a failure to decide, such as a backend fault while consuming a
+// recovery code typed into the TOTP step; only the latter is a verifier error.
+func totpValidationOutcome(err error) (bool, error) {
+	if err == nil {
+		return true, nil
+	}
+
+	if stderrors.Is(err, errors.ErrTOTPCodeInvalid) {
 		return false, nil
 	}
 
-	return true, nil
+	return false, err
 }
 
 func (h *FrontendHandler) observeCanonicalTOTP(

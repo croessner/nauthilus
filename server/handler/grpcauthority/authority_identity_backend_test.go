@@ -18,6 +18,7 @@ package grpcauthority
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"testing"
@@ -27,6 +28,7 @@ import (
 	commonv1 "github.com/croessner/nauthilus/v4/api/common/v1"
 	identityv1 "github.com/croessner/nauthilus/v4/api/identity/v1"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 
@@ -611,6 +613,52 @@ func TestBufconnFinishTOTPRegistrationAllowsRetryAfterInvalidCode(t *testing.T) 
 	}
 }
 
+// TestBufconnUseRecoveryCodeAllowsRetryAfterGuardConflict keeps the idempotency key free when the consume guard
+// stopped the use: the code was not accepted, so the caller may retry with the same key and gets a retryable status.
+func TestBufconnUseRecoveryCodeAllowsRetryAfterGuardConflict(t *testing.T) {
+	conflicts := map[error]codes.Code{
+		core.ErrRecoveryConsumeBusy:      codes.Unavailable,
+		core.ErrRecoveryConsumeGuardLost: codes.Aborted,
+	}
+
+	for conflict, wantCode := range conflicts {
+		t.Run(wantCode.String(), func(t *testing.T) {
+			accepted := authorityIdentityResultForTest()
+			accepted.Valid = true
+			service := &recordingAuthorityIdentityService{
+				results: []*AuthorityIdentityResult{nil, accepted},
+				errs:    []error{fmt.Errorf("use recovery code: %w", conflict), nil},
+			}
+			client := newBufconnIdentityBackendServiceClient(t, service, newRecordingBackendRefStore(), grpcAuthTestConfig(validBasicAuthConfig(), config.OIDCAuth{}))
+			ctx := outgoingBasicAuthContext(context.Background())
+			request := &identityv1.UseRecoveryCodeRequest{
+				Context:        identityRequestContextForTest(),
+				Username:       authorityTestUsername,
+				Backend:        backendRefProtoForTest("opaque-input-token"),
+				Code:           "single-use-code",
+				IdempotencyKey: "use-recovery-retry-key",
+			}
+
+			if _, err := client.UseRecoveryCode(ctx, request); status.Code(err) != wantCode {
+				t.Fatalf("conflicted UseRecoveryCode() code = %v, want %v", status.Code(err), wantCode)
+			}
+
+			second, err := client.UseRecoveryCode(ctx, request)
+			if err != nil {
+				t.Fatalf("retry UseRecoveryCode() error = %v", err)
+			}
+
+			if !second.GetValid() {
+				t.Fatal("retry UseRecoveryCode() valid = false, want true")
+			}
+
+			if _, err = client.UseRecoveryCode(ctx, request); status.Code(err) != codes.AlreadyExists {
+				t.Fatalf("successful replay code = %v, want %v", status.Code(err), codes.AlreadyExists)
+			}
+		})
+	}
+}
+
 //nolint:funlen
 func TestUnaryServerInterceptorEnforcesIdentityScopeMatrix(t *testing.T) {
 	cfg := grpcAuthTestConfig(config.BackchannelBasicAuth{}, config.OIDCAuth{Enabled: true})
@@ -815,6 +863,7 @@ type recordingAuthorityIdentityService struct {
 	result    *AuthorityIdentityResult
 	results   []*AuthorityIdentityResult
 	err       error
+	errs      []error
 	calls     int
 	lastInput AuthorityIdentityInput
 }
@@ -838,7 +887,13 @@ func (s *recordingAuthorityIdentityService) record(
 		s.results = s.results[1:]
 	}
 
-	return result, s.err
+	err := s.err
+	if len(s.errs) > 0 {
+		err = s.errs[0]
+		s.errs = s.errs[1:]
+	}
+
+	return result, err
 }
 
 func (s *recordingAuthorityIdentityService) ResolveUser(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
