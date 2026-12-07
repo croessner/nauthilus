@@ -1297,3 +1297,63 @@ func TestLoggedOutRoute_DoesNotSetSecureDataCookie(t *testing.T) {
 
 	assert.True(t, seenLanguageCookie)
 }
+
+// TestIDPHeaderExposesPageMetadata renders the real page header, so custom template scripts can read the
+// client name of the page from a meta tag.
+func TestIDPHeaderExposesPageMetadata(t *testing.T) {
+	clientCase := basePageIDPClientNameTests()[0]
+
+	cases := []struct {
+		name        string
+		cfg         config.File
+		sessionData map[string]any
+		want        []string
+	}{
+		{
+			name:        "client name",
+			cfg:         clientCase.cfg,
+			sessionData: clientCase.sessionData,
+			want:        []string{`<meta content="Client One" name="idp-client-name">`},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			header := renderIDPHeader(t, tc.cfg, tc.sessionData)
+
+			for _, want := range tc.want {
+				assert.Contains(t, header, want)
+			}
+		})
+	}
+}
+
+// renderIDPHeader executes the static page header with the base page data of one request.
+func renderIDPHeader(t *testing.T, cfg config.File, sessionData map[string]any) string {
+	t.Helper()
+
+	tmpl := template.Must(template.New("idp_header.html").Funcs(template.FuncMap{
+		"cspNonce": func(any) string { return "nonce" },
+		"upper":    strings.ToUpper,
+	}).Parse(loadStaticTemplate(t, "idp_header.html")))
+
+	var output bytes.Buffer
+
+	r := gin.New()
+	r.GET("/test", func(ctx *gin.Context) {
+		lm := &mockLangManager{}
+		ctx.Set(definitions.CtxLocalizedKey, i18n.NewLocalizer(lm.GetBundle(), "en"))
+		data := canonicalBasePageData(
+			ctx, cfg, lm, cookie.SessionIdentity{},
+			stringValue(sessionData[definitions.SessionKeyIDPFlowType]),
+			stringValue(sessionData[definitions.SessionKeyIDPClientID]),
+			stringValue(sessionData[definitions.SessionKeyIDPSAMLEntityID]),
+		)
+		assert.NoError(t, tmpl.Execute(&output, data))
+		ctx.Status(http.StatusOK)
+	})
+
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/test", nil))
+
+	return output.String()
+}
