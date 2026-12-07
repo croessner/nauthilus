@@ -40,6 +40,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/svcctx"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/croessner/nauthilus/v4/server/util"
 
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
@@ -838,7 +839,13 @@ func runLuaCustomWrapper(ctx *gin.Context, cfg config.File, logger *slog.Logger,
 	}
 	bindCustomLuaModules(luaCtx, ctx, cfg, logger, redis, L)
 
-	requestTable, cr := prepareCustomLuaRequest(ctx, cfg, L, guid)
+	requestTable, cr, err := prepareCustomLuaRequest(ctx, cfg, L, guid)
+	if err != nil {
+		xsp.RecordError(err)
+
+		return nil, err
+	}
+
 	defer lualib.PutCommonRequest(cr)
 
 	result, err = executeAndHandleError(logger, prototype, modules, L, hook, requestTable)
@@ -923,16 +930,24 @@ func logCustomLuaExecutionResult(ctx *gin.Context, cfg config.File, logger *slog
 	)
 }
 
-func prepareCustomLuaRequest(ctx *gin.Context, cfg config.File, L *lua.LState, guid string) (*lua.LTable, *lualib.CommonRequest) {
+// prepareCustomLuaRequest builds the request table of a custom hook. The tenant comes from the entry point (the
+// Host-bound engine or the listener default), never from a caller header, because hooks have their own authorization.
+func prepareCustomLuaRequest(ctx *gin.Context, cfg config.File, L *lua.LState, guid string) (*lua.LTable, *lualib.CommonRequest, error) {
+	tenant, ok := tenancy.ResolveOwn(ctx, cfg)
+	if !ok {
+		return nil, nil, tenancy.ErrUnresolvedTenant
+	}
+
 	requestTable := lualib.NewRequestTable(L)
 	cr := lualib.GetCommonRequest()
 
 	cr.Session = guid
+	cr.Tenant = tenant
 	cr.ExternalSessionID = externalSessionIDFromRequest(ctx, cfg)
 	cr.RedisPrefix = cfg.GetServer().GetRedis().GetPrefix()
 	cr.SetupRequest(L, cfg, requestTable)
 
-	return requestTable, cr
+	return requestTable, cr, nil
 }
 
 func externalSessionIDFromRequest(ctx *gin.Context, cfg config.File) string {

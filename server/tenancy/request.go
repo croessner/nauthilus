@@ -16,11 +16,16 @@
 package tenancy
 
 import (
+	"errors"
+
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/util"
 
 	"github.com/gin-gonic/gin"
 )
+
+// ErrUnresolvedTenant reports a request whose tenant is unknown or contradicts the tenant of its engine.
+var ErrUnresolvedTenant = errors.New("request tenant cannot be resolved")
 
 // Resolve selects the tenant of a request from its scope and an optional tenant name the caller requested. A
 // Host-bound engine owns its tenant, so a request naming another tenant is refused; otherwise the requested name wins

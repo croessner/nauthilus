@@ -145,6 +145,7 @@ The tenant is a typed field of the auth request. Only the transport adapters set
 |---|---|
 | HTTP `/api/v1/auth/*` | The header `auth.request.headers.tenant` (default `X-Nauthilus-Tenant`), else the listener `default_tenant`, else `default`. An unknown tenant gets 400. On a Host-dispatched IdP engine the engine tenant wins and a contradicting header gets 400. |
 | HTTP `/api/v1/mfa-backchannel/*` | As for `/api/v1/auth/*`. The target identity is looked up and changed in that tenant. |
+| Custom hooks (Lua and native) | The engine tenant on a Host-dispatched engine, else the listener `default_tenant`, else `default`. The tenant header is not honoured; hooks have their own authorization. Lua sees it as `request.tenant`, native hooks as `RequestSnapshot.Tenant`. |
 | IdP login and MFA flows | The tenant of the serving engine. |
 | gRPC authority | The metadata `x-nauthilus-tenant`; absent means `default`. An unknown or repeated value fails with `InvalidArgument`. |
 
@@ -208,7 +209,8 @@ tenant's `totp_issuer`.
 
 - Templates and languages are shared. Only links, the TOTP issuer and the WebAuthn display name are per tenant.
 - Management bearer tokens (backchannel, gRPC caller auth) are validated by the default tenant's IdP.
-- Custom hooks run on the default tenant unless they are served by a Host-dispatched IdP engine.
+- Custom hooks learn their tenant but keep the global configuration and Redis prefix; a hook that keeps per-tenant
+  data must qualify it with `request.tenant` itself.
 - WebAuthn credentials are stored in the user backend. Tenants that share a backend share credentials; an
   assertion against another tenant's relying party fails closed.
 - Nauthilus does not check the browser limit of related origins (five distinct registrable domains); origins beyond
