@@ -156,6 +156,13 @@ func (s *ServerSection) HasExplicitHTTPListeners() bool {
 	return s != nil && len(s.HTTPListeners) > 0
 }
 
+// ServesHTTPRole reports whether at least one effective listener serves role.
+func (s *ServerSection) ServesHTTPRole(role string) bool {
+	return slices.ContainsFunc(s.GetHTTPListeners(), func(listener *HTTPListener) bool {
+		return listener.HasRole(role)
+	})
+}
+
 // GetHTTPListeners returns the effective listener list. Without configured listeners it returns one implicit
 // listener named "default" that carries the top-level address and TLS settings and serves every role.
 func (s *ServerSection) GetHTTPListeners() []*HTTPListener {

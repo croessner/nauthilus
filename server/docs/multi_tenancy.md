@@ -44,6 +44,8 @@ Rules:
 - Every listener binds before any serves. A bind error stops startup with a clear error.
 - Listen addresses must not collide with each other, with the gRPC authority or with the MCP server.
 - `default_tenant` names the tenant that auth requests on this listener use when they do not name one.
+- Without a listener that has the `idp` role, the IdP is not built and its signing key rotation does not run on this
+  instance.
 - Changing listeners requires a restart.
 
 ## Tenants

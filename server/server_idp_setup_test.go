@@ -65,3 +65,16 @@ func TestBuildIDPRouteSetupsSkipsDisabledFrontend(t *testing.T) {
 		t.Fatalf("buildIDPRouteSetups() = (%v, %v), want no routes and no error", callback != nil, err)
 	}
 }
+
+func TestBuildIDPRouteSetupsSkipsAStackWithoutIDPListener(t *testing.T) {
+	runtime := idpSetupFailureRuntime()
+	runtime.cfg.GetServer().HTTPListeners = map[string]*config.RuntimeHTTPListenerSection{
+		"api": {Address: "127.0.0.1:0", Roles: []string{config.HTTPListenerRoleAuth}},
+	}
+
+	// Building the IdP of this runtime fails, so success proves that nothing was built and no key rotation started.
+	callback, err := buildIDPRouteSetups(runtime)
+	if err != nil || callback != nil {
+		t.Fatalf("buildIDPRouteSetups() = (%v, %v), want no IdP without an idp listener", callback != nil, err)
+	}
+}

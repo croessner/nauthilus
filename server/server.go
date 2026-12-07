@@ -586,9 +586,11 @@ func buildMetricsSetupCallback(runtime httpServerRuntime) func(*gin.Engine) {
 
 // buildIDPRouteSetups builds one IdP route bundle per tenant: the default tenant from the global configuration and
 // every named tenant from its tenant view. An enabled frontend with an enabled OIDC or SAML2 IDP that cannot be built
-// is an error: serving without its login routes would hide a configuration fault.
+// is an error: serving without its login routes would hide a configuration fault. Without a listener that serves the
+// idp role nothing is built, so no signing key rotation starts for routes that are never served.
 func buildIDPRouteSetups(runtime httpServerRuntime) (func(tenant string) func(*gin.Engine), error) {
-	if !runtime.cfg.GetServer().Frontend.Enabled {
+	server := runtime.cfg.GetServer()
+	if !server.Frontend.Enabled || !server.ServesHTTPRole(config.HTTPListenerRoleIDP) {
 		return nil, nil
 	}
 
