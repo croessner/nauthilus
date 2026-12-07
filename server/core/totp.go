@@ -16,6 +16,7 @@
 package core
 
 import (
+	stderrors "errors"
 	"strings"
 	"time"
 	"unicode"
@@ -153,7 +154,7 @@ func TotpValidation(_ *gin.Context, auth *AuthState, code string, deps AuthDeps)
 	}
 
 	valid, _, err := ConsumeRecoveryCode(auth, backend, code)
-	if err != nil {
+	if err != nil && !storesNoRecoveryCodes(err) {
 		return err
 	}
 
@@ -162,6 +163,13 @@ func TotpValidation(_ *gin.Context, auth *AuthState, code string, deps AuthDeps)
 	}
 
 	return nil
+}
+
+// storesNoRecoveryCodes reports a backend that cannot hold recovery codes for the request, such as an LDAP search
+// without the optional totp_recovery_field. The recovery fallback of a TOTP code then has nothing to check, so the
+// code is simply wrong rather than a backend fault.
+func storesNoRecoveryCodes(err error) bool {
+	return stderrors.Is(err, errors.ErrLDAPConfig) || stderrors.Is(err, errors.ErrBackendNotResponsible)
 }
 
 // ValidateTOTPCode validates the time-based one-time password (TOTP) code against the provided secret.

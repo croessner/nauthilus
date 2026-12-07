@@ -14,6 +14,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/backend/priorityqueue"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	coreauth "github.com/croessner/nauthilus/v4/server/core/auth"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
@@ -266,6 +267,25 @@ func TestCanonicalRecoveryReportsAFailedConsumeAsVerifierError(t *testing.T) {
 			assert.Error(t, err, "a failed consumption must not read as a wrong code")
 		})
 	}
+}
+
+// TestCanonicalTOTPRejectsAWrongCodeWithoutRecoveryField keeps a wrong TOTP code a wrong code on an LDAP backend
+// that stores no recovery codes, since totp_recovery_field is optional and the recovery fallback has nothing to check.
+func TestCanonicalTOTPRejectsAWrongCodeWithoutRecoveryField(t *testing.T) {
+	h, ctx, enrollment, _ := newCanonicalMFACacheFixture(t)
+
+	cfg, ok := h.deps.Cfg.(*config.FileSettings)
+	if !ok {
+		t.Fatalf("handler config = %T, want *config.FileSettings", h.deps.Cfg)
+	}
+
+	cfg.LDAP.Search[0].TOTPRecoveryField = ""
+
+	selection := canonicalMFASelectionState{identity: enrollment.identity, parent: enrollment.parent, session: enrollment.session}
+
+	valid, err := h.verifyCanonicalTOTP(ctx, selection, "000000")
+	assert.NoError(t, err, "a wrong code must not read as a verifier error")
+	assert.False(t, valid)
 }
 
 // TestCanonicalRecoveryConcurrentConsumeAllowsOneWinner exercises exact-value LDAP deletion.
