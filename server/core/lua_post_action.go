@@ -30,8 +30,8 @@ import (
 
 // ComputeBruteForceHints derives client-network and repetition facts for configured actions.
 // It evaluates the active brute-force rules without relying on a process-wide Lua worker.
-// the previous inline implementation used by ExecuteLuaPostAction.
-func ComputeBruteForceHints(ctx context.Context, cfg config.File, redisClient rediscli.Client, clientIP, protocol, oidccid string) (clientNet string, repeating bool) {
+// the previous inline implementation used by ExecuteLuaPostAction. An empty tenant is the default tenant.
+func ComputeBruteForceHints(ctx context.Context, cfg config.File, redisClient rediscli.Client, clientIP, protocol, oidccid, tenant string) (clientNet string, repeating bool) {
 	if !cfg.HasRuntimeModule(definitions.ControlBruteForce) || clientIP == "" {
 		return "", false
 	}
@@ -42,6 +42,7 @@ func ComputeBruteForceHints(ctx context.Context, cfg config.File, redisClient re
 		attribute.String("client_ip", clientIP),
 		attribute.String("protocol", protocol),
 		attribute.String("oidc_cid", oidccid),
+		attribute.String("tenant", config.EffectiveTenantName(tenant)),
 	)
 	defer sp.End()
 
@@ -64,6 +65,7 @@ func ComputeBruteForceHints(ctx context.Context, cfg config.File, redisClient re
 			clientIP: clientIP,
 			protocol: protocol,
 			oidcCID:  oidccid,
+			tenant:   tenant,
 			ip:       ip,
 		})
 	}
@@ -90,6 +92,7 @@ type bruteForceHintRuleInput struct {
 	clientIP string
 	protocol string
 	oidcCID  string
+	tenant   string
 	ip       net.IP
 }
 
@@ -121,7 +124,7 @@ func (s *bruteForceHintState) considerRule(
 	rule *config.BruteForceRule,
 	input bruteForceHintRuleInput,
 ) {
-	if !rule.MatchesContext(input.protocol, input.oidcCID, input.ip) {
+	if !rule.MatchesContext(input.protocol, input.oidcCID, input.tenant, input.ip) {
 		return
 	}
 

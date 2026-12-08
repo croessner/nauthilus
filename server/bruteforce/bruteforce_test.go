@@ -550,3 +550,66 @@ func TestBruteForceFilters(t *testing.T) {
 		assert.Equal(t, expected, key)
 	})
 }
+
+// TestBruteForceFilters_TenantBucketKey covers the tenant segment of bucket keys: a rule with a tenant filter
+// separates the buckets of its tenants, and a rule without one keeps the global key.
+func TestBruteForceFilters_TenantBucketKey(t *testing.T) {
+	tests := []struct {
+		name     string
+		filter   []string
+		tenant   string
+		expected string
+	}{
+		{
+			name:     "named tenant of the filter",
+			filter:   []string{"acme"},
+			tenant:   "acme",
+			expected: "nt_bf:{10.0.1.0/24|p=imap|oidc=cid123|tenant=acme}:3600:24:5:4:10.0.1.0/24:imap:oidc:cid123:tenant:acme",
+		},
+		{
+			name:     "empty request tenant is the default tenant",
+			filter:   []string{"default", "acme"},
+			tenant:   "",
+			expected: "nt_bf:{10.0.1.0/24|p=imap|oidc=cid123|tenant=default}:3600:24:5:4:10.0.1.0/24:imap:oidc:cid123:tenant:default",
+		},
+		{
+			name:     "rule without tenant filter keeps the global key",
+			tenant:   "acme",
+			expected: "nt_bf:{10.0.1.0/24|p=imap|oidc=cid123}:3600:24:5:4:10.0.1.0/24:imap:oidc:cid123",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := &config.FileSettings{
+				Server: &config.ServerSection{
+					RuntimeModules: []*config.RuntimeModule{mustRuntimeModule(definitions.ControlBruteForce)},
+					Redis:          config.Redis{Prefix: "nt_"},
+				},
+				BruteForce: &config.BruteForceSection{
+					Buckets: []config.BruteForceRule{{
+						Name:             "filtered",
+						Period:           time.Hour,
+						CIDR:             24,
+						IPv4:             true,
+						FailedRequests:   5,
+						FilterByProtocol: []string{"imap"},
+						FilterByOIDCCID:  []string{"cid123"},
+						FilterByTenant:   test.filter,
+					}},
+				},
+			}
+
+			bm := bruteforce.NewBucketManagerWithDeps(context.Background(), "test", "10.0.1.2", bruteforce.BucketManagerDeps{
+				Cfg:    cfg,
+				Logger: log.GetLogger(),
+				Redis:  rediscli.GetClient(),
+				Tenant: test.tenant,
+			}).WithProtocol("imap").WithOIDCCID("cid123")
+
+			rule := cfg.GetBruteForceRules()[0]
+
+			assert.Equal(t, test.expected, bm.GetBruteForceBucketRedisKey(&rule))
+		})
+	}
+}

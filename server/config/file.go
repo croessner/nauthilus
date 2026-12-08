@@ -1872,7 +1872,11 @@ func (f *FileSettings) GetSSLFingerprint() string {
 func (f *FileSettings) validateBruteForce() error {
 	bruteForce := f.GetBruteForce()
 	if bruteForce != nil {
-		for _, rule := range bruteForce.GetBuckets() {
+		for index, rule := range bruteForce.GetBuckets() {
+			if err := f.validateBruteForceTenantFilter(index, rule.GetFilterByTenant()); err != nil {
+				return err
+			}
+
 			if rule.IPv4 && rule.IPv6 {
 				return fmt.Errorf("%w: %s", errors.ErrRuleNoIPv4AndIPv6, rule.String())
 			}
@@ -1888,6 +1892,24 @@ func (f *FileSettings) validateBruteForce() error {
 					return fmt.Errorf("%w: %s", errors.ErrDurationTooHigh, rule.String())
 				}
 			}
+		}
+	}
+
+	return nil
+}
+
+// validateBruteForceTenantFilter requires every filter_by_tenant entry of a bucket rule to name the default tenant
+// or a configured tenant, so a typo cannot silently disable the rule.
+func (f *FileSettings) validateBruteForceTenantFilter(ruleIndex int, tenants []string) error {
+	for index, tenant := range tenants {
+		path := fmt.Sprintf("auth.controls.brute_force.buckets[%d].filter_by_tenant[%d]", ruleIndex, index)
+
+		if tenant == "" {
+			return NewValidationProblem(path, "must not be empty")
+		}
+
+		if err := f.validateTenantReference(path, tenant); err != nil {
+			return err
 		}
 	}
 

@@ -584,6 +584,7 @@ func (t *Tolerate) GetScaleFactor() float64 {
 type BruteForceRule struct {
 	FilterByProtocol []string      `mapstructure:"filter_by_protocol" validate:"omitempty"`
 	FilterByOIDCCID  []string      `mapstructure:"filter_by_oidc_cid" validate:"omitempty"`
+	FilterByTenant   []string      `mapstructure:"filter_by_tenant" validate:"omitempty"`
 	Name             string        `mapstructure:"name" validate:"required"`
 	Period           time.Duration `mapstructure:"period" validate:"required,gt=0,max=8760h"`
 	BanTime          time.Duration `mapstructure:"ban_time" validate:"omitempty,gt=0,max=8760h"`
@@ -691,34 +692,44 @@ func (b *BruteForceRule) GetFilterByOIDCCID() []string {
 	return b.FilterByOIDCCID
 }
 
-// MatchesContext returns true if the rule is applicable for the given request context.
-// It applies protocol and OIDC CID filters (when present and the corresponding input is non-empty)
-// and validates the IP family (IPv4/IPv6) against the rule.
-func (b *BruteForceRule) MatchesContext(protocol string, oidcCID string, ip net.IP) bool {
+// GetFilterByTenant retrieves the list of tenants to filter by for the brute force rule; "default" names the
+// default tenant. Returns an empty slice if the BruteForceRule is nil.
+func (b *BruteForceRule) GetFilterByTenant() []string {
+	if b == nil {
+		return []string{}
+	}
+
+	return b.FilterByTenant
+}
+
+// MatchesFilters reports whether the protocol, OIDC client ID and tenant filters admit a request context. A protocol
+// or OIDC client ID filter applies only when the request carries that value; the tenant filter always applies,
+// because a request without a tenant belongs to the default tenant.
+func (b *BruteForceRule) MatchesFilters(protocol string, oidcCID string, tenant string) bool {
 	if b == nil {
 		return false
 	}
 
-	if ip == nil {
+	return matchesOptionalFilter(b.FilterByProtocol, protocol) &&
+		matchesOptionalFilter(b.FilterByOIDCCID, oidcCID) &&
+		matchesOptionalFilter(b.FilterByTenant, EffectiveTenantName(tenant))
+}
+
+// matchesOptionalFilter admits value when the filter is empty, the value is unknown, or the filter lists it.
+func matchesOptionalFilter(filter []string, value string) bool {
+	return len(filter) == 0 || value == "" || slices.Contains(filter, value)
+}
+
+// MatchesContext returns true if the rule is applicable for the given request context.
+// It applies the protocol, OIDC client ID and tenant filters (see MatchesFilters) and validates the IP family
+// (IPv4/IPv6) against the rule.
+func (b *BruteForceRule) MatchesContext(protocol string, oidcCID string, tenant string, ip net.IP) bool {
+	if b == nil || ip == nil {
 		return false
 	}
 
-	// Protocol filter
-	if len(b.FilterByProtocol) > 0 && protocol != "" {
-		matched := slices.Contains(b.FilterByProtocol, protocol)
-
-		if !matched {
-			return false
-		}
-	}
-
-	// OIDC filter
-	if len(b.FilterByOIDCCID) > 0 && oidcCID != "" {
-		matched := slices.Contains(b.FilterByOIDCCID, oidcCID)
-
-		if !matched {
-			return false
-		}
+	if !b.MatchesFilters(protocol, oidcCID, tenant) {
+		return false
 	}
 
 	// IP family

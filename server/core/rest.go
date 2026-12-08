@@ -658,7 +658,7 @@ func collectFilteredBruteForceBanIndexEntries(
 			continue
 		}
 
-		bm := createBucketManager(ctx, deps, guid, ipAddress, "", "")
+		bm := createBucketManager(ctx, deps, guid, ipAddress, "", "", "")
 		isIPv4 := parsedIP.To4() != nil
 
 		for _, rule := range cfg.GetBruteForceRules() {
@@ -2477,7 +2477,9 @@ func (deps restAdminDeps) HandleBruteForceRuleFlushAsync(ctx *gin.Context) {
 	})
 }
 
-func createBucketManager(ctx context.Context, deps restAdminDeps, guid string, ipAddress string, protocol string, oidcCID string) bruteforce.BucketManager {
+// createBucketManager builds the bucket manager of one protocol, OIDC client and tenant combination of a flush. An
+// empty tenant is the default tenant.
+func createBucketManager(ctx context.Context, deps restAdminDeps, guid string, ipAddress string, protocol string, oidcCID string, tenant string) bruteforce.BucketManager {
 	cfg := deps.effectiveCfg()
 	logger := deps.effectiveLogger()
 	redisClient := deps.effectiveRedis()
@@ -2486,6 +2488,7 @@ func createBucketManager(ctx context.Context, deps restAdminDeps, guid string, i
 		Cfg:    cfg,
 		Logger: logger,
 		Redis:  redisClient,
+		Tenant: tenant,
 	})
 
 	// Set the protocol if specified
@@ -2563,10 +2566,11 @@ func (plan *bruteForceFlushPlan) addUnlinkKeys(keys []string) {
 	}
 }
 
-func collectBruteForceFlushTargets(plan *bruteForceFlushPlan, bm bruteforce.BucketManager, rule *config.BruteForceRule, ruleName string) error {
+// collectBruteForceBanTarget adds the ban of the rule network and returns that network.
+func collectBruteForceBanTarget(plan *bruteForceFlushPlan, bm bruteforce.BucketManager, rule *config.BruteForceRule, ruleName string) (string, error) {
 	banKey, network, err := bm.GetBruteForceBanRedisKey(rule)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	plan.addBanTarget(bruteForceBanFlushTarget{
@@ -2575,6 +2579,17 @@ func collectBruteForceFlushTargets(plan *bruteForceFlushPlan, bm bruteforce.Buck
 		network:  network,
 		ruleName: ruleName,
 	})
+
+	return network, nil
+}
+
+// collectBruteForceFlushTargets adds the ban of the rule network and the bucket windows and seal of the bucket manager's
+// protocol, OIDC client and tenant combination.
+func collectBruteForceFlushTargets(plan *bruteForceFlushPlan, bm bruteforce.BucketManager, rule *config.BruteForceRule, ruleName string) error {
+	network, err := collectBruteForceBanTarget(plan, bm, rule, ruleName)
+	if err != nil {
+		return err
+	}
 
 	bucketKeys := bm.GetBucketKeys(rule)
 	plan.addUnlinkKeys(bucketKeys)
@@ -2591,8 +2606,55 @@ func collectBruteForceFlushTargets(plan *bruteForceFlushPlan, bm bruteforce.Buck
 	return nil
 }
 
-// collectBruteForceCombinations collects combinations of protocols and OIDC Client IDs defined in a brute force rule.
-func collectBruteForceCombinations(plan *bruteForceFlushPlan, ctx *gin.Context, deps restAdminDeps, guid string, cmd *bf.FlushRuleCmd, rule *config.BruteForceRule) error {
+// bruteForceFlushTenants returns the tenants whose buckets of rule a flush covers. A rule without a tenant filter
+// keeps one global bucket, named here by the empty tenant. A tenant-filtered rule has one bucket per filtered tenant;
+// the flush covers those the request selected, which may be none.
+func bruteForceFlushTenants(rule *config.BruteForceRule, selection accountcache.TenantSelection) []string {
+	filter := rule.GetFilterByTenant()
+	if len(filter) == 0 {
+		return []string{""}
+	}
+
+	tenants := make([]string, 0, len(filter))
+
+	for _, tenant := range filter {
+		if selection.Includes(tenant) {
+			tenants = append(tenants, tenant)
+		}
+	}
+
+	return tenants
+}
+
+// collectBruteForceRuleTargets collects the ban and bucket keys of one rule for every tenant the flush covers: the
+// exact combination the request names and every combination derived from the rule filters. A rule that counts only
+// for tenants outside the selection keeps its buckets; the flush still removes the global ban of its network.
+func collectBruteForceRuleTargets(plan *bruteForceFlushPlan, ctx *gin.Context, deps restAdminDeps, guid string, cmd *bf.FlushRuleCmd, rule *config.BruteForceRule) error {
+	tenants := bruteForceFlushTenants(rule, deps.tenants)
+	if len(tenants) == 0 {
+		bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, cmd.Protocol, cmd.OIDCCID, "")
+		_, err := collectBruteForceBanTarget(plan, bm, rule, cmd.RuleName)
+
+		return err
+	}
+
+	for _, tenant := range tenants {
+		bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, cmd.Protocol, cmd.OIDCCID, tenant)
+		if err := collectBruteForceFlushTargets(plan, bm, rule, cmd.RuleName); err != nil {
+			return err
+		}
+
+		if err := collectBruteForceCombinations(plan, ctx, deps, guid, cmd, rule, tenant); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// collectBruteForceCombinations collects combinations of protocols and OIDC Client IDs defined in a brute force rule
+// for the buckets of one tenant.
+func collectBruteForceCombinations(plan *bruteForceFlushPlan, ctx *gin.Context, deps restAdminDeps, guid string, cmd *bf.FlushRuleCmd, rule *config.BruteForceRule, tenant string) error {
 	cfg := deps.effectiveCfg()
 
 	// 1) Cartesian product of FilterByProtocol × FilterByOIDCCID
@@ -2603,7 +2665,7 @@ func collectBruteForceCombinations(plan *bruteForceFlushPlan, ctx *gin.Context, 
 		}
 
 		for _, cid := range oidcCids {
-			bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, proto, cid)
+			bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, proto, cid, tenant)
 
 			if err := collectBruteForceFlushTargets(plan, bm, rule, cmd.RuleName); err != nil {
 				return err
@@ -2614,7 +2676,7 @@ func collectBruteForceCombinations(plan *bruteForceFlushPlan, ctx *gin.Context, 
 	// 2) OIDC-CID only (when no protocol filters are present)
 	if len(rule.FilterByProtocol) == 0 {
 		for _, cid := range rule.FilterByOIDCCID {
-			bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, "", cid)
+			bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, "", cid, tenant)
 
 			if err := collectBruteForceFlushTargets(plan, bm, rule, cmd.RuleName); err != nil {
 				return err
@@ -2624,7 +2686,7 @@ func collectBruteForceCombinations(plan *bruteForceFlushPlan, ctx *gin.Context, 
 
 	// 3) Safety net: iterate over every configured protocol
 	for _, proto := range cfg.GetAllProtocols() {
-		bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, proto, "")
+		bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, proto, "", tenant)
 
 		if err := collectBruteForceFlushTargets(plan, bm, rule, cmd.RuleName); err != nil {
 			return err
@@ -2879,14 +2941,9 @@ func processBruteForceRules(ctx *gin.Context, deps restAdminDeps, cmd *bf.FlushR
 			continue
 		}
 
-		// Phase 2: flush the exact combination given by the user
-		bm := createBucketManager(ctx.Request.Context(), deps, guid, cmd.IPAddress, cmd.Protocol, cmd.OIDCCID)
-		if err = collectBruteForceFlushTargets(plan, bm, &rule, cmd.RuleName); err != nil {
-			return true, nil, err
-		}
-
-		// Phase 3: flush all derived combinations (rule filters + safety net)
-		if err = collectBruteForceCombinations(plan, ctx, deps, guid, cmd, &rule); err != nil {
+		// Phases 2 and 3: flush the exact combination given by the user and all derived combinations (rule filters +
+		// safety net) for every covered tenant
+		if err = collectBruteForceRuleTargets(plan, ctx, deps, guid, cmd, &rule); err != nil {
 			return true, nil, err
 		}
 	}

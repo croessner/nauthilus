@@ -85,6 +85,15 @@ type Tenant struct {
 	name     string      `mapstructure:"-"`
 }
 
+// EffectiveTenantName returns the tenant a request or reference names: an empty name is the default tenant.
+func EffectiveTenantName(name string) string {
+	if name == "" {
+		return DefaultTenantName
+	}
+
+	return name
+}
+
 // Name returns the tenant name.
 func (t *Tenant) Name() string {
 	if t == nil || t.name == "" {

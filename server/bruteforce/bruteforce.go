@@ -482,6 +482,15 @@ func (bm *bucketManagerImpl) parsedIPFamily() string {
 	}
 }
 
+// bucketContextParts holds the optional key segments of a bucket: the IP family and the protocol, OIDC client ID and
+// tenant that the rule filters on. A segment is empty when the rule does not filter on it or the value is not listed.
+type bucketContextParts struct {
+	ipProto  string
+	protocol string
+	oidcCID  string
+	tenant   string
+}
+
 // getBruteForceBucketBaseKey identifies a bucket by its effective period and network context.
 func (bm *bucketManagerImpl) getBruteForceBucketBaseKey(rule *config.BruteForceRule, network *net.IPNet) string {
 	if rule == nil || network == nil {
@@ -489,14 +498,14 @@ func (bm *bucketManagerImpl) getBruteForceBucketBaseKey(rule *config.BruteForceR
 	}
 
 	netStr := network.String()
-	ipProto, protocolPart, oidcCIDPart := bm.bruteForceBucketContextParts(rule)
+	parts := bm.bruteForceBucketContextParts(rule)
 
 	var sb strings.Builder
 
 	sb.WriteString(bm.cfg().GetServer().GetRedis().GetPrefix())
 	sb.WriteString(definitions.RedisBruteForceBucketPrefix)
 	sb.WriteByte('{')
-	sb.WriteString(bruteForceBucketHashTag(netStr, protocolPart, oidcCIDPart))
+	sb.WriteString(bruteForceBucketHashTag(netStr, parts))
 	sb.WriteString("}:")
 	sb.WriteString(strconv.FormatInt(bucketWindowSeconds(rule.Period), 10))
 	sb.WriteByte(':')
@@ -504,32 +513,49 @@ func (bm *bucketManagerImpl) getBruteForceBucketBaseKey(rule *config.BruteForceR
 	sb.WriteByte(':')
 	sb.WriteString(strconv.FormatUint(uint64(rule.FailedRequests), 10))
 	sb.WriteByte(':')
-	sb.WriteString(ipProto)
+	sb.WriteString(parts.ipProto)
 	sb.WriteByte(':')
 	sb.WriteString(netStr)
 
 	// Append protocol part with a separator if it exists
-	if protocolPart != "" {
+	if parts.protocol != "" {
 		sb.WriteByte(':')
-		sb.WriteString(protocolPart)
+		sb.WriteString(parts.protocol)
 	}
 
 	// Append OIDC Client ID part with a separator if it exists
-	if oidcCIDPart != "" {
+	if parts.oidcCID != "" {
 		sb.WriteString(":oidc:")
-		sb.WriteString(oidcCIDPart)
+		sb.WriteString(parts.oidcCID)
+	}
+
+	// Append the tenant part with a separator if it exists
+	if parts.tenant != "" {
+		sb.WriteString(":tenant:")
+		sb.WriteString(parts.tenant)
 	}
 
 	return sb.String()
 }
 
 // bruteForceBucketContextParts resolves optional key segments for a bucket rule.
-func (bm *bucketManagerImpl) bruteForceBucketContextParts(rule *config.BruteForceRule) (string, string, string) {
-	ipProto := bruteForceBucketIPProto(rule)
-	protocolPart := matchingOptionalFilter(rule.GetFilterByProtocol(), bm.protocol)
-	oidcCIDPart := matchingOptionalFilter(rule.GetFilterByOIDCCID(), bm.oidcCID)
+func (bm *bucketManagerImpl) bruteForceBucketContextParts(rule *config.BruteForceRule) bucketContextParts {
+	return bucketContextParts{
+		ipProto:  bruteForceBucketIPProto(rule),
+		protocol: matchingOptionalFilter(rule.GetFilterByProtocol(), bm.protocol),
+		oidcCID:  matchingOptionalFilter(rule.GetFilterByOIDCCID(), bm.oidcCID),
+		tenant:   matchingOptionalFilter(rule.GetFilterByTenant(), bm.tenantName()),
+	}
+}
 
-	return ipProto, protocolPart, oidcCIDPart
+// tenantName returns the tenant of the request, the default tenant when none was named.
+func (bm *bucketManagerImpl) tenantName() string {
+	return config.EffectiveTenantName(bm.deps.Tenant)
+}
+
+// matchesRuleContext reports whether rule applies to the protocol, OIDC client, tenant and address of the request.
+func (bm *bucketManagerImpl) matchesRuleContext(rule *config.BruteForceRule) bool {
+	return rule.MatchesContext(bm.protocol, bm.oidcCID, bm.deps.Tenant, bm.parsedIP)
 }
 
 // bruteForceBucketIPProto returns the key suffix used for the rule IP family.
@@ -559,19 +585,24 @@ func matchingOptionalFilter(filter []string, value string) string {
 }
 
 // bruteForceBucketHashTag builds the Redis Cluster hash tag for a bucket key.
-func bruteForceBucketHashTag(netStr, protocolPart, oidcCIDPart string) string {
+func bruteForceBucketHashTag(netStr string, parts bucketContextParts) string {
 	var hashTag strings.Builder
 
 	hashTag.WriteString(netStr)
 
-	if protocolPart != "" {
+	if parts.protocol != "" {
 		hashTag.WriteString("|p=")
-		hashTag.WriteString(protocolPart)
+		hashTag.WriteString(parts.protocol)
 	}
 
-	if oidcCIDPart != "" {
+	if parts.oidcCID != "" {
 		hashTag.WriteString("|oidc=")
-		hashTag.WriteString(oidcCIDPart)
+		hashTag.WriteString(parts.oidcCID)
+	}
+
+	if parts.tenant != "" {
+		hashTag.WriteString("|tenant=")
+		hashTag.WriteString(parts.tenant)
 	}
 
 	return hashTag.String()
@@ -1025,7 +1056,7 @@ func (bm *bucketManagerImpl) gatherRepeatingCandidates(ctx context.Context, rule
 	logger := bm.logger()
 
 	for i := range rules {
-		if !rules[i].MatchesContext(bm.protocol, bm.oidcCID, bm.parsedIP) {
+		if !bm.matchesRuleContext(&rules[i]) {
 			continue
 		}
 
@@ -1328,7 +1359,7 @@ func (bm *bucketManagerImpl) gatherBucketPolicyCandidates(
 	logger := bm.logger()
 
 	for i := range rules {
-		if !rules[i].MatchesContext(bm.protocol, bm.oidcCID, bm.parsedIP) {
+		if !bm.matchesRuleContext(&rules[i]) {
 			continue
 		}
 
@@ -2374,15 +2405,7 @@ func (bm *bucketManagerImpl) deleteRuleBan(logger *slog.Logger, rule *config.Bru
 
 // ruleMatchesDeleteContext reports whether the current request context can delete a rule ban.
 func (bm *bucketManagerImpl) ruleMatchesDeleteContext(rule *config.BruteForceRule) bool {
-	if len(rule.FilterByProtocol) > 0 && bm.protocol != "" && !slices.Contains(rule.GetFilterByProtocol(), bm.protocol) {
-		return false
-	}
-
-	if len(rule.GetFilterByOIDCCID()) > 0 && bm.oidcCID != "" && !slices.Contains(rule.FilterByOIDCCID, bm.oidcCID) {
-		return false
-	}
-
-	return true
+	return rule.MatchesFilters(bm.protocol, bm.oidcCID, bm.deps.Tenant)
 }
 
 // currentBruteForceBanName reads the current bucket name stored in a ban key.

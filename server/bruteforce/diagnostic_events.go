@@ -142,11 +142,18 @@ func ruleFingerprint(rule *config.BruteForceRule) string {
 
 	protocols := slices.Sorted(slices.Values(rule.GetFilterByProtocol()))
 	clients := slices.Sorted(slices.Values(rule.GetFilterByOIDCCID()))
-	canonical := strings.Join([]string{
+	fields := []string{
 		rule.Name, strconv.FormatInt(bucketWindowSeconds(rule.Period), 10), strconv.FormatUint(uint64(rule.CIDR), 10),
 		strconv.FormatUint(uint64(rule.FailedRequests), 10), strconv.FormatBool(rule.IPv4), strconv.FormatBool(rule.IPv6),
 		strings.Join(protocols, ","), strings.Join(clients, ","), rule.GetBanTime().String(),
-	}, "\x00")
+	}
+
+	// The tenant filter is appended only when set, so rules without one keep their fingerprint.
+	if tenants := slices.Sorted(slices.Values(rule.GetFilterByTenant())); len(tenants) > 0 {
+		fields = append(fields, strings.Join(tenants, ","))
+	}
+
+	canonical := strings.Join(fields, "\x00")
 	sum := sha256.Sum256([]byte(canonical))
 
 	return hex.EncodeToString(sum[:16])
@@ -222,7 +229,8 @@ func (bm *bucketManagerImpl) ruleEvent(
 
 	event.Network = network.String()
 	event.IPFamily = networkFamily(network)
-	_, event.BucketProtocol, event.BucketOIDCClient = bm.bruteForceBucketContextParts(rule)
+	parts := bm.bruteForceBucketContextParts(rule)
+	event.BucketProtocol, event.BucketOIDCClient = parts.protocol, parts.oidcCID
 	event.BucketID = bucketIdentity(bm.getBruteForceBucketBaseKey(rule, network))
 
 	return event

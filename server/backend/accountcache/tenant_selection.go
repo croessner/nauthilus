@@ -64,11 +64,7 @@ func (s TenantSelection) Includes(tenant string) bool {
 		return true
 	}
 
-	if tenant == "" {
-		tenant = config.DefaultTenantName
-	}
-
-	return tenant == s.tenant
+	return config.EffectiveTenantName(tenant) == s.tenant
 }
 
 // Names returns the selected tenant names, the default tenant first when every tenant is selected.

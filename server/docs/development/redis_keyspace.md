@@ -43,7 +43,7 @@ tag, so they land in one slot:
 
 | Tag | Keys that share it |
 |---|---|
-| `{<network>[\|p=<protocol>][\|oidc=<client_id>]}` | current and previous brute-force bucket windows |
+| `{<network>[\|p=<protocol>][\|oidc=<client_id>][\|tenant=<tenant>]}` | current and previous brute-force bucket windows |
 | `{<account>:<ip>}`, `{<ip>}` | one password-history set each |
 | `{<scoped_ip>}` | positive and negative toleration sets of one address |
 | `{<login_identity>}` | the known networks of one login (single-key commands only) |
@@ -151,8 +151,8 @@ in section 3.
 
 | Area | Key pattern | Type | TTL |
 |---|---|---|---|
-| Brute force | `<prefix>bf:{<tag>}:<period_s>:<cidr>:<failed_requests>:<ip_proto>:<network>[:<protocol>][:oidc:<client_id>]:win:<window_index>` | STRING | 2 × period, set once |
-| Brute force | `<prefix>bf:{<tag>}:…:<network>[:<protocol>][:oidc:<client_id>]:seal` | STRING | until the end of the ban the bucket triggered, set once |
+| Brute force | `<prefix>bf:{<tag>}:<period_s>:<cidr>:<failed_requests>:<ip_proto>:<network>[:<protocol>][:oidc:<client_id>][:tenant:<tenant>]:win:<window_index>` | STRING | 2 × period, set once |
+| Brute force | `<prefix>bf:{<tag>}:…:<network>[:<protocol>][:oidc:<client_id>][:tenant:<tenant>]:seal` | STRING | until the end of the ban the bucket triggered, set once |
 | Brute force | `<prefix>bf:ban:<network>` | STRING | `ban_time` (8h), set once |
 | Brute force | `<prefix>bf:bans:<shard>` (16 shards) | ZSET | none |
 | Brute force | `<prefix>bf:burst:<sha1_hex>` | STRING | 1 s, sliding |
@@ -305,8 +305,9 @@ Derivations:
   `auth.controls.brute_force.buckets[].cidr`, as `net.IPNet.String()` (for
   example `192.0.2.0/24`, `2001:db8::/64`). IPv4-mapped IPv6 addresses are
   unmapped first (`getNetwork`, `preparedCIDRNetwork`).
-- `<tag>`: `<network>`, plus `|p=<protocol>` and `|oidc=<client_id>` when the
-  rule filters by protocol or OIDC client and the request matches.
+- `<tag>`: `<network>`, plus `|p=<protocol>`, `|oidc=<client_id>` and
+  `|tenant=<tenant>` when the rule filters by protocol, OIDC client or tenant
+  and the request matches. A request without a tenant belongs to `default`.
 - `<ip_proto>`: `4` when the rule has `ipv4`, else `6` when it has `ipv6`,
   else empty.
 - `<rwp_ip>`: the raw client IP, or for IPv6 the network `<ip>/<n>` when
@@ -328,8 +329,8 @@ Derivations:
 
 | Key pattern | Type | TTL / lifetime | Code | Purpose |
 |---|---|---|---|---|
-| `<prefix>bf:{<tag>}:<period_s>:<cidr>:<failed_requests>:<ip_proto>:<network>[:<protocol>][:oidc:<client_id>]:win:<window_index>` | STRING | `2 × <period_s>`, set once when `SlidingWindowCounter` creates the key | `getBruteForceBucketBaseKey`, `slidingWindowFor`, `SaveBruteForceBucketCountersToRedis` (`server/bruteforce/bruteforce.go`), `definitions.RedisBruteForceBucketPrefix` | Failed authentications of one rule network in one fixed window. `<period_s>` is `buckets[].period` in whole seconds (at least 1), `<window_index>` is `floor(unix_now / period_s)`. The decision compares `current + previous × (1 − (now mod period)/period)` with `failed_requests − 1`, raised by the positive reputation count. Requests whose password the RWP commit classifies as repeated are not counted. |
-| `<prefix>bf:{<tag>}:<period_s>:<cidr>:<failed_requests>:<ip_proto>:<network>[:<protocol>][:oidc:<client_id>]:seal` | STRING | until the ban's end (`PEXPIREAT`), set once by `BruteForceBucketSeal` | `bucketSealKey`, `sealTriggeringBucket` (`server/bruteforce/bucket_seal.go`); read by `SlidingWindowCounter` as its third key; unlinked by the brute-force flush and by `DeleteIPBruteForceRedis` | Seal of the bucket that triggered the active ban. Value = the ban's end in Unix milliseconds. Same base key and hash tag as the bucket's window counters. While it exists, counter writes skip the bucket; the seal script also bounds the bucket's window counters by the ban's end. |
+| `<prefix>bf:{<tag>}:<period_s>:<cidr>:<failed_requests>:<ip_proto>:<network>[:<protocol>][:oidc:<client_id>][:tenant:<tenant>]:win:<window_index>` | STRING | `2 × <period_s>`, set once when `SlidingWindowCounter` creates the key | `getBruteForceBucketBaseKey`, `slidingWindowFor`, `SaveBruteForceBucketCountersToRedis` (`server/bruteforce/bruteforce.go`), `definitions.RedisBruteForceBucketPrefix` | Failed authentications of one rule network in one fixed window. `<period_s>` is `buckets[].period` in whole seconds (at least 1), `<window_index>` is `floor(unix_now / period_s)`. The decision compares `current + previous × (1 − (now mod period)/period)` with `failed_requests − 1`, raised by the positive reputation count. Requests whose password the RWP commit classifies as repeated are not counted. |
+| `<prefix>bf:{<tag>}:<period_s>:<cidr>:<failed_requests>:<ip_proto>:<network>[:<protocol>][:oidc:<client_id>][:tenant:<tenant>]:seal` | STRING | until the ban's end (`PEXPIREAT`), set once by `BruteForceBucketSeal` | `bucketSealKey`, `sealTriggeringBucket` (`server/bruteforce/bucket_seal.go`); read by `SlidingWindowCounter` as its third key; unlinked by the brute-force flush and by `DeleteIPBruteForceRedis` | Seal of the bucket that triggered the active ban. Value = the ban's end in Unix milliseconds. Same base key and hash tag as the bucket's window counters. While it exists, counter writes skip the bucket; the seal script also bounds the bucket's window counters by the ban's end. |
 | `<prefix>bf:ban:<network>` | STRING | `buckets[].ban_time` (default 8h, `definitions.DefaultBanTime`), set once by `SET NX PX` in `BruteForceBanActivate` | `rediscli.GetBruteForceBanKey` (`server/rediscli/ban_keys.go`), `definitions.RedisBruteForceBanPrefix`; written by `setPreResultBruteForceRedis` from `activateCountedBan`, when a counted failure leaves a bucket over its limit | Active ban of one network. The value is the bucket (rule) name. Not scoped by protocol, OIDC client, or rule: rules with the same CIDR share one ban key, and the first rule wins. |
 | `<prefix>bf:bans:<shard>` | ZSET | none; members are removed on ban deletion and lazily by the list endpoint | `rediscli.GetBruteForceBanIndexShardKey`, `definitions.RedisBruteForceBanIndexPrefix`; `addBanToIndex` (`ZADD NX`) | Paged listing index of banned networks. `<shard>` is the upper-case hex nibble `0`–`F` of `CRC32-IEEE(<network>) & 0x0F` (`definitions.BanIndexShardCount` = 16). No hash tag, so shards spread across Cluster slots. |
 | `<prefix>bf:burst:<sha1_hex>` | STRING | 1 s, sliding (`IncrementAndExpire`) | `bfBurstKey`, `burstLeaderGate`, `definitions.RedisBFBurstPrefix` | Burst leader gate for blocked requests: the caller that sees count 1 records the password hash. `<sha1_hex>` is SHA-1 of `<protocol or "-">\0<username or account>\0<rwp_ip>\0<oidc_cid>`. Script errors fail open. |

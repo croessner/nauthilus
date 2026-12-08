@@ -83,6 +83,7 @@ func (a *AuthState) filterActiveBruteForceRules(ctx *gin.Context, tr monittrace.
 		attribute.String("protocol", proto),
 		attribute.String("client_ip", a.Request.ClientIP),
 		attribute.String("oidc_cid", a.Request.OIDCCID),
+		attribute.String("tenant", a.TenantName()),
 		attribute.String("ip_family", ipFamily),
 		attribute.Int("rules.total", len(rules)),
 	)
@@ -91,7 +92,7 @@ func (a *AuthState) filterActiveBruteForceRules(ctx *gin.Context, tr monittrace.
 	skipped := 0
 
 	for _, r := range rules {
-		if !r.MatchesContext(proto, a.Request.OIDCCID, ip) {
+		if !a.bruteForceRuleMatches(&r, proto, ip) {
 			skipped++
 
 			continue
@@ -795,6 +796,11 @@ func (a *AuthState) matchedBruteForceUpdatePeriod(span trace.Span) time.Duration
 	return matchedPeriod
 }
 
+// bruteForceRuleMatches reports whether rule applies to the protocol, OIDC client, tenant and address of the request.
+func (a *AuthState) bruteForceRuleMatches(rule *config.BruteForceRule, protocol string, ip net.IP) bool {
+	return rule.MatchesContext(protocol, a.Request.OIDCCID, a.Request.Tenant, ip)
+}
+
 // newBruteForceRequestBucketManager shares request context and dependencies between reads and writes. diagnostic
 // carries the request facts of diagnostic brute-force events.
 func (a *AuthState) newBruteForceRequestBucketManager(
@@ -876,7 +882,7 @@ func (a *AuthState) saveBruteForceBucketCounters(ctx *gin.Context, bm bruteforce
 	selected := make([]config.BruteForceRule, 0, len(rules))
 
 	for _, rule := range rules {
-		if !rule.MatchesContext(proto, a.Request.OIDCCID, ip) {
+		if !a.bruteForceRuleMatches(&rule, proto, ip) {
 			continue
 		}
 

@@ -235,7 +235,7 @@ func TestProcessBruteForceRules_WildcardSkipsBanRead(t *testing.T) {
 
 	ctx := newTestGinContext()
 	rules := config.GetFile().GetBruteForceRules()
-	bm := createBucketManager(ctx.Request.Context(), deps, "guid-1", "1.2.3.4", "", "")
+	bm := createBucketManager(ctx.Request.Context(), deps, "guid-1", "1.2.3.4", "", "", "")
 
 	mock.MatchExpectationsInOrder(false)
 
@@ -294,7 +294,7 @@ func TestProcessBruteForceRules_DeduplicatesDerivedTargets(t *testing.T) {
 	deps, mock := setupRestAdminDepsWithMock(t)
 	ctx := newTestGinContext()
 	rules := config.GetFile().GetBruteForceRules()
-	bm := createBucketManager(ctx.Request.Context(), deps, "guid-2", "1.2.3.4", "", "")
+	bm := createBucketManager(ctx.Request.Context(), deps, "guid-2", "1.2.3.4", "", "", "")
 
 	mock.MatchExpectationsInOrder(false)
 
