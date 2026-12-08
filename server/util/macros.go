@@ -66,12 +66,13 @@ ReplaceMacros replaces several macros with values found in the Authentication ob
 
 %Modifiers{long variables}
 
-Modifiers: (Optional):
-L - Lower
-U - Upper
+Modifiers (optional):
+L - Lower case
+U - Upper case
 
-R - Reverse the string
-T - Trim the string
+When both L and U are given, the first one wins. R and T are accepted for compatibility with the Dovecot syntax
+but have no effect. local_port, remote_port and totp_secret ignore every modifier. Every value is LDAP-filter-escaped
+after the modifiers are applied.
 
 Long variables:
 user - full username, i.e. localpart@domain.tld
@@ -82,6 +83,7 @@ local_ip - local IP address
 local_port - local port
 remote_ip - remote client IP address
 remote_port - remote client port.
+totp_secret - TOTP secret of the current operation
 account - authenticated account name
 user_dn - LDAP distinguished name of the current user
 tenant - name of the request tenant; "default" for the implicit default tenant

@@ -57,6 +57,27 @@ func TestReplaceMacrosModifiersStillApplyBeforeEscape(t *testing.T) {
 	assert.Equal(t, "(acct=DEV\\2aOPS)", macroSource.ReplaceMacros("(acct=%U{account})"))
 }
 
+// TestReplaceMacrosCompatibilityModifiersHaveNoEffect pins the documented modifier semantics: the first case modifier
+// wins, R and T are accepted but leave the value unchanged, and port values ignore case modifiers.
+func TestReplaceMacrosCompatibilityModifiersHaveNoEffect(t *testing.T) {
+	t.Parallel()
+
+	macroSource := &MacroSource{Account: " Dev Ops ", XPort: "Port"}
+
+	tests := map[string]string{
+		"%R{account}":    " Dev Ops ",
+		"%T{account}":    " Dev Ops ",
+		"%RTL{account}":  " dev ops ",
+		"%LU{account}":   " dev ops ",
+		"%UL{account}":   " DEV OPS ",
+		"%U{local_port}": "Port",
+	}
+
+	for source, want := range tests {
+		assert.Equal(t, want, macroSource.ReplaceMacros(source), source)
+	}
+}
+
 // TestReplaceMacrosTreatsRequestValuesAsLiterals ensures request-derived macro
 // syntax is escaped once and is not reinterpreted as a second template.
 func TestReplaceMacrosTreatsRequestValuesAsLiterals(t *testing.T) {
