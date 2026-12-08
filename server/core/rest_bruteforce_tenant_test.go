@@ -377,3 +377,31 @@ func TestPinnedUserFlushReportsTheEffectiveTenant(t *testing.T) {
 		t.Fatalf("status = %d body = %s, want 200 naming tenant acme", recorder.Code, recorder.Body.String())
 	}
 }
+
+// TestPinnedBruteForceListingWithoutFilterStaysInItsTenant is the reproducer for a brute-force listing on a pinned
+// listener that carries no filter: a GET and a body-less POST show only the pinned tenant's history addresses.
+func TestPinnedBruteForceListingWithoutFilterStaysInItsTenant(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		t.Run(method, func(t *testing.T) {
+			fixture := newTenantAccountHistoryFixture(t)
+			fixture.seedHistory(t, config.DefaultTenantName, adminTenantAccount, adminDefaultIP)
+			fixture.seedHistory(t, adminTenantName, adminTenantAccount, adminTenantIP)
+
+			if _, err := fixture.server.SetAdd(fixture.prefix+definitions.RedisAffectedAccountsKey, adminTenantAccount); err != nil {
+				t.Fatalf("seed affected account: %v", err)
+			}
+
+			recorder := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(recorder)
+			ctx.Request = httptest.NewRequest(method, "/api/v1/bruteforce/list", nil)
+			ctx.Request = ctx.Request.WithContext(tenancy.WithScope(ctx.Request.Context(), tenancy.Scope{Tenant: adminTenantName, Pinned: true}))
+
+			handleBruteForceList(ctx, fixture.deps)
+
+			body := recorder.Body.String()
+			if recorder.Code != http.StatusOK || !strings.Contains(body, adminTenantIP) || strings.Contains(body, adminDefaultIP) {
+				t.Fatalf("status = %d body = %s, want only the pinned tenant address %s", recorder.Code, body, adminTenantIP)
+			}
+		})
+	}
+}

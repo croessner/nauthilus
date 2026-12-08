@@ -1226,14 +1226,12 @@ func handleBruteForceList(ctx *gin.Context, deps restAdminDeps) {
 
 			return
 		}
+	}
 
-		if filterCmd != nil {
-			var selected bool
-
-			if deps, selected = deps.withTenantSelection(ctx, filterCmd.Tenant); !selected {
-				return
-			}
-		}
+	// A listing without a filter still runs the selection, so a pinned listener restricts it to its tenant.
+	deps, selected := deps.withTenantSelection(ctx, filterTenant(filterCmd))
+	if !selected {
+		return
 	}
 
 	blockedIPAddresses, err := listBlockedIPAddresses(ctx, deps, filterCmd, pageQuery, guid)
@@ -1254,6 +1252,15 @@ func handleBruteForceList(ctx *gin.Context, deps restAdminDeps) {
 		Operation: definitions.ServList,
 		Result:    []any{blockedIPAddresses, blockedAccounts},
 	})
+}
+
+// filterTenant returns the tenant a brute-force listing filter names, or an empty string without a filter.
+func filterTenant(filterCmd *bf.FilterCmd) string {
+	if filterCmd == nil {
+		return ""
+	}
+
+	return filterCmd.Tenant
 }
 
 // bindOptionalBruteForceFilter binds a POST filter body while allowing an empty optional body.
