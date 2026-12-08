@@ -1830,13 +1830,10 @@ func (bm *bucketManagerImpl) acquireVerificationLease(rule *config.BruteForceRul
 	}
 
 	key := VerificationLeaseRedisKey(bm.cfg().GetServer().GetRedis().GetPrefix(), network.String())
+	lease := rediscli.NewTokenLockWithToken(bm.redis(), key, bm.guid, bm.cfg().GetBruteForce().GetVerificationLeaseTTL()).
+		WithWriteDeadline(bm.cfg())
 
-	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(bm.ctx, bm.cfg())
-	defer cancel()
-
-	stats.GetMetrics().GetRedisWriteCounter().Inc()
-
-	acquired, err := bm.redis().GetWriteHandle().SetNX(dCtx, key, bm.guid, bm.cfg().GetBruteForce().GetVerificationLeaseTTL()).Result()
+	acquired, err := lease.TryAcquire(bm.ctx)
 	if err != nil {
 		_ = level.Warn(bm.logger()).Log(
 			definitions.LogKeyGUID, bm.guid,
@@ -1889,11 +1886,7 @@ func ReleaseVerificationLease(ctx context.Context, cfg config.File, redisClient 
 		return nil
 	}
 
-	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, cfg)
-	defer cancel()
-
-	deleted, err := rediscli.ExecuteScript(dCtx, redisClient, rediscli.ScriptUnlockIfTokenMatches, rediscli.LuaScripts[rediscli.ScriptUnlockIfTokenMatches],
-		[]string{key}, guid)
+	released, err := rediscli.NewTokenLockWithToken(redisClient, key, guid, 0).WithWriteDeadline(cfg).Release(ctx)
 	if err != nil {
 		observeVerificationLease(VerificationLeaseReleaseFailed)
 
@@ -1901,7 +1894,7 @@ func ReleaseVerificationLease(ctx context.Context, cfg config.File, redisClient 
 	}
 
 	// A lease that expired or passed to another request is not ours to release; only a real delete counts.
-	if count, ok := deleted.(int64); ok && count > 0 {
+	if released {
 		observeVerificationLease(VerificationLeaseReleased)
 	}
 
