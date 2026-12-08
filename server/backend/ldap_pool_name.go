@@ -22,10 +22,9 @@ import (
 
 // LDAPWorkerPoolName maps public default aliases to the internal worker pool name.
 func LDAPWorkerPoolName(poolName string) string {
-	switch poolName {
-	case "", config.RemoteBackendDefaultName, definitions.DefaultBackendName:
+	if poolName == config.RemoteBackendDefaultName {
 		return definitions.DefaultBackendName
-	default:
-		return poolName
 	}
+
+	return definitions.EffectiveBackendName(poolName)
 }

@@ -76,9 +76,7 @@ func newTestBackendStore() *testBackendStore {
 
 // getTestBackendStore returns the shared store for the given backend name.
 func getTestBackendStore(backendName string) *testBackendStore {
-	if backendName == "" {
-		backendName = definitions.DefaultBackendName
-	}
+	backendName = definitions.EffectiveBackendName(backendName)
 
 	testBackendStoresMu.Lock()
 	defer testBackendStoresMu.Unlock()
@@ -190,9 +188,7 @@ var _ TOTPRecoveryCodeConsumer = (*testBackendManagerImpl)(nil)
 
 // NewTestBackendManager constructs a BackendManager backed by an in-memory store.
 func NewTestBackendManager(backendName string, deps AuthDeps) BackendManager {
-	if backendName == "" {
-		backendName = definitions.DefaultBackendName
-	}
+	backendName = definitions.EffectiveBackendName(backendName)
 
 	return &testBackendManagerImpl{
 		backendName: backendName,

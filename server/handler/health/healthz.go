@@ -103,9 +103,7 @@ func ReadinessCheck(ctx *gin.Context, deps HealthzDeps) {
 		}
 	}
 
-	if deps.BackendName == "" {
-		deps.BackendName = definitions.DefaultBackendName
-	}
+	deps.BackendName = definitions.EffectiveBackendName(deps.BackendName)
 
 	result := &HealthzResult{
 		Status: healthzStatusUp,

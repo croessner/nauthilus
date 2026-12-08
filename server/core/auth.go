@@ -1846,12 +1846,7 @@ func (a *AuthState) PurgeCacheFor(username string) {
 // EffectiveBackendName returns the name of the backend that answered this request. An empty name denotes the default
 // backend, so both spellings yield one value for keys and comparisons.
 func (a *AuthState) EffectiveBackendName() string {
-	name := strings.TrimSpace(a.Runtime.BackendName)
-	if name == "" {
-		return definitions.DefaultBackendName
-	}
-
-	return name
+	return definitions.EffectiveBackendName(strings.TrimSpace(a.Runtime.BackendName))
 }
 
 // GetUniqueUserID returns the unique WebAuthn user identifier for a user. If there is no id, it returns the empty string "".
@@ -3086,7 +3081,7 @@ func (p *PassDBMap) instance() backendInstance {
 
 // String names the backend instance for operator-facing messages.
 func (b backendInstance) String() string {
-	if b.name == "" || b.name == definitions.DefaultBackendName {
+	if definitions.IsDefaultBackendName(b.name) {
 		return b.backend.String()
 	}
 
@@ -3507,7 +3502,7 @@ func (a *AuthState) accountListBackend(backendType *config.Backend) *AccountList
 // ldapAccountListBackend resolves the LDAP pool used for account-provider listing.
 func (a *AuthState) ldapAccountListBackend(backendType *config.Backend) *AccountListMap {
 	poolName := backendType.GetName()
-	if poolName == "" || poolName == definitions.DefaultBackendName {
+	if definitions.IsDefaultBackendName(poolName) {
 		if resolvedPoolName, ok := config.ResolveLDAPSearchPoolName(a.Cfg(), definitions.ProtoAccountProvider); ok {
 			poolName = resolvedPoolName
 		}

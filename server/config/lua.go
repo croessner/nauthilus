@@ -281,11 +281,11 @@ func (l *LuaSearchProtocol) GetCacheName() (string, error) {
 
 // GetBackendName returns the backend name configured in LuaSearchProtocol or a default value if not specified.
 func (l *LuaSearchProtocol) GetBackendName() string {
-	if l == nil || l.BackendName == "" {
+	if l == nil {
 		return definitions.DefaultBackendName
 	}
 
-	return l.BackendName
+	return definitions.EffectiveBackendName(l.BackendName)
 }
 
 // GetProtocols retrieves the list of protocols from the LuaSearchProtocol. Returns an empty slice if the LuaSearchProtocol is nil or if the Protocols field is nil.

@@ -80,9 +80,7 @@ func init() {
 
 // NewBackendManager constructs a remote backend manager from core dependencies.
 func NewBackendManager(backendName string, deps core.AuthDeps) core.BackendManager {
-	if backendName == "" {
-		backendName = definitions.DefaultBackendName
-	}
+	backendName = definitions.EffectiveBackendName(backendName)
 
 	provider, ok := deps.Cfg.(remoteConfigProvider)
 	if deps.Cfg == nil || !ok {
