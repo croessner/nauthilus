@@ -2546,7 +2546,13 @@ func (f *FileSettings) validate() (err error) {
 	return nil
 }
 
+// validateGRPCAuthServer validates the gRPC authority listener and its pinned tenant. The tenant reference is
+// checked even while the listener is disabled, so a typo surfaces before the listener is enabled.
 func (f *FileSettings) validateGRPCAuthServer() error {
+	if err := f.validateTenantReference(grpcAuthorityPath+".tenant", f.GetRuntimeGRPCAuthServer().GetPinnedTenant()); err != nil {
+		return err
+	}
+
 	return ValidateGRPCAuthServerConfig(f)
 }
 
@@ -2924,7 +2930,10 @@ func ValidateGRPCAuthServerConfig(provider RuntimeGRPCAuthServerProvider) error 
 	return validateGRPCAuthTLS(grpcAuth)
 }
 
-const grpcAuthorityKeepAlivePath = "runtime.servers.grpc.authority.keep_alive"
+const (
+	grpcAuthorityPath          = "runtime.servers.grpc.authority"
+	grpcAuthorityKeepAlivePath = grpcAuthorityPath + ".keep_alive"
+)
 
 // validateGRPCKeepAlive rejects negative connection lifetime settings and a
 // grace period that cannot take effect because connection ageing is disabled.

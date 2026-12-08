@@ -26,6 +26,10 @@ runtime:
           address: "127.0.0.1:9080"
           roles: [metrics, health, pprof]
           default_tenant: acme
+        mail-acme:
+          address: "10.0.0.5:9080"
+          roles: [auth]
+          tenant: acme                # pinned: callers cannot choose another tenant
 ```
 
 | Role | Routes |
@@ -44,6 +48,14 @@ Rules:
 - Every listener binds before any serves. A bind error stops startup with a clear error.
 - Listen addresses must not collide with each other, with the gRPC authority or with the MCP server.
 - `default_tenant` names the tenant that auth requests on this listener use when they do not name one.
+- `tenant` pins the listener to one tenant. Every request it accepts belongs to that tenant, whatever the caller
+  sends: the tenant header is ignored, not rejected. On `/api/v1/auth/*` and `/api/v1/mfa-backchannel/*`, the routes
+  that read the header, a header naming another tenant is logged at debug level (module `auth`). Use it when a reverse proxy or network segment, not the client, decides the tenant. `tenant` and
+  `default_tenant` are mutually exclusive; both must name `default` or a configured tenant. Without `tenant` the
+  listener behaves as described for `default_tenant` and Host dispatch.
+- A pinned listener with the `idp` role serves the IdP of its tenant on every Host and has no Host dispatcher, so
+  `tenancy.strict_hosts` does not apply to it. The issuer, the WebAuthn `rp_id` and the host-only cookies of the
+  tenant must still match the host under which clients reach the listener.
 - Without a listener that has the `idp` role, the IdP is not built and its signing key rotation does not run on this
   instance.
 - Changing listeners requires a restart.
@@ -144,11 +156,23 @@ The tenant is a typed field of the auth request. Only the transport adapters set
 
 | Entry point | Tenant |
 |---|---|
-| HTTP `/api/v1/auth/*` | The header `auth.request.headers.tenant` (default `X-Nauthilus-Tenant`), else the listener `default_tenant`, else `default`. An unknown tenant gets 400. On a Host-dispatched IdP engine the engine tenant wins and a contradicting header gets 400. |
+| HTTP `/api/v1/auth/*` | On a pinned listener (`tenant`) always the pinned tenant; the header is ignored. Otherwise the header `auth.request.headers.tenant` (default `X-Nauthilus-Tenant`), else the listener `default_tenant`, else `default`. An unknown tenant gets 400. On a Host-dispatched IdP engine the engine tenant wins and a contradicting header gets 400. |
 | HTTP `/api/v1/mfa-backchannel/*` | As for `/api/v1/auth/*`. The target identity is looked up and changed in that tenant. |
-| Custom hooks (Lua and native) | The engine tenant on a Host-dispatched engine, else the listener `default_tenant`, else `default`. The tenant header is not honoured; hooks have their own authorization. Lua sees it as `request.tenant`, native hooks as `RequestSnapshot.Tenant`. |
+| Custom hooks (Lua and native) | The pinned tenant of the listener, else the engine tenant on a Host-dispatched engine, else the listener `default_tenant`, else `default`. The tenant header is not honoured; hooks have their own authorization. Lua sees it as `request.tenant`, native hooks as `RequestSnapshot.Tenant`. |
 | IdP login and MFA flows | The tenant of the serving engine. |
-| gRPC authority | The metadata `x-nauthilus-tenant`; absent means `default`. An unknown or repeated value fails with `InvalidArgument`. |
+| gRPC authority | With `runtime.servers.grpc.authority.tenant` always that tenant; the metadata is ignored, even when it is repeated or names an unknown tenant, and logged at debug level when it names another tenant. Otherwise the metadata `x-nauthilus-tenant`; absent means `default`. An unknown or repeated value fails with `InvalidArgument`. |
+
+The gRPC authority can be pinned like an HTTP listener. The value must name `default` or a configured tenant and is
+validated even while the authority is disabled:
+
+```yaml
+runtime:
+  servers:
+    grpc:
+      authority:
+        enabled: true
+        tenant: acme   # optional; pins every authority call to acme
+```
 
 The tenant header and metadata are removed from the request metadata that policies and plugins see.
 

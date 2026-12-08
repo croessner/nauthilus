@@ -175,7 +175,7 @@ func (s mfaBackendSelection) matches(authState *core.AuthState) bool {
 }
 
 // requestTenant resolves the tenant of a management request like an auth request: the tenant header, else the
-// listener default, else the default tenant. A Host-bound engine keeps its own tenant.
+// listener default, else the default tenant. A pinned listener or Host-bound engine keeps its own tenant.
 func (h *Handler) requestTenant(ctx *gin.Context) (string, error) {
 	if h.deps == nil || h.deps.Cfg == nil {
 		return "", nil

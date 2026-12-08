@@ -36,6 +36,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 	"github.com/croessner/nauthilus/v4/server/monitoring/authmetrics"
 	"github.com/croessner/nauthilus/v4/server/policy/transportsecurity"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -457,7 +458,7 @@ func authInputWithGRPCTransport(
 ) (context.Context, core.AuthInput, error) {
 	md, _ := metadata.FromIncomingContext(ctx)
 
-	tenant, err := resolveGRPCTenant(cfg, md)
+	tenant, err := resolveGRPCTenant(ctx, cfg, md)
 	if err != nil {
 		return ctx, core.AuthInput{}, err
 	}
@@ -482,10 +483,16 @@ func authInputWithGRPCTransport(
 	return core.ContextWithGRPCMethod(ctx, fullMethod), input, nil
 }
 
-// resolveGRPCTenant returns the tenant named by the authority call metadata, or the default tenant without one. The
-// caller is authenticated, so the metadata is trusted, but it must name exactly one configured tenant.
-func resolveGRPCTenant(cfg config.File, md metadata.MD) (string, error) {
+// resolveGRPCTenant returns the tenant of an authority call. A pinned authority tenant wins and the tenant metadata is
+// ignored. Otherwise the call metadata names the tenant, or the default tenant without one; the caller is
+// authenticated, so the metadata is trusted, but it must name exactly one configured tenant.
+func resolveGRPCTenant(ctx context.Context, cfg config.File, md metadata.MD) (string, error) {
 	values := md.Get(definitions.GRPCMetadataTenant)
+
+	if pinned := config.GRPCAuthorityPinnedTenantOf(cfg); pinned != "" {
+		return resolvePinnedGRPCTenant(ctx, cfg, pinned, values)
+	}
+
 	if len(values) > 1 {
 		return "", status.Error(codes.InvalidArgument, "ambiguous tenant metadata")
 	}
@@ -495,12 +502,25 @@ func resolveGRPCTenant(cfg config.File, md metadata.MD) (string, error) {
 		name = values[0]
 	}
 
-	tenant, ok := config.ResolveTenant(cfg, name)
+	tenant, ok := tenancy.Resolve(cfg, tenancy.Scope{Listener: grpcAuthorityListener}, name)
 	if !ok {
 		return "", status.Errorf(codes.InvalidArgument, "unknown tenant %q", name)
 	}
 
-	return tenant.Name(), nil
+	return tenant, nil
+}
+
+// resolvePinnedGRPCTenant returns the pinned authority tenant and reports tenant metadata it ignores. A pinned tenant
+// the configuration does not know is a server-side fault, so it fails with FailedPrecondition, not InvalidArgument.
+func resolvePinnedGRPCTenant(ctx context.Context, cfg config.File, pinned string, requested []string) (string, error) {
+	tenancy.ReportIgnoredTenant(ctx, cfg, grpcAuthorityListener, pinned, requested...)
+
+	tenant, ok := tenancy.Resolve(cfg, tenancy.Scope{Listener: grpcAuthorityListener, Tenant: pinned, Pinned: true}, "")
+	if !ok {
+		return "", status.Errorf(codes.FailedPrecondition, "pinned authority tenant %q is not configured", pinned)
+	}
+
+	return tenant, nil
 }
 
 // newGRPCBackchannelAuthInput maps trusted authority operations to the explicit backchannel entry profile.

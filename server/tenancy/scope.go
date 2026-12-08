@@ -27,12 +27,25 @@ import (
 type Scope struct {
 	// Listener is the name of the HTTP listener that accepted the request.
 	Listener string
-	// Tenant is the tenant of the engine that serves the request.
+	// Tenant is the tenant of the engine that serves the request; it owns the request when HostBound or Pinned is set.
 	Tenant string
 	// DefaultTenant is the listener default for auth traffic without an explicit tenant.
 	DefaultTenant string
-	// HostBound reports that the tenant was selected by the Host dispatcher and must not be overridden.
+	// HostBound reports that the tenant was selected by the Host dispatcher and must not be overridden; a request
+	// naming another tenant is refused.
 	HostBound bool
+	// Pinned reports that the listener configuration fixed the tenant; a tenant named by the caller is ignored.
+	Pinned bool
+}
+
+// BoundTenant returns the tenant that owns every request of the engine before any adapter runs: the tenant of a
+// Host-dispatched engine or of a pinned listener. Other engines report false.
+func (s Scope) BoundTenant() (string, bool) {
+	if !s.HostBound && !s.Pinned {
+		return "", false
+	}
+
+	return s.TenantName(), true
 }
 
 // TenantName returns the scope tenant or the default tenant name.

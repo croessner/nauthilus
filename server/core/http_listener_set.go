@@ -141,11 +141,16 @@ func (a *DefaultHTTPApp) bindListener(listener *config.HTTPListener, routes Rout
 	return bound, nil
 }
 
-// listenerHandler returns the request handler of one listener. IdP listeners of a deployment with named tenants
-// get a Host dispatcher over one engine per tenant; every other listener gets a single engine.
+// listenerHandler returns the request handler of one listener. A pinned listener gets one engine of its tenant,
+// whatever the Host. IdP listeners of a deployment with named tenants get a Host dispatcher over one engine per
+// tenant; every other listener gets a single engine.
 func (a *DefaultHTTPApp) listenerHandler(listener *config.HTTPListener, routes RouteSetups) http.Handler {
+	if pinned := listener.PinnedTenant(); pinned != "" {
+		return a.buildEngine(listener, tenancy.Scope{Tenant: pinned, Pinned: true}, routes)
+	}
+
 	tenants := config.TenantsOf(a.cfg)
-	fallback := a.buildEngine(listener, config.DefaultTenantName, false, routes)
+	fallback := a.buildEngine(listener, tenancy.Scope{Tenant: config.DefaultTenantName}, routes)
 
 	if !listener.HasRole(config.HTTPListenerRoleIDP) || tenants.Len() == 0 {
 		return fallback
@@ -153,27 +158,26 @@ func (a *DefaultHTTPApp) listenerHandler(listener *config.HTTPListener, routes R
 
 	engines := make(map[string]http.Handler, tenants.Len())
 	for _, name := range tenants.Names() {
-		engines[name] = a.buildEngine(listener, name, true, routes)
+		engines[name] = a.buildEngine(listener, tenancy.Scope{Tenant: name, HostBound: true}, routes)
 	}
 
 	return tenancy.NewHostDispatcher(tenants, fallback, engines)
 }
 
-// buildEngine composes one gin engine for a listener and tenant with the route groups of the listener roles.
-func (a *DefaultHTTPApp) buildEngine(listener *config.HTTPListener, tenant string, hostBound bool, routes RouteSetups) *gin.Engine {
+// buildEngine composes one gin engine for a listener with the route groups of the listener roles. binding carries
+// the engine tenant and how it is bound; the listener name and default tenant are taken from the listener.
+func (a *DefaultHTTPApp) buildEngine(listener *config.HTTPListener, binding tenancy.Scope, routes RouteSetups) *gin.Engine {
 	composer := a.RouterComposer.ForListener(listener)
 	router := composer.ComposeEngine()
 
-	router.Use(tenancy.Middleware(tenancy.Scope{
-		Listener:      listener.Name(),
-		Tenant:        tenant,
-		DefaultTenant: listener.DefaultTenant(),
-		HostBound:     hostBound,
-	}))
+	binding.Listener = listener.Name()
+	binding.DefaultTenant = listener.DefaultTenant()
+
+	router.Use(tenancy.Middleware(binding))
 
 	composer.ApplyEarlyMiddlewares(router)
 	composer.ApplyCoreMiddlewares(router)
-	composer.RegisterRoutes(router, routes.Health, routes.Metrics, routes.idpFor(tenant), routes.Backchannel)
+	composer.RegisterRoutes(router, routes.Health, routes.Metrics, routes.idpFor(binding.TenantName()), routes.Backchannel)
 
 	return router
 }

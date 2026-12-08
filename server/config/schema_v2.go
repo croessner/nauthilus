@@ -98,7 +98,9 @@ type RuntimeGRPCAuthServerSection struct {
 	TLS         RuntimeGRPCTLSSection         `mapstructure:"tls" validate:"omitempty"`
 	BackendRefs RuntimeGRPCBackendRefsSection `mapstructure:"backend_refs" validate:"omitempty"`
 	KeepAlive   RuntimeGRPCKeepAliveSection   `mapstructure:"keep_alive" validate:"omitempty"`
-	Enabled     bool                          `mapstructure:"enabled"`
+	// Tenant pins every authority call to one tenant; the tenant call metadata is ignored.
+	Tenant  string `mapstructure:"tenant" validate:"omitempty"`
+	Enabled bool   `mapstructure:"enabled"`
 }
 
 // IsEnabled reports whether the gRPC authority listener is enabled.
@@ -126,6 +128,26 @@ func (s *RuntimeGRPCAuthServerSection) GetTLS() *RuntimeGRPCTLSSection {
 	}
 
 	return &s.TLS
+}
+
+// GetPinnedTenant returns the tenant every authority call is pinned to, or an empty string when callers choose it.
+func (s *RuntimeGRPCAuthServerSection) GetPinnedTenant() string {
+	if s == nil {
+		return ""
+	}
+
+	return s.Tenant
+}
+
+// GRPCAuthorityPinnedTenantOf returns the pinned gRPC authority tenant of a configuration or tenant view, or an
+// empty string when the configuration pins none.
+func GRPCAuthorityPinnedTenantOf(configured File) string {
+	provider, ok := configured.(RuntimeGRPCAuthServerProvider)
+	if !ok {
+		return ""
+	}
+
+	return provider.GetRuntimeGRPCAuthServer().GetPinnedTenant()
 }
 
 // GetBackendRefs returns the backend reference configuration.

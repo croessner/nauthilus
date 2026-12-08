@@ -660,11 +660,12 @@ compatibility surface.
 
 Machine-to-machine MFA operations use the scoped
 `/api/v1/mfa-backchannel/*` API with Basic or Bearer authentication. They never
-consume browser-session state. The target identity belongs to the tenant named by
-the tenant header (`auth.request.headers.tenant`, default `X-Nauthilus-Tenant`),
-else to the listener `default_tenant`, else to `default`; an unknown tenant gets
-400. The `backend` field selects `lua` (default), `ldap` or `plugin`. Native plugin
-backends create TOTP secrets and recovery codes themselves: `POST /totp` and
+consume browser-session state. The target identity belongs to the pinned tenant of
+the listener (`tenant`), which ignores the tenant header; otherwise to the tenant
+named by the tenant header (`auth.request.headers.tenant`, default
+`X-Nauthilus-Tenant`), else to the listener `default_tenant`, else to `default`; an
+unknown tenant gets 400. The `backend` field selects `lua` (default), `ldap` or
+`plugin`. Native plugin backends create TOTP secrets and recovery codes themselves: `POST /totp` and
 `POST /totp/recovery-codes` answer 409 for them; enrol through the IdP portal
 instead. Deleting TOTP and recovery codes and all WebAuthn operations work for
 every backend kind.

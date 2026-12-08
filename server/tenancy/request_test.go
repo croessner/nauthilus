@@ -18,6 +18,7 @@ package tenancy
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -48,6 +49,17 @@ func TestResolveHTTP(t *testing.T) {
 		{name: "unknown header tenant", header: "ghost", ok: false, own: config.DefaultTenantName},
 		{name: "host-bound engine keeps its tenant", scope: Scope{Tenant: "acme", HostBound: true}, want: "acme", ok: true, own: "acme"},
 		{name: "host-bound engine rejects another tenant", header: "other", scope: Scope{Tenant: "acme", HostBound: true}, ok: false, own: "acme"},
+		{name: "pinned listener without header", scope: Scope{Tenant: "acme", Pinned: true}, want: "acme", ok: true, own: "acme"},
+		{name: "pinned listener ignores another tenant", header: "other", scope: Scope{Tenant: "acme", Pinned: true}, want: "acme", ok: true, own: "acme"},
+		{name: "pinned listener ignores an unknown tenant", header: "ghost", scope: Scope{Tenant: "acme", Pinned: true}, want: "acme", ok: true, own: "acme"},
+		{
+			name:   "pinned default tenant ignores a named tenant",
+			header: "acme",
+			scope:  Scope{Tenant: config.DefaultTenantName, Pinned: true},
+			want:   config.DefaultTenantName,
+			ok:     true,
+			own:    config.DefaultTenantName,
+		},
 	}
 
 	for _, test := range tests {
@@ -69,6 +81,52 @@ func TestResolveHTTP(t *testing.T) {
 
 			if own, ownOK := ResolveOwn(ctx, cfg); !ownOK || own != test.own {
 				t.Fatalf("ResolveOwn() = %q, %t, want %q", own, ownOK, test.own)
+			}
+		})
+	}
+}
+
+func TestScopeBoundTenant(t *testing.T) {
+	tests := []struct {
+		name  string
+		scope Scope
+		want  string
+		bound bool
+	}{
+		{name: "unbound engine", scope: Scope{Tenant: "acme", DefaultTenant: "acme"}},
+		{name: "host-bound engine", scope: Scope{Tenant: "acme", HostBound: true}, want: "acme", bound: true},
+		{name: "pinned listener", scope: Scope{Tenant: "acme", Pinned: true}, want: "acme", bound: true},
+		{name: "listener pinned to the default tenant", scope: Scope{Pinned: true}, want: config.DefaultTenantName, bound: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, bound := test.scope.BoundTenant()
+			if got != test.want || bound != test.bound {
+				t.Fatalf("BoundTenant() = %q, %t, want %q, %t", got, bound, test.want, test.bound)
+			}
+		})
+	}
+}
+
+func TestIgnoredTenants(t *testing.T) {
+	tests := []struct {
+		name      string
+		requested []string
+		want      string
+	}{
+		{name: "no tenant named"},
+		{name: "empty tenant", requested: []string{""}},
+		{name: "pinned tenant", requested: []string{"acme"}},
+		{name: "pinned tenant repeated", requested: []string{"acme", "acme"}},
+		{name: "another tenant", requested: []string{"other"}, want: "other"},
+		{name: "mixed tenants", requested: []string{"acme", "other", "", "ghost"}, want: "other,ghost"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := strings.Join(ignoredTenants("acme", test.requested...), ","); got != test.want {
+				t.Fatalf("ignoredTenants() = %q, want %q", got, test.want)
 			}
 		})
 	}

@@ -3870,7 +3870,7 @@ func NewAuthStateFromContextWithDeps(ctx *gin.Context, deps AuthDeps) State {
 		Request: AuthRequest{
 			HTTPClientContext: httpCtx,
 			HTTPClientRequest: httpRequest,
-			Tenant:            hostBoundTenant(httpRequest),
+			Tenant:            boundTenant(httpRequest),
 		},
 		Runtime: AuthRuntime{
 			StartTime: time.Now(),

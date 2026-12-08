@@ -59,6 +59,8 @@ type RuntimeHTTPListenerSection struct {
 	TLS           TLS      `mapstructure:"tls" validate:"omitempty"`
 	Address       string   `mapstructure:"address" validate:"omitempty,tcp_addr"`
 	DefaultTenant string   `mapstructure:"default_tenant" validate:"omitempty"`
+	// Tenant pins every request of the listener to one tenant; caller-supplied tenant names are ignored.
+	Tenant string `mapstructure:"tenant" validate:"omitempty"`
 }
 
 // HTTPListener is the effective, immutable description of one HTTP listener.
@@ -68,6 +70,7 @@ type HTTPListener struct {
 	name          string              `mapstructure:"-"`
 	address       string              `mapstructure:"-"`
 	defaultTenant string              `mapstructure:"-"`
+	pinnedTenant  string              `mapstructure:"-"`
 }
 
 // Name returns the configured listener name.
@@ -106,6 +109,16 @@ func (l *HTTPListener) DefaultTenant() string {
 	return l.defaultTenant
 }
 
+// PinnedTenant returns the tenant the listener pins every request to, or an empty string when callers may choose
+// a tenant.
+func (l *HTTPListener) PinnedTenant() string {
+	if l == nil {
+		return ""
+	}
+
+	return l.pinnedTenant
+}
+
 // HasRole reports whether the listener serves the given route group.
 func (l *HTTPListener) HasRole(role string) bool {
 	if l == nil {
@@ -134,17 +147,20 @@ func (l *HTTPListener) Roles() []string {
 	return roles
 }
 
-// newHTTPListener builds an effective listener from its parts.
-func newHTTPListener(name string, address string, tls TLS, roles []string, defaultTenant string) *HTTPListener {
+// newHTTPListener builds an effective listener from its configured section.
+func newHTTPListener(name string, section *RuntimeHTTPListenerSection) *HTTPListener {
+	tls := section.TLS
+
 	listener := &HTTPListener{
 		name:          name,
-		address:       address,
+		address:       section.Address,
 		tls:           &tls,
-		roles:         make(map[string]struct{}, len(roles)),
-		defaultTenant: defaultTenant,
+		roles:         make(map[string]struct{}, len(section.Roles)),
+		defaultTenant: section.DefaultTenant,
+		pinnedTenant:  section.Tenant,
 	}
 
-	for _, role := range roles {
+	for _, role := range section.Roles {
 		listener.roles[strings.ToLower(strings.TrimSpace(role))] = struct{}{}
 	}
 
@@ -176,7 +192,11 @@ func (s *ServerSection) GetHTTPListeners() []*HTTPListener {
 			address = definitions.HTTPAddress
 		}
 
-		return []*HTTPListener{newHTTPListener(DefaultHTTPListenerName, address, s.TLS, allHTTPListenerRoles, "")}
+		return []*HTTPListener{newHTTPListener(DefaultHTTPListenerName, &RuntimeHTTPListenerSection{
+			Address: address,
+			TLS:     s.TLS,
+			Roles:   allHTTPListenerRoles,
+		})}
 	}
 
 	names := make([]string, 0, len(s.HTTPListeners))
@@ -194,7 +214,7 @@ func (s *ServerSection) GetHTTPListeners() []*HTTPListener {
 			continue
 		}
 
-		listeners = append(listeners, newHTTPListener(name, section.Address, section.TLS, section.Roles, section.DefaultTenant))
+		listeners = append(listeners, newHTTPListener(name, section))
 	}
 
 	return listeners
@@ -251,7 +271,7 @@ func (f *FileSettings) validateHTTPListenerEntries(listeners map[string]*Runtime
 	return nil
 }
 
-// validateHTTPListenerEntry validates the address, TLS, roles and default tenant of one listener.
+// validateHTTPListenerEntry validates the address, TLS, roles and tenant references of one listener.
 func (f *FileSettings) validateHTTPListenerEntry(path string, section *RuntimeHTTPListenerSection) error {
 	if strings.TrimSpace(section.Address) == "" {
 		return NewValidationProblem(path+".address", "is required")
@@ -269,12 +289,31 @@ func (f *FileSettings) validateHTTPListenerEntry(path string, section *RuntimeHT
 		return err
 	}
 
-	if section.DefaultTenant == "" || section.DefaultTenant == DefaultTenantName {
+	return f.validateHTTPListenerTenants(path, section)
+}
+
+// validateHTTPListenerTenants checks the tenant references of one listener. A pinned tenant makes a listener
+// default meaningless, so the two keys are mutually exclusive.
+func (f *FileSettings) validateHTTPListenerTenants(path string, section *RuntimeHTTPListenerSection) error {
+	if section.Tenant != "" && section.DefaultTenant != "" {
+		return NewValidationProblem(path+".default_tenant", "must not be combined with tenant")
+	}
+
+	if err := f.validateTenantReference(path+".tenant", section.Tenant); err != nil {
+		return err
+	}
+
+	return f.validateTenantReference(path+".default_tenant", section.DefaultTenant)
+}
+
+// validateTenantReference accepts an empty name, the default tenant or a configured named tenant.
+func (f *FileSettings) validateTenantReference(path string, name string) error {
+	if name == "" || name == DefaultTenantName {
 		return nil
 	}
 
-	if _, ok := f.Tenants[section.DefaultTenant]; !ok {
-		return NewValidationProblem(path+".default_tenant", fmt.Sprintf("references unknown tenant %q", section.DefaultTenant))
+	if _, ok := f.Tenants[name]; !ok {
+		return NewValidationProblem(path, fmt.Sprintf("references unknown tenant %q", name))
 	}
 
 	return nil

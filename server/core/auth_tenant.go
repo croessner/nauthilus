@@ -80,17 +80,16 @@ func (a *AuthState) BucketManagerDeps() bruteforce.BucketManagerDeps {
 	}
 }
 
-// hostBoundTenant returns the tenant of a Host-dispatched IdP engine. Browser and MFA flows on such an engine belong
-// to its tenant before any adapter runs; every other request starts on the default tenant until its adapter decides.
-func hostBoundTenant(request *http.Request) string {
+// boundTenant returns the tenant of a Host-dispatched IdP engine or a pinned listener. Browser and MFA flows on such
+// an engine belong to its tenant before any adapter runs; every other request starts on the default tenant until its
+// adapter decides.
+func boundTenant(request *http.Request) string {
 	if request == nil {
 		return ""
 	}
 
-	scope, ok := tenancy.ScopeFrom(request.Context())
-	if !ok || !scope.HostBound {
-		return ""
-	}
+	scope, _ := tenancy.ScopeFrom(request.Context())
+	tenant, _ := scope.BoundTenant()
 
-	return scope.Tenant
+	return tenant
 }

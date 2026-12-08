@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -52,9 +53,15 @@ func (r *capturingRunner) Serve(_ context.Context, listeners []*BoundListener, _
 func startTestListeners(t *testing.T, listeners map[string]*config.RuntimeHTTPListenerSection, routes RouteSetups) map[string]*BoundListener {
 	t.Helper()
 
+	return startTestListenersWithConfig(t, &config.FileSettings{Server: &config.ServerSection{HTTPListeners: listeners}}, routes)
+}
+
+// startTestListenersWithConfig starts an app over the listeners of cfg and returns the bound listeners by name.
+func startTestListenersWithConfig(t *testing.T, cfg *config.FileSettings, routes RouteSetups) map[string]*BoundListener {
+	t.Helper()
+
 	gin.SetMode(gin.TestMode)
 
-	cfg := &config.FileSettings{Server: &config.ServerSection{HTTPListeners: listeners}}
 	runner := &capturingRunner{}
 	deps := HTTPDeps{Cfg: cfg, Logger: slog.New(slog.DiscardHandler)}
 
@@ -174,5 +181,80 @@ func TestListenerDefaultTenantIsVisibleToAuthRoutes(t *testing.T) {
 
 	if recorder.Body.String() != "internal/acme" {
 		t.Fatalf("scope = %q, want internal/acme", recorder.Body.String())
+	}
+}
+
+// tenantOfHost serves one request with the given Host through a bound listener and returns the response body.
+func tenantOfHost(bound *BoundListener, host string, path string) (int, string) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.Host = host
+
+	bound.server.Handler.ServeHTTP(recorder, request)
+
+	return recorder.Code, recorder.Body.String()
+}
+
+func TestPinnedIDPListenerServesOnlyItsTenant(t *testing.T) {
+	idpRoles := []string{config.HTTPListenerRoleIDP, config.HTTPListenerRoleHealth}
+	cfg := (&config.FileSettings{Server: &config.ServerSection{HTTPListeners: map[string]*config.RuntimeHTTPListenerSection{
+		"dispatched": {Address: "127.0.0.1:0", Roles: idpRoles},
+		"pinned":     {Address: "127.0.0.1:0", Roles: idpRoles, Tenant: "acme"},
+	}}}).WithTestTenantSet(config.NewTestTenantSet(true, map[string][]string{
+		"acme":  {"login.acme.test"},
+		"other": {"login.other.test"},
+	}))
+
+	idpTenants := make(map[string]int)
+	bound := startTestListenersWithConfig(t, cfg, RouteSetups{
+		Health: pathRoute("/scope"),
+		IDPForTenant: func(tenant string) func(*gin.Engine) {
+			idpTenants[tenant]++
+
+			return nil
+		},
+	})
+
+	tests := []struct {
+		listener string
+		host     string
+		want     string
+		code     int
+	}{
+		{listener: "pinned", host: "login.acme.test", code: http.StatusOK, want: "acme"},
+		{listener: "pinned", host: "login.other.test", code: http.StatusOK, want: "acme"},
+		{listener: "pinned", host: "unowned.test", code: http.StatusOK, want: "acme"},
+		{listener: "dispatched", host: "login.other.test", code: http.StatusOK, want: "other"},
+		{listener: "dispatched", host: "unowned.test", code: http.StatusMisdirectedRequest},
+	}
+
+	for _, test := range tests {
+		code, body := tenantOfHost(bound[test.listener], test.host, "/scope")
+		if code != test.code || (test.want != "" && body != test.want) {
+			t.Fatalf("%s Host %s = %d %q, want %d %q", test.listener, test.host, code, body, test.code, test.want)
+		}
+	}
+
+	want := map[string]int{"acme": 2, config.DefaultTenantName: 1, "other": 1}
+	for tenant, count := range want {
+		if idpTenants[tenant] != count {
+			t.Fatalf("IdP setups per tenant = %v, want %v", idpTenants, want)
+		}
+	}
+}
+
+func TestPinnedListenerScopeBindsItsTenant(t *testing.T) {
+	bound := startTestListeners(t, map[string]*config.RuntimeHTTPListenerSection{
+		"pinned": {Address: "127.0.0.1:0", Roles: []string{config.HTTPListenerRoleAuth}, Tenant: "acme"},
+	}, RouteSetups{Backchannel: func(engine *gin.Engine) {
+		engine.GET("/scope", func(ctx *gin.Context) {
+			scope, _ := tenancy.ScopeFrom(ctx)
+			bound, ok := scope.BoundTenant()
+			ctx.String(http.StatusOK, scope.Listener+"/"+bound+"/"+strconv.FormatBool(ok))
+		})
+	}})
+
+	if _, body := tenantOfHost(bound["pinned"], "login.other.test", "/scope"); body != "pinned/acme/true" {
+		t.Fatalf("scope = %q, want pinned/acme/true", body)
 	}
 }

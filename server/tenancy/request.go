@@ -16,25 +16,34 @@
 package tenancy
 
 import (
+	"context"
 	"errors"
+	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/log"
 	"github.com/croessner/nauthilus/v4/server/util"
 
 	"github.com/gin-gonic/gin"
 )
 
+// logKeyRequestedTenant names the caller-supplied tenant that a pinned entry point ignored.
+const logKeyRequestedTenant = "requested_tenant"
+
 // ErrUnresolvedTenant reports a request whose tenant is unknown or contradicts the tenant of its engine.
 var ErrUnresolvedTenant = errors.New("request tenant cannot be resolved")
 
-// Resolve selects the tenant of a request from its scope and an optional tenant name the caller requested. A
-// Host-bound engine owns its tenant, so a request naming another tenant is refused; otherwise the requested name wins
-// over the listener default, which wins over the default tenant. An unknown tenant is refused, so a typo never falls
-// back to another tenant's backends.
+// Resolve selects the tenant of a request from its scope and an optional tenant name the caller requested. A pinned
+// listener owns its tenant and ignores the requested name. A Host-bound engine owns its tenant, so a request naming
+// another tenant is refused; otherwise the requested name wins over the listener default, which wins over the default
+// tenant. An unknown tenant is refused, so a typo never falls back to another tenant's backends.
 func Resolve(cfg config.File, scope Scope, requested string) (string, bool) {
 	name := scope.DefaultTenant
 
 	switch {
+	case scope.Pinned:
+		name = scope.Tenant
 	case scope.HostBound:
 		if requested != "" && requested != scope.Tenant {
 			return "", false
@@ -56,11 +65,48 @@ func Resolve(cfg config.File, scope Scope, requested string) (string, bool) {
 // ResolveHTTP selects the tenant of an HTTP request that may name one in the configured tenant header, such as an
 // auth or management API request.
 func ResolveHTTP(ctx *gin.Context, cfg config.File) (string, bool) {
-	return Resolve(cfg, scopeOf(ctx), requestedTenant(ctx, cfg))
+	scope := scopeOf(ctx)
+	requested := requestedTenant(ctx, cfg)
+
+	if scope.Pinned {
+		ReportIgnoredTenant(ctx.Request.Context(), cfg, scope.Listener, scope.TenantName(), requested)
+	}
+
+	return Resolve(cfg, scope, requested)
 }
 
-// ResolveOwn selects the tenant of an HTTP request by its entry point alone: the Host-bound engine tenant, else the
-// listener default. The caller cannot choose a tenant, which suits endpoints with their own authorization model.
+// ReportIgnoredTenant logs at debug level that a pinned entry point ignored tenants the caller named, so a client
+// that sends the wrong tenant stays visible to operators. Requests that name no tenant or only the pinned one are
+// silent.
+func ReportIgnoredTenant(ctx context.Context, cfg config.File, entryPoint string, pinned string, requested ...string) {
+	ignored := ignoredTenants(pinned, requested...)
+	if len(ignored) == 0 {
+		return
+	}
+
+	util.DebugModule(ctx, cfg, log.GetLogger(), definitions.DbgAuth,
+		definitions.LogKeyMsg, "Pinned tenant ignores the tenant named by the caller",
+		definitions.LogKeyListener, entryPoint,
+		definitions.LogKeyTenant, pinned,
+		logKeyRequestedTenant, strings.Join(ignored, ","),
+	)
+}
+
+// ignoredTenants returns the requested tenant names that differ from the pinned tenant; empty names are skipped.
+func ignoredTenants(pinned string, requested ...string) []string {
+	var ignored []string
+
+	for _, name := range requested {
+		if name != "" && name != pinned {
+			ignored = append(ignored, name)
+		}
+	}
+
+	return ignored
+}
+
+// ResolveOwn selects the tenant of an HTTP request by its entry point alone: the pinned listener tenant, else the
+// Host-bound engine tenant, else the listener default. The caller cannot choose a tenant, which suits endpoints with their own authorization model.
 func ResolveOwn(ctx *gin.Context, cfg config.File) (string, bool) {
 	return Resolve(cfg, scopeOf(ctx), "")
 }

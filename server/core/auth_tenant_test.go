@@ -16,9 +16,12 @@
 package core
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 )
 
 // newTenantAuthState returns an auth state of tenant over a configuration with the named tenant acme.
@@ -56,5 +59,32 @@ func TestAccountMappingScopeQualifiesNamedTenants(t *testing.T) {
 
 	if got := auth.accountMappingScope(); got != "acme\x1fmail" {
 		t.Fatalf("accountMappingScope() = %q, want acme\\x1fmail", got)
+	}
+}
+
+// TestBoundTenantFollowsEngineBinding covers the request boundary of boundTenant; Scope.BoundTenant owns the binding
+// rules and is tested in the tenancy package.
+func TestBoundTenantFollowsEngineBinding(t *testing.T) {
+	tests := []struct {
+		name  string
+		scope *tenancy.Scope
+		want  string
+	}{
+		{name: "no scope"},
+		{name: "unbound engine", scope: &tenancy.Scope{Tenant: config.DefaultTenantName, DefaultTenant: "acme"}},
+		{name: "pinned listener", scope: &tenancy.Scope{Tenant: "acme", Pinned: true}, want: "acme"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/login", nil)
+			if test.scope != nil {
+				request = request.WithContext(tenancy.WithScope(request.Context(), *test.scope))
+			}
+
+			if got := boundTenant(request); got != test.want {
+				t.Fatalf("boundTenant() = %q, want %q", got, test.want)
+			}
+		})
 	}
 }
