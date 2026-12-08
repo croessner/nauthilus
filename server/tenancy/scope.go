@@ -36,6 +36,9 @@ type Scope struct {
 	HostBound bool
 	// Pinned reports that the listener configuration fixed the tenant; a tenant named by the caller is ignored.
 	Pinned bool
+	// Misdirected marks the engine that serves hosts no tenant claims under strict hosts. It carries only the
+	// host-independent route groups and answers every other route with 421 Misdirected Request.
+	Misdirected bool
 }
 
 // BoundTenant returns the tenant that owns every request of the engine before any adapter runs: the tenant of a

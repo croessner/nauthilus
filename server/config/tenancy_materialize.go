@@ -43,9 +43,10 @@ func (f *FileSettings) materializeTenants() error {
 	}
 
 	set := &TenantSet{
-		byName:      make(map[string]*Tenant, len(f.Tenants)),
-		byHost:      make(map[string]*Tenant),
-		strictHosts: f.Tenancy != nil && f.Tenancy.StrictHosts,
+		byName:       make(map[string]*Tenant, len(f.Tenants)),
+		byHost:       make(map[string]*Tenant),
+		defaultHosts: defaultTenantHosts(f.GetIDP()),
+		strictHosts:  f.Tenancy != nil && f.Tenancy.StrictHosts,
 	}
 
 	for name := range f.Tenants {

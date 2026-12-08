@@ -25,9 +25,12 @@ runtime:
         internal:
           address: "127.0.0.1:9080"
           roles: [metrics, health, pprof]
-          default_tenant: acme
-        mail-acme:
+        mail:
           address: "10.0.0.5:9080"
+          roles: [auth]
+          default_tenant: acme        # callers may still name another tenant
+        mail-acme:
+          address: "10.0.0.5:9081"
           roles: [auth]
           tenant: acme                # pinned: callers cannot choose another tenant
 ```
@@ -37,7 +40,7 @@ runtime:
 | `idp` | OIDC, SAML, login, consent, MFA, the frontend assets and `security.txt`. Requires the frontend to be enabled. |
 | `auth` | `/api/v1/*` backchannel, custom hooks, custom aliases and `security.txt`. |
 | `metrics` | `/metrics`. |
-| `health` | `/ping` and `/healthz`. |
+| `health` | `/ping`, `/livez` and `/healthz`. |
 | `pprof` | `/debug/pprof`. At most one listener may carry it. |
 
 Rules:
@@ -67,7 +70,7 @@ frontend links) bound to a set of domains, plus an optional subset of the global
 
 ```yaml
 tenancy:
-  strict_hosts: true
+  strict_hosts: true   # optional, see Host dispatch
 
 tenants:
   acme:
@@ -95,16 +98,23 @@ tenants:
   are unique across all tenants.
 - The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one. A tenant
   `webauthn` block overrides only the fields it sets; the authenticator settings come from the global block and the
-  origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. A tenant without issuer and
-  without `rp_id` has no WebAuthn, and its ceremonies fail closed.
+  origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. The issuer yields a relying party
+  only while OIDC is enabled for the tenant; a tenant without `rp_id` and without an enabled issuer has no WebAuthn,
+  and its ceremonies fail closed.
 - Every entry of a tenant backend order must exist in the global order.
 - Changing tenants requires a restart.
 
 ### Host dispatch
 
 IdP listeners select the tenant by the `Host` header only. `X-Forwarded-Host` is never trusted for this, so a
-reverse proxy must preserve `Host`. A host owned by no tenant goes to the default tenant, or gets
-`421 Misdirected Request` with `tenancy.strict_hosts: true`.
+reverse proxy must preserve `Host`. A host that no named tenant lists goes to the default tenant.
+
+`tenancy.strict_hosts: true` narrows that fallback to the hosts of the default tenant: the host of the enabled global
+OIDC issuer and the hosts of the global WebAuthn `rp_origins` and `related_origins`. Any other host keeps the
+host-independent route groups of the listener (`auth`, `health`, `metrics`, `pprof`), served for the default tenant
+as on a listener without the `idp` role, so probes and authentication callers may use any `Host`. Every other route
+of such a host, the IdP routes included, gets `421 Misdirected Request`. Pinned listeners have no Host dispatch, so
+the setting does not apply to them.
 
 ### Identity state
 

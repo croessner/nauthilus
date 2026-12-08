@@ -40,7 +40,7 @@ func tenantEngine(scope Scope) http.Handler {
 
 func TestHostDispatcherSelectsTenantEngineByHost(t *testing.T) {
 	tenants := config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}})
-	dispatcher := NewHostDispatcher(tenants, tenantEngine(Scope{}), map[string]http.Handler{
+	dispatcher := NewHostDispatcher(tenants, tenantEngine(Scope{}), nil, map[string]http.Handler{
 		"acme": tenantEngine(Scope{Tenant: "acme", HostBound: true}),
 	})
 
@@ -69,7 +69,7 @@ func TestHostDispatcherSelectsTenantEngineByHost(t *testing.T) {
 
 func TestHostDispatcherStrictHostsRejectsUnownedHosts(t *testing.T) {
 	tenants := config.NewTestTenantSet(true, map[string][]string{"acme": {"login.acme.test"}})
-	dispatcher := NewHostDispatcher(tenants, tenantEngine(Scope{}), map[string]http.Handler{
+	dispatcher := NewHostDispatcher(tenants, tenantEngine(Scope{}), nil, map[string]http.Handler{
 		"acme": tenantEngine(Scope{Tenant: "acme", HostBound: true}),
 	})
 
@@ -82,5 +82,35 @@ func TestHostDispatcherStrictHostsRejectsUnownedHosts(t *testing.T) {
 
 	if recorder.Code != http.StatusMisdirectedRequest {
 		t.Fatalf("status = %d, want 421 for an unowned host even with a forged X-Forwarded-Host", recorder.Code)
+	}
+}
+
+// TestHostDispatcherStrictHostsKeepDefaultHostsAndMisdirectedRoutes serves the default tenant's own hosts under
+// strict hosts and hands every other unowned host to the misdirected handler.
+func TestHostDispatcherStrictHostsKeepDefaultHostsAndMisdirectedRoutes(t *testing.T) {
+	tenants := config.NewTestTenantSet(true, map[string][]string{"acme": {"login.acme.test"}}).
+		WithTestDefaultHosts("login.default.test")
+	dispatcher := NewHostDispatcher(tenants, tenantEngine(Scope{}), tenantEngine(Scope{Misdirected: true}),
+		map[string]http.Handler{"acme": tenantEngine(Scope{Tenant: "acme", HostBound: true})})
+
+	tests := []struct {
+		host string
+		want string
+	}{
+		{host: "login.acme.test", want: "acme"},
+		{host: "LOGIN.default.test:443", want: config.DefaultTenantName},
+		{host: "other.test", want: config.DefaultTenantName},
+	}
+
+	for _, test := range tests {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodGet, "/whoami", nil)
+		request.Host = test.host
+
+		dispatcher.ServeHTTP(recorder, request)
+
+		if recorder.Code != http.StatusOK || recorder.Body.String() != test.want {
+			t.Fatalf("host %s: got %d %q, want 200 %q", test.host, recorder.Code, recorder.Body.String(), test.want)
+		}
 	}
 }

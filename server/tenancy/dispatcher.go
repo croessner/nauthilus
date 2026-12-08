@@ -24,18 +24,20 @@ import (
 // HostDispatcher routes requests of an IdP listener to the engine of the tenant that owns the Host header. Only the
 // Host header is used: X-Forwarded-Host is never trusted for tenant selection, so reverse proxies must preserve Host.
 type HostDispatcher struct {
-	tenants  *config.TenantSet
-	fallback http.Handler
-	engines  map[string]http.Handler
+	tenants     *config.TenantSet
+	fallback    http.Handler
+	misdirected http.Handler
+	engines     map[string]http.Handler
 }
 
-// NewHostDispatcher returns a dispatcher over the per-tenant engines. fallback serves hosts that no tenant owns
-// unless the tenant set requires strict hosts.
-func NewHostDispatcher(tenants *config.TenantSet, fallback http.Handler, engines map[string]http.Handler) *HostDispatcher {
-	return &HostDispatcher{tenants: tenants, fallback: fallback, engines: engines}
+// NewHostDispatcher returns a dispatcher over the per-tenant engines. fallback serves the default tenant on hosts that
+// no named tenant owns. With strict hosts, misdirected serves the hosts that neither a named tenant nor the default
+// tenant claims; it carries no IdP routes, and a nil misdirected answers every such request with 421.
+func NewHostDispatcher(tenants *config.TenantSet, fallback http.Handler, misdirected http.Handler, engines map[string]http.Handler) *HostDispatcher {
+	return &HostDispatcher{tenants: tenants, fallback: fallback, misdirected: misdirected, engines: engines}
 }
 
-// ServeHTTP selects the tenant engine by Host or rejects the request with 421 Misdirected Request.
+// ServeHTTP selects the engine by Host or rejects the request with 421 Misdirected Request.
 func (d *HostDispatcher) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	if handler := d.handlerFor(request.Host); handler != nil {
 		handler.ServeHTTP(writer, request)
@@ -46,15 +48,16 @@ func (d *HostDispatcher) ServeHTTP(writer http.ResponseWriter, request *http.Req
 	http.Error(writer, http.StatusText(http.StatusMisdirectedRequest), http.StatusMisdirectedRequest)
 }
 
-// handlerFor returns the engine for host, the fallback for unowned hosts, or nil when the request is misdirected.
+// handlerFor returns the engine of the tenant that owns host, the default-tenant fallback for hosts it serves, or the
+// misdirected handler, which is nil when the listener serves nothing host-independent.
 func (d *HostDispatcher) handlerFor(host string) http.Handler {
 	if tenant, ok := d.tenants.ForHost(host); ok {
 		return d.engines[tenant.Name()]
 	}
 
-	if d.tenants.StrictHosts() {
-		return nil
+	if d.tenants.ServesDefaultTenant(host) {
+		return d.fallback
 	}
 
-	return d.fallback
+	return d.misdirected
 }

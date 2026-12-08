@@ -16,6 +16,7 @@
 package config
 
 import (
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -186,10 +187,12 @@ func underlyingFileSettings(configured File) *FileSettings {
 
 // TenantSet indexes the named tenants by name and by host.
 type TenantSet struct {
-	byName      map[string]*Tenant `mapstructure:"-"`
-	byHost      map[string]*Tenant `mapstructure:"-"`
-	names       []string           `mapstructure:"-"`
-	strictHosts bool               `mapstructure:"-"`
+	byName map[string]*Tenant `mapstructure:"-"`
+	byHost map[string]*Tenant `mapstructure:"-"`
+	// defaultHosts are the hosts the default tenant serves its IdP on; strict hosts keep serving them.
+	defaultHosts map[string]struct{} `mapstructure:"-"`
+	names        []string            `mapstructure:"-"`
+	strictHosts  bool                `mapstructure:"-"`
 }
 
 // emptyTenantSet is returned for configurations without named tenants.
@@ -235,9 +238,60 @@ func (s *TenantSet) ForHost(host string) (*Tenant, bool) {
 	return tenant, ok
 }
 
-// StrictHosts reports whether hosts owned by no tenant are rejected on IdP listeners.
+// StrictHosts reports whether IdP routes of hosts that no tenant claims are rejected on IdP listeners.
 func (s *TenantSet) StrictHosts() bool {
 	return s != nil && s.strictHosts
+}
+
+// ServesDefaultTenant reports whether an IdP listener serves a host that no named tenant owns as the default tenant.
+// Without strict hosts every such host is served; with strict hosts only the hosts of the default tenant are: the
+// host of the enabled global OIDC issuer and the hosts of the global WebAuthn origins and related origins.
+func (s *TenantSet) ServesDefaultTenant(host string) bool {
+	if !s.StrictHosts() {
+		return true
+	}
+
+	_, ok := s.defaultHosts[NormalizeTenantHost(host)]
+
+	return ok
+}
+
+// defaultTenantHosts returns the hosts the default tenant serves its IdP on: the host of the enabled global OIDC
+// issuer and the hosts of the global WebAuthn origins and related origins.
+func defaultTenantHosts(global *IDPSection) map[string]struct{} {
+	hosts := make(map[string]struct{})
+	urls := append([]string{enabledIssuer(global)}, global.WebAuthn.RPOrigins...)
+
+	for _, raw := range append(urls, global.WebAuthn.RelatedOrigins...) {
+		if host := urlHost(raw); host != "" {
+			hosts[host] = struct{}{}
+		}
+	}
+
+	return hosts
+}
+
+// enabledIssuer returns the OIDC issuer of an identity section, or an empty string while OIDC is disabled.
+func enabledIssuer(identity *IDPSection) string {
+	if !identity.OIDC.Enabled {
+		return ""
+	}
+
+	return identity.OIDC.Issuer
+}
+
+// urlHost returns the normalized host of an absolute URL or origin, or an empty string when it has none.
+func urlHost(raw string) string {
+	if raw == "" {
+		return ""
+	}
+
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+
+	return NormalizeTenantHost(parsed.Host)
 }
 
 // NormalizeTenantHost lower-cases a host, strips a port and a trailing dot.
@@ -384,6 +438,17 @@ func NewTestTenantSet(strictHosts bool, domains map[string][]string) *TenantSet 
 	slices.Sort(set.names)
 
 	return set
+}
+
+// WithTestDefaultHosts declares the hosts the default tenant of a set built by NewTestTenantSet serves its IdP on.
+func (s *TenantSet) WithTestDefaultHosts(hosts ...string) *TenantSet {
+	s.defaultHosts = make(map[string]struct{}, len(hosts))
+
+	for _, host := range hosts {
+		s.defaultHosts[NormalizeTenantHost(host)] = struct{}{}
+	}
+
+	return s
 }
 
 // WithTestFrontend gives the named tenant of a set built by NewTestTenantSet its own frontend settings, so tests

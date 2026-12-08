@@ -386,3 +386,41 @@ func TestGlobalRelatedOriginsStayOffTenantDomains(t *testing.T) {
 		t.Fatalf("HandleFile() error = %v, want the related origin to be refused", err)
 	}
 }
+
+// TestStrictHostsKeepTheDefaultTenantHosts keeps the hosts of the default tenant, the global issuer host and the
+// global WebAuthn origins, served under strict hosts; only hosts that neither a named tenant nor the default tenant
+// claims are misdirected.
+func TestStrictHostsKeepTheDefaultTenantHosts(t *testing.T) {
+	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
+		"  mfa:\n    webauthn:\n      rp_id: default.test\n      rp_origins: [https://portal.default.test]\n"+
+			"      related_origins: [https://login.default-group.test]\n  oidc:\n    enabled: true\n", 1) +
+		"tenancy:\n  strict_hosts: true\n" + acmeTenantConfig
+
+	tenants := TenantsOf(loadFileSettingsFromContent(t, content))
+
+	tests := []struct {
+		host string
+		want bool
+	}{
+		{host: "LOGIN.default.test:443", want: true},
+		{host: "portal.default.test", want: true},
+		{host: "login.default-group.test", want: true},
+		{host: "unowned.test", want: false},
+		{host: "", want: false},
+	}
+
+	for _, test := range tests {
+		if got := tenants.ServesDefaultTenant(test.host); got != test.want {
+			t.Fatalf("ServesDefaultTenant(%q) = %v, want %v", test.host, got, test.want)
+		}
+	}
+}
+
+// TestLenientHostsServeEveryUnownedHostAsDefault keeps the fallback to the default tenant without strict hosts.
+func TestLenientHostsServeEveryUnownedHostAsDefault(t *testing.T) {
+	tenants := TenantsOf(loadFileSettingsFromContent(t, tenancyBaseConfig(t)+acmeTenantConfig))
+
+	if !tenants.ServesDefaultTenant("unowned.test") {
+		t.Fatal("ServesDefaultTenant(unowned.test) = false, want true without strict hosts")
+	}
+}

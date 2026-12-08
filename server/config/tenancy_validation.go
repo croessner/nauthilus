@@ -210,12 +210,10 @@ func (f *FileSettings) validateTenantUniqueness(set *TenantSet) error {
 func (f *FileSettings) validateTenantHostClaims(set *TenantSet) error {
 	global := f.GetIDP()
 
-	if global.OIDC.Enabled && global.OIDC.Issuer != "" {
-		if parsed, err := url.Parse(global.OIDC.Issuer); err == nil {
-			if owner, ok := set.byHost[NormalizeTenantHost(parsed.Host)]; ok {
-				return NewValidationProblem(tenantsPath+"."+owner.Name()+".domains",
-					fmt.Sprintf("%q is the host of the global OIDC issuer", parsed.Hostname()))
-			}
+	if issuerHost := urlHost(enabledIssuer(global)); issuerHost != "" {
+		if owner, ok := set.byHost[issuerHost]; ok {
+			return NewValidationProblem(tenantsPath+"."+owner.Name()+".domains",
+				fmt.Sprintf("%q is the host of the global OIDC issuer", issuerHost))
 		}
 	}
 
@@ -246,12 +244,7 @@ func (s *TenantSet) validateWebAuthnOriginOwners(path string, tenant string, web
 // validateOriginOwner rejects an origin of tenant whose host is a domain of another tenant.
 func (s *TenantSet) validateOriginOwner(path string, tenant string, origins []string) error {
 	for index, origin := range origins {
-		parsed, err := url.Parse(origin)
-		if err != nil {
-			continue
-		}
-
-		if owner, ok := s.byHost[NormalizeTenantHost(parsed.Host)]; ok && owner.Name() != tenant {
+		if owner, ok := s.byHost[urlHost(origin)]; ok && owner.Name() != tenant {
 			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index),
 				fmt.Sprintf("%q belongs to tenant %q", origin, owner.Name()))
 		}

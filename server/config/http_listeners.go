@@ -147,6 +147,24 @@ func (l *HTTPListener) Roles() []string {
 	return roles
 }
 
+// WithoutRole returns a copy of the listener that does not serve role.
+func (l *HTTPListener) WithoutRole(role string) *HTTPListener {
+	if l == nil {
+		return nil
+	}
+
+	restricted := *l
+	restricted.roles = make(map[string]struct{}, len(l.roles))
+
+	for name := range l.roles {
+		if name != role {
+			restricted.roles[name] = struct{}{}
+		}
+	}
+
+	return &restricted
+}
+
 // newHTTPListener builds an effective listener from its configured section.
 func newHTTPListener(name string, section *RuntimeHTTPListenerSection) *HTTPListener {
 	tls := section.TLS

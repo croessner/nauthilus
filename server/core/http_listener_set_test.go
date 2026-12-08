@@ -225,7 +225,7 @@ func TestPinnedIDPListenerServesOnlyItsTenant(t *testing.T) {
 		{listener: "pinned", host: "login.other.test", code: http.StatusOK, want: "acme"},
 		{listener: "pinned", host: "unowned.test", code: http.StatusOK, want: "acme"},
 		{listener: "dispatched", host: "login.other.test", code: http.StatusOK, want: "other"},
-		{listener: "dispatched", host: "unowned.test", code: http.StatusMisdirectedRequest},
+		{listener: "dispatched", host: "unowned.test", code: http.StatusOK, want: config.DefaultTenantName},
 	}
 
 	for _, test := range tests {
@@ -256,5 +256,55 @@ func TestPinnedListenerScopeBindsItsTenant(t *testing.T) {
 
 	if _, body := tenantOfHost(bound["pinned"], "login.other.test", "/scope"); body != "pinned/acme/true" {
 		t.Fatalf("scope = %q, want pinned/acme/true", body)
+	}
+}
+
+// TestStrictHostsRefuseOnlyIdPRoutesOfUnownedHosts serves the default tenant's own hosts and the host-independent
+// route groups of an IdP listener under strict hosts, and answers 421 only for what an unowned host would reach
+// beyond them. The IdP routes need a sealed frontend, so the unmatched path stands in for them; the engine of
+// unclaimed hosts is built without the idp role and never registers them.
+func TestStrictHostsRefuseOnlyIdPRoutesOfUnownedHosts(t *testing.T) {
+	cfg := (&config.FileSettings{Server: &config.ServerSection{HTTPListeners: map[string]*config.RuntimeHTTPListenerSection{
+		"public": {Address: "127.0.0.1:0", Roles: []string{config.HTTPListenerRoleIDP, config.HTTPListenerRoleAuth, config.HTTPListenerRoleHealth}},
+	}}}).WithTestTenantSet(config.NewTestTenantSet(true, map[string][]string{
+		"acme": {"login.acme.test"},
+	}).WithTestDefaultHosts("login.default.test"))
+
+	idpTenants := make(map[string]int)
+	bound := startTestListenersWithConfig(t, cfg, RouteSetups{
+		Health:      pathRoute("/healthz"),
+		Backchannel: pathRoute("/api/v1/auth/json"),
+		IDPForTenant: func(tenant string) func(*gin.Engine) {
+			idpTenants[tenant]++
+
+			return nil
+		},
+	})
+
+	tests := []struct {
+		host string
+		path string
+		want string
+		code int
+	}{
+		{host: "login.acme.test", path: "/healthz", code: http.StatusOK, want: "acme"},
+		{host: "login.acme.test", path: "/login", code: http.StatusNotFound},
+		{host: "login.default.test", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{host: "login.default.test", path: "/login", code: http.StatusNotFound},
+		{host: "10.0.0.5:9443", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{host: "unowned.test", path: "/api/v1/auth/json", code: http.StatusOK, want: config.DefaultTenantName},
+		{host: "unowned.test", path: "/login", code: http.StatusMisdirectedRequest},
+	}
+
+	for _, test := range tests {
+		code, body := tenantOfHost(bound["public"], test.host, test.path)
+		if code != test.code || (test.want != "" && body != test.want) {
+			t.Fatalf("Host %s %s = %d %q, want %d %q", test.host, test.path, code, body, test.code, test.want)
+		}
+	}
+
+	if want := map[string]int{"acme": 1, config.DefaultTenantName: 1}; len(idpTenants) != len(want) ||
+		idpTenants["acme"] != 1 || idpTenants[config.DefaultTenantName] != 1 {
+		t.Fatalf("IdP setups per tenant = %v, want %v: the engine of unclaimed hosts must not request IdP routes", idpTenants, want)
 	}
 }

@@ -44,6 +44,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/monitoring"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	approuter "github.com/croessner/nauthilus/v4/server/router"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 
 	"github.com/gin-contrib/pprof"
 	"github.com/gin-gonic/gin"
@@ -286,6 +287,13 @@ func (c DefaultRouterComposer) RegisterRoutes(r *gin.Engine,
 	r.NoRoute(func(ctx *gin.Context) {
 		// Custom hook aliases belong to the auth role; engines without it never dispatch them.
 		if serveAuth && custom.DispatchAlias(ctx) {
+			return
+		}
+
+		// Strict hosts: what an unclaimed host reaches beyond the host-independent route groups is misdirected.
+		if scope, _ := tenancy.ScopeFrom(ctx); scope.Misdirected {
+			ctx.String(http.StatusMisdirectedRequest, http.StatusText(http.StatusMisdirectedRequest))
+
 			return
 		}
 

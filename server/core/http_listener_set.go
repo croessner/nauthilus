@@ -40,9 +40,9 @@ type RouteSetups struct {
 	IDPForTenant func(tenant string) func(*gin.Engine)
 }
 
-// idpFor returns the IdP setup of tenant, or nil.
-func (r RouteSetups) idpFor(tenant string) func(*gin.Engine) {
-	if r.IDPForTenant == nil {
+// idpFor returns the IdP setup of tenant for a listener with the idp role, or nil.
+func (r RouteSetups) idpFor(listener *config.HTTPListener, tenant string) func(*gin.Engine) {
+	if r.IDPForTenant == nil || !listener.HasRole(config.HTTPListenerRoleIDP) {
 		return nil
 	}
 
@@ -143,7 +143,8 @@ func (a *DefaultHTTPApp) bindListener(listener *config.HTTPListener, routes Rout
 
 // listenerHandler returns the request handler of one listener. A pinned listener gets one engine of its tenant,
 // whatever the Host. IdP listeners of a deployment with named tenants get a Host dispatcher over one engine per
-// tenant; every other listener gets a single engine.
+// tenant, plus an engine without IdP routes for unclaimed hosts under strict hosts; every other listener gets a
+// single engine.
 func (a *DefaultHTTPApp) listenerHandler(listener *config.HTTPListener, routes RouteSetups) http.Handler {
 	if pinned := listener.PinnedTenant(); pinned != "" {
 		return a.buildEngine(listener, tenancy.Scope{Tenant: pinned, Pinned: true}, routes)
@@ -161,7 +162,19 @@ func (a *DefaultHTTPApp) listenerHandler(listener *config.HTTPListener, routes R
 		engines[name] = a.buildEngine(listener, tenancy.Scope{Tenant: name, HostBound: true}, routes)
 	}
 
-	return tenancy.NewHostDispatcher(tenants, fallback, engines)
+	return tenancy.NewHostDispatcher(tenants, fallback, a.misdirectedEngine(listener, tenants, routes), engines)
+}
+
+// misdirectedEngine returns the engine for hosts that no tenant claims under strict hosts: the default-tenant engine
+// of the listener without its IdP routes, so health, metrics and authentication routes stay reachable under any Host.
+// It returns nil without strict hosts or when the listener serves nothing besides the IdP.
+func (a *DefaultHTTPApp) misdirectedEngine(listener *config.HTTPListener, tenants *config.TenantSet, routes RouteSetups) http.Handler {
+	restricted := listener.WithoutRole(config.HTTPListenerRoleIDP)
+	if !tenants.StrictHosts() || len(restricted.Roles()) == 0 {
+		return nil
+	}
+
+	return a.buildEngine(restricted, tenancy.Scope{Tenant: config.DefaultTenantName, Misdirected: true}, routes)
 }
 
 // buildEngine composes one gin engine for a listener with the route groups of the listener roles. binding carries
@@ -177,7 +190,7 @@ func (a *DefaultHTTPApp) buildEngine(listener *config.HTTPListener, binding tena
 
 	composer.ApplyEarlyMiddlewares(router)
 	composer.ApplyCoreMiddlewares(router)
-	composer.RegisterRoutes(router, routes.Health, routes.Metrics, routes.idpFor(binding.TenantName()), routes.Backchannel)
+	composer.RegisterRoutes(router, routes.Health, routes.Metrics, routes.idpFor(listener, binding.TenantName()), routes.Backchannel)
 
 	return router
 }
