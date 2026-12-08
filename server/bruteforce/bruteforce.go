@@ -1586,13 +1586,17 @@ func (bm *bucketManagerImpl) candidateWindows(cands []bkcand, rules []config.Bru
 }
 
 // bfBurstKey builds a short, privacy-safe Redis key for burst gating by hashing
-// salient request properties to collapse parallel identical attempts.
+// salient request properties to collapse parallel identical attempts. The user segment is tenant-qualified like
+// all other account state, so equal usernames of two tenants never share a burst gate or its L1 decision; the
+// default tenant keeps its historic key.
 func (bm *bucketManagerImpl) bfBurstKey() string {
-	// Build a strict semantic key: protocol|userOrAccount|scopedIP|oidcCID
+	// Build a strict semantic key: protocol|tenantScopedUserOrAccount|scopedIP|oidcCID
 	user := bm.username
 	if user == "" && bm.accountName != "" {
 		user = bm.accountName
 	}
+
+	user = bm.tenantAccount(user)
 
 	// Scope IP if scoper configured (e.g., to /64 for IPv6)
 	scoped := bm.clientIP
@@ -1631,7 +1635,7 @@ func (bm *bucketManagerImpl) burstLeaderGate(ctx context.Context) bool {
 
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, bm.cfg())
 
-	// Dedupliziere identische parallele Script-Aufrufe pro Burst-Key
+	// Deduplicate identical parallel script calls per burst key.
 	resAny, err, _ := sgBurst.Do("burst:"+key, func() (any, error) {
 		defer cancel()
 
@@ -3369,7 +3373,7 @@ type BucketManagerDeps struct {
 	Logger     *slog.Logger
 	Redis      rediscli.Client
 	Tolerate   tolerate.Tolerate
-	// Tenant qualifies the account-mapping identity of RWP windows for named tenants.
+	// Tenant qualifies account-scoped state of named tenants: RWP windows, password history and the burst key.
 	Tenant string
 }
 

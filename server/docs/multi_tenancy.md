@@ -212,7 +212,8 @@ protect the client network, whatever tenant the request named.
 
 Account state is tenant-qualified like the positive cache, so equal account names of different tenants never share
 it: the account-scoped password history (`pw_hist:{<tenant>\x1f<account>:<ip>}:...`), the address set of an account
-(`pw_hist_ips:<tenant>\x1f<account>`), the repeating-wrong-password window of a request without a username, and the
+(`pw_hist_ips:<tenant>\x1f<account>`), the repeating-wrong-password window of a request without a username, the
+burst gate and its cached L1 burst decision (`bf:burst:<sha1_hex>` over `<tenant>\x1f<username or account>`), and the
 pass-through login budget of account affinity. Windows, known networks and known facts of a named login follow its
 account-mapping field, which is tenant-qualified already. The default tenant keeps its keys.
 

@@ -40,6 +40,8 @@ type tenantAccountKeys struct {
 	historyIPs      string
 	rwpFallback     string
 	loginBudget     string
+	burst           string
+	burstNamed      string
 }
 
 // newTenantKeysManager builds a bucket manager of tenant for the shared test account, backed by redisClient.
@@ -77,6 +79,8 @@ func collectTenantAccountKeys(t *testing.T, cfg config.File, tenant string) tena
 	}
 
 	keys.rwpFallback, _ = anonymous.buildRWPKeyAndHash()
+	keys.burst = anonymous.bfBurstKey()
+	keys.burstNamed = newTenantKeysManager(t, cfg, redisClient, tenant, "carol").bfBurstKey()
 
 	for _, key := range storage.Keys() {
 		if isMember, _ := storage.SIsMember(key, tenantKeysClientIP); isMember {
@@ -89,7 +93,7 @@ func collectTenantAccountKeys(t *testing.T, cfg config.File, tenant string) tena
 
 // TestAccountScopedBruteForceKeysAreTenantQualified is the reproducer for equal account names in two tenants: the
 // default tenant keeps its historic keys, and a named tenant must never share password history, the address set,
-// the RWP window, or the pass-through login budget with it.
+// the RWP window, the pass-through login budget, or the burst gate with it.
 func TestAccountScopedBruteForceKeysAreTenantQualified(t *testing.T) {
 	cfg := passwordHistoryCommandConfig(0)
 	cfg.(*config.FileSettings).Server.Redis.NegCacheTTL = time.Hour
@@ -102,6 +106,8 @@ func TestAccountScopedBruteForceKeysAreTenantQualified(t *testing.T) {
 		historyIPs:      "nt_pw_hist_ips:bob",
 		rwpFallback:     "nt_bf:rwp:allow:192.0.2.44:bob",
 		loginBudget:     "nt_bf:aff:fail:{bob}",
+		burst:           "nt_bf:burst:68ca93a0a2b77ed5455ba89051f07b6a5e827bb7",
+		burstNamed:      "nt_bf:burst:1c8bb310f7ee723ce2b68e277fc9198a62598b26",
 	}
 
 	if defaultKeys != want {
@@ -112,6 +118,8 @@ func TestAccountScopedBruteForceKeysAreTenantQualified(t *testing.T) {
 	assertDistinctTenantKey(t, "history addresses", defaultKeys.historyIPs, tenantKeys.historyIPs)
 	assertDistinctTenantKey(t, "RWP account fallback", defaultKeys.rwpFallback, tenantKeys.rwpFallback)
 	assertDistinctTenantKey(t, "login budget", defaultKeys.loginBudget, tenantKeys.loginBudget)
+	assertDistinctTenantKey(t, "burst gate", defaultKeys.burst, tenantKeys.burst)
+	assertDistinctTenantKey(t, "burst gate of a username", defaultKeys.burstNamed, tenantKeys.burstNamed)
 }
 
 // assertDistinctTenantKey fails when the named tenant wrote no key or reused the default tenant's key.

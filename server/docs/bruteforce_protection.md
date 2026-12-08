@@ -143,7 +143,8 @@ The `BucketManager` is the central engine of the system. It handles the evaluati
 The L1 engine uses two types of keys for internal caching:
 
 * **Burst Key:** A hash of `(IP, Protocol, Account, OIDC_CID)`. Used to absorb immediate bursts for the exact same
-  request.
+  request. The account is tenant-qualified (`<tenant>\x1f<account>`), so equal account names of different tenants
+  never share a burst gate or its cached decision; the default tenant keeps the plain account and its historic key.
 * **Network Key:** The CIDR string (e.g., `192.168.1.0/24`). Used to store broader network-wide block decisions received
   via Pub/Sub.
 
