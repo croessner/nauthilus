@@ -360,3 +360,20 @@ func TestPinnedListenerRestrictsAdminRequestsToItsTenant(t *testing.T) {
 		})
 	}
 }
+
+// TestPinnedUserFlushReportsTheEffectiveTenant checks that the flush result names the tenant the flush was restricted
+// to, which is the pinned tenant even when the body names none.
+func TestPinnedUserFlushReportsTheEffectiveTenant(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/cache/flush", strings.NewReader(`{"user":"bob"}`))
+	ctx.Request.Header.Set("Content-Type", "application/json")
+	ctx.Request = ctx.Request.WithContext(tenancy.WithScope(ctx.Request.Context(), tenancy.Scope{Tenant: adminTenantName, Pinned: true}))
+
+	fixture.deps.HandleUserFlush(ctx)
+
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"tenant":"acme"`) {
+		t.Fatalf("status = %d body = %s, want 200 naming tenant acme", recorder.Code, recorder.Body.String())
+	}
+}

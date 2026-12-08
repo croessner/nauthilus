@@ -1828,7 +1828,7 @@ type BruteForceFilterRequest struct {
 	Accounts          *[]string                                 `json:"accounts,omitempty"`
 	IpAddresses       *[]string                                 `json:"ip_addresses,omitempty"`
 
-	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the password-history addresses of the listed accounts to that tenant; accounts without history in it keep an empty list. Ban entries stay global. An unknown tenant is rejected with 400. Omitted, every tenant is shown.
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the password-history addresses of the listed accounts to that tenant; accounts without history in it keep an empty list. Ban entries stay global. An unknown tenant is rejected with 400. Omitted, every tenant is shown. A pinned listener ignores the field and shows only its own tenant.
 	Tenant *string `json:"tenant,omitempty"`
 }
 
@@ -1874,14 +1874,14 @@ type CacheFlushPayload struct {
 	RemovedKeys *[]string `json:"removed_keys,omitempty"`
 	Status      *string   `json:"status,omitempty"`
 
-	// Tenant Tenant the flush was restricted to; absent when it covered every tenant.
+	// Tenant Tenant the flush was restricted to, the pinned tenant on a pinned listener; absent when it covered every tenant.
 	Tenant *string `json:"tenant,omitempty"`
 	User   *string `json:"user,omitempty"`
 }
 
 // CacheFlushRequest defines model for CacheFlushRequest.
 type CacheFlushRequest struct {
-	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the flush to that tenant's account mappings, positive-cache entries, account brute-force state and OIDC tokens. Network buckets and bans of the history addresses stay global and are flushed as before. An unknown tenant is rejected with 400. Omitted, every tenant is flushed.
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the flush to that tenant's account mappings, positive-cache entries, account brute-force state and OIDC tokens. Network buckets and bans of the history addresses stay global and are flushed as before. An unknown tenant is rejected with 400. Omitted, every tenant is flushed. A pinned listener ignores the field and flushes only its own tenant.
 	Tenant *string `json:"tenant,omitempty"`
 	User   string  `json:"user"`
 }
@@ -3292,19 +3292,19 @@ type ListFilteredBruteForceEntriesParams struct {
 
 // DeleteOIDCSessionsParams defines parameters for DeleteOIDCSessions.
 type DeleteOIDCSessionsParams struct {
-	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *SessionTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 }
 
 // ListOIDCSessionsParams defines parameters for ListOIDCSessions.
 type ListOIDCSessionsParams struct {
-	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *SessionTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 }
 
 // DeleteOIDCSessionParams defines parameters for DeleteOIDCSession.
 type DeleteOIDCSessionParams struct {
-	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant.
+	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *SessionTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 }
 

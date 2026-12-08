@@ -1302,6 +1302,9 @@ func (deps restAdminDeps) HandleUserFlush(ctx *gin.Context) {
 		return
 	}
 
+	// Report the restriction that applies, which a pinned listener may have replaced.
+	userCmd.Tenant = deps.tenants.Tenant()
+
 	removedKeys, noUserAccoundFound := processFlushCache(ctx, deps, userCmd, guid)
 	if len(ctx.Errors) > 0 {
 		ctx.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"error": userFlushFailureMessage(ctx.Errors.Last().Err)})
