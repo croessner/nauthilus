@@ -249,7 +249,7 @@ func backendPayloadFromOutcome(ctx context.Context, input AuthorityIdentityInput
 
 	return BackendRefPayload{
 		Type:              outcome.Backend.String(),
-		Name:              nonEmpty(outcome.BackendName, definitions.DefaultBackendName),
+		Name:              definitions.EffectiveBackendName(outcome.BackendName),
 		Protocol:          input.Context.GetProtocol(),
 		Authority:         outcome.RemoteBackendRef.Authority,
 		Username:          input.Username,

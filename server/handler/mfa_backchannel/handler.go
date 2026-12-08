@@ -139,10 +139,7 @@ func (h *Handler) buildAuthState(
 
 // newMFABackendSelection normalizes the explicit mutation target before identity admission.
 func newMFABackendSelection(backendType string, backendName string) (mfaBackendSelection, error) {
-	name := strings.TrimSpace(backendName)
-	if name == "" {
-		name = definitions.DefaultBackendName
-	}
+	name := definitions.EffectiveBackendName(strings.TrimSpace(backendName))
 
 	typeName := strings.ToLower(strings.TrimSpace(backendType))
 	if typeName == "" {

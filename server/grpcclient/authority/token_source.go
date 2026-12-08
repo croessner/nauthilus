@@ -3,7 +3,6 @@ package authority
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -69,10 +68,6 @@ end
 
 return raw
 `)
-
-// releaseRefreshLockScript deletes the refresh lock only while it still carries the caller's lock token, so a
-// refresh that outlived the lock TTL never releases the lock another replica acquired afterwards.
-var releaseRefreshLockScript = redis.NewScript(rediscli.LuaScripts[rediscli.ScriptUnlockIfTokenMatches])
 
 // tokenCacheDigestNamespace separates the cache digest of caller bearer tokens from other keyed digests.
 const tokenCacheDigestNamespace = "authority-caller-token-cache-v1"
@@ -484,23 +479,24 @@ func (s *bearerTokenSource) acquireRefreshLock(ctx context.Context) (string, boo
 		return "", true, nil
 	}
 
-	lockToken := rand.Text()
+	lock := rediscli.NewTokenLock(s.redis, s.lockKey(), s.cfg.GetTokenCache().GetRefreshLockTTL())
 
-	locked, err := s.redis.GetWriteHandle().SetNX(ctx, s.lockKey(), lockToken, s.cfg.GetTokenCache().GetRefreshLockTTL()).Result()
+	locked, err := lock.TryAcquire(ctx)
 	if err != nil {
 		return "", false, fmt.Errorf("authority token refresh lock: %w", err)
 	}
 
-	return lockToken, locked, nil
+	return lock.Token(), locked, nil
 }
 
-// releaseRefreshLock deletes the refresh lock only while it still carries lockToken.
+// releaseRefreshLock deletes the refresh lock only while it still carries lockToken, so a refresh that outlived the
+// lock TTL never releases the lock another replica acquired afterwards.
 func (s *bearerTokenSource) releaseRefreshLock(ctx context.Context, lockToken string) {
 	if s.redis == nil || s.redis.GetWriteHandle() == nil || lockToken == "" {
 		return
 	}
 
-	_ = releaseRefreshLockScript.Run(ctx, s.redis.GetWriteHandle(), []string{s.lockKey()}, lockToken).Err()
+	_, _ = rediscli.NewTokenLockWithToken(s.redis, s.lockKey(), lockToken, 0).Release(ctx)
 }
 
 // writeCachedToken stores the sealed token record until the token expires.

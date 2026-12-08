@@ -769,11 +769,11 @@ func (p *LDAPSearchProtocol) GetListAccountsFilter() (string, error) {
 
 // GetPoolName returns the configured pool name. If no pool name is configured, it defaults to DefaultBackendName.
 func (p *LDAPSearchProtocol) GetPoolName() string {
-	if p == nil || p.PoolName == "" {
+	if p == nil {
 		return definitions.DefaultBackendName
 	}
 
-	return p.PoolName
+	return definitions.EffectiveBackendName(p.PoolName)
 }
 
 // GetBaseDN returns the base DN that is used for each specific protocol.  It returns a DetailedError, if no value has

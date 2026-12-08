@@ -573,7 +573,7 @@ func (f *FileSettings) GetRemoteBackend(name string) (*RemoteBackendSection, boo
 		return nil, false
 	}
 
-	if name == "" || name == definitions.DefaultBackendName {
+	if definitions.IsDefaultBackendName(name) {
 		name = RemoteBackendDefaultName
 	}
 
@@ -949,10 +949,7 @@ func (f *FileSettings) GetLDAPSearchProtocol(protocol string, poolName string) (
 		return nil, errors.ErrLDAPConfig.WithDetail("Missing search::protocol section and no default")
 	}
 
-	reqPoolName := poolName
-	if reqPoolName == "" {
-		reqPoolName = definitions.DefaultBackendName
-	}
+	reqPoolName := definitions.EffectiveBackendName(poolName)
 
 	getProtocols := f.GetProtocols(definitions.BackendLDAP)
 	if getProtocols == nil {
@@ -2880,7 +2877,7 @@ func (f *FileSettings) validateRemoteBackendOrder() error {
 		}
 
 		name := backend.GetName()
-		if name == "" || name == definitions.DefaultBackendName {
+		if definitions.IsDefaultBackendName(name) {
 			name = RemoteBackendDefaultName
 		}
 

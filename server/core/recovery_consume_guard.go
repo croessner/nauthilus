@@ -5,7 +5,6 @@ package core
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
-	"github.com/croessner/nauthilus/v4/server/util"
 )
 
 const (
@@ -49,12 +47,10 @@ var ErrRecoveryConsumeGuardLost = errors.New("recovery consume: the guard expire
 // back; the guard keeps two requests from accepting the same code in that window. Tenants that share a backend share
 // its codes, so the key names the backend and the identity, not the tenant.
 type recoveryConsumeGuard struct {
-	redis rediscli.Client
-	cfg   config.File
-	key   string
-	token string
-	wait  time.Duration
-	ttl   time.Duration
+	lock *rediscli.TokenLock
+	key  string
+	wait time.Duration
+	ttl  time.Duration
 }
 
 // newRecoveryConsumeGuard returns the guard for the identity and backend of auth, or nil without a Redis client.
@@ -63,13 +59,14 @@ func newRecoveryConsumeGuard(auth *AuthState) *recoveryConsumeGuard {
 		return nil
 	}
 
+	key := recoveryConsumeGuardKey(auth)
+	ttl := recoveryConsumeGuardTTLFor(auth.Cfg())
+
 	return &recoveryConsumeGuard{
-		redis: auth.Redis(),
-		cfg:   auth.Cfg(),
-		key:   recoveryConsumeGuardKey(auth),
-		token: rand.Text(),
-		wait:  recoveryConsumeGuardWait,
-		ttl:   recoveryConsumeGuardTTLFor(auth.Cfg()),
+		lock: rediscli.NewTokenLock(auth.Redis(), key, ttl).WithWriteDeadline(auth.Cfg()),
+		key:  key,
+		wait: recoveryConsumeGuardWait,
+		ttl:  ttl,
 	}
 }
 
@@ -117,7 +114,7 @@ func (g *recoveryConsumeGuard) acquire(ctx context.Context) error {
 	defer poll.Stop()
 
 	for {
-		taken, err := g.tryAcquire(ctx)
+		taken, err := g.lock.TryAcquire(ctx)
 		if err != nil || taken {
 			return err
 		}
@@ -134,27 +131,15 @@ func (g *recoveryConsumeGuard) acquire(ctx context.Context) error {
 	}
 }
 
-// tryAcquire makes one attempt to take the guard.
-func (g *recoveryConsumeGuard) tryAcquire(ctx context.Context) (bool, error) {
-	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, g.cfg)
-	defer cancel()
-
-	return g.redis.GetWriteHandle().SetNX(dCtx, g.key, g.token, g.ttl).Result()
-}
-
 // renew confirms that this request still holds the guard and restarts its lifetime for the write-back. A guard that
 // expired meanwhile may belong to another request, so renew reports ErrRecoveryConsumeGuardLost.
 func (g *recoveryConsumeGuard) renew(ctx context.Context) error {
-	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, g.cfg)
-	defer cancel()
-
-	renewed, err := rediscli.ExecuteScript(dCtx, g.redis, rediscli.ScriptExtendIfTokenMatches, rediscli.LuaScripts[rediscli.ScriptExtendIfTokenMatches],
-		[]string{g.key}, g.token, g.ttl.Milliseconds())
+	held, err := g.lock.Renew(ctx)
 	if err != nil {
 		return err
 	}
 
-	if held, ok := renewed.(int64); !ok || held != 1 {
+	if !held {
 		return ErrRecoveryConsumeGuardLost
 	}
 
@@ -164,16 +149,5 @@ func (g *recoveryConsumeGuard) renew(ctx context.Context) error {
 // release drops the guard and reports whether this request still held it. A guard that expired meanwhile may belong
 // to another request and stays untouched.
 func (g *recoveryConsumeGuard) release(ctx context.Context) (bool, error) {
-	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, g.cfg)
-	defer cancel()
-
-	deleted, err := rediscli.ExecuteScript(dCtx, g.redis, rediscli.ScriptUnlockIfTokenMatches,
-		rediscli.LuaScripts[rediscli.ScriptUnlockIfTokenMatches], []string{g.key}, g.token)
-	if err != nil {
-		return false, err
-	}
-
-	count, ok := deleted.(int64)
-
-	return ok && count > 0, nil
+	return g.lock.Release(ctx)
 }

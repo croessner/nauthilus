@@ -146,12 +146,7 @@ func forEachConfiguredBackendName(cfg config.File, backendType definitions.Backe
 			continue
 		}
 
-		backendName := configuredBackend.GetName()
-		if backendName == "" {
-			backendName = definitions.DefaultBackendName
-		}
-
-		fn(backendName)
+		fn(definitions.EffectiveBackendName(configuredBackend.GetName()))
 	}
 }
 

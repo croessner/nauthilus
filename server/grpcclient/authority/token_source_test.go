@@ -130,7 +130,7 @@ func TestBearerTokenSourceRefreshesExpiredToken(t *testing.T) {
 	mock.Regexp().ExpectSetNX(source.lockKey(), ".+", 10*time.Second).SetVal(true)
 	mock.ExpectGet(source.cacheKey()).SetVal(cached)
 	mock.Regexp().ExpectSet(source.cacheKey(), ".*fresh-token.*", 90*time.Second).SetVal("OK")
-	mock.Regexp().ExpectEvalSha(releaseRefreshLockScript.Hash(), []string{source.lockKey()}, ".+").SetVal(int64(1))
+	expectRefreshLockRelease(mock, source)
 
 	token, err := source.Token(context.Background())
 	if err != nil {
@@ -180,7 +180,7 @@ func TestBearerTokenSourceBuildsPrivateKeyJWTAssertion(t *testing.T) {
 	mock.Regexp().ExpectSetNX(source.lockKey(), ".+", 10*time.Second).SetVal(true)
 	mock.ExpectGet(source.cacheKey()).RedisNil()
 	mock.Regexp().ExpectSet(source.cacheKey(), ".*opaque-token.*", 90*time.Second).SetVal("OK")
-	mock.Regexp().ExpectEvalSha(releaseRefreshLockScript.Hash(), []string{source.lockKey()}, ".+").SetVal(int64(1))
+	expectRefreshLockRelease(mock, source)
 
 	token, err := source.Token(context.Background())
 	if err != nil {
