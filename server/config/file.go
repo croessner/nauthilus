@@ -2430,11 +2430,11 @@ func (f *FileSettings) setDefaultIDPSettings() error {
 	}
 
 	if f.IDP.WebAuthn.RPID == "" {
-		f.IDP.WebAuthn.RPID = "localhost"
+		f.IDP.WebAuthn.RPID = defaultWebAuthnRPID
 	}
 
 	if len(f.IDP.WebAuthn.RPOrigins) == 0 {
-		f.IDP.WebAuthn.RPOrigins = []string{"https://localhost"}
+		f.IDP.WebAuthn.RPOrigins = []string{defaultWebAuthnRPOrigin}
 	}
 
 	return nil

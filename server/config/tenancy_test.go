@@ -17,6 +17,8 @@ package config
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -405,6 +407,7 @@ func TestStrictHostsKeepTheDefaultTenantHosts(t *testing.T) {
 		{host: "LOGIN.default.test:443", want: true},
 		{host: "portal.default.test", want: true},
 		{host: "login.default-group.test", want: true},
+		{host: "default.test", want: true},
 		{host: "unowned.test", want: false},
 		{host: "", want: false},
 	}
@@ -423,4 +426,55 @@ func TestLenientHostsServeEveryUnownedHostAsDefault(t *testing.T) {
 	if !tenants.ServesDefaultTenant("unowned.test") {
 		t.Fatal("ServesDefaultTenant(unowned.test) = false, want true without strict hosts")
 	}
+}
+
+// TestStrictHostsIgnoreTheBuiltInWebAuthnFallback keeps localhost out of the default hosts when the global WebAuthn
+// origins only carry their built-in fallback, so strict hosts refuse it like any other unclaimed host.
+func TestStrictHostsIgnoreTheBuiltInWebAuthnFallback(t *testing.T) {
+	tenants := TenantsOf(loadFileSettingsFromContent(t, tenancyBaseConfig(t)+"tenancy:\n  strict_hosts: true\n"+acmeTenantConfig))
+
+	if tenants.ServesDefaultTenant("localhost") {
+		t.Fatal("ServesDefaultTenant(localhost) = true, want false for the built-in WebAuthn fallback origin")
+	}
+
+	if !tenants.ServesDefaultTenant("login.default.test") {
+		t.Fatal("ServesDefaultTenant(login.default.test) = false, want true for the global issuer host")
+	}
+}
+
+// TestStrictHostsServeASAMLOnlyDefaultTenant keeps the host of the global SAML entity ID served when the default
+// tenant has no OIDC issuer.
+func TestStrictHostsServeASAMLOnlyDefaultTenant(t *testing.T) {
+	certFile, keyFile := writeTenancySAMLKeyPair(t)
+	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n", "  saml:\n    enabled: true\n"+
+		"    entity_id: https://sso.default.test/saml/metadata\n    cert_file: "+certFile+"\n    key_file: "+keyFile+"\n"+
+		"  oidc:\n    enabled: false\n", 1) + "tenancy:\n  strict_hosts: true\n" + acmeTenantConfig
+
+	tenants := TenantsOf(loadFileSettingsFromContent(t, content))
+
+	if !tenants.ServesDefaultTenant("sso.default.test") {
+		t.Fatal("ServesDefaultTenant(sso.default.test) = false, want true for the global SAML entity host")
+	}
+
+	if tenants.ServesDefaultTenant("login.default.test") {
+		t.Fatal("ServesDefaultTenant(login.default.test) = true, want false while global OIDC is disabled")
+	}
+}
+
+// writeTenancySAMLKeyPair writes a self-signed SAML certificate and its key to temporary files and returns their paths.
+func writeTenancySAMLKeyPair(t *testing.T) (string, string) {
+	t.Helper()
+
+	certPEM, keyPEM := testCertificateAndKeyPEM(t)
+	dir := t.TempDir()
+	certFile := filepath.Join(dir, "saml.crt")
+	keyFile := filepath.Join(dir, "saml.key")
+
+	for path, content := range map[string]string{certFile: certPEM, keyFile: keyPEM} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+
+	return certFile, keyFile
 }

@@ -175,26 +175,26 @@ func (f *FileSettings) validateTenantUniqueness(set *TenantSet) error {
 	entities := make(map[string]string)
 
 	global := f.GetIDP()
-	if global.OIDC.Enabled && global.OIDC.Issuer != "" {
-		issuers[strings.TrimSuffix(global.OIDC.Issuer, "/")] = DefaultTenantName
+	if issuer := enabledIssuer(global); issuer != "" {
+		issuers[strings.TrimSuffix(issuer, "/")] = DefaultTenantName
 	}
 
-	if global.SAML2.Enabled && global.SAML2.EntityID != "" {
-		entities[global.SAML2.EntityID] = DefaultTenantName
+	if entityID := enabledSAMLEntityID(global); entityID != "" {
+		entities[entityID] = DefaultTenantName
 	}
 
 	for _, name := range set.names {
 		identity := set.byName[name].identity
 		path := tenantsPath + "." + name + ".identity"
 
-		if identity.OIDC.Enabled {
-			if err := claimUnique(issuers, strings.TrimSuffix(identity.OIDC.Issuer, "/"), name, path+".oidc.issuer"); err != nil {
+		if issuer := enabledIssuer(identity); issuer != "" {
+			if err := claimUnique(issuers, strings.TrimSuffix(issuer, "/"), name, path+".oidc.issuer"); err != nil {
 				return err
 			}
 		}
 
-		if identity.SAML2.Enabled {
-			if err := claimUnique(entities, identity.SAML2.EntityID, name, path+".saml.entity_id"); err != nil {
+		if entityID := enabledSAMLEntityID(identity); entityID != "" {
+			if err := claimUnique(entities, entityID, name, path+".saml.entity_id"); err != nil {
 				return err
 			}
 		}

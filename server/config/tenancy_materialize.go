@@ -224,7 +224,7 @@ func tenantWebAuthn(identity *IDPSection, override *WebAuthn) WebAuthn {
 	webAuthn.RPOrigins = nil
 	webAuthn.RelatedOrigins = nil
 
-	if issuer, err := url.Parse(identity.OIDC.Issuer); identity.OIDC.Enabled && err == nil && issuer.Host != "" {
+	if issuer, err := url.Parse(enabledIssuer(identity)); err == nil && issuer.Host != "" {
 		webAuthn.RPID = issuer.Hostname()
 		webAuthn.RPOrigins = []string{issuer.Scheme + "://" + issuer.Host}
 	}

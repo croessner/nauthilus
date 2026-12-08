@@ -110,7 +110,9 @@ IdP listeners select the tenant by the `Host` header only. `X-Forwarded-Host` is
 reverse proxy must preserve `Host`. A host that no named tenant lists goes to the default tenant.
 
 `tenancy.strict_hosts: true` narrows that fallback to the hosts of the default tenant: the host of the enabled global
-OIDC issuer and the hosts of the global WebAuthn `rp_origins` and `related_origins`. Any other host keeps the
+OIDC issuer, the host of the enabled global SAML `entity_id`, the hosts of the configured global WebAuthn
+`rp_origins` and `related_origins`, and, with related origins, the global `rp_id` host that browsers ask for
+`/.well-known/webauthn`. The built-in WebAuthn fallback origin `https://localhost` does not count. Any other host keeps the
 host-independent route groups of the listener (`auth`, `health`, `metrics`, `pprof`), served for the default tenant
 as on a listener without the `idp` role, so probes and authentication callers may use any `Host`. Every other route
 of such a host, the IdP routes included, gets `421 Misdirected Request`. Pinned listeners have no Host dispatch, so

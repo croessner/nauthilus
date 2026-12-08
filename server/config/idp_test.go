@@ -976,6 +976,15 @@ func assertSAMLSigningError(t *testing.T, cfg *FileSettings, wantErr string) {
 func testCertificatePEM(t *testing.T) string {
 	t.Helper()
 
+	certPEM, _ := testCertificateAndKeyPEM(t)
+
+	return certPEM
+}
+
+// testCertificateAndKeyPEM returns a self-signed test certificate and its PKCS#1 private key, both PEM-encoded.
+func testCertificateAndKeyPEM(t *testing.T) (string, string) {
+	t.Helper()
+
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)
 	assert.NoError(t, err)
 
@@ -992,7 +1001,9 @@ func testCertificatePEM(t *testing.T) string {
 	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)
 	assert.NoError(t, err)
 
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes}))
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(priv)})
+
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})), string(keyPEM)
 }
 
 func TestSAML2ServiceProvider_GetAllowedAttributes(t *testing.T) {

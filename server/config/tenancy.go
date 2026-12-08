@@ -22,6 +22,12 @@ import (
 )
 
 const (
+	// defaultWebAuthnRPID is the built-in global relying-party ID used when none is configured.
+	defaultWebAuthnRPID = "localhost"
+
+	// defaultWebAuthnRPOrigin is the built-in global relying-party origin used when none is configured.
+	defaultWebAuthnRPOrigin = "https://" + defaultWebAuthnRPID
+
 	// DefaultTenantName names the implicit tenant that carries the global identity and auth configuration.
 	DefaultTenantName = "default"
 
@@ -244,8 +250,8 @@ func (s *TenantSet) StrictHosts() bool {
 }
 
 // ServesDefaultTenant reports whether an IdP listener serves a host that no named tenant owns as the default tenant.
-// Without strict hosts every such host is served; with strict hosts only the hosts of the default tenant are: the
-// host of the enabled global OIDC issuer and the hosts of the global WebAuthn origins and related origins.
+// Without strict hosts every such host is served; with strict hosts only the hosts of the default tenant are, see
+// defaultTenantHosts.
 func (s *TenantSet) ServesDefaultTenant(host string) bool {
 	if !s.StrictHosts() {
 		return true
@@ -257,10 +263,13 @@ func (s *TenantSet) ServesDefaultTenant(host string) bool {
 }
 
 // defaultTenantHosts returns the hosts the default tenant serves its IdP on: the host of the enabled global OIDC
-// issuer and the hosts of the global WebAuthn origins and related origins.
+// issuer, the host of the enabled global SAML entity ID, the hosts of the configured global WebAuthn origins and
+// related origins, and the relying-party ID host, which browsers ask for the related-origins document. The built-in
+// WebAuthn fallback (localhost) is no configured origin and does not count.
 func defaultTenantHosts(global *IDPSection) map[string]struct{} {
 	hosts := make(map[string]struct{})
-	urls := append([]string{enabledIssuer(global)}, global.WebAuthn.RPOrigins...)
+	urls := []string{enabledIssuer(global), enabledSAMLEntityID(global)}
+	urls = append(urls, configuredWebAuthnOrigins(global.WebAuthn)...)
 
 	for _, raw := range append(urls, global.WebAuthn.RelatedOrigins...) {
 		if host := urlHost(raw); host != "" {
@@ -268,7 +277,23 @@ func defaultTenantHosts(global *IDPSection) map[string]struct{} {
 		}
 	}
 
+	if len(global.WebAuthn.RelatedOrigins) > 0 {
+		if host := NormalizeTenantHost(global.WebAuthn.RPID); host != "" {
+			hosts[host] = struct{}{}
+		}
+	}
+
 	return hosts
+}
+
+// configuredWebAuthnOrigins returns the relying-party origins of a WebAuthn section unless they are only the built-in
+// fallback origin.
+func configuredWebAuthnOrigins(webAuthn WebAuthn) []string {
+	if slices.Equal(webAuthn.RPOrigins, []string{defaultWebAuthnRPOrigin}) {
+		return nil
+	}
+
+	return webAuthn.RPOrigins
 }
 
 // enabledIssuer returns the OIDC issuer of an identity section, or an empty string while OIDC is disabled.
@@ -278,6 +303,15 @@ func enabledIssuer(identity *IDPSection) string {
 	}
 
 	return identity.OIDC.Issuer
+}
+
+// enabledSAMLEntityID returns the SAML entity ID of an identity section, or an empty string while SAML is disabled.
+func enabledSAMLEntityID(identity *IDPSection) string {
+	if !identity.SAML2.Enabled {
+		return ""
+	}
+
+	return identity.SAML2.EntityID
 }
 
 // urlHost returns the normalized host of an absolute URL or origin, or an empty string when it has none.
