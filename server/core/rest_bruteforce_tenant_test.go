@@ -30,6 +30,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/model/admin"
 	bf "github.com/croessner/nauthilus/v4/server/model/bruteforce"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 
 	"github.com/gin-gonic/gin"
 )
@@ -321,5 +322,41 @@ func TestAccountMappingsOfARestrictedRequestStayInItsTenant(t *testing.T) {
 
 	if resolutions := newAccountResolutions([]backend.AccountMappingLookup{lookup}); resolutions[0].Status != bf.AccountResolutionStatusMapped {
 		t.Fatalf("resolution status = %q, want mapped to the single acme account", resolutions[0].Status)
+	}
+}
+
+// TestPinnedListenerRestrictsAdminRequestsToItsTenant is the reproducer for administrative requests on a pinned
+// listener: they act on the pinned tenant only, whatever tenant the body names or omits.
+func TestPinnedListenerRestrictsAdminRequestsToItsTenant(t *testing.T) {
+	fixture := newTenantAccountHistoryFixture(t)
+
+	tests := []struct {
+		name      string
+		scope     tenancy.Scope
+		requested string
+		want      string
+	}{
+		{name: "pinned without tenant", scope: tenancy.Scope{Tenant: adminTenantName, Pinned: true}, want: adminTenantName},
+		{name: "pinned naming another tenant", scope: tenancy.Scope{Tenant: adminTenantName, Pinned: true}, requested: config.DefaultTenantName, want: adminTenantName},
+		{name: "pinned naming an unknown tenant", scope: tenancy.Scope{Tenant: adminTenantName, Pinned: true}, requested: "ghost", want: adminTenantName},
+		{name: "unpinned without tenant", scope: tenancy.Scope{}, want: ""},
+		{name: "unpinned naming a tenant", scope: tenancy.Scope{}, requested: adminTenantName, want: adminTenantName},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/cache/flush", nil)
+			ctx.Request = ctx.Request.WithContext(tenancy.WithScope(ctx.Request.Context(), test.scope))
+
+			deps, selected := fixture.deps.withTenantSelection(ctx, test.requested)
+			if !selected {
+				t.Fatalf("withTenantSelection(%q) refused the request", test.requested)
+			}
+
+			if got := deps.tenants.Tenant(); got != test.want || deps.tenants.IsAll() != (test.want == "") {
+				t.Fatalf("tenant selection = %q (all: %t), want %q", got, deps.tenants.IsAll(), test.want)
+			}
+		})
 	}
 }

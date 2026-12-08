@@ -75,6 +75,20 @@ func ResolveHTTP(ctx *gin.Context, cfg config.File) (string, bool) {
 	return Resolve(cfg, scope, requested)
 }
 
+// AdminTenant returns the tenant restriction of an administrative request. A pinned listener restricts every
+// administrative request to its tenant and ignores the tenant the caller named; elsewhere the requested name applies,
+// and an empty name leaves the request unrestricted.
+func AdminTenant(ctx *gin.Context, cfg config.File, requested string) string {
+	scope := scopeOf(ctx)
+	if !scope.Pinned {
+		return requested
+	}
+
+	ReportIgnoredTenant(ctx.Request.Context(), cfg, scope.Listener, scope.TenantName(), requested)
+
+	return scope.TenantName()
+}
+
 // ReportIgnoredTenant logs at debug level that a pinned entry point ignored tenants the caller named, so a client
 // that sends the wrong tenant stays visible to operators. Requests that name no tenant or only the pinned one are
 // silent.

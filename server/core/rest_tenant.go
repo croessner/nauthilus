@@ -23,6 +23,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log/level"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 
 	"github.com/gin-gonic/gin"
 )
@@ -36,10 +37,10 @@ type TenantTokenFlusher interface {
 	FlushTenantAccountTokens(ctx context.Context, tenant string, account string) error
 }
 
-// withTenantSelection restricts deps to the tenant a request named. An unknown tenant is answered with 400 and
-// reported as false, so the caller stops before touching any state.
+// withTenantSelection restricts deps to the tenant a request named, or to the tenant of a pinned listener. An unknown
+// tenant is answered with 400 and reported as false, so the caller stops before touching any state.
 func (deps restAdminDeps) withTenantSelection(ctx *gin.Context, tenant string) (restAdminDeps, bool) {
-	selection, err := accountcache.SelectTenant(deps.effectiveCfg(), tenant)
+	selection, err := accountcache.SelectTenant(deps.effectiveCfg(), tenancy.AdminTenant(ctx, deps.effectiveCfg(), tenant))
 	if err != nil {
 		HandleJSONValidationError(ctx, adminTenantField, err.Error())
 

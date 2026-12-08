@@ -26,6 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
@@ -65,6 +66,12 @@ func (a *OIDCSessionsAPI) Register(router gin.IRouter) {
 	v1.DELETE("/sessions/:user_id/:token", write, a.DeleteSession)
 }
 
+// tenantOf returns the tenant restriction of a session request: the tenant query parameter, or the tenant of a pinned
+// listener, which ignores the parameter.
+func (a *OIDCSessionsAPI) tenantOf(ctx *gin.Context) string {
+	return tenancy.AdminTenant(ctx, a.deps.Cfg, ctx.Query(apiQueryTenant))
+}
+
 // ListSessions returns all active OIDC sessions for a user.
 func (a *OIDCSessionsAPI) ListSessions(ctx *gin.Context) {
 	userID := ctx.Param("user_id")
@@ -77,7 +84,7 @@ func (a *OIDCSessionsAPI) ListSessions(ctx *gin.Context) {
 		return
 	}
 
-	sessions, err := a.storage.ListTenantUserSessions(ctx.Request.Context(), ctx.Query(apiQueryTenant), userID)
+	sessions, err := a.storage.ListTenantUserSessions(ctx.Request.Context(), a.tenantOf(ctx), userID)
 	if err != nil {
 		respondOIDCSessionStorageError(ctx, err)
 
@@ -99,7 +106,7 @@ func (a *OIDCSessionsAPI) DeleteAllSessions(ctx *gin.Context) {
 		return
 	}
 
-	if err := a.storage.FlushTenantUserTokens(ctx.Request.Context(), ctx.Query(apiQueryTenant), userID); err != nil {
+	if err := a.storage.FlushTenantUserTokens(ctx.Request.Context(), a.tenantOf(ctx), userID); err != nil {
 		respondOIDCSessionStorageError(ctx, err)
 
 		return
@@ -126,7 +133,7 @@ func (a *OIDCSessionsAPI) DeleteSession(ctx *gin.Context) {
 		return
 	}
 
-	if err := a.storage.DeleteTenantUserSession(ctx.Request.Context(), ctx.Query(apiQueryTenant), userID, token); err != nil {
+	if err := a.storage.DeleteTenantUserSession(ctx.Request.Context(), a.tenantOf(ctx), userID, token); err != nil {
 		respondOIDCSessionStorageError(ctx, err)
 
 		return

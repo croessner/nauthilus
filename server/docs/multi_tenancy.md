@@ -223,7 +223,8 @@ state of every tenant.
 `DELETE /api/v1/cache/flush`, its `/async` variant and `POST /api/v1/bruteforce/list` accept an optional `tenant`
 field, and the OIDC session routes `/api/v1/oidc/sessions/{user_id}[/{token}]` an optional `tenant` query parameter
 (`default` names the implicit default tenant). An unknown tenant gets 400; without it the request acts on every
-tenant as described above.
+tenant as described above. On a pinned listener these requests always act on the pinned tenant only; the `tenant`
+field or parameter is ignored and, when it names another tenant, logged at debug level.
 
 - A restricted cache flush removes only the tenant's account-mapping fields and the accounts they map to, its
   positive-cache entries, its account brute-force state and its OIDC tokens. The legacy bare-username mapping field
@@ -237,7 +238,9 @@ tenant as described above.
 
 - A restricted session request lists, deletes or flushes only the sessions stored in the tenant's identity state.
 
-The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field.
+The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field, so it acts network-wide
+on a pinned listener as well. Pinning selects the tenant of requests; it is not an authorization boundary for
+management credentials.
 
 ## Edge and authority
 

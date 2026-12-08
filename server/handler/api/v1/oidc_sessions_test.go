@@ -33,6 +33,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/log"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
 	"github.com/golang-jwt/jwt/v5"
@@ -40,11 +41,12 @@ import (
 )
 
 // setupOIDCSessionsRouter builds the protected management route shape for OIDC sessions.
-func setupOIDCSessionsRouter(d *deps.Deps, storage OIDCSessionStore, validator oidcbearer.TokenValidator) *gin.Engine {
+func setupOIDCSessionsRouter(d *deps.Deps, storage OIDCSessionStore, validator oidcbearer.TokenValidator, middlewares ...gin.HandlerFunc) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 
 	r := gin.New()
 	r.Use(gin.Recovery())
+	r.Use(middlewares...)
 
 	apiGroup := r.Group("/api/v1")
 	apiGroup.Use(oidcbearer.Middleware(validator, d.Cfg, d.Logger))
@@ -339,6 +341,35 @@ func TestOIDCSessionsAPI_SeparatesReadFromWriteScope(t *testing.T) {
 
 			assert.Equal(t, !tt.wantStored, response.Code == http.StatusForbidden, response.Body.String())
 			assert.Equal(t, tt.wantStored, storage.calls > 0)
+		})
+	}
+}
+
+// TestOIDCSessionsAPI_PinnedListenerUsesItsTenant is the reproducer for session management on a pinned listener: every
+// route acts on the pinned tenant, whatever the tenant query parameter names or omits.
+func TestOIDCSessionsAPI_PinnedListenerUsesItsTenant(t *testing.T) {
+	routes := []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodGet, path: "/api/v1/oidc/sessions/user1"},
+		{method: http.MethodDelete, path: "/api/v1/oidc/sessions/user1"},
+		{method: http.MethodDelete, path: "/api/v1/oidc/sessions/user1/session-id"},
+	}
+	validator := newOIDCSessionsTokenValidator(definitions.ScopeAuthenticate, definitions.ScopeSecurity)
+
+	for _, route := range routes {
+		t.Run(route.method+" "+route.path, func(t *testing.T) {
+			storage := &oidcSessionsStorageSpy{}
+			router := setupOIDCSessionsRouter(newOIDCSessionsTestDeps(nil), storage, validator,
+				tenancy.Middleware(tenancy.Scope{Listener: "mail-acme", Tenant: "acme", Pinned: true}))
+
+			for _, query := range []string{"", "?tenant=default", "?tenant=ghost"} {
+				response := serveOIDCSessionsRequest(router, route.method, route.path+query)
+				assert.Less(t, response.Code, http.StatusBadRequest, response.Body.String())
+			}
+
+			assert.Equal(t, []string{"acme", "acme", "acme"}, storage.tenants)
 		})
 	}
 }
