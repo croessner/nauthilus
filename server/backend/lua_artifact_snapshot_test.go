@@ -107,7 +107,7 @@ func assertCapturedLuaBackendVM(
 		nil,
 		program,
 		"",
-		&bktype.LuaRequest{},
+		newLuaBackendReply(&bktype.LuaRequest{}),
 		state,
 		state.NewTable(),
 		0,

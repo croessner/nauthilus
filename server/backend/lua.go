@@ -360,12 +360,9 @@ func luaBackendWorkerLoop(
 	}
 }
 
-// handleLuaRequest processes a Lua script execution request in the given context using the specified compiled script.
-// It initializes a Lua state, sets up the environment, runs the script, and handles return values or errors.
-// Parameters:
-// - ctx: The context for the Lua execution, including cancellation and timeout.
-// - luaRequest: The LuaRequest object containing details about the script execution request.
-// - compiledScript: The precompiled Lua script to be executed.
+// handleLuaRequest runs one Lua backend request with the prepared program on a VM leased from vmPool. It answers the
+// waiting caller exactly once on every path, including a failed VM lease and a panic that the lease recovers, because
+// the caller blocks on an unbuffered reply channel without a deadline of its own.
 func handleLuaRequest(ctx context.Context, cfg config.File, logger *slog.Logger, redisClient rediscli.Client, luaRequest *bktype.LuaRequest, program *preparedLuaBackendProgram, vmPool *vmpool.Pool) {
 	startTime := time.Now()
 	defer logLuaBackendLatency(logger, luaRequest.Session, startTime)
@@ -375,9 +372,12 @@ func handleLuaRequest(ctx context.Context, cfg config.File, logger *slog.Logger,
 
 	defer luaCancel()
 
+	reply := newLuaBackendReply(luaRequest)
+
 	lease, acqErr := vmPool.AcquireLease(luaCtx)
 	if acqErr != nil {
 		level.Warn(logger).Log(definitions.LogKeyGUID, luaRequest.Session, definitions.LogKeyMsg, "lua_vm_acquire_failed", "err", acqErr)
+		reply.sendError(fmt.Errorf("acquire Lua backend VM: %w", acqErr), logs)
 
 		return
 	}
@@ -387,21 +387,23 @@ func handleLuaRequest(ctx context.Context, cfg config.File, logger *slog.Logger,
 	var leaseErr error
 
 	defer lease.ReleaseRecoveringOnError(&leaseErr)
+	defer reply.answerUnfinished(logger, logs)
 
 	L.SetContext(luaCtx)
 
 	if program == nil || program.modules == nil {
 		leaseErr = fmt.Errorf("prepared Lua backend program is incomplete")
-		processError(cfg, logger, leaseErr, luaRequest, logs)
+		processError(cfg, logger, leaseErr, reply, logs)
 
 		return
 	}
 
 	if leaseErr = luaseal.Prepare(L, program.modules); leaseErr != nil {
-		processError(cfg, logger, leaseErr, luaRequest, logs)
+		processError(cfg, logger, leaseErr, reply, logs)
 
 		return
 	}
+
 	luapool.PrepareRequestEnv(L)
 
 	bindLuaRequestModules(ctx, luaCtx, cfg, logger, redisClient, L, luaRequest)
@@ -410,7 +412,7 @@ func handleLuaRequest(ctx context.Context, cfg config.File, logger *slog.Logger,
 	request := lualib.NewRequestTable(L)
 	luaCommand, nret := setLuaRequestParameters(cfg, L, luaRequest, request)
 
-	err := executeAndHandleError(cfg, logger, program, luaCommand, luaRequest, L, request, nret, logs)
+	err := executeAndHandleError(cfg, logger, program, luaCommand, reply, L, request, nret, logs)
 	if err != nil {
 		leaseErr = err
 	}
@@ -421,7 +423,7 @@ func handleLuaRequest(ctx context.Context, cfg config.File, logger *slog.Logger,
 
 	// Handle the specific return types
 	if err == nil {
-		handleReturnTypes(luaCtx, cfg, logger, L, nret, luaRequest, logs)
+		handleReturnTypes(luaCtx, cfg, logger, L, nret, reply, logs)
 	}
 }
 
@@ -478,7 +480,7 @@ func setLuaRequestParameters(cfg config.File, L *lua.LState, luaRequest *bktype.
 }
 
 // executeAndHandleError executes a Lua script, handles errors, and logs details. It runs initialization, execution, and cleanup steps.
-func executeAndHandleError(cfg config.File, logger *slog.Logger, program *preparedLuaBackendProgram, luaCommand string, luaRequest *bktype.LuaRequest, L *lua.LState, request *lua.LTable, nret int, logs *lualib.CustomLogKeyValue) (err error) {
+func executeAndHandleError(cfg config.File, logger *slog.Logger, program *preparedLuaBackendProgram, luaCommand string, reply *luaBackendReply, L *lua.LState, request *lua.LTable, nret int, logs *lualib.CustomLogKeyValue) (err error) {
 	startTime := time.Now()
 	defer func() {
 		latency := time.Since(startTime)
@@ -487,25 +489,25 @@ func executeAndHandleError(cfg config.File, logger *slog.Logger, program *prepar
 
 	if program == nil || program.prototype == nil || program.modules == nil {
 		err = fmt.Errorf("prepared Lua backend program is incomplete")
-		processError(cfg, logger, err, luaRequest, logs)
+		processError(cfg, logger, err, reply, logs)
 
 		return err
 	}
 
 	if err = luaseal.Install(L, program.modules); err != nil {
-		processError(cfg, logger, err, luaRequest, logs)
+		processError(cfg, logger, err, reply, logs)
 
 		return err
 	}
 
 	if err = lualib.DoCompiledFile(L, program.prototype); err != nil {
-		processError(cfg, logger, err, luaRequest, logs)
+		processError(cfg, logger, err, reply, logs)
 
 		return err
 	}
 
 	if err = callLuaBackendCommand(L, luaCommand, request, nret); err != nil {
-		processError(cfg, logger, err, luaRequest, logs)
+		processError(cfg, logger, err, reply, logs)
 
 		return err
 	}
@@ -538,11 +540,11 @@ func luaBackendCommand(L *lua.LState, luaCommand string) lua.LValue {
 	return L.GetGlobal(luaCommand)
 }
 
-// handleReturnTypes processes the return values of a Lua script and sends results to the LuaReplyChan of LuaRequest.
-// L represents the Lua state machine, nret specifies the number of return values, luaRequest holds request context.
+// handleReturnTypes processes the return values of a Lua script and answers the waiting caller through reply.
+// L represents the Lua state machine, nret specifies the number of return values, reply holds the request context.
 // logs specifies the custom log key-value pairs. Validates the script output and dispatches appropriate Lua results.
 // An error is sent if the Lua script fails or returns invalid data for specified commands.
-func handleReturnTypes(ctx context.Context, cfg config.File, logger *slog.Logger, L *lua.LState, nret int, luaRequest *bktype.LuaRequest, logs *lualib.CustomLogKeyValue) {
+func handleReturnTypes(ctx context.Context, cfg config.File, logger *slog.Logger, L *lua.LState, nret int, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
 	startTime := time.Now()
 	defer func() {
 		latency := time.Since(startTime)
@@ -551,40 +553,37 @@ func handleReturnTypes(ctx context.Context, cfg config.File, logger *slog.Logger
 
 	ret := L.ToInt(-nret)
 	if ret != 0 {
-		luaRequest.LuaReplyChan <- &lualib.LuaBackendResult{
-			Err:  errors.ErrBackendLua.WithDetail("Lua script finished with an error"),
-			Logs: logs,
-		}
+		reply.sendError(errors.ErrBackendLua.WithDetail("Lua script finished with an error"), logs)
 
 		return
 	}
 
-	switch luaRequest.Command {
+	switch reply.command() {
 	case definitions.LuaCommandPassDB:
-		handlePassDBReturn(ctx, cfg, logger, L, luaRequest, logs)
+		handlePassDBReturn(ctx, cfg, logger, L, reply, logs)
 	case definitions.LuaCommandListAccounts:
-		handleListAccountsReturn(L, luaRequest, logs)
+		handleListAccountsReturn(L, reply, logs)
 	case definitions.LuaCommandGetWebAuthnCredentials:
-		handleWebAuthnCredentialsReturn(L, luaRequest, logs)
+		handleWebAuthnCredentialsReturn(L, reply, logs)
 	default:
-		luaRequest.LuaReplyChan <- &lualib.LuaBackendResult{
+		reply.send(&lualib.LuaBackendResult{
 			Logs: logs,
-		}
+		})
 	}
 }
 
 // handlePassDBReturn validates and forwards LuaBackendResult userdata.
-func handlePassDBReturn(ctx context.Context, cfg config.File, logger *slog.Logger, L *lua.LState, luaRequest *bktype.LuaRequest, logs *lualib.CustomLogKeyValue) {
+func handlePassDBReturn(ctx context.Context, cfg config.File, logger *slog.Logger, L *lua.LState, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
 	userData := L.ToUserData(-1)
 	if userData == nil {
-		sendLuaBackendUserDataError(luaRequest, logs, "Lua script returned nil user data")
+		sendLuaBackendUserDataError(reply, logs, "Lua script returned nil user data")
 
 		return
 	}
 
 	luaBackendResult, ok := userData.Value.(*lualib.LuaBackendResult)
 	if !ok {
-		sendLuaBackendUserDataError(luaRequest, logs, "Lua script returned a wrong user data object")
+		sendLuaBackendUserDataError(reply, logs, "Lua script returned a wrong user data object")
 
 		return
 	}
@@ -594,23 +593,20 @@ func handlePassDBReturn(ctx context.Context, cfg config.File, logger *slog.Logge
 	util.DebugModule(
 		ctx, cfg, logger,
 		definitions.DbgLua,
-		definitions.LogKeyGUID, luaRequest.Session,
+		definitions.LogKeyGUID, reply.session(),
 		"result", fmt.Sprintf("%+v", luaBackendResult),
 	)
 
-	luaRequest.LuaReplyChan <- luaBackendResult
+	reply.send(luaBackendResult)
 }
 
 // sendLuaBackendUserDataError sends a typed userdata validation error.
-func sendLuaBackendUserDataError(luaRequest *bktype.LuaRequest, logs *lualib.CustomLogKeyValue, detail string) {
-	luaRequest.LuaReplyChan <- &lualib.LuaBackendResult{
-		Err:  errors.ErrBackendLuaWrongUserData.WithDetail(detail),
-		Logs: logs,
-	}
+func sendLuaBackendUserDataError(reply *luaBackendReply, logs *lualib.CustomLogKeyValue, detail string) {
+	reply.sendError(errors.ErrBackendLuaWrongUserData.WithDetail(detail), logs)
 }
 
 // handleListAccountsReturn converts a Lua array table into backend account attributes.
-func handleListAccountsReturn(L *lua.LState, luaRequest *bktype.LuaRequest, logs *lualib.CustomLogKeyValue) {
+func handleListAccountsReturn(L *lua.LState, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
 	attributes := make(map[any]any)
 
 	table := L.ToTable(-1)
@@ -621,18 +617,18 @@ func handleListAccountsReturn(L *lua.LState, luaRequest *bktype.LuaRequest, logs
 		}
 	}
 
-	luaRequest.LuaReplyChan <- &lualib.LuaBackendResult{
+	reply.send(&lualib.LuaBackendResult{
 		Attributes: attributes,
 		Logs:       logs,
-	}
+	})
 }
 
 // handleWebAuthnCredentialsReturn converts a Lua array table into credential IDs.
-func handleWebAuthnCredentialsReturn(L *lua.LState, luaRequest *bktype.LuaRequest, logs *lualib.CustomLogKeyValue) {
-	luaRequest.LuaReplyChan <- &lualib.LuaBackendResult{
+func handleWebAuthnCredentialsReturn(L *lua.LState, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
+	reply.send(&lualib.LuaBackendResult{
 		WebAuthnCredentials: luaStringTableToSlice(L.ToTable(-1)),
 		Logs:                logs,
-	}
+	})
 }
 
 // luaStringTableToSlice converts a Lua array table to a string slice.
@@ -653,17 +649,14 @@ func luaStringTableToSlice(table *lua.LTable) []string {
 	return values
 }
 
-// processError handles Lua backend errors by logging the error details and communicating the error and logs via a channel.
-func processError(cfg config.File, logger *slog.Logger, err error, luaRequest *bktype.LuaRequest, logs *lualib.CustomLogKeyValue) {
+// processError logs a Lua backend error and answers the waiting caller with it.
+func processError(cfg config.File, logger *slog.Logger, err error, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
 	level.Error(logger).Log(
-		definitions.LogKeyGUID, luaRequest.Session,
+		definitions.LogKeyGUID, reply.session(),
 		"script", cfg.GetLuaScriptPath(),
 		definitions.LogKeyMsg, "lua_backend_error",
 		definitions.LogKeyError, err,
 	)
 
-	luaRequest.LuaReplyChan <- &lualib.LuaBackendResult{
-		Err:  err,
-		Logs: logs,
-	}
+	reply.sendError(err, logs)
 }
