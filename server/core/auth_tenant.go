@@ -44,11 +44,11 @@ func (a *AuthState) TOTPSettings() TOTPSettings {
 
 // TenantName returns the name of the tenant that owns the request.
 func (a *AuthState) TenantName() string {
-	if a == nil || a.Request.Tenant == "" {
+	if a == nil {
 		return config.DefaultTenantName
 	}
 
-	return a.Request.Tenant
+	return config.EffectiveTenantName(a.Request.Tenant)
 }
 
 // EffectiveBackends returns the backend order of the request tenant: the global order for the default tenant and

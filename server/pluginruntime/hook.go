@@ -148,11 +148,7 @@ func hookRequestSnapshot(
 
 // hookTenant returns the tenant of the hook metadata, or the default tenant, so plugins never see an empty tenant.
 func hookTenant(metadata HookRequestMetadata) string {
-	if metadata.Tenant == "" {
-		return config.DefaultTenantName
-	}
-
-	return metadata.Tenant
+	return config.EffectiveTenantName(metadata.Tenant)
 }
 
 // hookRequestDiagnostics maps hook metadata to public request diagnostics.

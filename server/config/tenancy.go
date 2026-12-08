@@ -96,11 +96,11 @@ func EffectiveTenantName(name string) string {
 
 // Name returns the tenant name.
 func (t *Tenant) Name() string {
-	if t == nil || t.name == "" {
+	if t == nil {
 		return DefaultTenantName
 	}
 
-	return t.name
+	return EffectiveTenantName(t.name)
 }
 
 // IsDefault reports whether this is the implicit default tenant.
@@ -401,7 +401,7 @@ func DefaultTenantOf(configured File) *Tenant {
 // ResolveTenant returns the tenant with the given name. An empty name or "default" yields the default tenant;
 // an unknown name yields nil and false so callers can fail closed.
 func ResolveTenant(configured File, name string) (*Tenant, bool) {
-	if name == "" || name == DefaultTenantName {
+	if EffectiveTenantName(name) == DefaultTenantName {
 		return DefaultTenantOf(configured), true
 	}
 
@@ -433,17 +433,17 @@ func TenantOfView(configured File) *Tenant {
 
 // TenantName returns the tenant this identity section belongs to.
 func (i *IDPSection) TenantName() string {
-	if i == nil || i.tenant == "" {
+	if i == nil {
 		return DefaultTenantName
 	}
 
-	return i.tenant
+	return EffectiveTenantName(i.tenant)
 }
 
 // IdentityKeySegment returns the Redis key segment that isolates the identity state of a named tenant; it is
 // empty for the default tenant so existing keys stay unchanged.
 func (i *IDPSection) IdentityKeySegment() string {
-	if i == nil || i.tenant == "" || i.tenant == DefaultTenantName {
+	if i.TenantName() == DefaultTenantName {
 		return ""
 	}
 

@@ -53,11 +53,7 @@ func (s Scope) BoundTenant() (string, bool) {
 
 // TenantName returns the scope tenant or the default tenant name.
 func (s Scope) TenantName() string {
-	if s.Tenant == "" {
-		return config.DefaultTenantName
-	}
-
-	return s.Tenant
+	return config.EffectiveTenantName(s.Tenant)
 }
 
 // scopeContextKey keys the request scope in a context.

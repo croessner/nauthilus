@@ -102,11 +102,11 @@ func (l *HTTPListener) TLS() *TLS {
 
 // DefaultTenant returns the tenant used for auth traffic without an explicit tenant.
 func (l *HTTPListener) DefaultTenant() string {
-	if l == nil || l.defaultTenant == "" {
+	if l == nil {
 		return DefaultTenantName
 	}
 
-	return l.defaultTenant
+	return EffectiveTenantName(l.defaultTenant)
 }
 
 // PinnedTenant returns the tenant the listener pins every request to, or an empty string when callers may choose
@@ -326,7 +326,7 @@ func (f *FileSettings) validateHTTPListenerTenants(path string, section *Runtime
 
 // validateTenantReference accepts an empty name, the default tenant or a configured named tenant.
 func (f *FileSettings) validateTenantReference(path string, name string) error {
-	if name == "" || name == DefaultTenantName {
+	if EffectiveTenantName(name) == DefaultTenantName {
 		return nil
 	}
 

@@ -76,7 +76,7 @@ const tenantScopeSeparator = "\x1f"
 // TenantScoped qualifies value with a named tenant. The default tenant (empty or "default") keeps value unchanged,
 // so single-tenant deployments keep their Redis keys.
 func TenantScoped(tenant, value string) string {
-	if tenant == "" || tenant == config.DefaultTenantName {
+	if config.EffectiveTenantName(tenant) == config.DefaultTenantName {
 		return value
 	}
 

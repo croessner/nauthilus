@@ -36,7 +36,7 @@ func WithTenant(ctx context.Context, tenant string) context.Context {
 // single-tenant edges keep the metadata that older authorities expect.
 func appendTenantMetadata(ctx context.Context, md metadata.MD) {
 	tenant, _ := ctx.Value(tenantContextKey{}).(string)
-	if tenant == "" || tenant == config.DefaultTenantName {
+	if config.EffectiveTenantName(tenant) == config.DefaultTenantName {
 		return
 	}
 
