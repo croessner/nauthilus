@@ -259,17 +259,25 @@ func TestPinnedListenerScopeBindsItsTenant(t *testing.T) {
 	}
 }
 
-// TestStrictHostsRefuseOnlyIdPRoutesOfUnownedHosts serves the default tenant's own hosts and the host-independent
-// route groups of an IdP listener under strict hosts, and answers 421 only for what an unowned host would reach
-// beyond them. The IdP routes need a sealed frontend, so the unmatched path stands in for them; the engine of
-// unclaimed hosts is built without the idp role and never registers them.
-func TestStrictHostsRefuseOnlyIdPRoutesOfUnownedHosts(t *testing.T) {
-	cfg := (&config.FileSettings{Server: &config.ServerSection{HTTPListeners: map[string]*config.RuntimeHTTPListenerSection{
-		"public": {Address: "127.0.0.1:0", Roles: []string{config.HTTPListenerRoleIDP, config.HTTPListenerRoleAuth, config.HTTPListenerRoleHealth}},
-	}}}).WithTestTenantSet(config.NewTestTenantSet(true, map[string][]string{
-		"acme": {"login.acme.test"},
-	}).WithTestDefaultHosts("login.default.test"))
+// hostRouteCase is one request of a Host-dispatch test and the status and tenant it must reach.
+type hostRouteCase struct {
+	listener string
+	host     string
+	path     string
+	want     string
+	code     int
+}
 
+// idpHostRoles are the roles of the IdP listeners in Host-dispatch tests: the IdP next to host-independent groups.
+var idpHostRoles = []string{config.HTTPListenerRoleIDP, config.HTTPListenerRoleAuth, config.HTTPListenerRoleHealth}
+
+// startHostDispatchListeners starts the listeners over set and returns them with the IdP setups counted per tenant.
+// The IdP setups register no routes: the IdP routes need a sealed frontend, so the unmatched path /login stands in
+// for them, and an engine built without the idp role never requests them.
+func startHostDispatchListeners(t *testing.T, listeners map[string]*config.RuntimeHTTPListenerSection, set *config.TenantSet) (map[string]*BoundListener, map[string]int) {
+	t.Helper()
+
+	cfg := (&config.FileSettings{Server: &config.ServerSection{HTTPListeners: listeners}}).WithTestTenantSet(set)
 	idpTenants := make(map[string]int)
 	bound := startTestListenersWithConfig(t, cfg, RouteSetups{
 		Health:      pathRoute("/healthz"),
@@ -281,30 +289,91 @@ func TestStrictHostsRefuseOnlyIdPRoutesOfUnownedHosts(t *testing.T) {
 		},
 	})
 
-	tests := []struct {
-		host string
-		path string
-		want string
-		code int
-	}{
-		{host: "login.acme.test", path: "/healthz", code: http.StatusOK, want: "acme"},
-		{host: "login.acme.test", path: "/login", code: http.StatusNotFound},
-		{host: "login.default.test", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
-		{host: "login.default.test", path: "/login", code: http.StatusNotFound},
-		{host: "10.0.0.5:9443", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
-		{host: "unowned.test", path: "/api/v1/auth/json", code: http.StatusOK, want: config.DefaultTenantName},
-		{host: "unowned.test", path: "/login", code: http.StatusMisdirectedRequest},
-	}
+	return bound, idpTenants
+}
 
-	for _, test := range tests {
-		code, body := tenantOfHost(bound["public"], test.host, test.path)
+// assertHostRoutes serves every case through its listener and checks status and tenant.
+func assertHostRoutes(t *testing.T, bound map[string]*BoundListener, cases []hostRouteCase) {
+	t.Helper()
+
+	for _, test := range cases {
+		code, body := tenantOfHost(bound[test.listener], test.host, test.path)
 		if code != test.code || (test.want != "" && body != test.want) {
-			t.Fatalf("Host %s %s = %d %q, want %d %q", test.host, test.path, code, body, test.code, test.want)
+			t.Fatalf("%s Host %s %s = %d %q, want %d %q", test.listener, test.host, test.path, code, body, test.code, test.want)
 		}
 	}
+}
 
-	if want := map[string]int{"acme": 1, config.DefaultTenantName: 1}; len(idpTenants) != len(want) ||
-		idpTenants["acme"] != 1 || idpTenants[config.DefaultTenantName] != 1 {
-		t.Fatalf("IdP setups per tenant = %v, want %v: the engine of unclaimed hosts must not request IdP routes", idpTenants, want)
+// assertIDPSetups compares the IdP setups requested per tenant; the engine of unclaimed hosts must request none.
+func assertIDPSetups(t *testing.T, got map[string]int, want map[string]int) {
+	t.Helper()
+
+	if len(got) != len(want) {
+		t.Fatalf("IdP setups per tenant = %v, want %v", got, want)
 	}
+
+	for tenant, count := range want {
+		if got[tenant] != count {
+			t.Fatalf("IdP setups per tenant = %v, want %v", got, want)
+		}
+	}
+}
+
+// TestStrictHostsRefuseOnlyIdPRoutesOfUnownedHosts serves the default tenant's own hosts and the host-independent
+// route groups of an IdP listener under strict hosts, and answers 421 only for what an unowned host would reach
+// beyond them.
+func TestStrictHostsRefuseOnlyIdPRoutesOfUnownedHosts(t *testing.T) {
+	bound, idpTenants := startHostDispatchListeners(t, map[string]*config.RuntimeHTTPListenerSection{
+		"public": {Address: "127.0.0.1:0", Roles: idpHostRoles},
+	}, config.NewTestTenantSet(true, map[string][]string{"acme": {"login.acme.test"}}).WithTestDefaultHosts("login.default.test"))
+
+	assertHostRoutes(t, bound, []hostRouteCase{
+		{listener: "public", host: "login.acme.test", path: "/healthz", code: http.StatusOK, want: "acme"},
+		{listener: "public", host: "login.acme.test", path: "/login", code: http.StatusNotFound},
+		{listener: "public", host: "login.default.test", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "public", host: "login.default.test", path: "/login", code: http.StatusNotFound},
+		{listener: "public", host: "10.0.0.5:9443", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "public", host: "unowned.test", path: "/api/v1/auth/json", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "public", host: "unowned.test", path: "/login", code: http.StatusMisdirectedRequest},
+	})
+	assertIDPSetups(t, idpTenants, map[string]int{"acme": 1, config.DefaultTenantName: 1})
+}
+
+// TestStrictHostsApplyWithoutNamedTenants keeps strict hosts in force when the default tenant is the only tenant:
+// its own hosts reach the IdP, unknown hosts keep only the host-independent routes and get 421 for IdP routes, an
+// IdP-only listener answers unknown hosts with 421 throughout, and a listener pinned to the default tenant keeps
+// serving every Host.
+func TestStrictHostsApplyWithoutNamedTenants(t *testing.T) {
+	bound, idpTenants := startHostDispatchListeners(t, map[string]*config.RuntimeHTTPListenerSection{
+		"public":  {Address: "127.0.0.1:0", Roles: idpHostRoles},
+		"pinned":  {Address: "127.0.0.1:0", Roles: idpHostRoles, Tenant: config.DefaultTenantName},
+		"idponly": {Address: "127.0.0.1:0", Roles: []string{config.HTTPListenerRoleIDP}},
+	}, config.NewTestTenantSet(true, map[string][]string{}).WithTestDefaultHosts("login.default.test"))
+
+	assertHostRoutes(t, bound, []hostRouteCase{
+		{listener: "public", host: "login.default.test", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "public", host: "LOGIN.default.test:443", path: "/login", code: http.StatusNotFound},
+		{listener: "public", host: "unowned.test", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "public", host: "unowned.test", path: "/api/v1/auth/json", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "public", host: "unowned.test", path: "/login", code: http.StatusMisdirectedRequest},
+		{listener: "pinned", host: "unowned.test", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "pinned", host: "unowned.test", path: "/login", code: http.StatusNotFound},
+		{listener: "idponly", host: "login.default.test", path: "/login", code: http.StatusNotFound},
+		{listener: "idponly", host: "unowned.test", path: "/healthz", code: http.StatusMisdirectedRequest},
+		{listener: "idponly", host: "unowned.test", path: "/login", code: http.StatusMisdirectedRequest},
+	})
+	assertIDPSetups(t, idpTenants, map[string]int{config.DefaultTenantName: 3})
+}
+
+// TestLenientHostsWithoutNamedTenantsServeEveryHost keeps the single default-tenant engine without strict hosts.
+func TestLenientHostsWithoutNamedTenantsServeEveryHost(t *testing.T) {
+	bound, idpTenants := startHostDispatchListeners(t, map[string]*config.RuntimeHTTPListenerSection{
+		"public": {Address: "127.0.0.1:0", Roles: idpHostRoles},
+	}, config.NewTestTenantSet(false, map[string][]string{}).WithTestDefaultHosts("login.default.test"))
+
+	assertHostRoutes(t, bound, []hostRouteCase{
+		{listener: "public", host: "unowned.test", path: "/healthz", code: http.StatusOK, want: config.DefaultTenantName},
+		{listener: "public", host: "unowned.test", path: "/login", code: http.StatusNotFound},
+	})
+	assertIDPSetups(t, idpTenants, map[string]int{config.DefaultTenantName: 1})
 }

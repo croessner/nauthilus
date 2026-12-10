@@ -30,17 +30,14 @@ const tenantsPath = "tenants"
 var tenantNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // materializeTenants validates the tenants section and builds the tenant index. It runs after the global identity
-// defaults so every tenant starts from the validated global identity settings.
+// defaults so every tenant starts from the validated global identity settings. The index is built without named
+// tenants as well, because it carries the default tenant's hosts and the strict-hosts setting.
 func (f *FileSettings) materializeTenants() error {
 	if f == nil {
 		return nil
 	}
 
 	f.tenantSet = nil
-
-	if len(f.Tenants) == 0 {
-		return nil
-	}
 
 	set := &TenantSet{
 		byName:       make(map[string]*Tenant, len(f.Tenants)),

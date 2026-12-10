@@ -142,9 +142,9 @@ func (a *DefaultHTTPApp) bindListener(listener *config.HTTPListener, routes Rout
 }
 
 // listenerHandler returns the request handler of one listener. A pinned listener gets one engine of its tenant,
-// whatever the Host. IdP listeners of a deployment with named tenants get a Host dispatcher over one engine per
-// tenant, plus an engine without IdP routes for unclaimed hosts under strict hosts; every other listener gets a
-// single engine.
+// whatever the Host. IdP listeners of a deployment with named tenants or strict hosts get a Host dispatcher over one
+// engine per tenant, plus an engine without IdP routes for unclaimed hosts under strict hosts; every other listener
+// gets a single engine.
 func (a *DefaultHTTPApp) listenerHandler(listener *config.HTTPListener, routes RouteSetups) http.Handler {
 	if pinned := listener.PinnedTenant(); pinned != "" {
 		return a.buildEngine(listener, tenancy.Scope{Tenant: pinned, Pinned: true}, routes)
@@ -153,8 +153,16 @@ func (a *DefaultHTTPApp) listenerHandler(listener *config.HTTPListener, routes R
 	tenants := config.TenantsOf(a.cfg)
 	fallback := a.buildEngine(listener, tenancy.Scope{Tenant: config.DefaultTenantName}, routes)
 
-	if !listener.HasRole(config.HTTPListenerRoleIDP) || tenants.Len() == 0 {
+	if !listener.HasRole(config.HTTPListenerRoleIDP) || !tenants.DispatchesHosts() {
 		return fallback
+	}
+
+	if tenants.LeavesIDPWithoutHost() {
+		_ = level.Warn(a.logger).Log(
+			definitions.LogKeyMsg, "tenancy.strict_hosts leaves the IdP routes of this listener on no host: "+
+				"the default tenant has no issuer, SAML entity ID or WebAuthn origin host and no tenant is configured",
+			definitions.LogKeyListener, listener.Name(),
+		)
 	}
 
 	engines := make(map[string]http.Handler, tenants.Len())

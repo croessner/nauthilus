@@ -17,7 +17,6 @@ package core
 
 import (
 	"context"
-	"net/url"
 	"slices"
 	"time"
 
@@ -62,7 +61,7 @@ func (b DefaultBootstrap) InitWebAuthn() error {
 
 // newRelyingParty builds the WebAuthn relying party of one tenant identity section.
 func (b DefaultBootstrap) newRelyingParty(tenant string, idpCfg *config.IDPSection) (*webauthn.WebAuthn, error) {
-	rpID := resolvedWebAuthnRPID(idpCfg.WebAuthn.RPID, idpCfg.OIDC.Issuer)
+	rpID := idpCfg.WebAuthnRPID()
 	origins := resolvedWebAuthnOrigins(idpCfg.WebAuthn.AcceptedOrigins(), b.env.GetDevMode())
 
 	logWebAuthnConfig(b, tenant, idpCfg, rpID, origins)
@@ -87,23 +86,6 @@ func shouldInitWebAuthn(idpCfg *config.IDPSection, serverCfg *config.ServerSecti
 	hasWebAuthnConfig := idpCfg.WebAuthn.RPDisplayName != "" || idpCfg.WebAuthn.RPID != "" || len(idpCfg.WebAuthn.RPOrigins) > 0
 
 	return hasFrontend || hasIDP || hasWebAuthnConfig
-}
-
-// resolvedWebAuthnRPID derives the RP ID from the issuer when the configured value is local.
-func resolvedWebAuthnRPID(rpID string, issuer string) string {
-	if rpID != "" && rpID != "localhost" {
-		return rpID
-	}
-
-	if issuer == "" {
-		return rpID
-	}
-
-	if u, err := url.Parse(issuer); err == nil {
-		return u.Hostname()
-	}
-
-	return rpID
 }
 
 // resolvedWebAuthnOrigins adds developer localhost origins when dev mode is enabled.

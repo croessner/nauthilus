@@ -451,6 +451,30 @@ func (w *WebAuthn) String() string {
 		w.RPDisplayName, w.RPID, w.RPOrigins, w.RelatedOrigins, w.AuthenticatorAttachment, w.ResidentKey, w.UserVerification)
 }
 
+// WebAuthnRPID returns the relying-party ID that the WebAuthn of this identity section uses: the configured rp_id,
+// or the host of the OIDC issuer while rp_id is unset or only the built-in localhost fallback. The issuer applies
+// even while OIDC is disabled, matching the relying party built at startup.
+func (i *IDPSection) WebAuthnRPID() string {
+	if i == nil {
+		return ""
+	}
+
+	rpID := i.WebAuthn.RPID
+	if rpID != "" && rpID != defaultWebAuthnRPID {
+		return rpID
+	}
+
+	if i.OIDC.Issuer == "" {
+		return rpID
+	}
+
+	if parsed, err := url.Parse(i.OIDC.Issuer); err == nil {
+		return parsed.Hostname()
+	}
+
+	return rpID
+}
+
 // AcceptedOrigins returns the origins the relying party accepts: rp_origins followed by the related origins that
 // are not already listed. Related origins lie outside the relying-party domain and are announced to browsers through
 // the WebAuthn Related Origin Requests document.

@@ -32,6 +32,21 @@ func tenancyBaseConfig(t *testing.T) string {
 	return fmt.Sprintf(tenancyBaseConfigTemplate, assets, assets)
 }
 
+// tenancyConfigWithGlobal returns the base configuration with global identity settings inserted before the global
+// oidc block; disableOIDC turns the global OIDC issuer off.
+func tenancyConfigWithGlobal(t *testing.T, global string, disableOIDC bool) string {
+	t.Helper()
+
+	oidc := "  oidc:\n    enabled: true\n"
+	replacement := global + oidc
+
+	if disableOIDC {
+		replacement = global + "  oidc:\n    enabled: false\n"
+	}
+
+	return strings.Replace(tenancyBaseConfig(t), oidc, replacement, 1)
+}
+
 // tenancyBaseConfigTemplate needs the template and language resource directories.
 const tenancyBaseConfigTemplate = `storage:
   redis:
@@ -319,8 +334,8 @@ func assertEqual(t *testing.T, what string, got string, want string) {
 // TestTenantWebAuthnOverrideMergesWithGlobal reproduces the startup failure of a relying party without origins: an
 // override that only sets rp_id must inherit the issuer origin and the global authenticator settings.
 func TestTenantWebAuthnOverrideMergesWithGlobal(t *testing.T) {
-	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
-		"  mfa:\n    webauthn:\n      user_verification: required\n  oidc:\n    enabled: true\n", 1) +
+	content := tenancyConfigWithGlobal(t,
+		"  mfa:\n    webauthn:\n      user_verification: required\n", false) +
 		"tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
 		"      webauthn:\n        rp_id: acme.test\n"
 
@@ -337,8 +352,8 @@ func TestTenantWebAuthnOverrideMergesWithGlobal(t *testing.T) {
 // TestTenantRelatedOriginsAreOwnAndAccepted pins that a tenant never inherits the related origins of the global
 // section and that its relying party accepts its own related origins next to its rp_origins.
 func TestTenantRelatedOriginsAreOwnAndAccepted(t *testing.T) {
-	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
-		"  mfa:\n    webauthn:\n      related_origins: [https://global.example]\n  oidc:\n    enabled: true\n", 1) +
+	content := tenancyConfigWithGlobal(t,
+		"  mfa:\n    webauthn:\n      related_origins: [https://global.example]\n", false) +
 		"tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n" +
 		"  beta:\n    domains: [login.beta.test]\n    identity:\n      oidc:\n        issuer: https://login.beta.test\n" +
 		"      webauthn:\n        related_origins: [https://beta.example, https://login.beta.test]\n"
@@ -367,8 +382,8 @@ func TestTenantWithoutIdentityHasNoRelyingParty(t *testing.T) {
 }
 
 func TestGlobalRelatedOriginsAreValidated(t *testing.T) {
-	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
-		"  mfa:\n    webauthn:\n      related_origins: [ftp://global.example]\n  oidc:\n    enabled: true\n", 1)
+	content := tenancyConfigWithGlobal(t,
+		"  mfa:\n    webauthn:\n      related_origins: [ftp://global.example]\n", false)
 
 	_, err := handleFileFromContent(t, content)
 	if err == nil || !strings.Contains(err.Error(), globalWebAuthnRelatedOriginsPath) {
@@ -379,12 +394,12 @@ func TestGlobalRelatedOriginsAreValidated(t *testing.T) {
 // TestGlobalRelatedOriginsStayOffTenantDomains rejects a related origin of the default tenant on a named tenant's
 // domain, which would let that tenant's pages use the default relying party.
 func TestGlobalRelatedOriginsStayOffTenantDomains(t *testing.T) {
-	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
-		"  mfa:\n    webauthn:\n      related_origins: [https://login.acme.test]\n  oidc:\n    enabled: true\n", 1) +
+	content := tenancyConfigWithGlobal(t,
+		"  mfa:\n    webauthn:\n      related_origins: [https://login.acme.test]\n", false) +
 		"tenants:\n  acme:\n    domains: [login.acme.test]\n    identity:\n      oidc:\n        issuer: https://login.acme.test\n"
 
 	_, err := handleFileFromContent(t, content)
-	if err == nil || !strings.Contains(err.Error(), "belongs to tenant \"acme\"") {
+	if err == nil || !strings.Contains(err.Error(), "is the host of the global WebAuthn related_origins") {
 		t.Fatalf("HandleFile() error = %v, want the related origin to be refused", err)
 	}
 }
@@ -393,9 +408,9 @@ func TestGlobalRelatedOriginsStayOffTenantDomains(t *testing.T) {
 // global WebAuthn origins, served under strict hosts; only hosts that neither a named tenant nor the default tenant
 // claims are misdirected.
 func TestStrictHostsKeepTheDefaultTenantHosts(t *testing.T) {
-	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n",
+	content := tenancyConfigWithGlobal(t,
 		"  mfa:\n    webauthn:\n      rp_id: default.test\n      rp_origins: [https://portal.default.test]\n"+
-			"      related_origins: [https://login.default-group.test]\n  oidc:\n    enabled: true\n", 1) +
+			"      related_origins: [https://login.default-group.test]\n", false) +
 		"tenancy:\n  strict_hosts: true\n" + acmeTenantConfig
 
 	tenants := TenantsOf(loadFileSettingsFromContent(t, content))
@@ -446,9 +461,8 @@ func TestStrictHostsIgnoreTheBuiltInWebAuthnFallback(t *testing.T) {
 // tenant has no OIDC issuer.
 func TestStrictHostsServeASAMLOnlyDefaultTenant(t *testing.T) {
 	certFile, keyFile := writeTenancySAMLKeyPair(t)
-	content := strings.Replace(tenancyBaseConfig(t), "  oidc:\n    enabled: true\n", "  saml:\n    enabled: true\n"+
-		"    entity_id: https://sso.default.test/saml/metadata\n    cert_file: "+certFile+"\n    key_file: "+keyFile+"\n"+
-		"  oidc:\n    enabled: false\n", 1) + "tenancy:\n  strict_hosts: true\n" + acmeTenantConfig
+	content := tenancyConfigWithGlobal(t, "  saml:\n    enabled: true\n"+
+		"    entity_id: https://sso.default.test/saml/metadata\n    cert_file: "+certFile+"\n    key_file: "+keyFile+"\n", true) + "tenancy:\n  strict_hosts: true\n" + acmeTenantConfig
 
 	tenants := TenantsOf(loadFileSettingsFromContent(t, content))
 

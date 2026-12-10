@@ -203,21 +203,18 @@ func (f *FileSettings) validateTenantUniqueness(set *TenantSet) error {
 	return nil
 }
 
-// validateTenantHostClaims rejects hosts that two tenants would serve: a tenant domain that is the host of the global
-// OIDC issuer, which would take the default identity provider off its own issuer host, and a WebAuthn origin
-// (rp_origins or related_origins) on another tenant's domain, which would let one tenant's relying party accept
-// ceremonies from pages of another tenant.
+// validateTenantHostClaims rejects hosts that two tenants would serve. No named tenant domain may be a host the
+// default tenant serves its IdP on, which dispatch would take from it; this runs first, so such a conflict is reported
+// at the domain together with the global setting it collides with. Every WebAuthn origin (rp_origins and
+// related_origins) of the default tenant and of each named tenant must then stay off the hosts that Host dispatch
+// assigns to another tenant, which would let one tenant's relying party accept ceremonies from pages of another
+// tenant. Both checks use the hosts that dispatch uses: the named tenant domains and the default tenant hosts.
 func (f *FileSettings) validateTenantHostClaims(set *TenantSet) error {
-	global := f.GetIDP()
-
-	if issuerHost := urlHost(enabledIssuer(global)); issuerHost != "" {
-		if owner, ok := set.byHost[issuerHost]; ok {
-			return NewValidationProblem(tenantsPath+"."+owner.Name()+".domains",
-				fmt.Sprintf("%q is the host of the global OIDC issuer", issuerHost))
-		}
+	if err := set.validateDefaultHostClaims(); err != nil {
+		return err
 	}
 
-	if err := set.validateWebAuthnOriginOwners(globalWebAuthnPath, DefaultTenantName, global.WebAuthn); err != nil {
+	if err := set.validateWebAuthnOriginOwners(globalWebAuthnPath, DefaultTenantName, f.GetIDP().WebAuthn); err != nil {
 		return err
 	}
 
@@ -232,7 +229,21 @@ func (f *FileSettings) validateTenantHostClaims(set *TenantSet) error {
 	return nil
 }
 
-// validateWebAuthnOriginOwners rejects an rp_origins or related_origins entry of tenant on another tenant's domain.
+// validateDefaultHostClaims rejects a named tenant domain that is a host of the default tenant.
+func (s *TenantSet) validateDefaultHostClaims() error {
+	for _, name := range s.names {
+		for _, domain := range s.byName[name].domains {
+			if source, ok := s.defaultHosts[domain]; ok {
+				return NewValidationProblem(tenantsPath+"."+name+".domains",
+					fmt.Sprintf("%q is the host of the %s, which the default tenant serves", domain, source))
+			}
+		}
+	}
+
+	return nil
+}
+
+// validateWebAuthnOriginOwners rejects an rp_origins or related_origins entry of tenant on another tenant's host.
 func (s *TenantSet) validateWebAuthnOriginOwners(path string, tenant string, webAuthn WebAuthn) error {
 	if err := s.validateOriginOwner(path+".rp_origins", tenant, webAuthn.RPOrigins); err != nil {
 		return err
@@ -241,12 +252,13 @@ func (s *TenantSet) validateWebAuthnOriginOwners(path string, tenant string, web
 	return s.validateOriginOwner(path+".related_origins", tenant, webAuthn.RelatedOrigins)
 }
 
-// validateOriginOwner rejects an origin of tenant whose host is a domain of another tenant.
+// validateOriginOwner rejects an origin of tenant whose host another tenant claims, the default tenant included, see
+// TenantSet.hostOwner.
 func (s *TenantSet) validateOriginOwner(path string, tenant string, origins []string) error {
 	for index, origin := range origins {
-		if owner, ok := s.byHost[urlHost(origin)]; ok && owner.Name() != tenant {
+		if owner, ok := s.hostOwner(urlHost(origin)); ok && owner != tenant {
 			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index),
-				fmt.Sprintf("%q belongs to tenant %q", origin, owner.Name()))
+				fmt.Sprintf("%q belongs to tenant %q", origin, owner))
 		}
 	}
 

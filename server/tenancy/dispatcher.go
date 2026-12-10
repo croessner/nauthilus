@@ -30,9 +30,10 @@ type HostDispatcher struct {
 	engines     map[string]http.Handler
 }
 
-// NewHostDispatcher returns a dispatcher over the per-tenant engines. fallback serves the default tenant on hosts that
-// no named tenant owns. With strict hosts, misdirected serves the hosts that neither a named tenant nor the default
-// tenant claims; it carries no IdP routes, and a nil misdirected answers every such request with 421.
+// NewHostDispatcher returns a dispatcher over the per-tenant engines, which is empty when strict hosts apply without
+// named tenants. fallback serves the default tenant on hosts that no named tenant owns. With strict hosts,
+// misdirected serves the hosts that neither a named tenant nor the default tenant claims; it carries no IdP routes,
+// and a nil misdirected answers every such request with 421.
 func NewHostDispatcher(tenants *config.TenantSet, fallback http.Handler, misdirected http.Handler, engines map[string]http.Handler) *HostDispatcher {
 	return &HostDispatcher{tenants: tenants, fallback: fallback, misdirected: misdirected, engines: engines}
 }

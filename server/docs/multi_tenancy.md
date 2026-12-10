@@ -93,7 +93,8 @@ tenants:
 - The global `identity` section is the implicit tenant `default`. Named tenants inherit its protocol settings
   (lifetimes, scopes, MFA policy) but never its issuer, clients, signing keys or SAML service providers.
 - Names match `^[a-z0-9][a-z0-9-]{0,62}$`; `default` is reserved.
-- A domain belongs to one tenant only and must not be the host of the global OIDC issuer. The issuer must be an
+- A domain belongs to one tenant only and must not be a host of the default tenant (see Host dispatch), such as the
+  host of the global OIDC issuer or of the global SAML `entity_id`. The issuer must be an
   absolute `https` URL on a tenant domain (`http` is accepted in developer mode only). Issuers and SAML entity IDs
   are unique across all tenants.
 - The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one. A tenant
@@ -112,7 +113,10 @@ reverse proxy must preserve `Host`. A host that no named tenant lists goes to th
 `tenancy.strict_hosts: true` narrows that fallback to the hosts of the default tenant: the host of the enabled global
 OIDC issuer, the host of the enabled global SAML `entity_id`, the hosts of the configured global WebAuthn
 `rp_origins` and `related_origins`, and, with related origins, the global `rp_id` host that browsers ask for
-`/.well-known/webauthn`. The built-in WebAuthn fallback origin `https://localhost` does not count. Any other host keeps the
+`/.well-known/webauthn` (the issuer host while `rp_id` is unset, as for the relying party). The built-in WebAuthn
+fallbacks `localhost` and `https://localhost` do not count. The setting applies without named tenants as well; if
+the default tenant then has none of these hosts, the IdP routes of unpinned listeners reach no host and startup logs a
+warning. Any other host keeps the
 host-independent route groups of the listener (`auth`, `health`, `metrics`, `pprof`), served for the default tenant
 as on a listener without the `idp` role, so probes and authentication callers may use any `Host`. Every other route
 of such a host, the IdP routes included, gets `421 Misdirected Request`. Pinned listeners have no Host dispatch, so
@@ -155,7 +159,11 @@ tenants:
 
 - `related_origins` lists bare `https` origins (`http` in developer mode only, no trailing slash), each once. They
   need a relying party, so a tenant without `rp_id` and without OIDC issuer cannot set them. Named tenants never
-  inherit the global list. Neither a related origin nor an `rp_origins` entry may be on another tenant's domain.
+  inherit the global list. Neither a related origin nor an `rp_origins` entry may be on a host that Host dispatch
+  assigns to another tenant: a named tenant's domain or a host of the default tenant, which include the hosts of the
+  global `rp_origins` and `related_origins`. A shared parent `rp_id` claims no host; only the global `rp_id` host
+  counts, once global related origins are set. Named tenants may share an origin on a host that no tenant claims,
+  that is, neither a tenant domain nor a host of the default tenant.
 - The relying party accepts `rp_origins` and `related_origins`.
 - Every IdP listener serves `GET /.well-known/webauthn` with `{"origins": [...]}` (all accepted origins) for the
   tenant that its `Host` header selects, but only when that tenant lists related origins.

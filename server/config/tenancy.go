@@ -204,13 +204,14 @@ func underlyingFileSettings(configured File) *FileSettings {
 type TenantSet struct {
 	byName map[string]*Tenant `mapstructure:"-"`
 	byHost map[string]*Tenant `mapstructure:"-"`
-	// defaultHosts are the hosts the default tenant serves its IdP on; strict hosts keep serving them.
-	defaultHosts map[string]struct{} `mapstructure:"-"`
-	names        []string            `mapstructure:"-"`
-	strictHosts  bool                `mapstructure:"-"`
+	// defaultHosts are the hosts the default tenant serves its IdP on, each with the global setting it comes from;
+	// strict hosts keep serving them and no named tenant may claim them.
+	defaultHosts defaultHostSet `mapstructure:"-"`
+	names        []string       `mapstructure:"-"`
+	strictHosts  bool           `mapstructure:"-"`
 }
 
-// emptyTenantSet is returned for configurations without named tenants.
+// emptyTenantSet is returned for configurations that carry no materialized tenant index.
 var emptyTenantSet = &TenantSet{}
 
 // Len returns the number of named tenants.
@@ -258,6 +259,35 @@ func (s *TenantSet) StrictHosts() bool {
 	return s != nil && s.strictHosts
 }
 
+// DispatchesHosts reports whether unpinned IdP listeners select their engine by Host: with named tenants, and with
+// strict hosts even when the default tenant is the only one, so hosts it does not serve lose the IdP routes.
+func (s *TenantSet) DispatchesHosts() bool {
+	return s.Len() > 0 || s.StrictHosts()
+}
+
+// LeavesIDPWithoutHost reports whether strict hosts leave the IdP routes of unpinned listeners on no host at all:
+// there is no named tenant and the default tenant serves its IdP on no host.
+func (s *TenantSet) LeavesIDPWithoutHost() bool {
+	return s.StrictHosts() && s.Len() == 0 && len(s.defaultHosts) == 0
+}
+
+// hostOwner returns the name of the tenant that claims host: the named tenant that lists it as a domain, else the
+// default tenant for one of its default hosts. These are the hosts Host dispatch assigns under strict hosts; without
+// them the default tenant also serves every unclaimed host, which claims nothing. Validation keeps both sets disjoint.
+func (s *TenantSet) hostOwner(host string) (string, bool) {
+	host = NormalizeTenantHost(host)
+
+	if tenant, ok := s.byHost[host]; ok {
+		return tenant.name, true
+	}
+
+	if _, ok := s.defaultHosts[host]; ok {
+		return DefaultTenantName, true
+	}
+
+	return "", false
+}
+
 // ServesDefaultTenant reports whether an IdP listener serves a host that no named tenant owns as the default tenant.
 // Without strict hosts every such host is served; with strict hosts only the hosts of the default tenant are, see
 // defaultTenantHosts.
@@ -271,24 +301,60 @@ func (s *TenantSet) ServesDefaultTenant(host string) bool {
 	return ok
 }
 
-// defaultTenantHosts returns the hosts the default tenant serves its IdP on: the host of the enabled global OIDC
-// issuer, the host of the enabled global SAML entity ID, the hosts of the configured global WebAuthn origins and
-// related origins, and the relying-party ID host, which browsers ask for the related-origins document. The built-in
-// WebAuthn fallback (localhost) is no configured origin and does not count.
-func defaultTenantHosts(global *IDPSection) map[string]struct{} {
-	hosts := make(map[string]struct{})
-	urls := []string{enabledIssuer(global), enabledSAMLEntityID(global)}
-	urls = append(urls, configuredWebAuthnOrigins(global.WebAuthn)...)
+// Labels of the global identity settings that give the default tenant a host, named in validation problems.
+const (
+	defaultHostOIDCIssuer            = "global OIDC issuer"
+	defaultHostSAMLEntityID          = "global SAML entity ID"
+	defaultHostWebAuthnOrigin        = "global WebAuthn rp_origins"
+	defaultHostWebAuthnRelatedOrigin = "global WebAuthn related_origins"
+	defaultHostWebAuthnRPID          = "global WebAuthn rp_id"
+	defaultHostWebAuthnIssuerRPID    = "global WebAuthn rp_id (the OIDC issuer host while rp_id is unset)"
+)
 
-	for _, raw := range append(urls, global.WebAuthn.RelatedOrigins...) {
+// defaultHostSet maps each host of the default tenant to the label of the global setting it comes from.
+type defaultHostSet map[string]string
+
+// claim records the host of every absolute URL or origin in raws for source, unless an earlier setting claimed it.
+func (d defaultHostSet) claim(source string, raws ...string) {
+	for _, raw := range raws {
 		if host := urlHost(raw); host != "" {
-			hosts[host] = struct{}{}
+			d.claimHost(source, host)
 		}
 	}
+}
+
+// claimHost records a normalized host for source, unless an earlier setting claimed it.
+func (d defaultHostSet) claimHost(source string, host string) {
+	if _, claimed := d[host]; !claimed {
+		d[host] = source
+	}
+}
+
+// webAuthnRPIDSource labels the global relying-party ID host as configured or as derived from the OIDC issuer.
+func webAuthnRPIDSource(configured string) string {
+	if configured == "" || configured == defaultWebAuthnRPID {
+		return defaultHostWebAuthnIssuerRPID
+	}
+
+	return defaultHostWebAuthnRPID
+}
+
+// defaultTenantHosts returns the hosts the default tenant serves its IdP on: the host of the enabled global OIDC
+// issuer, the host of the enabled global SAML entity ID, the hosts of the configured global WebAuthn origins and
+// related origins, and, with related origins, the relying-party ID host, which browsers ask for the related-origins
+// document. The relying-party ID is the one the relying party uses, see IDPSection.WebAuthnRPID. The built-in WebAuthn
+// fallback (localhost) is no configured origin or relying-party ID and does not count.
+func defaultTenantHosts(global *IDPSection) defaultHostSet {
+	hosts := make(defaultHostSet)
+
+	hosts.claim(defaultHostOIDCIssuer, enabledIssuer(global))
+	hosts.claim(defaultHostSAMLEntityID, enabledSAMLEntityID(global))
+	hosts.claim(defaultHostWebAuthnOrigin, configuredWebAuthnOrigins(global.WebAuthn)...)
+	hosts.claim(defaultHostWebAuthnRelatedOrigin, global.WebAuthn.RelatedOrigins...)
 
 	if len(global.WebAuthn.RelatedOrigins) > 0 {
-		if host := NormalizeTenantHost(global.WebAuthn.RPID); host != "" {
-			hosts[host] = struct{}{}
+		if host := NormalizeTenantHost(global.WebAuthnRPID()); host != "" && host != defaultWebAuthnRPID {
+			hosts.claimHost(webAuthnRPIDSource(global.WebAuthn.RPID), host)
 		}
 	}
 
@@ -354,7 +420,7 @@ func NormalizeTenantHost(host string) string {
 	return strings.TrimSuffix(host, ".")
 }
 
-// tenantSetProvider is implemented by configurations that carry named tenants.
+// tenantSetProvider is implemented by configurations that carry a tenant index.
 type tenantSetProvider interface {
 	GetTenantSet() *TenantSet
 }
@@ -485,10 +551,10 @@ func NewTestTenantSet(strictHosts bool, domains map[string][]string) *TenantSet 
 
 // WithTestDefaultHosts declares the hosts the default tenant of a set built by NewTestTenantSet serves its IdP on.
 func (s *TenantSet) WithTestDefaultHosts(hosts ...string) *TenantSet {
-	s.defaultHosts = make(map[string]struct{}, len(hosts))
+	s.defaultHosts = make(defaultHostSet, len(hosts))
 
 	for _, host := range hosts {
-		s.defaultHosts[NormalizeTenantHost(host)] = struct{}{}
+		s.defaultHosts.claimHost("test", NormalizeTenantHost(host))
 	}
 
 	return s
