@@ -1663,7 +1663,7 @@ func (h *FrontendHandler) LoginMFASelect(ctx *gin.Context) {
 
 // recommendedMFAMethod returns the last usable MFA method.
 func recommendedMFAMethod(ctx *gin.Context, availability mfaAvailability) (string, string) {
-	lastMFA, _ := ctx.Cookie("last_mfa_method")
+	lastMFA, _ := ctx.Cookie(definitions.LastMFAMethodCookieName)
 
 	switch lastMFA {
 	case mfaMethodTOTP:
@@ -1681,6 +1681,20 @@ func recommendedMFAMethod(ctx *gin.Context, availability mfaAvailability) (strin
 	}
 
 	return lastMFA, ""
+}
+
+// lastMFAMethodPreference maps a verified factor onto the value recommendedMFAMethod reads; unknown factors map to "".
+func lastMFAMethodPreference(method string) string {
+	switch method {
+	case definitions.MFAMethodTOTP:
+		return mfaMethodTOTP
+	case definitions.MFAMethodWebAuthn:
+		return mfaMethodWebAuthn
+	case definitions.MFAMethodRecoveryCodes:
+		return mfaMethodRecovery
+	default:
+		return ""
+	}
 }
 
 // hasOtherMFAMethods reports whether alternatives to the recommended method exist.

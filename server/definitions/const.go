@@ -31,6 +31,10 @@ const (
 	// It stores only the selected language tag (e.g. "en", "de").
 	LanguageCookieName = "nauthilus_lang"
 
+	// LastMFAMethodCookieName is the plain preference cookie that remembers the last verified second factor
+	// (totp, webauthn or recovery) so that the MFA selection page can recommend it.
+	LastMFAMethodCookieName = "last_mfa_method"
+
 	// DevCookieName is the name of the cookie used by the DevUI for development purposes.
 	DevCookieName = "nauthilus_dev"
 

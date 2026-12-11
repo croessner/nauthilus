@@ -38,6 +38,8 @@ const (
 	canonicalSelfServiceProtocol = "account"
 	// canonicalMFAReasonVerified is the stable reason of a verified factor.
 	canonicalMFAReasonVerified = "verified"
+	// lastMFAMethodCookieMaxAge keeps the remembered second factor for one year, as before the canonical cutover.
+	lastMFAMethodCookieMaxAge = 365 * 24 * time.Hour
 )
 
 // canonicalAuthEventEmitter receives host step events; the production emitter is the native plugin runner.
@@ -217,7 +219,15 @@ func (h *FrontendHandler) completeCanonicalStepUp(
 		return cookie.StepUpCompletion{}, false
 	}
 
+	rememberMFAMethod(ctx, selection.session, method)
+
 	return completion, true
+}
+
+// rememberMFAMethod stores the verified factor so that the next MFA selection page recommends it.
+func rememberMFAMethod(ctx *gin.Context, session *cookie.CanonicalSession, method string) {
+	session.SetPreference(ctx.Writer, definitions.LastMFAMethodCookieName, lastMFAMethodPreference(method),
+		lastMFAMethodCookieMaxAge)
 }
 
 // answerCanonicalStepUpError maps step-up state failures onto their unchanged HTTP answer and event outcome.

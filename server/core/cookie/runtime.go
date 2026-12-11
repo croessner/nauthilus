@@ -42,6 +42,16 @@ func (s *CanonicalSession) PurgeBrowser(writer http.ResponseWriter) {
 	s.runtime.PurgeBrowser(writer)
 }
 
+// SetPreference writes a plain browser preference cookie under the transport policy of the canonical envelope.
+// It carries no session state; callers keep secrets out of name and value.
+func (s *CanonicalSession) SetPreference(writer http.ResponseWriter, name string, value string, maxAge time.Duration) {
+	if s == nil || s.runtime == nil || writer == nil || name == "" || value == "" {
+		return
+	}
+
+	http.SetCookie(writer, canonicalHTTPCookie(name, value, int(maxAge/time.Second), s.runtime.secure))
+}
+
 // Revoke tombstones the canonical anchor before deleting its indexed current-v1 children.
 // Browser representations are purged even when Redis revocation fails.
 func (s *CanonicalSession) Revoke(ctx context.Context, writer http.ResponseWriter) error {
