@@ -26,6 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/tenancy"
 
+	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
@@ -114,18 +115,71 @@ func TestWebAuthnLoginOptionsOfferOnlyCredentialsOfTheServingRelyingParty(t *tes
 		t.Fatalf("beginWebAuthnLoginOptions() error = %v", err)
 	}
 
-	allowed := make([]string, 0, len(options.Response.AllowedCredentials))
-	for _, descriptor := range options.Response.AllowedCredentials {
-		allowed = append(allowed, string(descriptor.CredentialID))
-	}
-
-	if !slices.Equal(allowed, []string{"legacy", "own"}) {
+	if allowed := credentialDescriptorIDs(options.Response.AllowedCredentials); !slices.Equal(allowed, []string{"legacy", "own"}) {
 		t.Fatalf("allowed credentials = %v, want [legacy own]", allowed)
 	}
 
 	if user.RelyingParty != "login.acme.test" {
 		t.Fatalf("user relying party = %q, want login.acme.test", user.RelyingParty)
 	}
+}
+
+// TestWebAuthnRegistrationOptionsExcludeCredentialsOfTheServingRelyingParty makes the browser refuse to register an
+// authenticator again that already holds a credential of the user for this relying party. Without the exclude list a
+// discoverable credential on that authenticator is overwritten and its stored entry can no longer sign in.
+func TestWebAuthnRegistrationOptionsExcludeCredentialsOfTheServingRelyingParty(t *testing.T) {
+	idpCfg := &config.IDPSection{WebAuthn: config.WebAuthn{RPDisplayName: "Nauthilus"}}
+
+	useTestWebAuthnParties(t, idpCfg, map[string]string{
+		config.DefaultTenantName: "login.example.test",
+		"acme":                   "login.acme.test",
+	})
+
+	tests := []struct {
+		name        string
+		credentials []mfa.PersistentCredential
+		want        []string
+	}{
+		{name: "no stored credentials", want: []string{}},
+		{
+			name: "only credentials of the serving relying party",
+			credentials: []mfa.PersistentCredential{
+				{Credential: webauthn.Credential{ID: []byte("legacy")}},
+				{Credential: webauthn.Credential{ID: []byte("foreign")}, RPID: "login.example.test"},
+				{Credential: webauthn.Credential{ID: []byte("own")}, RPID: "login.acme.test"},
+			},
+			want: []string{"legacy", "own"},
+		},
+	}
+
+	ctx := tenancy.WithScope(context.Background(), tenancy.Scope{Tenant: "acme"})
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			user := backend.NewUser("alice", "Alice", "alice-id")
+			user.Credentials = test.credentials
+
+			options, _, err := beginRegistrationOptions(ctx, user)
+			if err != nil {
+				t.Fatalf("beginRegistrationOptions() error = %v", err)
+			}
+
+			if excluded := credentialDescriptorIDs(options.Response.CredentialExcludeList); !slices.Equal(excluded, test.want) {
+				t.Fatalf("excluded credentials = %v, want %v", excluded, test.want)
+			}
+		})
+	}
+}
+
+// credentialDescriptorIDs returns the credential IDs of descriptors as strings in their original order.
+func credentialDescriptorIDs(descriptors []protocol.CredentialDescriptor) []string {
+	ids := make([]string, 0, len(descriptors))
+
+	for _, descriptor := range descriptors {
+		ids = append(ids, string(descriptor.CredentialID))
+	}
+
+	return ids
 }
 
 // TestNewRegisteredCredentialRecordsRelyingParty binds a new passkey to the relying party it was created for.

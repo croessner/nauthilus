@@ -103,6 +103,8 @@ func (a *AuthState) updateUser(user *backend.User) error {
 }
 
 // beginRegistrationOptions starts the WebAuthn registration ceremony with the relying party of the request tenant.
+// It excludes the user's credentials of that relying party, so an authenticator that already holds one is not
+// registered again; a second registration would overwrite a discoverable credential on the authenticator.
 func beginRegistrationOptions(ctx context.Context, user *backend.User) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
 	party, err := webAuthnPartyForUser(ctx, user)
 	if err != nil {
@@ -113,6 +115,7 @@ func beginRegistrationOptions(ctx context.Context, user *backend.User) (*protoco
 		user,
 		webauthn.WithAuthenticatorSelection(party.Config.AuthenticatorSelection),
 		webauthn.WithConveyancePreference(protocol.PreferNoAttestation),
+		webauthn.WithExclusions(webauthn.Credentials(user.WebAuthnCredentials()).CredentialDescriptors()),
 	)
 }
 
