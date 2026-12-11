@@ -101,18 +101,18 @@ func (lm *ldapManagerImpl) newWebAuthnLDAPLookupPlan(auth *AuthState) (webAuthnL
 	return plan, true, nil
 }
 
-// decodeLDAPWebAuthnCredentials unmarshals credential JSON values from LDAP.
+// decodeLDAPWebAuthnCredentials decodes the credential JSON values of an LDAP attribute. Values that are not strings
+// are skipped like records that do not decode.
 func decodeLDAPWebAuthnCredentials(values []any) []mfa.PersistentCredential {
-	credentials := make([]mfa.PersistentCredential, 0, len(values))
+	records := make([]string, 0, len(values))
 
-	for _, val := range values {
-		var cred mfa.PersistentCredential
-		if err := json.Unmarshal([]byte(val.(string)), &cred); err == nil {
-			credentials = append(credentials, cred)
+	for _, value := range values {
+		if record, ok := value.(string); ok {
+			records = append(records, record)
 		}
 	}
 
-	return credentials
+	return decodeWebAuthnCredentialRecords(records)
 }
 
 // logWebAuthnLDAPLookup records the LDAP lookup settings for debugging.

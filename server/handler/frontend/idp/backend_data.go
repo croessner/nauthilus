@@ -279,17 +279,16 @@ func (h *FrontendHandler) applyBackendMFAData(
 		return nil
 	}
 
-	h.applyLegacyBackendMFAData(ctx, data, authState)
-
-	return nil
+	return h.applyLegacyBackendMFAData(ctx, data, authState)
 }
 
-// applyLegacyBackendMFAData fills MFA state from legacy AuthState getters.
+// applyLegacyBackendMFAData fills MFA state from legacy AuthState getters. A failed WebAuthn credential lookup is
+// returned, so callers never mistake it for a user without passkeys.
 func (h *FrontendHandler) applyLegacyBackendMFAData(
 	ctx *gin.Context,
 	data *UserBackendData,
 	authState *core.AuthState,
-) {
+) error {
 	if secret, ok := authState.GetTOTPSecretOk(); ok && secret != "" {
 		data.HaveTOTP = true
 	}
@@ -297,7 +296,7 @@ func (h *FrontendHandler) applyLegacyBackendMFAData(
 	codes := authState.GetTOTPRecoveryCodes()
 	data.NumRecoveryCodes = len(codes)
 
-	h.resolveWebAuthnUser(ctx, data, selectedBackendWebAuthnProvider{state: authState})
+	return h.resolveWebAuthnUser(ctx, data, selectedBackendWebAuthnProvider{state: authState})
 }
 
 func (h *FrontendHandler) applyPublicMFAState(ctx *gin.Context, data *UserBackendData, authState *core.AuthState) (bool, error) {
@@ -365,23 +364,28 @@ func (h *FrontendHandler) publicMFAStateProvider(authState *core.AuthState) (cor
 	return provider, ok
 }
 
-// resolveWebAuthnUser resolves WebAuthn credentials from cache or backend state.
+// resolveWebAuthnUser resolves WebAuthn credentials from cache or backend state. It returns the error of a failed
+// backend lookup; a user without stored credentials is not an error.
 func (h *FrontendHandler) resolveWebAuthnUser(
 	ctx *gin.Context,
 	data *UserBackendData,
 	provider webAuthnCredentialProvider,
-) {
+) error {
 	if data == nil || provider == nil {
-		return
+		return nil
 	}
 
 	if h.applyCachedWebAuthnUser(ctx, data) {
-		return
+		return nil
 	}
 
-	credentials, ok := webAuthnCredentialsFromProvider(provider)
-	if !ok {
-		return
+	credentials, err := provider.GetWebAuthnCredentials()
+	if err != nil {
+		return err
+	}
+
+	if len(credentials) == 0 {
+		return nil
 	}
 
 	user := backendDataWebAuthnUser(data, credentials)
@@ -389,10 +393,12 @@ func (h *FrontendHandler) resolveWebAuthnUser(
 	data.HaveWebAuthn = true
 
 	if data.UniqueUserID == "" {
-		return
+		return nil
 	}
 
 	h.cacheWebAuthnUser(ctx, user)
+
+	return nil
 }
 
 // webAuthnCacheTenant returns the tenant whose WebAuthn user cache this handler reads and writes: the tenant of its
@@ -420,16 +426,6 @@ func (h *FrontendHandler) applyCachedWebAuthnUser(ctx *gin.Context, data *UserBa
 	data.HaveWebAuthn = len(user.WebAuthnCredentials()) > 0
 
 	return data.HaveWebAuthn
-}
-
-// webAuthnCredentialsFromProvider loads non-empty WebAuthn credentials from a provider.
-func webAuthnCredentialsFromProvider(provider webAuthnCredentialProvider) ([]mfa.PersistentCredential, bool) {
-	credentials, err := provider.GetWebAuthnCredentials()
-	if err != nil || len(credentials) == 0 {
-		return nil, false
-	}
-
-	return credentials, true
 }
 
 // backendDataWebAuthnUser creates a backend user for WebAuthn credential state.

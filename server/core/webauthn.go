@@ -134,6 +134,24 @@ func beginWebAuthnLoginOptions(ctx context.Context, user *backend.User) (*protoc
 	return party.BeginLogin(user)
 }
 
+// decodeWebAuthnCredentialRecords decodes stored credential JSON records and skips records that do not decode, so a
+// damaged record cannot hide the other credentials of the user.
+func decodeWebAuthnCredentialRecords(records []string) []mfa.PersistentCredential {
+	credentials := make([]mfa.PersistentCredential, 0, len(records))
+
+	for _, record := range records {
+		var credential mfa.PersistentCredential
+
+		if err := json.Unmarshal([]byte(record), &credential); err != nil {
+			continue
+		}
+
+		credentials = append(credentials, credential)
+	}
+
+	return credentials
+}
+
 // parseRegistrationFinishResponse parses the registration finish payload and optional device name. AppID outputs the
 // ceremony did not request are dropped before parsing; see dropUnsolicitedAppIDOutputs.
 func parseRegistrationFinishResponse(

@@ -150,10 +150,12 @@ func TestBackendDataLookupUsesSharedApplicationWithExactProtocolFacts(t *testing
 		Protocol: definitions.ProtoOIDC, Authority: remoteBackendDataAuthority,
 		OpaqueToken: remoteBackendDataBackendRef,
 	}
+	// A found identity always names the backend that holds it; the in-memory test backend answers the MFA state
+	// lookup without external services.
 	application := &recordingBackendDataApplication{outcome: &core.AuthOutcome{
 		Decision: core.AuthDecisionOK, Account: backendDataUsername,
 		DisplayName: backendDataDisplayName, Protocol: definitions.ProtoOIDC,
-		RemoteBackendRef: backendRef,
+		Backend: definitions.BackendTest, RemoteBackendRef: backendRef,
 	}}
 	db, _ := redismock.NewClientMock()
 	cfg := &config.FileSettings{
@@ -604,8 +606,9 @@ func TestResolveWebAuthnUserFallbacksToBackend(t *testing.T) {
 	fixture := newWebAuthnFallbackFixture(t)
 	fixture.expectBackendFallbackCacheRefresh(t)
 
-	data, statusCode := fixture.runResolveWebAuthnUser(t)
+	data, statusCode, err := fixture.runResolveWebAuthnUser(t)
 
+	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, statusCode)
 
 	if assert.NotNil(t, data) {
@@ -616,6 +619,42 @@ func TestResolveWebAuthnUserFallbacksToBackend(t *testing.T) {
 	}
 
 	assert.NoError(t, fixture.mock.ExpectationsWereMet())
+}
+
+// TestResolveWebAuthnUserReportsBackendFailure keeps a failed credential lookup from reading as a user without
+// passkeys. Otherwise a registration would go ahead without excluding the user's authenticators, and the MFA state
+// would hide an enrolled factor.
+func TestResolveWebAuthnUserReportsBackendFailure(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	backendErr := errors.New("backend unavailable")
+
+	tests := []struct {
+		providerErr  error
+		name         string
+		credentials  []mfa.PersistentCredential
+		wantErr      error
+		wantWebAuthn bool
+	}{
+		{name: "backend failure is reported", providerErr: backendErr, wantErr: backendErr},
+		{name: "no stored credentials is not a failure"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newWebAuthnFallbackFixture(t)
+			fixture.provider.credentials = test.credentials
+			fixture.provider.err = test.providerErr
+			fixture.mock.ExpectHGetAll(fixture.redisKey).SetVal(map[string]string{})
+
+			data, _, err := fixture.runResolveWebAuthnUser(t)
+
+			assert.ErrorIs(t, err, test.wantErr)
+			assert.Equal(t, test.wantWebAuthn, data.HaveWebAuthn)
+			assert.Nil(t, data.WebAuthnUser)
+			assert.NoError(t, fixture.mock.ExpectationsWereMet())
+		})
+	}
 }
 
 type webAuthnFallbackFixture struct {
@@ -719,8 +758,8 @@ func (f *webAuthnFallbackFixture) encryptedCredentialsValue(t *testing.T) string
 	return credentialsValue
 }
 
-// runResolveWebAuthnUser executes resolveWebAuthnUser through a Gin route.
-func (f *webAuthnFallbackFixture) runResolveWebAuthnUser(t *testing.T) (*UserBackendData, int) {
+// runResolveWebAuthnUser executes resolveWebAuthnUser through a Gin route and returns its error.
+func (f *webAuthnFallbackFixture) runResolveWebAuthnUser(t *testing.T) (*UserBackendData, int, error) {
 	t.Helper()
 
 	data := &UserBackendData{
@@ -729,11 +768,13 @@ func (f *webAuthnFallbackFixture) runResolveWebAuthnUser(t *testing.T) (*UserBac
 		UniqueUserID: f.uniqueUserID,
 	}
 
+	var err error
+
 	statusCode := runWebAuthnFallbackRoute(func(c *gin.Context) {
-		f.handler.resolveWebAuthnUser(c, data, f.provider)
+		err = f.handler.resolveWebAuthnUser(c, data, f.provider)
 	})
 
-	return data, statusCode
+	return data, statusCode, err
 }
 
 // runWebAuthnFallbackRoute executes a single fallback assertion route.

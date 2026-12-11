@@ -75,14 +75,7 @@ func (lm *luaManagerImpl) GetWebAuthnCredentials(auth *AuthState) (credentials [
 		return
 	}
 
-	for _, credStr := range luaBackendResult.WebAuthnCredentials {
-		var cred mfa.PersistentCredential
-		if err = json.Unmarshal([]byte(credStr), &cred); err == nil {
-			credentials = append(credentials, cred)
-		}
-	}
-
-	return
+	return decodeWebAuthnCredentialRecords(luaBackendResult.WebAuthnCredentials), nil
 }
 
 // webAuthnLuaPriority upgrades queue priority for authenticated users.

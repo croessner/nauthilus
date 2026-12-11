@@ -55,6 +55,39 @@ func TestLuaGetWebAuthnCredentials(t *testing.T) {
 	assert.Equal(t, cred.Name, credentials[0].Name)
 }
 
+// TestLuaGetWebAuthnCredentialsSkipsUndecodableRecords keeps one damaged record from failing the whole lookup. Only
+// the last record decided the result before, so a damaged record at the end hid every passkey of the user.
+func TestLuaGetWebAuthnCredentialsSkipsUndecodableRecords(t *testing.T) {
+	lm, auth, cred := setupWebAuthnCredentialTest(t)
+	credBytes := mustMarshalPersistentCredential(t, cred)
+
+	tests := []struct {
+		name    string
+		records []string
+	}{
+		{name: "damaged record last", records: []string{credBytes, "not-json"}},
+		{name: "damaged record first", records: []string{"not-json", credBytes}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			go func() {
+				req := priorityqueue.LuaQueue.Pop("test")
+				if req != nil && req.LuaReplyChan != nil {
+					req.LuaReplyChan <- &lualib.LuaBackendResult{WebAuthnCredentials: test.records}
+				}
+			}()
+
+			credentials, err := lm.GetWebAuthnCredentials(auth)
+			assert.NoError(t, err)
+
+			if assert.Len(t, credentials, 1) {
+				assert.True(t, bytes.Equal(cred.ID, credentials[0].ID))
+			}
+		})
+	}
+}
+
 // mustMarshalPersistentCredential serializes a persistent credential fixture.
 func mustMarshalPersistentCredential(t *testing.T, cred *mfa.PersistentCredential) string {
 	t.Helper()
