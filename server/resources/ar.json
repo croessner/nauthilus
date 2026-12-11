@@ -41,6 +41,7 @@
   "Please connect your security key and follow the instructions": "يرجى توصيل مفتاح الأمان واتباع التعليمات",
   "e.g. Office YubiKey": "مثال: YubiKey المكتب",
   "Please enter a device name": "يرجى إدخال اسم للجهاز",
+  "This security key is already registered for your account": "مفتاح الأمان هذا مسجل بالفعل لحسابك",
   "Recovery Codes": "رموز الاسترداد",
   "Backup codes can be used to log in if you lose access to your 2FA device.": "يمكن استخدام رموز النسخ الاحتياطي لتسجيل الدخول إذا فقدت الوصول إلى جهاز 2FA الخاص بك.",
   "Generate new recovery codes": "توليد رموز استرداد جديدة",

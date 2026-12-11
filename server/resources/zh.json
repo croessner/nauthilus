@@ -41,6 +41,7 @@
   "Please connect your security key and follow the instructions": "请连接您的安全密钥并按照说明操作",
   "e.g. Office YubiKey": "例如：办公室 YubiKey",
   "Please enter a device name": "请输入设备名称",
+  "This security key is already registered for your account": "此安全密钥已注册到您的账户",
   "Recovery Codes": "恢复代码",
   "Backup codes can be used to log in if you lose access to your 2FA device.": "如果您无法访问 2FA 设备，可以使用备用代码登录。",
   "Generate new recovery codes": "生成新的恢复代码",

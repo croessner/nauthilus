@@ -19,6 +19,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// webAuthnAlreadyRegisteredMessage tells the user that the browser refused an authenticator because it already holds a
+// credential of this account; registration excludes the stored credentials.
+const webAuthnAlreadyRegisteredMessage = "This security key is already registered for your account"
+
 type canonicalWebAuthnEnrollmentBegin func(
 	*gin.Context,
 	canonicalEnrollmentSelectionState,
@@ -51,6 +55,7 @@ func (h *FrontendHandler) renderCanonicalWebAuthnEnrollment(ctx *gin.Context) {
 	data["JSCompletingRegistration"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Completing registration...")
 	data["JSDeviceNameRequired"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Please enter a device name")
 	data["JSUnknownError"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "An unknown error occurred")
+	data["JSAlreadyRegistered"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, webAuthnAlreadyRegisteredMessage)
 	data["CSRFToken"] = csrf.Token(ctx)
 	data["WebAuthnBeginEndpoint"] = flowdomain.AppendTicket(
 		localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/register/begin"),

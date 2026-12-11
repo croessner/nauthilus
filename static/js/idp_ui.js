@@ -634,8 +634,18 @@
      * @returns {void}
      */
     function showWebAuthnCaughtError(error, fallback, ui, trigger) {
-        const message = error instanceof Error && error.message ? error.message : fallback;
-        showWebAuthnError(ui, trigger, message);
+        showWebAuthnError(ui, trigger, caughtErrorMessage(error, fallback));
+    }
+
+    /**
+     * Returns the message of a caught runtime error, or the fallback when it has none.
+     *
+     * @param {unknown} error
+     * @param {string} fallback
+     * @returns {string}
+     */
+    function caughtErrorMessage(error, fallback) {
+        return error instanceof Error && error.message ? error.message : fallback;
     }
 
     /**
@@ -797,6 +807,7 @@
         const csrfToken = trigger.getAttribute('data-webauthn-csrf') || '';
         const completingText = trigger.getAttribute('data-webauthn-completing') || 'Completing registration...';
         const unknownErrorText = trigger.getAttribute('data-webauthn-unknown-error') || 'Unknown error';
+        const alreadyRegisteredText = trigger.getAttribute('data-webauthn-already-registered') || unknownErrorText;
         const deviceRequiredText = trigger.getAttribute('data-webauthn-device-required') || 'Device name is required';
         const nextURL = trigger.getAttribute('data-webauthn-next-url') || '/mfa/register/home';
         const deviceInputSelector = trigger.getAttribute('data-webauthn-device-input') || '#device-name';
@@ -864,8 +875,25 @@
 
             window.location.href = await webAuthnLoginRedirectURL(finishResponse, nextURL);
         } catch (error) {
-            showWebAuthnCaughtError(error, unknownErrorText, ui, trigger);
+            showWebAuthnError(ui, trigger, webAuthnRegistrationErrorMessage(error, alreadyRegisteredText, unknownErrorText));
         }
+    }
+
+    /**
+     * Maps a registration error to the message shown to the user. The browser raises InvalidStateError when the
+     * authenticator already holds one of the excluded credentials, so that case gets the localized hint.
+     *
+     * @param {unknown} error
+     * @param {string} alreadyRegisteredText
+     * @param {string} fallback
+     * @returns {string}
+     */
+    function webAuthnRegistrationErrorMessage(error, alreadyRegisteredText, fallback) {
+        if (error !== null && typeof error === 'object' && error.name === 'InvalidStateError') {
+            return alreadyRegisteredText;
+        }
+
+        return caughtErrorMessage(error, fallback);
     }
 
     /**

@@ -58,6 +58,7 @@
   "Please connect your security key and follow the instructions": "Bitte schließen Sie Ihren Sicherheitsschlüssel an und folgen Sie den Anweisungen",
   "e.g. Office YubiKey": "z. B. Office YubiKey",
   "Please enter a device name": "Bitte einen Gerätenamen eingeben",
+  "This security key is already registered for your account": "Dieser Sicherheitsschlüssel ist bereits für Ihr Konto registriert",
   "Recovery Codes": "Wiederherstellungscodes",
   "Backup codes can be used to log in if you lose access to your 2FA device.": "Wiederherstellungscodes können zur Anmeldung verwendet werden, wenn Sie den Zugriff auf Ihr 2FA-Gerät verlieren.",
   "Generate new recovery codes": "Neue Wiederherstellungscodes generieren",

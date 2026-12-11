@@ -17,6 +17,7 @@ package idp
 
 import (
 	"bytes"
+	"encoding/json"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -668,6 +669,37 @@ func TestIDPUIWebAuthnPreservesCredentialMetadata(t *testing.T) {
 	assert.Contains(t, script, "credential: serializePublicKeyCredential(credential)")
 }
 
+// TestIDPUIWebAuthnRegistrationNamesAnAlreadyRegisteredKey shows a localized message when the browser refuses an
+// authenticator that already holds one of the excluded credentials, instead of the raw browser error text.
+func TestIDPUIWebAuthnRegistrationNamesAnAlreadyRegisteredKey(t *testing.T) {
+	script := loadIDPUIScript(t)
+	register := loadStaticTemplate(t, "idp_webauthn_register.html")
+
+	assert.Contains(t, script, "trigger.getAttribute('data-webauthn-already-registered')")
+	assert.Contains(t, script, "function webAuthnRegistrationErrorMessage(error, alreadyRegisteredText, fallback)")
+	assert.Contains(t, script, "error.name === 'InvalidStateError'")
+	assert.Contains(t, register, `data-webauthn-already-registered="{{ .JSAlreadyRegistered }}"`)
+
+	resources, err := filepath.Glob(filepath.Join("..", "..", "..", "resources", "*.json"))
+	if err != nil || len(resources) == 0 {
+		t.Fatalf("failed to list locale resources: %v", err)
+	}
+
+	for _, resource := range resources {
+		content, err := os.ReadFile(resource)
+		if err != nil {
+			t.Fatalf("failed to read %s: %v", resource, err)
+		}
+
+		var messages map[string]string
+		if err = json.Unmarshal(content, &messages); err != nil {
+			t.Fatalf("failed to parse %s: %v", resource, err)
+		}
+
+		assert.NotEmpty(t, messages[webAuthnAlreadyRegisteredMessage], "missing translation in %s", resource)
+	}
+}
+
 func TestIDPUIRecoveryCodesDownloadUsesPDF(t *testing.T) {
 	script := loadIDPUIScript(t)
 
@@ -851,6 +883,7 @@ func webAuthnRegisterTemplateData() map[string]any {
 		"JSCompletingRegistration": "Completing",
 		"JSDeviceNameRequired":     "Required",
 		"JSUnknownError":           "Unknown",
+		"JSAlreadyRegistered":      "Already registered",
 	}
 }
 

@@ -39,6 +39,7 @@
             </div>
 
             <button class="btn btn-primary btn-lg w-full" data-action="webauthn-register"
+                    data-webauthn-already-registered="{{ .JSAlreadyRegistered }}"
                     data-webauthn-begin="{{ .WebAuthnBeginEndpoint }}"
                     data-webauthn-completing="{{ .JSCompletingRegistration }}" data-webauthn-csrf="{{ .CSRFToken }}"
                     data-webauthn-device-input="#device-name" data-webauthn-device-required="{{ .JSDeviceNameRequired }}"

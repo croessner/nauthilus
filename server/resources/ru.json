@@ -41,6 +41,7 @@
   "Please connect your security key and follow the instructions": "Пожалуйста, подключите ключ безопасности и следуйте инструкциям",
   "e.g. Office YubiKey": "например: офисный YubiKey",
   "Please enter a device name": "Пожалуйста, введите имя устройства",
+  "This security key is already registered for your account": "Этот ключ безопасности уже зарегистрирован для вашей учётной записи",
   "Recovery Codes": "Коды восстановления",
   "Backup codes can be used to log in if you lose access to your 2FA device.": "Резервные коды можно использовать для входа, если вы потеряете доступ к своему устройству 2FA.",
   "Generate new recovery codes": "Создать новые коды восстановления",
