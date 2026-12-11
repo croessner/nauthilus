@@ -172,8 +172,9 @@ body to `/api/v1/support/...`; logins, accounts, addresses and filters never
 appear in the URL.
 
 They require the `nauthilus:history_read` scope. `nauthilus:history_detail`
-widens the projection and allows `attempts detail` without
-`--login`/`--account`. Both a backchannel bearer token and a scoped Basic
+grants the same complete history access and is kept so existing grants keep
+working; `attempts detail` works without `--login`/`--account` with either
+scope. Both a backchannel bearer token and a scoped Basic
 credential (`auth.backchannel.basic_auth.users`) may hold these scopes; the
 server rejects the unrestricted Basic credential and callers that only hold
 `nauthilus:admin`. With OIDC client credentials, request the scopes explicitly,

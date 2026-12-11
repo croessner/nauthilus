@@ -33,21 +33,23 @@ const (
 	consentMsgNoAdditional = "No additional permissions requested."
 
 	consentMsgScopeHistoryRead    = "Read recorded sign-in history for support"
-	consentMsgScopeHistoryDetail  = "Read details of recorded sign-in attempts for support"
 	consentMsgScopeOperationsRead = "Read operational diagnostics for support"
 )
 
-// consentStandardScopeMessages maps the scopes Nauthilus defines itself to their localized consent message IDs.
+// consentStandardScopeMessages maps the scopes Nauthilus defines itself to their localized consent message IDs. Both
+// history scopes grant the same complete history access, so they share one message.
 var consentStandardScopeMessages = map[string]string{
 	definitions.ScopeProfile:        consentMsgScopeProfile,
 	definitions.ScopeEmail:          consentMsgScopeEmail,
 	definitions.ScopeGroups:         consentMsgScopeGroups,
 	definitions.ScopeOfflineAccess:  consentMsgScopeOffline,
 	definitions.ScopeHistoryRead:    consentMsgScopeHistoryRead,
-	definitions.ScopeHistoryDetail:  consentMsgScopeHistoryDetail,
+	definitions.ScopeHistoryDetail:  consentMsgScopeHistoryRead,
 	definitions.ScopeOperationsRead: consentMsgScopeOperationsRead,
 }
 
+// consentScopeDescriptions returns the consent texts of the requested scopes in request order. Scopes that share one
+// standard consent message show it once; every other scope keeps its own line, even with an identical text.
 func consentScopeDescriptions(
 	ctx *gin.Context,
 	cfg config.File,
@@ -56,15 +58,32 @@ func consentScopeDescriptions(
 	scopes []string,
 ) []string {
 	descriptions := make([]string, 0, len(scopes))
+	shown := make(map[string]struct{}, len(scopes))
 	lang := consentLanguage(ctx)
 
 	for _, scope := range scopes {
+		key := consentScopeKey(scope)
+		if _, seen := shown[key]; seen {
+			continue
+		}
+
 		if desc, ok := consentScopeDescription(ctx, cfg, logger, customScopes, lang, scope); ok {
+			shown[key] = struct{}{}
 			descriptions = append(descriptions, desc)
 		}
 	}
 
 	return descriptions
+}
+
+// consentScopeKey identifies what a scope asks the user to grant: the standard consent message it shares with
+// equivalent scopes, or the scope name itself.
+func consentScopeKey(scope string) string {
+	if messageID, ok := consentStandardScopeMessages[scope]; ok {
+		return messageID
+	}
+
+	return scope
 }
 
 func consentScopeDescription(

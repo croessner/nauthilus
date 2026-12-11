@@ -422,11 +422,11 @@ const (
 	// ScopeAttributeRead grants access to released identity attributes.
 	ScopeAttributeRead = "nauthilus:attribute_read"
 
-	// ScopeHistoryRead grants support access to recorded authentication history of a named subject.
+	// ScopeHistoryRead grants support access to the complete recorded authentication history and brute-force bans.
 	ScopeHistoryRead = "nauthilus:history_read"
 
-	// ScopeHistoryDetail additionally releases other people's identities behind shared addresses and
-	// operator-only factor results in recorded history.
+	// ScopeHistoryDetail grants the same complete history access as ScopeHistoryRead; it is kept so existing
+	// grants keep working.
 	ScopeHistoryDetail = "nauthilus:history_detail"
 
 	// ScopeOperationsRead grants support access to read-only operational diagnostics.

@@ -23,6 +23,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/gin-gonic/gin"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -60,6 +61,47 @@ func TestConsentScopeDescription_LocalizesHostedSupportScopes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestConsentScopeDescriptions_HistoryScopesShareOneText requires both history scopes, which grant the same complete
+// history access, to show the same consent text, and that text to appear once when a client requests both.
+func TestConsentScopeDescriptions_HistoryScopesShareOneText(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	ctx := consentTestContextForLocale(t, filepath.Join(shippedLocaleDirectory, "en.json"), "en")
+	ctx.Request = httptest.NewRequest("GET", "/", nil)
+
+	readOnly := consentScopeDescriptions(ctx, nil, nil, nil, []string{definitions.ScopeHistoryRead})
+	detailOnly := consentScopeDescriptions(ctx, nil, nil, nil, []string{definitions.ScopeHistoryDetail})
+	both := consentScopeDescriptions(ctx, nil, nil, nil,
+		[]string{definitions.ScopeHistoryRead, definitions.ScopeHistoryDetail})
+
+	if len(readOnly) != 1 || len(detailOnly) != 1 || readOnly[0] != detailOnly[0] {
+		t.Fatalf("history scopes show different consent texts: read=%q detail=%q", readOnly, detailOnly)
+	}
+
+	if len(both) != 1 || both[0] != readOnly[0] {
+		t.Fatalf("requesting both history scopes must show one consent text, got %q", both)
+	}
+}
+
+// TestConsentScopeDescriptions_KeepsDistinctCustomScopesWithSameText requires every distinct custom scope to keep its
+// own consent line, even when an operator configured the same description for two of them.
+func TestConsentScopeDescriptions_KeepsDistinctCustomScopesWithSameText(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	ctx := consentTestContextForLocale(t, filepath.Join(shippedLocaleDirectory, "en.json"), "en")
+	ctx.Request = httptest.NewRequest("GET", "/", nil)
+
+	custom := []config.Oauth2CustomScope{
+		{Name: "mail.read", Description: "Read your mailbox"},
+		{Name: "mail.archive", Description: "Read your mailbox"},
+	}
+
+	got := consentScopeDescriptions(ctx, nil, nil, custom, []string{"mail.read", "mail.archive"})
+	if len(got) != 2 {
+		t.Fatalf("distinct custom scopes must keep one consent line each, got %q", got)
 	}
 }
 

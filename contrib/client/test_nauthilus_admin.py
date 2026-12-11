@@ -581,6 +581,14 @@ class SupportHistoryClientTest(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         self.assertEqual(send.call_args.kwargs["headers"]["Authorization"], "Bearer issued")
 
+    def test_client_credentials_may_request_only_the_equivalent_detail_scope(self):
+        base = ("--client-id", "support", "--client-secret", "synthetic", "--scopes", "nauthilus:history_detail")
+        token = json_response(200, b'{"access_token":"issued","expires_in":60}')
+        code, _, stderr, send = self.run_support("bans", "search", "--ip", "192.0.2.8", "--since", "1h", base=base,
+                                                 responses=[token, history_response(bans=[{"ban_ref": BAN_REF}])])
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(send.call_args.kwargs["headers"]["Authorization"], "Bearer issued")
+
     def test_window_is_validated_before_any_request(self):
         cases = {
             "longer than 31 days": ["--from", "2027-01-01T00:00:00Z", "--until", "2027-02-01T00:00:01Z"],

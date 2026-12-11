@@ -78,8 +78,9 @@ SUPPORT_ERROR_HINTS = {
     EXIT_HISTORY_UNAVAILABLE: "the history store is unavailable or busy; retry later",
     EXIT_QUERY_TOO_BROAD: "the query is too broad; narrow the window (--since or --from/--until) or add filters",
 }
-SUPPORT_SCOPE_HINT = (f"the bearer token needs {SUPPORT_READ_SCOPE}; attempt detail without --login/--account "
-                      f"needs {SUPPORT_DETAIL_SCOPE}")
+# Both history scopes grant the same complete history access; the detail scope is kept for existing grants.
+SUPPORT_HISTORY_SCOPES = (SUPPORT_READ_SCOPE, SUPPORT_DETAIL_SCOPE)
+SUPPORT_SCOPE_HINT = f"the bearer token needs {SUPPORT_READ_SCOPE} (or the equivalent {SUPPORT_DETAIL_SCOPE})"
 SUPPORT_EXIT_HELP = """exit codes:
   0  processed and history.availability is "available"
   3  processed, but history is partial (a stderr warning lists history.conditions)
@@ -1699,7 +1700,8 @@ def require_history_credentials(client: NauthilusClient) -> None:
 
     if uses_basic_credentials(client):
         return
-    if not client.config.bearer_token and SUPPORT_READ_SCOPE not in client.config.scopes.split():
+    requested = client.config.scopes.split()
+    if not client.config.bearer_token and not any(scope in requested for scope in SUPPORT_HISTORY_SCOPES):
         raise ClientError(f"support history needs the {SUPPORT_READ_SCOPE} scope; request it with --scopes or "
                           "NAUTHILUS_SCOPES")
 

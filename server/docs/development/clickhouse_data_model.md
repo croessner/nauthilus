@@ -640,16 +640,15 @@ The reader enforces its boundaries in application code
 
 | Scope | Projection | Visible |
 |---|---|---|
-| `nauthilus:history_read` | `support` | Attempts of a named subject (events of other identities are redacted); the answered status text only together with the identity; ban search with counts and distinct-name counts; redacted contributions; no claimants. |
-| `nauthilus:history_detail` | `detail` | Additionally other people's claimed names, accounts, and client IPs behind shared addresses, claimants, operator IDs of releases, factor events of fail-latched flows, and detail lookups without a subject. |
+| `nauthilus:history_read` | `detail` | The complete recorded data: attempt search and detail (with or without a subject), ban search, every identity, account, and client IP of an attempt or ban (also behind shared addresses), status texts, claimants, operator IDs of releases, and every factor event of fail-latched flows. |
+| `nauthilus:history_detail` | `detail` | The same as `history_read`; kept so existing grants keep working. |
 
 `nauthilus:admin`, `nauthilus:security`, and the unrestricted Basic credential
 grant no history access; a Bearer token or a scoped Basic credential may hold
 the two scopes (`verifiedCredential` in `server/handler/support/handler.go`).
 With `include_ban_context`, the attempt search also links
 brute-force-rejected subject requests to recorded ban instances and returns
-attribution counts (`ban_context.go`, `ban_attribution.go`); identities stay
-redacted outside the detail projection.
+attribution counts (`ban_context.go`, `ban_attribution.go`).
 
 ## 7. Schema Files, Migrations, and Versions
 
