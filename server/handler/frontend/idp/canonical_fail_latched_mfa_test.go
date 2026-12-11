@@ -61,6 +61,10 @@ func TestCanonicalFailLatchedWebAuthnProofTerminatesWithoutAuthentication(t *tes
 		t.Fatalf("fail-latched WebAuthn status = %d, want %d", writer.Code, http.StatusUnauthorized)
 	}
 
+	if remembered := lastMFAMethodCookie(writer); remembered != nil {
+		t.Fatalf("fail-latched WebAuthn remembered %q", remembered.Value)
+	}
+
 	assertCanonicalFailLatchedMFAConsumed(t, runtime, browserCookie, flowID, stepUp)
 
 	replay := httptest.NewRequest(http.MethodPost, endpoint, strings.NewReader(`{"id":"opaque"}`))
@@ -112,6 +116,10 @@ func TestCanonicalFailLatchedRecoveryProofTerminatesWithoutAuthentication(t *tes
 
 	if writer.Code != http.StatusUnauthorized {
 		t.Fatalf("fail-latched recovery status = %d, want %d", writer.Code, http.StatusUnauthorized)
+	}
+
+	if remembered := lastMFAMethodCookie(writer); remembered != nil {
+		t.Fatalf("fail-latched recovery remembered %q", remembered.Value)
 	}
 
 	assertCanonicalFailLatchedMFAConsumed(t, runtime, browserCookie, flowID, stepUp)
