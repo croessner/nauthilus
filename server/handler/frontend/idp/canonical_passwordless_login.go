@@ -103,14 +103,15 @@ func (h *FrontendHandler) PostLoginPasswordless(ctx *gin.Context) {
 }
 
 // passwordlessLoginPolicy returns the MFA policy of a flow that allows a passwordless login: the OIDC client or SAML
-// service provider enables it, the flow is no device verification, the tenant has a WebAuthn relying party and the policy accepts the passwordless method
-// at its required level.
+// service provider enables it, or for the self-service portal the identity default does, the flow is no device
+// verification, the tenant has a WebAuthn relying party and the policy accepts the passwordless method at its required
+// level.
 func (h *FrontendHandler) passwordlessLoginPolicy(
 	ctx *gin.Context,
 	flowContext postLoginFlowContext,
 ) (canonicalMFAPolicy, bool) {
 	// Device verification continues through its own completion path, which passwordless login does not cover.
-	if flowContext.oidcCID == "" && flowContext.samlEntityID == "" || flowContext.isDeviceCodeLoginFlow() {
+	if flowContext.state == nil || flowContext.isDeviceCodeLoginFlow() {
 		return canonicalMFAPolicy{}, false
 	}
 
@@ -118,13 +119,7 @@ func (h *FrontendHandler) passwordlessLoginPolicy(
 		return canonicalMFAPolicy{}, false
 	}
 
-	if !idp.NewNauthilusIDP(h.deps).IsPasswordlessLoginEnabled(
-		ctx.Request.Context(), flowContext.oidcCID, flowContext.samlEntityID,
-	) {
-		return canonicalMFAPolicy{}, false
-	}
-
-	policy, ok := h.canonicalFlowMFAPolicy(ctx.Request.Context(), flowContext.state)
+	policy, ok := h.passwordlessFlowPolicy(ctx, flowContext)
 	if !ok || policy.scope == "" || !canonicalMFAMethodQualifies(
 		definitions.MFAMethodPasswordless, policy.supported, max(policy.requiredLevel, 1), policy.levels,
 	) {
@@ -132,6 +127,34 @@ func (h *FrontendHandler) passwordlessLoginPolicy(
 	}
 
 	return policy, true
+}
+
+// passwordlessFlowPolicy returns the MFA policy of a flow whose peer enables passwordless login. The self-service
+// portal has no peer: it follows the identity default, and its policy is the one of the portal-entry confirmation, so
+// a passwordless portal login is that confirmation and needs no second prompt.
+func (h *FrontendHandler) passwordlessFlowPolicy(
+	ctx *gin.Context,
+	flowContext postLoginFlowContext,
+) (canonicalMFAPolicy, bool) {
+	idpInstance := idp.NewNauthilusIDP(h.deps)
+
+	if flowContext.state.Type == flowdomain.FlowTypeSelfServiceLogin {
+		if !idpInstance.IsSelfServicePasswordlessLoginEnabled() {
+			return canonicalMFAPolicy{}, false
+		}
+
+		return canonicalMFAPolicy{
+			supported: []string{definitions.MFAMethodPasswordless}, levels: h.canonicalGlobalMFAMethodLevels(),
+			scope: canonicalSelfServiceAssuranceScope, requiredLevel: 1,
+		}, true
+	}
+
+	if flowContext.oidcCID == "" && flowContext.samlEntityID == "" ||
+		!idpInstance.IsPasswordlessLoginEnabled(ctx.Request.Context(), flowContext.oidcCID, flowContext.samlEntityID) {
+		return canonicalMFAPolicy{}, false
+	}
+
+	return h.canonicalFlowMFAPolicy(ctx.Request.Context(), flowContext.state)
 }
 
 // passkeyPendingStepUp builds the passkey-pending step-up for username: a real one when the account can sign in with
@@ -189,9 +212,7 @@ func (h *FrontendHandler) lookupCanonicalPasskeyIdentity(
 		return result.withDefaultMFAIdentity(), err
 	}
 
-	result, err := idp.NewNauthilusIDP(h.deps).LookupPasskeyIdentity(
-		ctx, username, flowContext.oidcCID, flowContext.samlEntityID, flowContext.idpRequestContext(),
-	)
+	result, err := h.lookupPasskeyIdentityOfFlow(ctx, flowContext, username)
 	if err != nil {
 		return canonicalPasswordAuthentication{}, err
 	}
@@ -208,6 +229,24 @@ func (h *FrontendHandler) lookupCanonicalPasskeyIdentity(
 	)
 
 	return authentication, err
+}
+
+// lookupPasskeyIdentityOfFlow runs the identity provider lookup that matches the flow: bound to its OIDC client or
+// SAML service provider, or internal for the self-service portal.
+func (h *FrontendHandler) lookupPasskeyIdentityOfFlow(
+	ctx *gin.Context,
+	flowContext postLoginFlowContext,
+	username string,
+) (idp.PasswordAuthentication, error) {
+	idpInstance := idp.NewNauthilusIDP(h.deps)
+
+	if flowContext.state.Type == flowdomain.FlowTypeSelfServiceLogin {
+		return idpInstance.LookupSelfServicePasskeyIdentity(ctx, username, flowContext.idpRequestContext())
+	}
+
+	return idpInstance.LookupPasskeyIdentity(
+		ctx, username, flowContext.oidcCID, flowContext.samlEntityID, flowContext.idpRequestContext(),
+	)
 }
 
 // PostLoginPasswordlessCancel abandons a passkey-pending step-up, real or decoy, and returns its flow to the login
@@ -235,7 +274,7 @@ func (h *FrontendHandler) PostLoginPasswordlessCancel(ctx *gin.Context) {
 		return
 	}
 
-	state, err := flowdomain.NewProtocolAggregate(session.Stores, session.Handle, 0).
+	state, err := flowdomain.NewLoginAggregate(session.Stores, session.Handle, 0).
 		Load(ctx.Request.Context(), string(completion.Flow))
 	if err == nil {
 		err = h.releasePasskeyPendingFlow(ctx, session, state)

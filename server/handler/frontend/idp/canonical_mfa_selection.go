@@ -61,12 +61,10 @@ func canonicalMFABoundFlow(selection canonicalMFASelectionState) sessionstate.Ha
 	return selection.stepUp.Value.Handle
 }
 
+// canonicalMFAProtocol returns the identity protocol of selection: the one of its parent flow, where the internal
+// self-service flow stands for the identity provider itself, or else the one of the session identity.
 func canonicalMFAProtocol(selection canonicalMFASelectionState) string {
-	if selection.parent != nil {
-		return string(selection.parent.Protocol)
-	}
-
-	return selection.identity.Protocol
+	return backendDataProtocolContext(selection.parent, selection.identity.Protocol).Protocol
 }
 
 func (h *FrontendHandler) observeCanonicalMFA(
@@ -104,32 +102,15 @@ func (h *FrontendHandler) observeCanonicalMFA(
 	)
 }
 
+// canonicalMFAProtocolContext returns the protocol facts of selection's parent flow with the MFA method and outcome.
 func canonicalMFAProtocolContext(
 	selection canonicalMFASelectionState,
 	method string,
 	completed bool,
 ) core.IDPMFAProtocolContext {
-	protocolContext := core.IDPMFAProtocolContext{Protocol: selection.identity.Protocol}
+	protocolContext := backendDataProtocolContext(selection.parent, selection.identity.Protocol)
 	protocolContext.Request.MFACompleted = completed
-
 	protocolContext.Request.MFAMethod = method
-	if selection.parent == nil {
-		return protocolContext
-	}
-
-	protocolContext.Protocol = string(selection.parent.Protocol)
-	protocolContext.Request.GrantType = selection.parent.GrantType
-	protocolContext.Request.RedirectURI = selection.parent.Metadata[flowdomain.FlowMetadataRedirectURI]
-
-	protocolContext.Request.RequestedScopes = strings.Fields(
-		selection.parent.Metadata[flowdomain.FlowMetadataScope],
-	)
-	switch selection.parent.Protocol {
-	case flowdomain.FlowProtocolOIDC:
-		protocolContext.OIDCClientID = selection.parent.Metadata[flowdomain.FlowMetadataClientID]
-	case flowdomain.FlowProtocolSAML:
-		protocolContext.SAMLEntityID = selection.parent.Metadata[flowdomain.FlowMetadataSAMLEntityID]
-	}
 
 	return protocolContext
 }
@@ -169,9 +150,9 @@ func (h *FrontendHandler) canonicalMFASelection(ctx *gin.Context) (canonicalMFAS
 
 	var parent *flowdomain.State
 	if hasParentFlow {
-		parent, err = flowdomain.NewProtocolAggregate(session.Stores, session.Handle, 0).
+		parent, err = flowdomain.NewLoginAggregate(session.Stores, session.Handle, 0).
 			Load(ctx.Request.Context(), string(stepUp.Value.Flow))
-		if err != nil || !validCanonicalLoginFlow(parent) {
+		if err != nil || !validCanonicalStepUpParent(ctx, parent, stepUp.Value) {
 			return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
 		}
 	} else if stepUp.Value.Scope != canonicalSelfServiceAssuranceScope {
@@ -228,7 +209,7 @@ func canonicalPendingIdentitySelection(
 	if authenticated || parent == nil || parent.AuthOutcome != flowdomain.AuthOutcome(stepUp.Value.AuthOutcome) ||
 		session.Anchor.Value.Assurance.Level != 0 || stepUp.Value.PendingIdentityReference == "" ||
 		pending.Subject != stepUp.Value.PendingIdentityReference || pending.Account == "" ||
-		pending.Protocol != string(parent.Protocol) {
+		pending.Protocol != flowIdentityProtocol(parent) {
 		return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
 	}
 
@@ -252,6 +233,21 @@ func canonicalPendingIdentitySelection(
 		failLatched:    stepUp.Value.AuthOutcome == sessionstate.StepUpOutcomeFailLatched,
 		passkeyPending: stepUp.Value.AuthOutcome == sessionstate.StepUpOutcomePasskeyPending,
 	}, nil
+}
+
+// validCanonicalStepUpParent reports whether parent may carry stepUp: a protocol login flow, or the self-service
+// login flow when the step-up is the passwordless login of the portal.
+func validCanonicalStepUpParent(
+	ctx *gin.Context,
+	parent *flowdomain.State,
+	stepUp sessionstate.StepUpRecord,
+) bool {
+	if parent.Protocol == flowdomain.FlowProtocolInternal {
+		return stepUp.AuthOutcome == sessionstate.StepUpOutcomePasskeyPending &&
+			stepUp.Scope == canonicalSelfServiceAssuranceScope && validCanonicalSelfServiceLoginFlow(ctx, parent)
+	}
+
+	return validCanonicalLoginFlow(parent)
 }
 
 func validCanonicalLoginFlow(state *flowdomain.State) bool {

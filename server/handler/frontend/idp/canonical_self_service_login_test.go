@@ -69,10 +69,24 @@ type canonicalSelfServiceLoginJourney struct {
 func newCanonicalSelfServiceLoginJourney(t *testing.T, haveTOTP bool) *canonicalSelfServiceLoginJourney {
 	t.Helper()
 
+	journey, _ := newCanonicalSelfServiceLoginJourneyWithConfig(t, haveTOTP, &mockFrontendCfg{})
+
+	return journey
+}
+
+// newCanonicalSelfServiceLoginJourneyWithConfig composes the journey on cfg and returns its handler for further test
+// doubles.
+func newCanonicalSelfServiceLoginJourneyWithConfig(
+	t *testing.T,
+	haveTOTP bool,
+	cfg *mockFrontendCfg,
+) (*canonicalSelfServiceLoginJourney, *FrontendHandler) {
+	t.Helper()
+
 	runtime, _, _ := seedCanonicalIDPFlow(t, nil)
 
 	handler, err := NewCanonicalFrontendHandler(&deps.Deps{
-		Cfg: &mockFrontendCfg{}, Env: config.NewTestEnvironmentConfig(),
+		Cfg: cfg, Env: config.NewTestEnvironmentConfig(),
 		LangManager: &mockMultiLangManager{}, Logger: slog.Default(),
 	}, runtime)
 	if err != nil {
@@ -86,7 +100,7 @@ func newCanonicalSelfServiceLoginJourney(t *testing.T, haveTOTP bool) *canonical
 	return &canonicalSelfServiceLoginJourney{
 		runtime: runtime,
 		router:  canonicalSelfServiceLoginRouter(t, runtime, handler),
-	}
+	}, handler
 }
 
 // enter opens the portal without a browser envelope and returns its typed internal login continuation.
@@ -176,6 +190,7 @@ func canonicalSelfServiceLoginRouter(
 	router.SetHTMLTemplate(template.Must(template.New("self-service-login").Parse(`
 {{ define "idp_error_modal.html" }}{{ .Message }}{{ end }}
 {{ define "idp_2fa_home.html" }}SELF-SERVICE {{ .Username }}{{ end }}
+{{ define "idp_login.html" }}LOGIN {{ .PasswordlessLoginEndpoint }}{{ end }}
 `)))
 
 	localize := func(ctx *gin.Context) {
@@ -192,12 +207,14 @@ func canonicalSelfServiceLoginRouter(
 		handler.CanonicalSelfServiceLoginMiddleware(),
 		handler.TwoFAHome,
 	)
+	continuation := cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation)
+	router.GET("/login/:languageTag", continuation, localize, handler.Login)
+	router.POST("/login/:languageTag", continuation, localize, handler.PostLogin)
+	router.POST(frontendPasswordlessLoginPath+"/:languageTag", continuation, localize, handler.PostLoginPasswordless)
 	router.POST(
-		"/login/:languageTag",
-		cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation),
-		localize,
-		handler.PostLogin,
+		frontendPasswordlessCancelPath+"/:languageTag", continuation, localize, handler.PostLoginPasswordlessCancel,
 	)
+	router.POST("/login/webauthn/finish/:languageTag", continuation, localize, handler.PostLoginWebAuthnFinish)
 
 	return router
 }

@@ -393,15 +393,16 @@ func (fixture canonicalPostLoginFixture) loadParentFlow(
 	return parent
 }
 
-// assertPasswordlessRedirect checks that a passwordless start answers with the security-key page and returns its
-// step-up ticket.
+// assertPasswordlessRedirect checks that a passwordless start answers with the security-key page, plain or localized,
+// and returns its step-up ticket.
 func assertPasswordlessRedirect(t *testing.T, response *httptest.ResponseRecorder) string {
 	t.Helper()
 
 	ticket := canonicalPostLoginRedirectTicket(t, response)
 
 	target, err := url.Parse(response.Header().Get("Location"))
-	if err != nil || target.Path != frontendWebAuthnLoginPath {
+	if err != nil || target.Path != frontendWebAuthnLoginPath &&
+		!strings.HasPrefix(target.Path, frontendWebAuthnLoginPath+"/") {
 		t.Fatalf("passwordless redirect = %q, want %s", response.Header().Get("Location"), frontendWebAuthnLoginPath)
 	}
 

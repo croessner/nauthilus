@@ -73,10 +73,7 @@ func backendDataProtocolContext(
 		return result
 	}
 
-	result.Protocol = string(state.Protocol)
-	if state.Protocol == flowdomain.FlowProtocolInternal {
-		result.Protocol = definitions.ProtoIDP
-	}
+	result.Protocol = flowIdentityProtocol(state)
 
 	result.Request = core.IDPRequestContext{
 		GrantType:       state.GrantType,

@@ -45,7 +45,27 @@ func (h *FrontendHandler) completeCanonicalPasswordlessLogin(
 	h.emitCanonicalMFAEvent(ctx, selection, method, mfaOutcomeVerified)
 	stats.GetMetrics().GetIdpLoginsTotal().WithLabelValues("idp", "success").Inc()
 
-	ctx.JSON(http.StatusOK, webAuthnFinishResponse{Redirect: canonicalLoginFlowURL(ctx, selection.parent.FlowID)})
+	ctx.JSON(http.StatusOK, webAuthnFinishResponse{Redirect: h.passwordlessLoginTarget(ctx, rotated, selection.parent)})
+}
+
+// passwordlessLoginTarget returns where the browser continues after a passwordless login: the login page of a
+// protocol flow, which resumes it, or the self-service portal. The passwordless proof is the fresh portal
+// confirmation, so the portal opens right away; the rotated session already carries it, so a failed consume of the
+// one-shot flow only leaves that flow to expire and still sends the browser to the portal.
+func (h *FrontendHandler) passwordlessLoginTarget(
+	ctx *gin.Context,
+	rotated *cookie.CanonicalSession,
+	parent *flowdomain.State,
+) string {
+	if parent.Type != flowdomain.FlowTypeSelfServiceLogin {
+		return canonicalLoginFlowURL(ctx, parent.FlowID)
+	}
+
+	if target, err := h.consumeCanonicalSelfServiceLogin(ctx, rotated, parent.FlowID); err == nil {
+		return target
+	}
+
+	return localizedMFARootPath(ctx, definitions.MFARoot+"/register/home")
 }
 
 // completeCanonicalPasswordlessSession rotates the session to the verified pending identity with the passwordless
@@ -60,7 +80,7 @@ func (h *FrontendHandler) completeCanonicalPasswordlessSession(
 		cookie.LoginCompletionInput{
 			Identity: canonicalLoginIdentityUpdate(identity, identity, selection.backendRef, selection.backendRef),
 			Flow:     sessionstate.Handle(selection.parent.FlowID), Protocol: string(selection.parent.Protocol),
-			NextStep: string(flowdomain.FlowStepLogin),
+			NextStep: string(canonicalLoginCompletionStep(selection.parent)),
 		},
 		mfaAssuranceFreshness,
 	)

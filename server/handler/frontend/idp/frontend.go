@@ -1269,12 +1269,29 @@ func postLoginFlowContextFromState(state *flowdomain.State) postLoginFlowContext
 	result.oidcCID = state.Metadata[flowdomain.FlowMetadataClientID]
 	result.samlEntityID = state.Metadata[flowdomain.FlowMetadataSAMLEntityID]
 
-	result.protocol = string(state.Protocol)
-	if state.Protocol == flowdomain.FlowProtocolInternal {
-		result.protocol = definitions.ProtoIDP
-	}
+	result.protocol = flowIdentityProtocol(state)
 
 	return result
+}
+
+// flowIdentityProtocol returns the identity protocol of a login flow: its own protocol, where the internal
+// self-service flow stands for the identity provider itself.
+func flowIdentityProtocol(state *flowdomain.State) string {
+	if state.Protocol == flowdomain.FlowProtocolInternal {
+		return definitions.ProtoIDP
+	}
+
+	return string(state.Protocol)
+}
+
+// canonicalLoginCompletionStep returns the step a completed primary login moves its flow to: the self-service login
+// ends at its callback, where the portal consumes it, and protocol logins resume at the login step.
+func canonicalLoginCompletionStep(state *flowdomain.State) flowdomain.Step {
+	if state.Type == flowdomain.FlowTypeSelfServiceLogin {
+		return flowdomain.FlowStepCallback
+	}
+
+	return flowdomain.FlowStepLogin
 }
 
 // idpRequestContext returns the protocol request context that identity lookups of this login flow carry.
@@ -1531,18 +1548,13 @@ func (h *FrontendHandler) storeSuccessfulPostLoginSession(
 		mfaBackendRef = backendRef
 	}
 
-	nextStep := flowdomain.FlowStepLogin
-	if flowContext.state.Type == flowdomain.FlowTypeSelfServiceLogin {
-		nextStep = flowdomain.FlowStepCallback
-	}
-
 	rotated, err := flowContext.session.CompleteLogin(ctx.Request.Context(), ctx.Writer, cookie.LoginCompletionInput{
 		Identity: canonicalLoginIdentityUpdate(
 			canonicalUserIdentity(user, flowContext.protocol), canonicalUserIdentity(mfaUser, flowContext.protocol),
 			backendRef, mfaBackendRef,
 		),
 		Flow: sessionstate.Handle(flowContext.state.FlowID), Protocol: string(flowContext.state.Protocol),
-		NextStep:    string(nextStep),
+		NextStep:    string(canonicalLoginCompletionStep(flowContext.state)),
 		RememberTTL: time.Duration(credentials.rememberMeTTL) * time.Second,
 	})
 	if err != nil {
