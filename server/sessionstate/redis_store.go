@@ -268,6 +268,11 @@ type RedisStores struct {
 	touchWindow  time.Duration
 }
 
+// Now returns the current time of the store clock, which stamps every record expiry of the store set.
+func (s *RedisStores) Now() time.Time {
+	return s.clock.Now().UTC()
+}
+
 // RedisRepository persists one typed record family under an exclusive owner namespace.
 type RedisRepository[T any] struct {
 	client        redis.UniversalClient

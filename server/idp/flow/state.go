@@ -113,7 +113,9 @@ type State struct {
 	AuthOutcome  AuthOutcome       `json:"auth_outcome,omitzero"`
 	CreatedAt    time.Time         `json:"created_at,omitzero"`
 	UpdatedAt    time.Time         `json:"updated_at,omitzero"`
-	PendingMFA   bool              `json:"pending_mfa"`
+	// ExpiresAt is the expiry of the loaded flow record; it is zero for a flow that was never loaded.
+	ExpiresAt  time.Time `json:"-"`
+	PendingMFA bool      `json:"pending_mfa"`
 }
 
 func (s *State) metadataValue(key string) string {

@@ -327,6 +327,37 @@ func TestPasswordlessLoginCompletionNormalizesRememberTTL(t *testing.T) {
 	}
 }
 
+// TestAbandonPasswordlessStepUpsOfFlowKeepsOtherStepUps pins that releasing one flow abandons only its
+// passkey-pending step-ups.
+func TestAbandonPasswordlessStepUpsOfFlowKeepsOtherStepUps(t *testing.T) {
+	t.Parallel()
+
+	fixture := newLoginCompletionFixture(t)
+	seedLoginCompletionProtocolFlows(t, fixture)
+	stepUp := seedPasswordlessStepUp(t, fixture, func(*sessionstate.StepUpRecord) {})
+	fixture.refreshSession(t)
+
+	if err := fixture.session.AbandonPasswordlessStepUpsOfFlow(
+		context.Background(), sessionstate.Handle(strings.Repeat("Q", 43)),
+	); err != nil {
+		t.Fatalf("abandon step-ups of another flow: %v", err)
+	}
+
+	if !slices.Contains(fixture.session.Anchor.Value.StepUps, stepUp) {
+		t.Fatal("step-up of another flow was abandoned")
+	}
+
+	if err := fixture.session.AbandonPasswordlessStepUpsOfFlow(context.Background(), fixture.flowHandle); err != nil {
+		t.Fatalf("abandon step-ups of the flow: %v", err)
+	}
+
+	if slices.Contains(fixture.session.Anchor.Value.StepUps, stepUp) {
+		t.Fatal("step-up of the flow is still indexed")
+	}
+
+	assertOldEnvelopeLoads(t, fixture)
+}
+
 // seedPasswordlessStepUp stores a passkey-pending step-up for the fixture identity on the fixture OIDC flow.
 func seedPasswordlessStepUp(
 	t *testing.T,

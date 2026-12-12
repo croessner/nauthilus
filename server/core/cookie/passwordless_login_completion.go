@@ -79,6 +79,31 @@ func (s *CanonicalSession) AbandonPasswordlessStepUp(
 	return StepUpCompletion{Handle: consumed.Handle, Flow: consumed.Flow, Scope: consumed.Scope}, nil
 }
 
+// AbandonPasswordlessStepUpsOfFlow abandons every passkey-pending step-up of flow, real or decoy, so the flow can
+// return to the password form even when the browser lost the step-up ticket. Step-ups of other flows and outcomes stay.
+func (s *CanonicalSession) AbandonPasswordlessStepUpsOfFlow(ctx context.Context, flow sessionstate.Handle) error {
+	if flow == "" {
+		return sessionstate.ErrBindingMismatch
+	}
+
+	if err := s.RefreshAnchor(ctx); err != nil {
+		return err
+	}
+
+	for _, handle := range slices.Clone(s.Anchor.Value.StepUps) {
+		loaded, err := s.loadPendingIdentityStepUp(ctx, handle, sessionstate.StepUpOutcomePasskeyPending)
+		if err != nil || loaded.Value.Flow != flow {
+			continue
+		}
+
+		if _, err = s.AbandonPasswordlessStepUp(ctx, handle); err != nil && !errors.Is(err, sessionstate.ErrNotFound) {
+			return err
+		}
+	}
+
+	return nil
+}
+
 // RecordPasswordlessFailure counts one rejected proof of a passkey-pending step-up, real or decoy alike. When the
 // count reaches limit, the step-up is abandoned and exhausted is true. Concurrent writers are retried a bounded number
 // of times so that parallel failures are all counted; the anchor is reloaded for later commits of the request.

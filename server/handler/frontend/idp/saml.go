@@ -180,39 +180,18 @@ func NewSAMLHandler(d *deps.Deps, provider samlIdentityProvider) *SAMLHandler {
 	}
 }
 
+// newSLORateLimiter builds the per-IP limiter of SAML single logout requests.
 func newSLORateLimiter(d *deps.Deps) *limit.IPRateLimiter {
-	ratePerSecond := defaultSLORateLimitPerSecond
-	burst := defaultSLORateLimitBurst
-
-	if d != nil && d.Cfg != nil {
-		serverCfg := d.Cfg.GetServer()
-		if serverCfg != nil {
-			configuredRate := serverCfg.GetRateLimitPerSecond()
-			if configuredRate > 0 && configuredRate < ratePerSecond {
-				ratePerSecond = configuredRate
-			}
-
-			configuredBurst := serverCfg.GetRateLimitBurst()
-			if configuredBurst > 0 && configuredBurst < burst {
-				burst = configuredBurst
-			}
-		}
-	}
-
-	return limit.NewIPRateLimiter(limit.Rate(ratePerSecond), burst)
+	return newCappedIPRateLimiter(d, defaultSLORateLimitPerSecond, defaultSLORateLimitBurst)
 }
 
+// allowSLORequest reports whether the client may send another single logout request.
 func (h *SAMLHandler) allowSLORequest(clientIP string) bool {
-	if h == nil || h.sloRateLimiter == nil {
+	if h == nil {
 		return true
 	}
 
-	clientIP = strings.TrimSpace(clientIP)
-	if clientIP == "" {
-		clientIP = "unknown"
-	}
-
-	return h.sloRateLimiter.GetLimiter(clientIP).Allow()
+	return allowIPRequest(h.sloRateLimiter, clientIP)
 }
 
 func (h *SAMLHandler) sloEnabled() bool {

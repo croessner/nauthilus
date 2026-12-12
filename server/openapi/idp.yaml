@@ -581,6 +581,56 @@ paths:
           $ref: "#/components/responses/HTMLPage"
         "302":
           $ref: "#/components/responses/Redirect"
+  /login/passwordless:
+    post:
+      tags:
+        - Browser
+      operationId: postPasswordlessLogin
+      summary: Start a passwordless login with a security key instead of the password.
+      description: >-
+        Binds the submitted username to a security-key challenge of the login flow and redirects to the WebAuthn login
+        page. Accounts that cannot sign in this way receive the same answer and a challenge that never succeeds.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                remember_me:
+                  type: string
+      responses:
+        "302":
+          $ref: "#/components/responses/Redirect"
+        "400":
+          description: The username is missing.
+        "403":
+          description: The login flow does not allow passwordless login.
+        "409":
+          description: The login flow does not wait for its first factor.
+        "429":
+          description: Too many passwordless login starts from this client address.
+        "503":
+          description: The login state could not be stored.
+  /login/passwordless/cancel:
+    post:
+      tags:
+        - Browser
+      operationId: cancelPasswordlessLogin
+      summary: Cancel a passwordless login and return to the password form.
+      security:
+        - sessionCookie: []
+      responses:
+        "302":
+          $ref: "#/components/responses/Redirect"
+        "409":
+          description: No passwordless login of this flow is pending.
+        "503":
+          description: The login state could not be stored.
   /login/totp:
     get:
       tags:

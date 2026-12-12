@@ -341,6 +341,16 @@ func canonicalRemoteMFABackendRef(session *cookie.CanonicalSession) core.RemoteB
 	}
 }
 
+// canonicalMFAMethodQualifies reports whether method is supported and strong enough for requestedLevel. An empty
+// supported list allows every method; missing levels fall back to the default policy levels.
+func canonicalMFAMethodQualifies(method string, supported []string, requestedLevel int, methodLevels map[string]int) bool {
+	if len(methodLevels) == 0 {
+		methodLevels = config.DefaultMFAPolicyLevels()
+	}
+
+	return (len(supported) == 0 || slices.Contains(supported, method)) && methodLevels[method] >= requestedLevel
+}
+
 // filterCanonicalMFAAvailability keeps only enrolled methods allowed to satisfy the bound step-up policy. A
 // registered security key is offered when webauthn or passwordless qualifies; when only passwordless does, the option
 // requires user verification.
@@ -350,13 +360,8 @@ func filterCanonicalMFAAvailability(
 	requestedLevel int,
 	methodLevels map[string]int,
 ) mfaAvailability {
-	if len(methodLevels) == 0 {
-		methodLevels = config.DefaultMFAPolicyLevels()
-	}
-
 	qualifies := func(enrolled bool, method string) bool {
-		return enrolled && (len(supported) == 0 || slices.Contains(supported, method)) &&
-			methodLevels[method] >= requestedLevel
+		return enrolled && canonicalMFAMethodQualifies(method, supported, requestedLevel, methodLevels)
 	}
 
 	webAuthn := qualifies(availability.haveWebAuthn, definitions.MFAMethodWebAuthn)

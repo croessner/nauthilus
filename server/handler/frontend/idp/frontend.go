@@ -41,6 +41,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
 	"github.com/croessner/nauthilus/v4/server/middleware/i18n"
+	"github.com/croessner/nauthilus/v4/server/middleware/limit"
 	mdlua "github.com/croessner/nauthilus/v4/server/middleware/lua"
 	"github.com/croessner/nauthilus/v4/server/middleware/securityheaders"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
@@ -69,6 +70,8 @@ type FrontendHandler struct {
 	deps                                  *deps.Deps
 	canonicalRuntime                      *cookie.CanonicalRuntime
 	canonicalPasswordAuthenticator        canonicalPasswordAuthenticator
+	canonicalPasskeyIdentityLookup        canonicalPasskeyIdentityLookup
+	passwordlessStartLimiter              *limit.IPRateLimiter
 	canonicalOIDCDeviceLoginContinuer     canonicalOIDCDeviceLoginContinuer
 	deviceStore                           idp.DeviceCodeStore
 	canonicalEnrollmentResolver           canonicalEnrollmentResolver
@@ -151,7 +154,10 @@ func NewFrontendHandler(d *deps.Deps) *FrontendHandler {
 	return &FrontendHandler{
 		deps:        d,
 		deviceStore: idp.NewRedisDeviceCodeStoreWithConfig(d.Redis, prefix, d.Cfg),
-		tracer:      monittrace.New("nauthilus/idp/frontend"),
+		passwordlessStartLimiter: newCappedIPRateLimiter(
+			d, passwordlessStartRatePerSecond, passwordlessStartBurst,
+		),
+		tracer: monittrace.New("nauthilus/idp/frontend"),
 	}
 }
 
@@ -477,6 +483,12 @@ func (h *FrontendHandler) registerLoginRoutes(
 	router.GET("/login/:languageTag", routeHandlers(middlewares, h.Login)...)
 	router.POST(frontendLoginPath, routeHandlers(middlewares, h.PostLogin)...)
 	router.POST("/login/:languageTag", routeHandlers(middlewares, h.PostLogin)...)
+	router.POST(frontendPasswordlessLoginPath, routeHandlers(middlewares, h.PostLoginPasswordless)...)
+	router.POST(frontendPasswordlessLoginPath+"/:languageTag", routeHandlers(middlewares, h.PostLoginPasswordless)...)
+	router.POST(frontendPasswordlessCancelPath, routeHandlers(middlewares, h.PostLoginPasswordlessCancel)...)
+	router.POST(
+		frontendPasswordlessCancelPath+"/:languageTag", routeHandlers(middlewares, h.PostLoginPasswordlessCancel)...,
+	)
 	router.GET("/login/totp", routeHandlers(middlewares, h.LoginTOTP)...)
 	router.GET("/login/totp/:languageTag", routeHandlers(middlewares, h.LoginTOTP)...)
 	router.POST("/login/totp", routeHandlers(middlewares, h.PostLoginTOTP)...)
@@ -1106,12 +1118,7 @@ func (h *FrontendHandler) authenticateCanonicalPassword(
 
 	result, err := idp.NewNauthilusIDP(h.deps).AuthenticateWithBackend(
 		ctx, credentials.username, credentials.password, flowContext.oidcCID, flowContext.samlEntityID,
-		core.IDPRequestContext{
-			GrantType:       flowContext.grantType,
-			RedirectURI:     flowContext.state.Metadata[flowdomain.FlowMetadataRedirectURI],
-			RequestedScopes: strings.Fields(flowContext.state.Metadata[flowdomain.FlowMetadataScope]),
-			FlowRef:         flowdomain.DiagnosticFlowRef(flowContext.state.FlowID),
-		},
+		flowContext.idpRequestContext(),
 	)
 
 	mfaUser := result.MFAUser
@@ -1195,6 +1202,37 @@ func availableMFAMethods(haveTOTP, haveWebAuthn, haveRecoveryCodes bool) []strin
 	})
 }
 
+// canonicalPrimaryLoginFlowContext loads the flow of a primary login submission and admits it only while the flow
+// waits for its first factor. It reports false after answering the request.
+func (h *FrontendHandler) canonicalPrimaryLoginFlowContext(ctx *gin.Context) (postLoginFlowContext, bool) {
+	protocolState, valid := h.canonicalLoginFlow(ctx)
+	if !valid {
+		h.renderNoFlowError(ctx)
+
+		return postLoginFlowContext{}, false
+	}
+
+	flowContext := h.readPostLoginFlowContext(ctx, protocolState)
+
+	// A new submission abandons a passwordless login the flow still waits for: the browser left the security-key page.
+	if protocolState.AuthOutcome == flowdomain.AuthOutcomePasskeyPending && flowContext.session != nil {
+		if err := h.releasePasskeyPendingFlow(ctx, flowContext.session, protocolState); err != nil {
+			ctx.AbortWithStatus(canonicalStateWriteStatus(err))
+
+			return postLoginFlowContext{}, false
+		}
+	}
+
+	if protocolState.CurrentStep != flowdomain.FlowStepLogin ||
+		protocolState.AuthOutcome != flowdomain.AuthOutcomeUnknown || protocolState.PendingMFA {
+		ctx.AbortWithStatus(http.StatusConflict)
+
+		return postLoginFlowContext{}, false
+	}
+
+	return flowContext, true
+}
+
 // readPostLoginFlowContext composes request services with one typed protocol record.
 func (h *FrontendHandler) readPostLoginFlowContext(ctx *gin.Context, state *flowdomain.State) postLoginFlowContext {
 	result := postLoginFlowContextFromState(state)
@@ -1222,6 +1260,16 @@ func postLoginFlowContextFromState(state *flowdomain.State) postLoginFlowContext
 	}
 
 	return result
+}
+
+// idpRequestContext returns the protocol request context that identity lookups of this login flow carry.
+func (context postLoginFlowContext) idpRequestContext() core.IDPRequestContext {
+	return core.IDPRequestContext{
+		GrantType:       context.grantType,
+		RedirectURI:     context.state.Metadata[flowdomain.FlowMetadataRedirectURI],
+		RequestedScopes: strings.Fields(context.state.Metadata[flowdomain.FlowMetadataScope]),
+		FlowRef:         flowdomain.DiagnosticFlowRef(context.state.FlowID),
+	}
 }
 
 // isDeviceCodeLoginFlow reports whether login must continue via device verification.
@@ -1324,16 +1372,81 @@ func (h *FrontendHandler) startCanonicalFailLatchedStepUp(
 		return false
 	}
 
-	if err := flowContext.state.UpdateAuthOutcome(flowdomain.AuthOutcomeFailLatched); err != nil {
+	user := authentication.mfaUser
+	record := pendingIdentityStepUp(
+		flowContext, sessionstate.StepUpOutcomeFailLatched,
+		sessionstate.IdentitySummary{Account: user.Name, Subject: user.ID, DisplayName: user.DisplayName},
+		authentication.mfaBackendRef, policy, canonicalAvailabilityMethods(availability),
+	)
+
+	target := h.getMFASelectPath(ctx)
+	if direct, ok := h.getMFARedirectURLFromAvailability(availability); ok {
+		target = direct
+	}
+
+	return h.beginCanonicalPendingIdentityStepUp(ctx, flowContext, record, target)
+}
+
+// saveCanonicalPendingIdentityParent stores the parent flow that now waits for a pending-identity step-up. A
+// fail-latched flow is terminal and lives as long as its step-up; a passkey-pending flow can return to the password
+// form, so it keeps its own lifetime and repeated passwordless attempts never extend the protocol request.
+func saveCanonicalPendingIdentityParent(ctx *gin.Context, flowContext postLoginFlowContext, outcome string) error {
+	store := flowdomain.NewTypedStore(
+		flowContext.session.Stores, flowContext.session.Handle, flowContext.state.Protocol, canonicalStepUpTTL,
+	)
+	if outcome == sessionstate.StepUpOutcomePasskeyPending {
+		return store.SaveWithinLifetime(ctx.Request.Context(), flowContext.state)
+	}
+
+	return store.Save(ctx.Request.Context(), flowContext.state)
+}
+
+// pendingIdentityStepUp builds a step-up that verifies identity before the primary login of the flow completes.
+func pendingIdentityStepUp(
+	flowContext postLoginFlowContext,
+	outcome string,
+	identity sessionstate.IdentitySummary,
+	backendRef core.RemoteBackendRef,
+	policy canonicalMFAPolicy,
+	methods []string,
+) *sessionstate.StepUpRecord {
+	identity.Protocol = flowContext.protocol
+
+	record := &sessionstate.StepUpRecord{
+		Session: flowContext.session.Handle, Flow: sessionstate.Handle(flowContext.state.FlowID),
+		AuthOutcome: outcome, PendingIdentityReference: identity.Subject, PendingIdentity: identity,
+		RequestedLevel: max(policy.requiredLevel, 1), Scope: policy.scope,
+		SupportedMethods: methods, MethodLevels: maps.Clone(policy.levels),
+	}
+	if !backendRef.IsZero() {
+		record.PendingBackendAffinity = sessionstate.BackendAffinitySummary{
+			Type: backendRef.Type, Name: backendRef.Name, Protocol: backendRef.Protocol,
+			Authority: backendRef.Authority, OpaqueToken: backendRef.OpaqueToken,
+		}
+	}
+
+	return record
+}
+
+// beginCanonicalPendingIdentityStepUp holds the parent flow at login with the step-up's outcome, stores the step-up
+// under a new handle and redirects to target with its ticket. It reports false after answering a failure.
+func (h *FrontendHandler) beginCanonicalPendingIdentityStepUp(
+	ctx *gin.Context,
+	flowContext postLoginFlowContext,
+	record *sessionstate.StepUpRecord,
+	target string,
+) bool {
+	if err := flowContext.state.UpdateAuthOutcome(flowdomain.AuthOutcome(record.AuthOutcome)); err != nil {
 		ctx.AbortWithStatus(http.StatusConflict)
 
 		return false
 	}
 
-	flowContext.state.PendingMFA = true
-	if err := flowdomain.NewTypedStore(
-		flowContext.session.Stores, flowContext.session.Handle, flowContext.state.Protocol, canonicalStepUpTTL,
-	).Save(ctx.Request.Context(), flowContext.state); err != nil {
+	if record.AuthOutcome == sessionstate.StepUpOutcomeFailLatched {
+		flowContext.state.PendingMFA = true
+	}
+
+	if err := saveCanonicalPendingIdentityParent(ctx, flowContext, record.AuthOutcome); err != nil {
 		ctx.AbortWithStatus(http.StatusConflict)
 
 		return false
@@ -1346,36 +1459,13 @@ func (h *FrontendHandler) startCanonicalFailLatchedStepUp(
 		return false
 	}
 
-	user := authentication.mfaUser
-
-	record := &sessionstate.StepUpRecord{
-		Record: sessionstate.Record{Handle: handle}, Session: flowContext.session.Handle,
-		Flow: sessionstate.Handle(flowContext.state.FlowID), AuthOutcome: sessionstate.StepUpOutcomeFailLatched,
-		PendingIdentityReference: user.ID,
-		PendingIdentity: sessionstate.IdentitySummary{
-			Account: user.Name, Subject: user.ID, DisplayName: user.DisplayName, Protocol: flowContext.protocol,
-		},
-		RequestedLevel: max(policy.requiredLevel, 1), Scope: policy.scope,
-		SupportedMethods: canonicalAvailabilityMethods(availability), MethodLevels: maps.Clone(policy.levels),
-	}
-	if !authentication.mfaBackendRef.IsZero() {
-		record.PendingBackendAffinity = sessionstate.BackendAffinitySummary{
-			Type: authentication.mfaBackendRef.Type, Name: authentication.mfaBackendRef.Name,
-			Protocol: authentication.mfaBackendRef.Protocol, Authority: authentication.mfaBackendRef.Authority,
-			OpaqueToken: authentication.mfaBackendRef.OpaqueToken,
-		}
-	}
+	record.Handle = handle
 
 	if err = mfastate.NewAggregate(flowContext.session.Stores, flowContext.session.Handle, canonicalStepUpTTL).
 		BeginStepUp(ctx.Request.Context(), record); err != nil {
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 
 		return false
-	}
-
-	target := h.getMFASelectPath(ctx)
-	if direct, ok := h.getMFARedirectURLFromAvailability(availability); ok {
-		target = direct
 	}
 
 	ctx.Redirect(http.StatusFound, flowdomain.AppendTicket(target, string(handle)))
@@ -1506,21 +1596,11 @@ func (h *FrontendHandler) PostLogin(ctx *gin.Context) {
 	defer requestScope.Restore()
 	defer sp.End()
 
-	protocolState, valid := h.canonicalLoginFlow(ctx)
-	if !valid {
-		h.renderNoFlowError(ctx)
-
+	flowContext, ok := h.canonicalPrimaryLoginFlowContext(ctx)
+	if !ok {
 		return
 	}
 
-	if protocolState.CurrentStep != flowdomain.FlowStepLogin ||
-		protocolState.AuthOutcome != flowdomain.AuthOutcomeUnknown || protocolState.PendingMFA {
-		ctx.AbortWithStatus(http.StatusConflict)
-
-		return
-	}
-
-	flowContext := h.readPostLoginFlowContext(ctx, protocolState)
 	credentials := h.readPostLoginCredentials(ctx, flowContext)
 	h.logPostLoginAttempt(ctx, flowContext, credentials)
 

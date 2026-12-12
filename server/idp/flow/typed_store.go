@@ -119,6 +119,21 @@ func (s *TypedStore) saveWithTTL(ctx context.Context, state *State, ttl time.Dur
 	}
 }
 
+// SaveWithinLifetime revision-checks one loaded flow and keeps the expiry it was loaded with, so repeated saves never
+// extend the lifetime of the protocol request behind it.
+func (s *TypedStore) SaveWithinLifetime(ctx context.Context, state *State) error {
+	if state == nil || state.ExpiresAt.IsZero() {
+		return sessionstate.ErrBindingMismatch
+	}
+
+	ttl := state.ExpiresAt.Sub(s.stores.Now())
+	if ttl <= 0 {
+		return sessionstate.ErrExpired
+	}
+
+	return s.saveWithTTL(ctx, state, ttl)
+}
+
 // Delete removes one flow only at its current revision.
 func (s *TypedStore) Delete(ctx context.Context, flowID string) error {
 	state, err := s.Load(ctx, flowID)
@@ -293,7 +308,7 @@ func stateFromOIDC(versioned sessionstate.Versioned[sessionstate.OIDCFlow]) *Sta
 		FlowID: string(value.Handle), Revision: uint64(versioned.Revision), GrantType: value.GrantType,
 		CancelTarget: value.CancelTarget, ReturnTarget: value.ReturnTarget, Type: Type(value.FlowType),
 		Protocol: FlowProtocolOIDC, CurrentStep: Step(value.CurrentStep), AuthOutcome: AuthOutcome(value.AuthOutcome),
-		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, PendingMFA: value.PendingMFA,
+		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, ExpiresAt: value.ExpiresAt, PendingMFA: value.PendingMFA,
 		Metadata: map[string]string{
 			FlowMetadataResumeTarget: value.ResumeTarget,
 			FlowMetadataClientID:     value.ClientID, FlowMetadataRedirectURI: value.RedirectURI,
@@ -317,7 +332,7 @@ func stateFromSAML(versioned sessionstate.Versioned[sessionstate.SAMLFlow]) *Sta
 		FlowID: string(value.Handle), Revision: uint64(versioned.Revision), CancelTarget: value.CancelTarget,
 		ReturnTarget: value.ReturnTarget, Type: Type(value.FlowType), Protocol: FlowProtocolSAML,
 		CurrentStep: Step(value.CurrentStep), AuthOutcome: AuthOutcome(value.AuthOutcome),
-		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, PendingMFA: value.PendingMFA,
+		CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, ExpiresAt: value.ExpiresAt, PendingMFA: value.PendingMFA,
 		Metadata: map[string]string{
 			FlowMetadataSAMLEntityID:      value.EntityID,
 			FlowMetadataSAMLRequestID:     value.RequestID,
@@ -337,7 +352,7 @@ func stateFromSelfService(versioned sessionstate.Versioned[sessionstate.SelfServ
 	return &State{
 		FlowID: string(value.Handle), Revision: uint64(versioned.Revision), ReturnTarget: value.LoginTarget,
 		Type: Type(value.FlowType), Protocol: FlowProtocolInternal, CurrentStep: Step(value.CurrentStep),
-		AuthOutcome: AuthOutcome(value.AuthOutcome), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt,
+		AuthOutcome: AuthOutcome(value.AuthOutcome), CreatedAt: value.CreatedAt, UpdatedAt: value.UpdatedAt, ExpiresAt: value.ExpiresAt,
 		Metadata: map[string]string{FlowMetadataResumeTarget: value.ResumeTarget},
 	}
 }

@@ -196,7 +196,9 @@ func (h *FrontendHandler) canonicalWebAuthnSelection(ctx *gin.Context) (canonica
 		return canonicalMFASelectionState{}, err
 	}
 
-	if !selection.availability.haveWebAuthn {
+	// A passwordless login needs the padded ceremony that answers real and decoy step-ups alike; until it exists,
+	// both are refused the same way.
+	if !selection.availability.haveWebAuthn || selection.passkeyPending {
 		return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
 	}
 
