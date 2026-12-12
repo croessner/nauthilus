@@ -285,7 +285,7 @@ events:
 | `account` | `LowCardinality(String)` | pending identity account (the MFA selection knows no login name) |
 | `client_ip` | `String` | browser client IP |
 | `factor_role` | `LowCardinality(String)` | `second_factor` |
-| `method` | `LowCardinality(String)` | `totp`, `recovery_codes`, `webauthn` |
+| `method` | `LowCardinality(String)` | `totp`, `recovery_codes`, `webauthn`, `passwordless` |
 | `result` | `LowCardinality(String)` | `success`, `invalid`, `error`, `rate_limited`, `rejected` |
 | `reason` | `LowCardinality(String)` | stable code (7.4) |
 | `fail_latched` | `Bool` | the primary step had already failed; a correct factor does not authenticate |
@@ -333,8 +333,11 @@ Known limits: the local TOTP verifier folds validation errors into "invalid", so
 verifier error; a recovery code typed into the TOTP form is reported as method `totp`; recovery-code reuse is not
 distinguishable from an unknown code; any failure inside the WebAuthn assertion helper is reported as
 `assertion_rejected`, also when it is not a verification failure. A failed factor attempt is never a terminal flow failure; later attempts and a
-success are separate events. WebAuthn as a primary, passwordless login does not exist in the IdP today; the
-`factor_role` value `primary` is reserved and never written.
+success are separate events. A passwordless login writes its assertions with `method = 'passwordless'`; a successful
+one has `flow_effect = 'step_up_completed'` and authenticates the flow. Rejected assertions of decoy logins (unknown
+accounts) look like rejected real ones by design. A WebAuthn step-up that only the `passwordless` level satisfies
+(its ceremony then requires user verification) also reports `method = 'passwordless'`. Both keep `factor_role = 'second_factor'`; the value `primary`
+is reserved for a later release that teaches the support-history reader the primary role.
 
 ### 7.5 Table
 

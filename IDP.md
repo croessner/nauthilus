@@ -224,6 +224,10 @@ disabled by default and intentionally implements a narrow profile rather than un
   strength. These are operator-owned settings, not registration request metadata. Both lists apply to existing
   registrations without re-registration. The stored minimum assurance level is never lowered; registrations whose
   effective minimum is no longer reachable through the allowed methods fail closed.
+- `passwordless_login: true` offers the security-key login without a password to all dynamic clients, like the
+  per-client option for static clients. A set `supported_mfa` must also name `passwordless`, or the button is not
+  shown (the configuration still loads). See
+  [server/docs/idp.md](server/docs/idp.md), section 3.1.3a.
 - Enrollment uses the same parent-bound browser flow as static clients. `prompt=none` cannot enroll a missing factor.
   Setting an assurance level alone does not configure enrollment. Policy changes do not retroactively revoke issued
   tokens. For TOTP plus recovery enrollment, set `require_mfa: [totp, recovery_codes]` and `required_mfa_level: 2`.
@@ -617,6 +621,8 @@ corresponding fields.
 - Registered credentials are stored as a JSON string in the backend.
 - **Security**: After each successful login, the signature counter (`SignCount`) of the credential is updated in the
   backend. This is an important WebAuthn security mechanism to prevent replay attacks with cloned authenticators.
+- Where an OIDC client or SAML service provider sets `passwordless_login: true`, users can sign in with only their
+  account name and a registered security key confirmed with its PIN or biometric (method `passwordless`, level 4).
 
 ### 7.3 TOTP Recovery Codes (Backup Codes)
 

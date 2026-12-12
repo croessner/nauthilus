@@ -17,7 +17,8 @@ session state must be considered together.
 | `delayed_response` | The first-factor password result is hidden until after MFA. | A wrong password still enters MFA if the account/factors can be resolved; the failure is revealed after the second factor. |
 | `require_mfa` | List of MFA methods that must be registered for this client or service provider. | After authentication, the flow may be diverted to `/mfa/<method>/register` before OIDC/SAML resumes. It must not silently narrow the login challenge methods when `supported_mfa` is unset, and it does not mean the current login used one of those methods. |
 | `supported_mfa` | Explicit list of MFA methods the client allows during login/registration. | Methods not supported by the client must not be offered. When unset, all registered methods remain eligible; `require_mfa` and `required_mfa_level` are evaluated separately. |
-| `mfa_policy.levels` | Global or client/SP-local mapping from MFA method to assurance level. | Defaults are `recovery_codes=1`, `totp=2`, and `webauthn=3`. Client/SP policy merges over the global policy. |
+| `passwordless_login` | Client/SP-local switch for the security-key login without a password; the default comes from `identity.mfa.webauthn.passwordless_login` (tenant: `tenants.<name>.identity.webauthn.passwordless_login`), opt-in. | The login form offers **Sign in with a security key** only for flows that are no device verification, whose tenant has a relying party, and whose MFA policy accepts `passwordless`. A real or decoy `passkey_pending` step-up holds the parent flow until the user-verified assertion completes the login or the flow is released. |
+| `mfa_policy.levels` | Global or client/SP-local mapping from MFA method to assurance level. | Defaults are `recovery_codes=1`, `totp=2`, `webauthn=3`, and `passwordless=4`. Client/SP policy merges over the global policy. `passwordless` is earned by a passwordless login and by a WebAuthn step-up that only `passwordless` satisfies, whose ceremony then requires user verification; `required_mfa_level: 4` leaves users without a security key no method. |
 | `required_mfa_level` | Minimum MFA assurance level required for normal browser SSO response issuance. | If unset or zero, compatibility behavior applies: any fresh MFA-backed browser session can satisfy ordinary SSO. If positive, the session must carry a fresh assurance level at or above this value or step-up is required. |
 | OIDC flow state | Authorization request, client id, redirect URI, scopes, PKCE, prompt. | Stored only in a typed Redis `OIDCFlow` bound to the `SessionAnchor`; the browser carries only opaque selectors. |
 | SAML flow state | Request, RelayState, entity id. | Stored only in a typed Redis `SAMLFlow`, with the same opaque continuation model as OIDC. |
@@ -263,7 +264,10 @@ identity:
       recovery_codes: 1
       totp: 2
       webauthn: 3
+      passwordless: 4
 ```
+
+A custom level map keeps `passwordless: 4` unless it sets the method itself, also when it raises `webauthn` above it.
 
 Client and service-provider overrides merge over the global policy:
 

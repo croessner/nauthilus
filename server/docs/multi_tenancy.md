@@ -102,6 +102,9 @@ tenants:
   origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. The issuer yields a relying party
   only while OIDC is enabled for the tenant; a tenant without `rp_id` and without an enabled issuer has no WebAuthn,
   and its ceremonies fail closed.
+- `webauthn.passwordless_login` sets the tenant's default for the security-key login without a password; unset, the
+  tenant inherits the global `identity.mfa.webauthn.passwordless_login`. Its clients and service providers may set their
+  own `passwordless_login`. A tenant without a relying party never offers the login.
 - Every entry of a tenant backend order must exist in the global order.
 - Changing tenants requires a restart.
 

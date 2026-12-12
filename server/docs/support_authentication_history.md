@@ -277,7 +277,7 @@ UIs must switch on codes and tolerate unknown codes (show them verbatim as "uncl
 | IdP password (OIDC, SAML, self-service portal) | one row per submission in the flow | SAML assertion issuance |
 | OIDC authorization code (with or without MFA, also a reused SSO session) | code issuance to the browser, code redemption at the token endpoint | token requests that never resolve a code, authorization errors, the relying-party session |
 | TOTP, recovery code, WebAuthn as second factor | one event per verification | browser aborts, a ceremony never submitted |
-| Passwordless WebAuthn | does not exist in the IdP (second factor only) | – |
+| Passwordless WebAuthn login | one `mfa.verification` event per assertion with `method: passwordless` (`factor_role` stays `second_factor`); OIDC code issuance and redemption as above | decoy logins of unknown accounts are indistinguishable from failed real ones |
 | Self-service step-up (`protocol: account`) | events keyed by request id, no `flow_ref` | link to the portal login flow |
 | Pre-credential rejection (ban, RBL, relay domain, TLS, environment) | row with `pre_auth` stage, marker, `decision_sources` | later checks (GeoIP/reputation may be absent) |
 

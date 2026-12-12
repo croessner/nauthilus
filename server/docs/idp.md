@@ -371,6 +371,103 @@ anchor state, one verifier call, terminal consume, parent-flow latching, and rep
 browser suite additionally exercises all three factor types with ordinary and Master-User identities, plus no-factor
 `delayed_response` rejection.
 
+### 3.1.3a Passwordless Login With a Security Key
+
+A passwordless login replaces the password with a user-verified WebAuthn assertion: the user enters only the account
+name, clicks **Sign in with a security key**, and confirms with the registered security key and its PIN or biometric.
+Credentials are those registered for WebAuthn MFA; no discoverable credential (passkey autofill) is required.
+
+The login is opt-in. `identity.mfa.webauthn.passwordless_login` sets the default (`false`), a tenant overrides it with
+`tenants.<name>.identity.webauthn.passwordless_login`, and OIDC clients, SAML service providers, and the dynamic client
+registration profile set their own `passwordless_login`; unset peer settings inherit the effective default. The login
+form offers the button only when all of these hold, and `POST /login/passwordless` refuses the start otherwise:
+
+- the flow belongs to an OIDC client or SAML service provider that allows passwordless login;
+- the flow is no OIDC device verification (its completion path is separate);
+- the serving tenant has a WebAuthn relying party;
+- the flow's MFA policy accepts the method `passwordless` at its required level (at least 1): a set `supported_mfa`
+  names `passwordless`, and `mfa_policy.levels.passwordless` is not below `required_mfa_level`.
+
+The configuration loads without these: a client with `passwordless_login: true` whose policy does not accept
+`passwordless` simply shows no button, and its starts answer HTTP 403.
+
+```yaml
+identity:
+  mfa:
+    webauthn:
+      passwordless_login: false     # default for clients and service providers without their own setting
+  oidc:
+    clients:
+      - client_id: webmail
+        passwordless_login: true
+        supported_mfa: [ totp, webauthn, passwordless, recovery_codes ]
+```
+
+**Assurance.** A completed passwordless login earns the method `passwordless` with the default level 4, above
+`webauthn` (3). When only `passwordless` reaches the required level of a step-up after a password login, the WebAuthn
+challenge requires user verification and earns `passwordless` as well, so `required_mfa_level: 4` is reachable there
+too. A `passwordless` proof also satisfies a `supported_mfa` list that names only `webauthn`. `required_mfa_level: 4` leaves users without a
+security key no method. Custom `mfa_policy.levels` keep `passwordless: 4` unless they set it, also when they raise
+`webauthn` above it. `passwordless` is valid in `supported_mfa` and `mfa_policy.levels`, not in `require_mfa`:
+enrollment stays `require_mfa: [webauthn]`. A passwordless proof is scoped to its client or service provider; MFA
+self-service still requires its own `self-service` step-up.
+
+**Flow.** The start creates a `passkey_pending` step-up bound to the parent flow, which waits with the outcome
+`passkey_pending`. The security-key page runs a ceremony that requires user verification. Its success rotates the
+session once, publishing the identity and the `passwordless` assurance together, and returns the browser to the login
+page of the flow, which resumes it like after a password login. **Use password instead** (`POST
+/login/passwordless/cancel`), any later submission on the flow, and the fifth rejected security key release the flow
+back to the password form.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant F as Canonical frontend
+    participant A as Selected authority or backend
+    participant R as Typed Redis state
+    B->>F: POST /login/passwordless (username)
+    F->>A: Passkey identity lookup (entry point idp-passkey-identity)
+    alt account can sign in with a security key of this relying party
+        F->>R: Create passkey_pending StepUp with pending identity
+    else unknown account or no usable security key
+        F->>R: Create decoy StepUp under a pseudonymous subject
+    end
+    F-->>B: Redirect to /login/webauthn
+    B->>F: Begin and finish a user-verified assertion
+    alt real StepUp and verified assertion
+        F->>R: One rotation with identity and passwordless assurance
+        F-->>B: Redirect to the flow's login page, which resumes OIDC or SAML
+    else rejected key or decoy
+        F->>R: Count the failure, release the flow on the fifth
+        F-->>B: Generic rejection (HTTP 400; the fifth answers 401 with a redirect to the password form)
+    end
+```
+
+**Account enumeration.** Accounts that cannot sign in this way get a decoy step-up that behaves like a real one and
+never completes. Every allow list is padded to at least three entries with filler credential IDs derived by HKDF from
+the envelope key, per relying party and lowercased account name, and ordered by ID. Fillers use the ID lengths
+16, 20, 32, and 64 bytes. They announce the transports of the account's first real credential; a decoy uses one of
+the transport sets `nfc+usb`, `usb`, or `hybrid+internal` per account name. Known residuals:
+
+- Answer time still tells existing from unknown accounts, as on the password path.
+- An allow list tells a real account when its credentials were stored without transports or with a combination
+  outside the three decoy sets, have an ID length outside the filler set, number more than three, or announce
+  different transports.
+- Rotating the envelope key changes every filler but no real credential ID.
+- Fillers of a real account follow its backend account name; fillers of a decoy follow the typed name, so aliases
+  give different lists for decoys only.
+
+**Limits.** Starts are limited per client IP (burst 5, 0.2 per second) and so are passwordless ceremonies; both
+limiters are local to one instance. The fifth rejected security key of a step-up releases the flow. Passwordless failures do not
+enter the account-wide MFA attempt budget or the brute-force buckets, so a stranger who knows a user name cannot
+exhaust them. In a split edge/authority deployment the authority rewrites remote lookups to the backchannel MFA
+backend entry point, so only edge-side policy sees `idp-passkey-identity`; carrying it to the authority would be a
+protocol change.
+
+**Events.** Verification events of a passwordless login carry `method: passwordless`. They keep `factor_role:
+second_factor` so that support history and its API read them like other verification events; the reserved role
+`primary` is not written yet.
+
 ### 3.1.4 CSRF Protection
 
 All IdP frontend pages use CSRF protection via a custom middleware (`server/middleware/csrf`). The CSRF token is:
@@ -1084,7 +1181,11 @@ completing the authorization flow. If any methods are missing, the user is sent 
 ### Configuration
 
 The `require_mfa` field accepts a list of MFA method identifiers. Valid values are `totp`, `webauthn`, and
-`recovery_codes`.
+`recovery_codes`. Unknown and duplicate entries in `require_mfa` and `supported_mfa` are rejected for static OIDC
+clients, SAML service providers, and the dynamic client registration profile alike; static clients and service
+providers that an earlier release accepted with such entries must be corrected before the upgrade. `passwordless` is
+not an enrollment method: a passwordless login uses the credential registered for
+`webauthn` (see section 3.1.3a).
 
 **OIDC client example:**
 
@@ -1177,6 +1278,7 @@ sequenceDiagram
 | Field         | Type       | Default | Description                                                                                  |
 |---------------|------------|---------|----------------------------------------------------------------------------------------------|
 | `require_mfa` | `[]string` | `[]`    | MFA methods the user must have registered (`totp`, `webauthn`, `recovery_codes`), per client |
+| `passwordless_login` | `bool` | inherited | Offers the security-key login without a password for this client or service provider (section 3.1.3a) |
 
 ## 4. Core Components & Logic
 

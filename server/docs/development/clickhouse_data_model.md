@@ -405,7 +405,7 @@ columns of a fresh table.
 | 12 | `account` | `LowCardinality(String)` | `Account` | Pending or authenticated identity account. |
 | 13 | `client_ip` | `String` | `ClientIP` | Browser address; empty on `oidc.code_redemption` (the requester is the relying-party backend). |
 | 14 | `factor_role` | `LowCardinality(String)` | `FactorRole` | `second_factor` for MFA; empty for completion events (`primary` is reserved and never written). |
-| 15 | `method` | `LowCardinality(String)` | `Method` | `totp`, `recovery_codes`, `webauthn`; empty for completion events. |
+| 15 | `method` | `LowCardinality(String)` | `Method` | `totp`, `recovery_codes`, `webauthn`, `passwordless`; empty for completion events. |
 | 16 | `result` | `LowCardinality(String)` | `Result` | `success`, `invalid`, `error`, `rate_limited`, `rejected`. |
 | 17 | `reason` | `LowCardinality(String)` | `Reason` | Stable reason code (issuance: `authenticated_in_flow`, `existing_session`, `not_recorded`; redemption: `tokens_issued`, `client_mismatch`, ...). |
 | 18 | `flow_effect` | `LowCardinality(String)` | `FlowEffect` | `none`, `step_up_completed`, `primary_failure_kept`, `code_issued`, `tokens_issued`, `code_consumed`. |
