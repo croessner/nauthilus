@@ -635,9 +635,19 @@ func (h *FrontendHandler) basePageData(ctx *gin.Context) gin.H {
 	return data
 }
 
-func (h *FrontendHandler) setLoginRememberData(ctx *gin.Context, data gin.H, oidcCID, samlEntityID string) {
-	data["ShowRememberMe"] = h.shouldShowRememberMe(oidcCID, samlEntityID)
+// applyLoginFlowData adds the login form options the flow's OIDC client or SAML service provider enables: remember-me
+// and, when the flow allows it, the passwordless login with a security key.
+func (h *FrontendHandler) applyLoginFlowData(ctx *gin.Context, data gin.H, flowContext postLoginFlowContext) {
+	data["ShowRememberMe"] = h.shouldShowRememberMe(flowContext.oidcCID, flowContext.samlEntityID)
 	data["RememberMeLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Remember me")
+
+	if _, allowed := h.passwordlessLoginPolicy(ctx, flowContext); !allowed {
+		return
+	}
+
+	data["PasswordlessLoginEndpoint"] = localizedLoginPath(ctx, frontendPasswordlessLoginPath)
+	data["PasswordlessLoginLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, passwordlessLoginLabel)
+	data["PasswordlessLoginDivider"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "or")
 }
 
 // BasePageData returns the common data for all IDP frontend pages.
@@ -839,7 +849,7 @@ func (h *FrontendHandler) Login(ctx *gin.Context) {
 		return
 	}
 
-	flowState := h.loginFlowState(protocolState)
+	flowContext := h.readPostLoginFlowContext(ctx, protocolState)
 	if protocolState.Protocol == flowdomain.FlowProtocolOIDC {
 		if target, err := url.Parse(protocolState.Metadata[flowdomain.FlowMetadataResumeTarget]); err == nil {
 			ctx.Set("canonical_login_hint", target.Query().Get("login_hint"))
@@ -850,28 +860,7 @@ func (h *FrontendHandler) Login(ctx *gin.Context) {
 		return
 	}
 
-	h.renderLoginPage(ctx, flowState)
-}
-
-type loginFlowState struct {
-	flowType     string
-	grantType    string
-	oidcCID      string
-	samlEntityID string
-}
-
-// loginFlowState extracts page-safe identifiers from one typed protocol record.
-func (h *FrontendHandler) loginFlowState(state *flowdomain.State) loginFlowState {
-	if state == nil {
-		return loginFlowState{}
-	}
-
-	return loginFlowState{
-		flowType:     string(state.Protocol),
-		grantType:    state.GrantType,
-		oidcCID:      state.Metadata[flowdomain.FlowMetadataClientID],
-		samlEntityID: state.Metadata[flowdomain.FlowMetadataSAMLEntityID],
-	}
+	h.renderLoginPage(ctx, flowContext)
 }
 
 // resumeCanonicalExistingLoginSession applies enrollment and assurance policy before typed protocol resume.
@@ -997,7 +986,24 @@ type webAuthnFinishResponse struct {
 }
 
 // renderLoginPage renders the initial username/password login page.
-func (h *FrontendHandler) renderLoginPage(ctx *gin.Context, flowState loginFlowState) {
+func (h *FrontendHandler) renderLoginPage(ctx *gin.Context, flowContext postLoginFlowContext) {
+	h.renderLoginPageWithStatus(ctx, flowContext, http.StatusOK)
+}
+
+// renderLoginPageWithError renders the login form of the flow again with one localized error and the given status.
+func (h *FrontendHandler) renderLoginPageWithError(
+	ctx *gin.Context,
+	flowContext postLoginFlowContext,
+	status int,
+	message string,
+) {
+	ctx.Set(canonicalLoginErrorContextKey, message)
+	h.renderLoginPageWithStatus(ctx, flowContext, status)
+	ctx.Abort()
+}
+
+// renderLoginPageWithStatus renders the login form of the flow with the given status.
+func (h *FrontendHandler) renderLoginPageWithStatus(ctx *gin.Context, flowContext postLoginFlowContext, status int) {
 	util.DebugModuleWithCfg(
 		ctx.Request.Context(),
 		h.deps.Cfg,
@@ -1005,16 +1011,16 @@ func (h *FrontendHandler) renderLoginPage(ctx *gin.Context, flowState loginFlowS
 		definitions.DbgIdp,
 		definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 		definitions.LogKeyMsg, "IDP Login page request",
-		"flow_type", flowState.flowType,
+		"flow_type", flowContext.flowType,
 	)
 
 	data := h.basePageData(ctx)
 	h.applyLoginPageLabels(ctx, data)
 	data["LoginHint"] = ctx.GetString("canonical_login_hint")
 	h.applyLoginErrorData(ctx, data)
-	h.setLoginRememberData(ctx, data, flowState.oidcCID, flowState.samlEntityID)
+	h.applyLoginFlowData(ctx, data, flowContext)
 
-	ctx.HTML(http.StatusOK, "idp_login.html", data)
+	ctx.HTML(status, "idp_login.html", data)
 }
 
 // applyLoginPageLabels adds localized labels and endpoints for the login form.
@@ -1321,7 +1327,7 @@ func (h *FrontendHandler) renderDetailedPostLoginFailure(ctx *gin.Context, flowC
 	data["HaveError"] = true
 	data["ErrorMessage"] = renderIDPAuthFailureMessage(ctx, h.deps, err, idpGenericInvalidLoginMessage)
 
-	h.setLoginRememberData(ctx, data, flowContext.oidcCID, flowContext.samlEntityID)
+	h.applyLoginFlowData(ctx, data, flowContext)
 	ctx.HTML(http.StatusOK, "idp_login.html", data)
 }
 

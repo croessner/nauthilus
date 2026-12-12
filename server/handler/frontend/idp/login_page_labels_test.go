@@ -32,7 +32,7 @@ func TestLoginPageRenderersShareFormData(t *testing.T) {
 	})
 
 	loginKeys := renderedLoginPageKeys(t, func(ctx *gin.Context) {
-		handler.renderLoginPage(ctx, loginFlowState{})
+		handler.renderLoginPage(ctx, postLoginFlowContext{})
 	})
 	failureKeys := renderedLoginPageKeys(t, func(ctx *gin.Context) {
 		handler.renderDetailedPostLoginFailure(ctx, postLoginFlowContext{}, errors.New("invalid login"))

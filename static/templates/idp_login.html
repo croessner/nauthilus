@@ -25,9 +25,9 @@
                         <span class="label-text">{{ .UsernameLabel }}</span>
                     </label>
                     <label>
-                        <input autofocus class="input input-bordered w-full" name="username" value="{{ .LoginHint }}"
-                               placeholder="{{ .UsernamePlaceholder }}"
-                               required type="text"/>
+                        <input autocomplete="username" autofocus class="input input-bordered w-full" name="username"
+                               placeholder="{{ .UsernamePlaceholder }}" required type="text"
+                               value="{{ .LoginHint }}"/>
                     </label>
                 </div>
 
@@ -36,7 +36,7 @@
                         <span class="label-text">{{ .PasswordLabel }}</span>
                     </label>
                     <label>
-                        <input class="input input-bordered w-full" name="password"
+                        <input autocomplete="current-password" class="input input-bordered w-full" name="password"
                                placeholder="{{ .PasswordPlaceholder }}"
                                required type="password"/>
                     </label>
@@ -62,6 +62,18 @@
                 <div class="form-control mt-6">
                     <button class="btn btn-primary" type="submit">{{ .Submit }}</button>
                 </div>
+
+                {{ if .PasswordlessLoginEndpoint }}
+                <div data-passwordless-login>
+                    <div class="divider text-sm">{{ .PasswordlessLoginDivider }}</div>
+                    <div class="form-control">
+                        <button class="btn btn-outline" data-action="passwordless-login"
+                                formaction="{{ .PasswordlessLoginEndpoint }}" formnovalidate type="submit">
+                            {{ .PasswordlessLoginLabel }}
+                        </button>
+                    </div>
+                </div>
+                {{ end }}
             </form>
         </div>
     </div>

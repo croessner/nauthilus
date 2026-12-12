@@ -169,9 +169,15 @@ func TestCanonicalPasswordlessLoginRefusesFlowsThatDoNotAllowIt(t *testing.T) {
 				}
 			}
 
+			if login := fixture.getLoginPage(t); strings.Contains(login, "PasswordlessLoginEndpoint=") {
+				t.Fatalf("login page offers a refused passwordless login: %q", login)
+			}
+
 			response := fixture.postPasswordlessStart(t, url.Values{"username": {fixture.username}})
-			if response.Code != http.StatusForbidden {
-				t.Fatalf("passwordless start = %d, want %d", response.Code, http.StatusForbidden)
+			if response.Code != http.StatusForbidden ||
+				!strings.Contains(response.Body.String(), "ErrorMessage=Authentication method unavailable;") {
+				t.Fatalf("passwordless start = %d %q, want %d with the login form", response.Code,
+					response.Body.String(), http.StatusForbidden)
 			}
 
 			if parent := fixture.loadParentFlow(t, fixture.openResponseSession(t, response)); parent.AuthOutcome !=
@@ -186,8 +192,10 @@ func TestCanonicalPasswordlessLoginRefusesFlowsThatDoNotAllowIt(t *testing.T) {
 func TestCanonicalPasswordlessLoginRejectsMalformedAndThrottledStarts(t *testing.T) {
 	fixture := newCanonicalPasswordlessFixture(t, nil)
 
-	if response := fixture.postPasswordlessStart(t, url.Values{"username": {"  "}}); response.Code != http.StatusBadRequest {
-		t.Fatalf("empty username = %d, want %d", response.Code, http.StatusBadRequest)
+	if response := fixture.postPasswordlessStart(t, url.Values{"username": {"  "}}); response.Code !=
+		http.StatusBadRequest || !strings.Contains(response.Body.String(), "HaveError=true;") {
+		t.Fatalf("empty username = %d %q, want %d with the login form", response.Code, response.Body.String(),
+			http.StatusBadRequest)
 	}
 
 	fixture.handler.passwordlessStartLimiter = limit.NewIPRateLimiter(limit.Rate(0.0001), 1)
@@ -198,8 +206,9 @@ func TestCanonicalPasswordlessLoginRejectsMalformedAndThrottledStarts(t *testing
 	}
 
 	if response := fixture.postPasswordlessStart(t, url.Values{"username": {fixture.username}}); response.Code !=
-		http.StatusTooManyRequests {
-		t.Fatalf("throttled start = %d, want %d", response.Code, http.StatusTooManyRequests)
+		http.StatusTooManyRequests || !strings.Contains(response.Body.String(), passwordlessThrottledMessage) {
+		t.Fatalf("throttled start = %d %q, want %d with the login form", response.Code, response.Body.String(),
+			http.StatusTooManyRequests)
 	}
 }
 
@@ -311,16 +320,15 @@ func (fixture canonicalPostLoginFixture) postPasswordless(
 
 	request := httptest.NewRequest(http.MethodPost, target, strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.AddCookie(fixture.browserCookie)
 
-	writer := httptest.NewRecorder()
-	router := gin.New()
-	continuation := cookie.CanonicalMiddleware(fixture.runtime, cookie.CanonicalContinuation)
-	router.POST(frontendPasswordlessLoginPath, continuation, fixture.handler.PostLoginPasswordless)
-	router.POST(frontendPasswordlessCancelPath, continuation, fixture.handler.PostLoginPasswordlessCancel)
-	router.ServeHTTP(writer, request)
+	route, _, _ := strings.Cut(target, "?")
 
-	return writer
+	handler := fixture.handler.PostLoginPasswordless
+	if route == frontendPasswordlessCancelPath {
+		handler = fixture.handler.PostLoginPasswordlessCancel
+	}
+
+	return fixture.serveCanonical(request, route, handler)
 }
 
 // loadPasswordlessStepUp loads the passkey-pending step-up behind ticket.

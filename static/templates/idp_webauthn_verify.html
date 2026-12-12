@@ -33,9 +33,17 @@
             </button>
 
             <div class="mt-4 text-center">
+                {{ if .PasswordlessCancelEndpoint }}
+                <form action="{{ .PasswordlessCancelEndpoint }}" method="POST">
+                    <input name="csrf_token" type="hidden" value="{{ .CSRFToken }}"/>
+                    {{ if .FlowTicket }}<input name="flow" type="hidden" value="{{ .FlowTicket }}"/>{{ end }}
+                    <button class="btn btn-link btn-sm" type="submit">{{ .PasswordlessCancelLabel }}</button>
+                </form>
+                {{ else }}
                 <a class="link link-hover text-sm" href="{{ .BackURL }}">
                     {{ .Back }}
                 </a>
+                {{ end }}
             </div>
         </div>
     </div>

@@ -26,6 +26,12 @@ const (
 	frontendPasswordlessCancelPath = "/login/passwordless/cancel"
 	frontendWebAuthnLoginPath      = "/login/webauthn"
 
+	// passwordlessLoginLabel names the passwordless login on the login form and the security-key page.
+	passwordlessLoginLabel = "Sign in with a security key"
+
+	// passwordlessThrottledMessage answers a passwordless login start beyond the per-IP budget.
+	passwordlessThrottledMessage = "Too many attempts. Please try again later."
+
 	// passwordlessStartRatePerSecond and passwordlessStartBurst bound passwordless login starts per client IP: each
 	// start runs an identity lookup without proving anything.
 	passwordlessStartRatePerSecond = 0.2
@@ -65,7 +71,7 @@ func (h *FrontendHandler) PostLoginPasswordless(ctx *gin.Context) {
 
 	policy, allowed := h.passwordlessLoginPolicy(ctx, flowContext)
 	if !allowed {
-		ctx.AbortWithStatus(http.StatusForbidden)
+		h.renderLoginPageWithError(ctx, flowContext, http.StatusForbidden, "Authentication method unavailable")
 
 		return
 	}
@@ -74,7 +80,9 @@ func (h *FrontendHandler) PostLoginPasswordless(ctx *gin.Context) {
 
 	username := strings.TrimSpace(credentials.username)
 	if username == "" {
-		ctx.AbortWithStatus(http.StatusBadRequest)
+		h.renderLoginPageWithError(
+			ctx, flowContext, http.StatusBadRequest, "Please enter your username or email address",
+		)
 
 		return
 	}
@@ -83,7 +91,7 @@ func (h *FrontendHandler) PostLoginPasswordless(ctx *gin.Context) {
 
 	// The limit guards the identity lookups below; refused and malformed starts do not spend it.
 	if !allowIPRequest(h.passwordlessStartLimiter, h.requestClientIP(ctx)) {
-		ctx.AbortWithStatus(http.StatusTooManyRequests)
+		h.renderLoginPageWithError(ctx, flowContext, http.StatusTooManyRequests, passwordlessThrottledMessage)
 
 		return
 	}

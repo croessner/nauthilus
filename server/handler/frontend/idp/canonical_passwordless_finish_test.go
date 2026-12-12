@@ -6,6 +6,7 @@ package idp
 import (
 	"bytes"
 	"encoding/json"
+	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -225,35 +226,45 @@ func (fixture canonicalPostLoginFixture) injectPasswordlessVerifier(t *testing.T
 func (fixture canonicalPostLoginFixture) postWebAuthnFinish(t *testing.T, ticket string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	return fixture.serveWebAuthnLogin(
-		http.MethodPost, "/login/webauthn/finish", "?flow="+ticket+"&ceremony="+passwordlessTestCeremony,
-		fixture.handler.PostLoginWebAuthnFinish,
+	request := httptest.NewRequest(
+		http.MethodPost, "/login/webauthn/finish?flow="+ticket+"&ceremony="+passwordlessTestCeremony,
+		strings.NewReader(`{}`),
 	)
+	request.Header.Set("Content-Type", "application/json")
+
+	return fixture.serveCanonical(request, "/login/webauthn/finish", fixture.handler.PostLoginWebAuthnFinish)
 }
 
 // getWebAuthnBegin requests the WebAuthn login options of the step-up behind ticket.
 func (fixture canonicalPostLoginFixture) getWebAuthnBegin(t *testing.T, ticket string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	return fixture.serveWebAuthnLogin(
-		http.MethodGet, "/login/webauthn/begin", "?flow="+ticket, fixture.handler.LoginWebAuthnBegin,
+	return fixture.serveCanonical(
+		httptest.NewRequest(http.MethodGet, "/login/webauthn/begin?flow="+ticket, nil),
+		"/login/webauthn/begin", fixture.handler.LoginWebAuthnBegin,
 	)
 }
 
-// serveWebAuthnLogin serves one WebAuthn login request of the fixture browser through the continuation middleware.
-func (fixture canonicalPostLoginFixture) serveWebAuthnLogin(
-	method string,
+// serveCanonical serves one request of the fixture browser on route through the continuation middleware. Pages
+// render as their template data, one key=value pair per entry.
+func (fixture canonicalPostLoginFixture) serveCanonical(
+	request *http.Request,
 	route string,
-	query string,
 	handler gin.HandlerFunc,
 ) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(method, route+query, strings.NewReader(`{}`))
-	request.Header.Set("Content-Type", "application/json")
 	request.AddCookie(fixture.browserCookie)
+
+	pages := template.New("pages")
+	for _, name := range []string{"idp_login.html", "idp_webauthn_verify.html"} {
+		template.Must(pages.New(name).Parse(`{{ range $key, $value := . }}{{ $key }}={{ $value }};{{ end }}`))
+	}
 
 	writer := httptest.NewRecorder()
 	router := gin.New()
-	router.Handle(method, route, cookie.CanonicalMiddleware(fixture.runtime, cookie.CanonicalContinuation), handler)
+	router.SetHTMLTemplate(pages)
+	router.Handle(
+		request.Method, route, cookie.CanonicalMiddleware(fixture.runtime, cookie.CanonicalContinuation), handler,
+	)
 	router.ServeHTTP(writer, request)
 
 	return writer

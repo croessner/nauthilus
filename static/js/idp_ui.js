@@ -1820,6 +1820,44 @@
     }
 
     /**
+     * Keeps the passwordless login from submitting without a username: it skips the form validation that would
+     * otherwise ask for the password, so it checks the username field itself.
+     *
+     * @param {Element} trigger
+     * @param {Event} event
+     * @returns {boolean}
+     */
+    function requirePasswordlessUsername(trigger, event) {
+        const form = trigger.closest('form');
+        const username = form ? form.querySelector('input[name="username"]') : null;
+        if (!(username instanceof HTMLInputElement) || username.value.trim() !== '') {
+            return true;
+        }
+
+        event.preventDefault();
+        username.value = '';
+        username.reportValidity();
+        username.focus();
+
+        return true;
+    }
+
+    /**
+     * Removes the passwordless login from browsers without the WebAuthn API, which could never finish it.
+     *
+     * @param {ParentNode} root
+     */
+    function initPasswordlessLogin(root) {
+        if (window.PublicKeyCredential) {
+            return;
+        }
+
+        root.querySelectorAll('[data-passwordless-login]').forEach((element) => {
+            element.remove();
+        });
+    }
+
+    /**
      * Dispatches declarative UI actions triggered through `data-action`.
      *
      * @param {Element} trigger
@@ -1833,6 +1871,8 @@
         }
 
         switch (action) {
+            case 'passwordless-login':
+                return requirePasswordlessUsername(trigger, event);
             case 'toggle-theme':
                 event.preventDefault();
                 toggleTheme();
@@ -1962,6 +2002,7 @@
         initLogoutRedirect();
         initSAMLPostBinding();
         initDevHtmxLogging();
+        initPasswordlessLogin(document);
     });
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -1970,6 +2011,7 @@
         initLogoutRedirect();
         initSAMLPostBinding();
         initDevHtmxLogging();
+        initPasswordlessLogin(document);
     });
 
     document.addEventListener('submit', (event) => {
@@ -2002,6 +2044,13 @@
 
         const webAuthnButton = document.querySelector('[data-action="webauthn-login"], [data-action="webauthn-register"]');
         if (!(webAuthnButton instanceof HTMLButtonElement) || webAuthnButton.disabled) {
+            return;
+        }
+
+        // Enter on another button or link, such as the password fallback, keeps that control's own action; Enter in a
+        // field, such as the device name, still starts the ceremony.
+        const focusedControl = event.target instanceof Element ? event.target.closest('button, a') : null;
+        if (focusedControl && focusedControl !== webAuthnButton) {
             return;
         }
 

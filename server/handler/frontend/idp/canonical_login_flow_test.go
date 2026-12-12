@@ -730,7 +730,7 @@ func assertCanonicalLoginFlow(ctx *gin.Context) {
 		return
 	}
 
-	loginState := handler.loginFlowState(state)
+	loginState := postLoginFlowContextFromState(state)
 	if loginState.flowType != "oidc" || loginState.grantType != "" || loginState.oidcCID != "client-a" ||
 		loginState.samlEntityID != "" {
 		ctx.Status(http.StatusInternalServerError)

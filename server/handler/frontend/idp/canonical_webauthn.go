@@ -84,7 +84,23 @@ func (h *FrontendHandler) renderCanonicalWebAuthn(ctx *gin.Context) {
 		"An unknown error occurred",
 	)
 
+	if selection.passkeyPending {
+		h.applyPasswordlessVerifyData(ctx, data)
+	}
+
 	ctx.HTML(http.StatusOK, "idp_webauthn_verify.html", data)
+}
+
+// applyPasswordlessVerifyData words the security-key page of a passwordless login, real or decoy alike: the key and
+// its PIN replace the password, and instead of the back link the page offers to sign in with the password, which
+// abandons the passwordless login.
+func (h *FrontendHandler) applyPasswordlessVerifyData(ctx *gin.Context, data gin.H) {
+	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, passwordlessLoginLabel)
+	data["WebAuthnVerifyMessage"] = frontend.GetLocalized(
+		ctx, h.deps.Cfg, h.deps.Logger, "Confirm with your security key and its PIN",
+	)
+	data["PasswordlessCancelEndpoint"] = localizedLoginPath(ctx, frontendPasswordlessCancelPath)
+	data["PasswordlessCancelLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Use password instead")
 }
 
 // LoginWebAuthnBegin creates one typed, parent-bound WebAuthn ceremony.
