@@ -297,7 +297,8 @@ func idpEntrySupportsOperation(entryPoint core.AuthnEntryPoint, mode core.AuthMo
 		return mode == core.AuthModeAuthenticate || mode == core.AuthModeLookupIdentity
 	case core.AuthnEntryIDPDelayedIdentity,
 		core.AuthnEntryIDPMasterFactor,
-		core.AuthnEntryIDPMFABackend:
+		core.AuthnEntryIDPMFABackend,
+		core.AuthnEntryIDPPasskeyIdentity:
 		return mode == core.AuthModeLookupIdentity
 	default:
 		return false
@@ -315,7 +316,7 @@ func validateIDPEntryBinding(request idpAuthApplicationRequest) error {
 		return validateOIDCIDPEntryBinding(request, definitions.OIDCFlowDeviceCode, "device-code")
 	case core.AuthnEntryIDPSAML:
 		return validateSAMLIDPEntryBinding(request)
-	case core.AuthnEntryIDPDelayedIdentity, core.AuthnEntryIDPMasterFactor:
+	case core.AuthnEntryIDPDelayedIdentity, core.AuthnEntryIDPMasterFactor, core.AuthnEntryIDPPasskeyIdentity:
 		return validateProtocolBoundIDPEntryBinding(request)
 	case core.AuthnEntryIDPMFABackend:
 		// MFA backend lookup may be protocol-bound or internal, but never ambiguous.

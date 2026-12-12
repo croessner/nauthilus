@@ -355,8 +355,8 @@ func TestInternalCallerMaterialIsPairedAndDetached(t *testing.T) {
 		t.Fatalf("internalCallerMaterial() error = %v", err)
 	}
 
-	if len(callers) != 14 || len(presentations) != len(callers) {
-		t.Fatalf("internal caller material = %d/%d, want 14 paired profiles", len(callers), len(presentations))
+	if len(callers) != 15 || len(presentations) != len(callers) {
+		t.Fatalf("internal caller material = %d/%d, want 15 paired profiles", len(callers), len(presentations))
 	}
 
 	for _, caller := range callers {

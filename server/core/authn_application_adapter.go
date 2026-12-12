@@ -63,6 +63,8 @@ const (
 	AuthnEntryIDPMasterFactor
 	// AuthnEntryIDPMFABackend selects specialized MFA backend identity lookup.
 	AuthnEntryIDPMFABackend
+	// AuthnEntryIDPPasskeyIdentity selects the password-free identity lookup that starts a passwordless login.
+	AuthnEntryIDPPasskeyIdentity
 )
 
 // String returns the stable host-side name of the entry point.
@@ -86,6 +88,8 @@ func (e AuthnEntryPoint) String() string {
 		return "idp-master-factor"
 	case AuthnEntryIDPMFABackend:
 		return "idp-mfa-backend"
+	case AuthnEntryIDPPasskeyIdentity:
+		return "idp-passkey-identity"
 	default:
 		return requestPolicyClientIPSourceUnknown
 	}
@@ -102,6 +106,7 @@ func AuthnInternalProfileIDs() ([]decisionservice.InternalProfileID, error) {
 		AuthnEntryIDPDelayedIdentity,
 		AuthnEntryIDPMasterFactor,
 		AuthnEntryIDPMFABackend,
+		AuthnEntryIDPPasskeyIdentity,
 	}
 	operations := authnOperations()
 	profiles := make([]decisionservice.InternalProfileID, 0, len(entryPoints)*2)
@@ -1241,7 +1246,8 @@ func (e AuthnEntryPoint) valid() bool {
 		AuthnEntryIDPSAML,
 		AuthnEntryIDPDelayedIdentity,
 		AuthnEntryIDPMasterFactor,
-		AuthnEntryIDPMFABackend:
+		AuthnEntryIDPMFABackend,
+		AuthnEntryIDPPasskeyIdentity:
 		return true
 	default:
 		return false
@@ -1262,7 +1268,8 @@ func (e AuthnEntryPoint) supports(operation policy.Operation) bool {
 			operation == policy.OperationListAccounts
 	case AuthnEntryIDPInternal, AuthnEntryIDPOIDCAuthorizationCode, AuthnEntryIDPOIDCDeviceCode, AuthnEntryIDPSAML:
 		return operation == policy.OperationAuthenticate || operation == policy.OperationLookupIdentity
-	case AuthnEntryIDPDelayedIdentity, AuthnEntryIDPMasterFactor, AuthnEntryIDPMFABackend:
+	case AuthnEntryIDPDelayedIdentity, AuthnEntryIDPMasterFactor, AuthnEntryIDPMFABackend,
+		AuthnEntryIDPPasskeyIdentity:
 		return operation == policy.OperationLookupIdentity
 	default:
 		return false

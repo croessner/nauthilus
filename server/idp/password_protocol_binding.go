@@ -121,11 +121,11 @@ func (b *passwordProtocolBinding) identityAttributes(
 	if b.samlEntityID != "" {
 		serviceProvider, ok := b.idp.FindSAMLServiceProvider(b.samlEntityID)
 		if !ok {
-			return nil, fmt.Errorf("delayed password SAML service provider not found")
+			return nil, fmt.Errorf("identity lookup SAML service provider not found")
 		}
 
 		return core.NewSAMLIdentityAttributeRequest(serviceProvider), nil
 	}
 
-	return nil, fmt.Errorf("delayed password protocol binding is missing")
+	return nil, fmt.Errorf("identity lookup protocol binding is missing")
 }

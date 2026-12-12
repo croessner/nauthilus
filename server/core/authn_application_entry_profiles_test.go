@@ -357,6 +357,7 @@ func mustAuthnEntryProfiles(t *testing.T) AuthnInternalCallerProfiles {
 		entryLookupProfile(t, AuthnEntryIDPDelayedIdentity),
 		entryLookupProfile(t, AuthnEntryIDPMasterFactor),
 		entryLookupProfile(t, AuthnEntryIDPMFABackend),
+		entryLookupProfile(t, AuthnEntryIDPPasskeyIdentity),
 	)
 	if err != nil {
 		t.Fatalf("NewAuthnInternalCallerProfilesWithEntries() error = %v", err)
@@ -412,6 +413,7 @@ func authnEntryProfileTestCases() []authnEntryProfileTestCase {
 		entryProfileTestCase("delayed identity lookup", AuthnEntryIDPDelayedIdentity, policy.OperationLookupIdentity),
 		entryProfileTestCase("master factor lookup", AuthnEntryIDPMasterFactor, policy.OperationLookupIdentity),
 		entryProfileTestCase("MFA backend lookup", AuthnEntryIDPMFABackend, policy.OperationLookupIdentity),
+		entryProfileTestCase("passkey identity lookup", AuthnEntryIDPPasskeyIdentity, policy.OperationLookupIdentity),
 	}
 }
 

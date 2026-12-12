@@ -1330,14 +1330,7 @@ func (n *NauthilusIDP) bindPasswordMFAIdentity(
 	result.MFAUser = result.User
 	result.MFABackendRef = result.BackendRef
 
-	server := n.deps.Cfg.GetServer()
-	if server == nil || !server.GetMasterUser().IsEnabled() {
-		return result, nil
-	}
-
-	target, master, masterLogin := config.ParseMasterUserLogin(
-		username, server.GetMasterUser().GetUserFormat(),
-	)
+	target, master, masterLogin := n.masterUserLogin(username)
 	if !masterLogin {
 		return result, nil
 	}
@@ -1373,7 +1366,7 @@ func (n *NauthilusIDP) lookupPasswordIdentity(
 	protocolContext core.IDPRequestContext,
 ) (PasswordAuthentication, error) {
 	if n == nil || n.authApplication == nil || ctx == nil || ctx.Request == nil {
-		return PasswordAuthentication{}, fmt.Errorf("password identity lookup unavailable")
+		return PasswordAuthentication{}, fmt.Errorf("identity lookup unavailable")
 	}
 
 	attributeRequest, err := binding.identityAttributes(protocolContext)
@@ -1401,6 +1394,16 @@ func (n *NauthilusIDP) lookupPasswordIdentity(
 	}
 
 	return passwordAuthenticationFromOutcome(outcome)
+}
+
+// masterUserLogin splits username into target and master account when it uses the enabled master-user format.
+func (n *NauthilusIDP) masterUserLogin(username string) (target string, master string, ok bool) {
+	server := n.deps.Cfg.GetServer()
+	if server == nil || !server.GetMasterUser().IsEnabled() {
+		return "", "", false
+	}
+
+	return config.ParseMasterUserLogin(username, server.GetMasterUser().GetUserFormat())
 }
 
 // GetUserByUsernameForOIDCClaims retrieves user data needed for OIDC claim materialization.
