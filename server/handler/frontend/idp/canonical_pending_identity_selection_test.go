@@ -64,11 +64,40 @@ func TestCanonicalPendingIdentitySelectionBinding(t *testing.T) {
 				return
 			}
 
-			if err != nil || !selection.failLatched || selection.identity.Account != "alice" ||
+			if err != nil || !selection.failLatched || selection.passkeyPending || selection.identity.Account != "alice" ||
 				selection.identity.Reference != "uid-1" {
 				t.Fatalf("selection = %+v, error = %v, want bound fail-latched selection for alice", selection, err)
 			}
 		})
+	}
+}
+
+// TestCanonicalPasskeyPendingSelectionRequiresUserVerifiedSecurityKey pins that a passwordless login binds its pending
+// identity like a fail-latched step-up and offers only the security key with user verification.
+func TestCanonicalPasskeyPendingSelectionRequiresUserVerifiedSecurityKey(t *testing.T) {
+	stepUp, parent, session := pendingIdentitySelectionFixture()
+	stepUp.AuthOutcome = sessionstate.StepUpOutcomePasskeyPending
+	stepUp.SupportedMethods = []string{definitions.MFAMethodPasswordless}
+	stepUp.RequestedLevel = 4
+	parent.AuthOutcome = flowdomain.AuthOutcomePasskeyPending
+
+	selection, err := canonicalPendingIdentitySelection(
+		session, sessionstate.Versioned[sessionstate.StepUpRecord]{Value: stepUp}, parent, false,
+	)
+	if err != nil || !selection.passkeyPending || selection.failLatched {
+		t.Fatalf("selection = %+v, error = %v, want passkey-pending selection", selection, err)
+	}
+
+	if availability := selection.availability; !availability.haveWebAuthn || !availability.webAuthnUserVerification ||
+		availability.haveTOTP || availability.haveRecoveryCodes {
+		t.Fatalf("passkey-pending availability = %#v, want the security key with user verification", availability)
+	}
+
+	parent.AuthOutcome = flowdomain.AuthOutcomeFailLatched
+	if _, err = canonicalPendingIdentitySelection(
+		session, sessionstate.Versioned[sessionstate.StepUpRecord]{Value: stepUp}, parent, false,
+	); !errors.Is(err, sessionstate.ErrBindingMismatch) {
+		t.Fatalf("passkey-pending step-up bound a fail-latched parent: %v", err)
 	}
 }
 

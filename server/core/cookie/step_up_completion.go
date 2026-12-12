@@ -26,31 +26,53 @@ type StepUpCompletion struct {
 }
 
 // ConsumeFailLatchedStepUp terminalizes one delayed-response proof without authenticating the browser session.
-//
-//nolint:gocyclo // Fail-latched consume validates the full non-authenticating terminal state before deletion.
 func (s *CanonicalSession) ConsumeFailLatchedStepUp(
 	ctx context.Context,
 	handle sessionstate.Handle,
 	method string,
 ) (StepUpCompletion, error) {
 	method = strings.TrimSpace(method)
-	if s == nil || s.Stores == nil || s.clock == nil || s.Handle == "" || handle == "" || method == "" ||
-		s.Anchor.Value.Authenticated || s.Anchor.Value.IdentityReference != "" || s.Anchor.Value.Assurance.Level != 0 ||
-		!slices.Contains(s.Anchor.Value.StepUps, handle) {
+	if method == "" {
 		return StepUpCompletion{}, sessionstate.ErrBindingMismatch
 	}
 
-	loaded, err := s.Stores.StepUp.Load(ctx, sessionstate.Reference{Session: s.Handle, Record: handle})
+	consumed, err := s.consumePendingIdentityStepUp(
+		ctx, handle, sessionstate.StepUpOutcomeFailLatched,
+		func(stepUp sessionstate.StepUpRecord) error {
+			if !slices.Contains(stepUp.SupportedMethods, method) {
+				return sessionstate.ErrBindingMismatch
+			}
+
+			return nil
+		},
+	)
 	if err != nil {
 		return StepUpCompletion{}, err
 	}
 
-	stepUp := loaded.Value
-	if stepUp.Completed || stepUp.AuthOutcome != sessionstate.StepUpOutcomeFailLatched || stepUp.Flow == "" ||
-		strings.TrimSpace(stepUp.SelfServiceOperation) != "" || stepUp.PendingIdentityReference == "" ||
-		stepUp.PendingIdentity.Subject != stepUp.PendingIdentityReference ||
-		!slices.Contains(stepUp.SupportedMethods, method) {
-		return StepUpCompletion{}, sessionstate.ErrBindingMismatch
+	return StepUpCompletion{
+		Handle: consumed.Handle, Flow: consumed.Flow, Method: method,
+		Scope: consumed.Scope, Level: consumed.RequestedLevel,
+	}, nil
+}
+
+// consumePendingIdentityStepUp deletes one step-up of an anonymous session that binds a pending identity with the
+// given outcome, after check accepted it. The anchor is reloaded, so later commits see the revision the delete left.
+func (s *CanonicalSession) consumePendingIdentityStepUp(
+	ctx context.Context,
+	handle sessionstate.Handle,
+	outcome string,
+	check func(sessionstate.StepUpRecord) error,
+) (sessionstate.StepUpRecord, error) {
+	loaded, err := s.loadPendingIdentityStepUp(ctx, handle, outcome)
+	if err != nil {
+		return sessionstate.StepUpRecord{}, err
+	}
+
+	if check != nil {
+		if err = check(loaded.Value); err != nil {
+			return sessionstate.StepUpRecord{}, err
+		}
 	}
 
 	consumed, err := s.Stores.ConsumeStepUp(ctx, sessionstate.DeleteRequest{
@@ -58,20 +80,49 @@ func (s *CanonicalSession) ConsumeFailLatchedStepUp(
 		ExpectedRevision: loaded.Revision,
 	})
 	if err != nil {
-		return StepUpCompletion{}, err
+		return sessionstate.StepUpRecord{}, err
 	}
 
 	anchor, err := s.Stores.Session.Load(ctx, sessionstate.Reference{Session: s.Handle, Record: s.Handle})
 	if err != nil {
-		return StepUpCompletion{}, err
+		return sessionstate.StepUpRecord{}, err
 	}
 
 	s.Anchor = anchor
 
-	return StepUpCompletion{
-		Handle: consumed.Value.Handle, Flow: consumed.Value.Flow, Method: method,
-		Scope: consumed.Value.Scope, Level: consumed.Value.RequestedLevel,
-	}, nil
+	return consumed.Value, nil
+}
+
+// loadPendingIdentityStepUp loads one open step-up of this anonymous session that binds a pending identity with the
+// given outcome on a protocol flow.
+//
+//nolint:gocyclo // Pending-identity loads validate the full non-authenticating state in one place.
+func (s *CanonicalSession) loadPendingIdentityStepUp(
+	ctx context.Context,
+	handle sessionstate.Handle,
+	outcome string,
+) (sessionstate.Versioned[sessionstate.StepUpRecord], error) {
+	var none sessionstate.Versioned[sessionstate.StepUpRecord]
+
+	if s == nil || s.Stores == nil || s.clock == nil || s.Handle == "" || handle == "" ||
+		s.Anchor.Value.Authenticated || s.Anchor.Value.IdentityReference != "" || s.Anchor.Value.Assurance.Level != 0 ||
+		!slices.Contains(s.Anchor.Value.StepUps, handle) {
+		return none, sessionstate.ErrBindingMismatch
+	}
+
+	loaded, err := s.Stores.StepUp.Load(ctx, sessionstate.Reference{Session: s.Handle, Record: handle})
+	if err != nil {
+		return none, err
+	}
+
+	stepUp := loaded.Value
+	if stepUp.Completed || stepUp.AuthOutcome != outcome || stepUp.Flow == "" ||
+		strings.TrimSpace(stepUp.SelfServiceOperation) != "" || stepUp.PendingIdentityReference == "" ||
+		stepUp.PendingIdentity.Subject != stepUp.PendingIdentityReference {
+		return none, sessionstate.ErrBindingMismatch
+	}
+
+	return loaded, nil
 }
 
 // CompleteStepUp atomically marks one typed challenge complete and publishes its session assurance.
@@ -93,6 +144,11 @@ func (s *CanonicalSession) CompleteStepUp(
 	loaded, err := s.Stores.StepUp.Load(ctx, sessionstate.Reference{Session: s.Handle, Record: handle})
 	if err != nil {
 		return StepUpCompletion{}, err
+	}
+
+	// Step-ups that verify a pending identity complete only through their own outcome-specific paths.
+	if loaded.Value.AuthOutcome != "" || loaded.Value.Decoy {
+		return StepUpCompletion{}, sessionstate.ErrBindingMismatch
 	}
 
 	update, err := s.prepareStepUpCompletion(loaded.Value, method, freshness)

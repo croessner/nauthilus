@@ -169,7 +169,7 @@ func (c *Controller) Complete(ctx context.Context, flowID string) (Decision, err
 		return Decision{}, TransitionError{Type: state.Type, From: state.CurrentStep, To: state.CurrentStep, Action: FlowActionComplete}
 	}
 
-	if state.AuthOutcome == AuthOutcomeFailLatched {
+	if state.AuthOutcome.holdsAtLogin() {
 		return Decision{}, TransitionError{Type: state.Type, From: state.CurrentStep, To: state.CurrentStep, Action: FlowActionComplete}
 	}
 
@@ -320,7 +320,7 @@ func (c *Controller) transition(ctx context.Context, flowID string, to Step, act
 		return Decision{}, TransitionError{Type: state.Type, From: state.CurrentStep, To: to, Action: action}
 	}
 
-	if state.AuthOutcome == AuthOutcomeFailLatched && to != FlowStepLogin {
+	if state.AuthOutcome.holdsAtLogin() && to != FlowStepLogin {
 		return Decision{}, TransitionError{Type: state.Type, From: state.CurrentStep, To: to, Action: action}
 	}
 

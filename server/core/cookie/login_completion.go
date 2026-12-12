@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +23,9 @@ const (
 
 // LoginCompletionInput is the complete durable state transition for one successful primary login.
 type LoginCompletionInput struct {
-	Identity    IdentityUpdate
+	Identity IdentityUpdate
+	// assurance is the proof a passwordless login publishes with the identity; only this package sets it.
+	assurance   sessionstate.AssuranceSummary
 	Flow        sessionstate.Handle
 	Protocol    string
 	NextStep    string
@@ -118,6 +121,14 @@ func (s *CanonicalSession) prepareLoginCompletion(
 	absoluteTTL, cookieMaxAge := normalizedRememberTTL(input.RememberTTL)
 	anchorTTL := min(canonicalIdleTTL, absoluteTTL)
 	prepared.anchor = s.loginCompletionAnchor(prepared.newHandle, now, anchorTTL, absoluteTTL, identity)
+	records.stepUp, prepared.anchor.StepUps = withoutPendingIdentityStepUps(records.stepUp, prepared.anchor.StepUps)
+
+	if input.assurance.Level > 0 {
+		prepared.anchor.Assurance, err = loginCompletionAssurance(input.assurance, now, prepared.anchor.AbsoluteExpiresAt)
+		if err != nil {
+			return prepared, err
+		}
+	}
 
 	prepared.transaction, prepared.children, err = loginCompletionTransaction(
 		prepared.newHandle, prepared.anchor, records, input, now, anchorTTL,
@@ -151,6 +162,49 @@ func validateLoginCompletionInput(
 	}
 
 	return validateIdentityUpdate(input.Identity)
+}
+
+// withoutPendingIdentityStepUps drops step-ups that verify a pending identity of the anonymous session from the
+// rotation: they are meaningless for the authenticated session, so neither the records nor the new anchor index keep
+// them, and the revocation of the old session deletes them. This also consumes the step-up of a passwordless login
+// in the same commit that publishes its identity.
+func withoutPendingIdentityStepUps(
+	records []sessionstate.Versioned[sessionstate.StepUpRecord],
+	index []sessionstate.Handle,
+) ([]sessionstate.Versioned[sessionstate.StepUpRecord], []sessionstate.Handle) {
+	kept := make([]sessionstate.Versioned[sessionstate.StepUpRecord], 0, len(records))
+	keptIndex := slices.Clone(index)
+
+	for _, record := range records {
+		if sessionstate.StepUpOutcomeBindsPendingIdentity(record.Value.AuthOutcome) {
+			keptIndex = slices.DeleteFunc(keptIndex, func(handle sessionstate.Handle) bool {
+				return handle == record.Value.Handle
+			})
+
+			continue
+		}
+
+		kept = append(kept, record)
+	}
+
+	return kept, keptIndex
+}
+
+// loginCompletionAssurance bounds a proof published with the login by the absolute lifetime of the new session.
+func loginCompletionAssurance(
+	assurance sessionstate.AssuranceSummary,
+	now time.Time,
+	absoluteExpiresAt time.Time,
+) (sessionstate.AssuranceSummary, error) {
+	if assurance.ExpiresAt.After(absoluteExpiresAt) {
+		assurance.ExpiresAt = absoluteExpiresAt
+	}
+
+	if !assurance.ExpiresAt.After(now) {
+		return sessionstate.AssuranceSummary{}, sessionstate.ErrExpired
+	}
+
+	return assurance, nil
 }
 
 func normalizedRememberTTL(requested time.Duration) (time.Duration, int) {

@@ -286,14 +286,21 @@ type StepUpRecord struct {
 	SelfServiceOperation     string
 	SelfServiceCredentialID  string
 	SelfServiceDeviceName    string
-	RequestedLevel           int
 	SupportedMethods         []string
 	MethodLevels             map[string]int
 	ProofMethod              string
 	CompletedAt              time.Time
 	FreshUntil               time.Time
 	Scope                    string
-	Completed                bool
+	RequestedLevel           int
+	// RememberTTL carries the remember-me lifetime a passkey-pending step-up applies when it completes the login.
+	RememberTTL time.Duration
+	// FailedAttempts counts rejected proofs of a passkey-pending step-up.
+	FailedAttempts int
+	Completed      bool
+	// Decoy marks a passkey-pending step-up for an account that cannot sign in without a password. It runs the
+	// ceremony like a real one but never completes. RememberTTL, FailedAttempts and Decoy never reach the browser.
+	Decoy bool
 }
 
 // CeremonyRecord owns one short-lived single-use WebAuthn operation.

@@ -40,6 +40,8 @@ type canonicalMFASelectionState struct {
 	stepUp       sessionstate.Versioned[sessionstate.StepUpRecord]
 	availability mfaAvailability
 	failLatched  bool
+	// passkeyPending marks a passwordless login whose verified security key completes the primary login.
+	passkeyPending bool
 }
 
 // canonicalGlobalMFAMethodLevels returns the effective global policy or the built-in compatibility baseline.
@@ -247,7 +249,8 @@ func canonicalPendingIdentitySelection(
 	return canonicalMFASelectionState{
 		session: session, identity: identity, backendRef: backendRef, parent: parent,
 		stepUp: stepUp, availability: availability,
-		failLatched: stepUp.Value.AuthOutcome == sessionstate.StepUpOutcomeFailLatched,
+		failLatched:    stepUp.Value.AuthOutcome == sessionstate.StepUpOutcomeFailLatched,
+		passkeyPending: stepUp.Value.AuthOutcome == sessionstate.StepUpOutcomePasskeyPending,
 	}, nil
 }
 

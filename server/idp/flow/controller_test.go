@@ -251,21 +251,42 @@ func TestControllerResetAuthOutcomeForRetryClearsFailLatch(t *testing.T) {
 }
 
 func TestControllerAdvanceRejectsSuccessPathWhenFailLatched(t *testing.T) {
-	store := &memoryStore{state: &State{
-		FlowID:      "f-1",
-		Type:        FlowTypeOIDCAuthorization,
-		Protocol:    FlowProtocolOIDC,
-		CurrentStep: FlowStepMFA,
-		AuthOutcome: AuthOutcomeFailLatched,
-	}}
-	controller := NewController(store)
+	for _, outcome := range []AuthOutcome{AuthOutcomeFailLatched, AuthOutcomePasskeyPending} {
+		store := &memoryStore{state: &State{
+			FlowID:      "f-1",
+			Type:        FlowTypeOIDCAuthorization,
+			Protocol:    FlowProtocolOIDC,
+			CurrentStep: FlowStepMFA,
+			AuthOutcome: outcome,
+		}}
+		controller := NewController(store)
 
-	_, err := controller.Advance(t.Context(), "f-1", FlowStepCallback, time.Now())
-	if err == nil {
-		t.Fatal("expected transition error")
+		_, err := controller.Advance(t.Context(), "f-1", FlowStepCallback, time.Now())
+		if err == nil {
+			t.Fatalf("%s: expected transition error", outcome)
+		}
+
+		if _, ok := errors.AsType[TransitionError](err); !ok {
+			t.Fatalf("%s: expected transition error, got: %v", outcome, err)
+		}
 	}
+}
 
-	if _, ok := errors.AsType[TransitionError](err); !ok {
-		t.Fatalf("expected transition error, got: %v", err)
+// TestControllerCompleteRejectsFlowsHeldAtLogin pins that neither a latched failure nor a pending passwordless login
+// completes a flow, even from the callback step.
+func TestControllerCompleteRejectsFlowsHeldAtLogin(t *testing.T) {
+	for _, outcome := range []AuthOutcome{AuthOutcomeFailLatched, AuthOutcomePasskeyPending} {
+		store := &memoryStore{state: &State{
+			FlowID: "f-1", Type: FlowTypeOIDCAuthorization, Protocol: FlowProtocolOIDC,
+			CurrentStep: FlowStepCallback, AuthOutcome: outcome,
+		}}
+
+		if _, err := NewController(store).Complete(t.Context(), "f-1"); err == nil {
+			t.Fatalf("%s: flow completed", outcome)
+		}
+
+		if store.state == nil {
+			t.Fatalf("%s: rejected completion deleted the flow", outcome)
+		}
 	}
 }

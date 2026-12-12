@@ -134,16 +134,25 @@ const (
 	AuthOutcomeOK AuthOutcome = "ok"
 	// AuthOutcomeFailLatched means first-factor authentication failed and must stay denied until flow termination.
 	AuthOutcomeFailLatched AuthOutcome = sessionstate.StepUpOutcomeFailLatched
+	// AuthOutcomePasskeyPending means the user chose a passwordless login that waits for a security-key proof. It is
+	// not terminal: cancelling the passwordless login returns the flow to unknown.
+	AuthOutcomePasskeyPending AuthOutcome = sessionstate.StepUpOutcomePasskeyPending
 )
 
 // Valid reports whether the auth outcome is a known value.
 func (a AuthOutcome) Valid() bool {
 	switch a {
-	case AuthOutcomeUnknown, AuthOutcomeOK, AuthOutcomeFailLatched:
+	case AuthOutcomeUnknown, AuthOutcomeOK, AuthOutcomeFailLatched, AuthOutcomePasskeyPending:
 		return true
 	default:
 		return false
 	}
+}
+
+// holdsAtLogin reports whether the outcome keeps the flow on its login step: neither a latched failure nor a pending
+// passwordless login may complete the flow or move past login.
+func (a AuthOutcome) holdsAtLogin() bool {
+	return a == AuthOutcomeFailLatched || a == AuthOutcomePasskeyPending
 }
 
 // Normalize ensures optional state fields use canonical in-memory values.

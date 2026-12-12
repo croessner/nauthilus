@@ -231,11 +231,27 @@ func TestStateUpdateAuthOutcome(t *testing.T) {
 	}
 }
 
-// TestAuthOutcomeFailLatchedMatchesStepUpOutcome pins that the flow outcome and the step-up record outcome share one
-// value, so a fail-latched parent flow and its step-up bind each other.
-func TestAuthOutcomeFailLatchedMatchesStepUpOutcome(t *testing.T) {
-	if string(AuthOutcomeFailLatched) != sessionstate.StepUpOutcomeFailLatched ||
-		!sessionstate.StepUpOutcomeBindsPendingIdentity(string(AuthOutcomeFailLatched)) {
-		t.Fatalf("flow outcome %q does not bind the step-up pending identity", AuthOutcomeFailLatched)
+// TestPendingIdentityAuthOutcomesMatchStepUpOutcomes pins that each pending-identity flow outcome shares its value with
+// the step-up record outcome, so the parent flow and its step-up bind each other.
+func TestPendingIdentityAuthOutcomesMatchStepUpOutcomes(t *testing.T) {
+	for flow, stepUp := range map[AuthOutcome]string{
+		AuthOutcomeFailLatched:    sessionstate.StepUpOutcomeFailLatched,
+		AuthOutcomePasskeyPending: sessionstate.StepUpOutcomePasskeyPending,
+	} {
+		if string(flow) != stepUp || !sessionstate.StepUpOutcomeBindsPendingIdentity(string(flow)) || !flow.Valid() ||
+			!flow.holdsAtLogin() {
+			t.Fatalf("flow outcome %q does not bind the step-up pending identity", flow)
+		}
+	}
+}
+
+// TestPasskeyPendingAuthOutcomeIsNotTerminal pins that a cancelled passwordless login can return to the password path
+// and that a successful one can publish its outcome.
+func TestPasskeyPendingAuthOutcomeIsNotTerminal(t *testing.T) {
+	for _, next := range []AuthOutcome{AuthOutcomeUnknown, AuthOutcomeOK} {
+		state := &State{AuthOutcome: AuthOutcomePasskeyPending}
+		if err := state.UpdateAuthOutcome(next); err != nil || state.AuthOutcome != next {
+			t.Fatalf("passkey-pending outcome update to %q = %q, err = %v", next, state.AuthOutcome, err)
+		}
 	}
 }
