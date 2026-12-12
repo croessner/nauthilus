@@ -199,6 +199,30 @@ func TestPasskeyFillersPadRealAndDecoyListsAlike(t *testing.T) {
 	}
 }
 
+// TestPasskeyFillersAnnounceTheRealTransports pins that the fillers of a real allow list announce the transports of
+// the real credential, so that the list has one transport combination like a decoy's, whatever the account.
+func TestPasskeyFillersAnnounceTheRealTransports(t *testing.T) {
+	session := newCanonicalPostLoginFixture(t).openResponseSession(t, httptest.NewRecorder())
+
+	for _, transports := range append(slices.Clone(passkeyFillerTransports), nil) {
+		for _, account := range []string{"alice", "bob", "carol", "dave", "erin", "frank"} {
+			realCredential := protocol.CredentialDescriptor{
+				Type: protocol.PublicKeyCredentialType, CredentialID: bytes.Repeat([]byte{7}, 32), Transport: transports,
+			}
+
+			padded := newPasskeyFillers(session, passwordlessTestRelyingParty, account).pad(
+				[]protocol.CredentialDescriptor{realCredential},
+			)
+
+			for _, entry := range padded {
+				if !slices.Equal(entry.Transport, transports) {
+					t.Fatalf("allow list of %s with transports %v holds an entry with %v", account, transports, entry.Transport)
+				}
+			}
+		}
+	}
+}
+
 // unknownPasskeyAccount answers every passwordless lookup like an unknown account.
 func unknownPasskeyAccount(*gin.Context, postLoginFlowContext, string) (canonicalPasswordAuthentication, error) {
 	return canonicalPasswordAuthentication{}, idp.ErrPasskeyIdentityUnavailable

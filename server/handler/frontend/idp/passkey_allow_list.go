@@ -68,7 +68,11 @@ func (f passkeyFillers) choose(label string, count int) int {
 
 // descriptors returns the first count filler credentials; all of them announce the account's filler transports.
 func (f passkeyFillers) descriptors(count int) []protocol.CredentialDescriptor {
-	transports := passkeyFillerTransports[f.choose("transports", len(passkeyFillerTransports))]
+	return f.descriptorsWith(count, passkeyFillerTransports[f.choose("transports", len(passkeyFillerTransports))])
+}
+
+// descriptorsWith returns the first count filler credentials, each announcing transports.
+func (f passkeyFillers) descriptorsWith(count int, transports []protocol.AuthenticatorTransport) []protocol.CredentialDescriptor {
 	result := make([]protocol.CredentialDescriptor, 0, count)
 
 	for index := range count {
@@ -86,11 +90,17 @@ func (f passkeyFillers) descriptors(count int) []protocol.CredentialDescriptor {
 }
 
 // pad extends allowed with fillers to the minimum length and orders the list by credential ID, so neither the length
-// nor the position of an entry tells real credentials from fillers. Longer lists keep their entries.
+// nor the position of an entry tells real credentials from fillers. The fillers announce the transports of the first
+// real credential, so that a list holds one transport combination like a decoy's. Longer lists keep their entries.
 func (f passkeyFillers) pad(allowed []protocol.CredentialDescriptor) []protocol.CredentialDescriptor {
 	padded := slices.Clone(allowed)
 	if missing := passkeyAllowListMinimum - len(padded); missing > 0 {
-		padded = append(padded, f.descriptors(missing)...)
+		fillers := f.descriptors(missing)
+		if len(allowed) > 0 {
+			fillers = f.descriptorsWith(missing, allowed[0].Transport)
+		}
+
+		padded = append(padded, fillers...)
 	}
 
 	slices.SortFunc(padded, func(left, right protocol.CredentialDescriptor) int {
