@@ -623,6 +623,8 @@ corresponding fields.
   backend. This is an important WebAuthn security mechanism to prevent replay attacks with cloned authenticators.
 - Where an OIDC client or SAML service provider sets `passwordless_login: true`, users can sign in with only their
   account name and a registered security key confirmed with its PIN or biometric (method `passwordless`, level 4).
+  The MFA self-service portal follows `identity.mfa.webauthn.passwordless_login`; there the security key is also the
+  portal's entry confirmation, so no second prompt follows.
 
 ### 7.3 TOTP Recovery Codes (Backup Codes)
 

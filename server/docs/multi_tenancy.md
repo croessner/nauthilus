@@ -104,7 +104,8 @@ tenants:
   and its ceremonies fail closed.
 - `webauthn.passwordless_login` sets the tenant's default for the security-key login without a password; unset, the
   tenant inherits the global `identity.mfa.webauthn.passwordless_login`. Its clients and service providers may set their
-  own `passwordless_login`. A tenant without a relying party never offers the login.
+  own `passwordless_login`; the tenant's MFA self-service portal follows the default. A tenant without a relying party
+  never offers the login.
 - Every entry of a tenant backend order must exist in the global order.
 - Changing tenants requires a restart.
 

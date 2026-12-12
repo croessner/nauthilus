@@ -379,14 +379,17 @@ Credentials are those registered for WebAuthn MFA; no discoverable credential (p
 
 The login is opt-in. `identity.mfa.webauthn.passwordless_login` sets the default (`false`), a tenant overrides it with
 `tenants.<name>.identity.webauthn.passwordless_login`, and OIDC clients, SAML service providers, and the dynamic client
-registration profile set their own `passwordless_login`; unset peer settings inherit the effective default. The login
-form offers the button only when all of these hold, and `POST /login/passwordless` refuses the start otherwise:
+registration profile set their own `passwordless_login`; unset peer settings inherit the effective default. The login of
+the MFA self-service portal has no peer and follows the effective default directly. The login form offers the button
+only when all of these hold, and `POST /login/passwordless` refuses the start otherwise:
 
-- the flow belongs to an OIDC client or SAML service provider that allows passwordless login;
+- the flow belongs to an OIDC client or SAML service provider that allows passwordless login, or it is the
+  self-service portal login and the effective default allows it;
 - the flow is no OIDC device verification (its completion path is separate);
 - the serving tenant has a WebAuthn relying party;
 - the flow's MFA policy accepts the method `passwordless` at its required level (at least 1): a set `supported_mfa`
-  names `passwordless`, and `mfa_policy.levels.passwordless` is not below `required_mfa_level`.
+  names `passwordless`, and `mfa_policy.levels.passwordless` is not below `required_mfa_level`. The portal's policy
+  is its entry confirmation: any method of level 1 or more under the identity-wide `mfa_policy.levels`.
 
 The configuration loads without these: a client with `passwordless_login: true` whose policy does not accept
 `passwordless` simply shows no button, and its starts answer HTTP 403.
@@ -395,7 +398,7 @@ The configuration loads without these: a client with `passwordless_login: true` 
 identity:
   mfa:
     webauthn:
-      passwordless_login: false     # default for clients and service providers without their own setting
+      passwordless_login: false     # default for clients and service providers; the self-service portal follows it
   oidc:
     clients:
       - client_id: webmail
@@ -409,13 +412,17 @@ challenge requires user verification and earns `passwordless` as well, so `requi
 too. A `passwordless` proof also satisfies a `supported_mfa` list that names only `webauthn`. `required_mfa_level: 4` leaves users without a
 security key no method. Custom `mfa_policy.levels` keep `passwordless: 4` unless they set it, also when they raise
 `webauthn` above it. `passwordless` is valid in `supported_mfa` and `mfa_policy.levels`, not in `require_mfa`:
-enrollment stays `require_mfa: [webauthn]`. A passwordless proof is scoped to its client or service provider; MFA
-self-service still requires its own `self-service` step-up.
+enrollment stays `require_mfa: [webauthn]`. The passwordless proof of an OIDC or SAML login is scoped to its client or
+service provider; MFA self-service still requires its own `self-service` step-up. A passwordless login to the
+self-service portal earns its proof in the `self-service` scope instead: it is the portal's entry confirmation, so the
+portal opens without a second key prompt, and changes need no further step-up while the proof is fresh (ten minutes),
+as after any other portal confirmation.
 
 **Flow.** The start creates a `passkey_pending` step-up bound to the parent flow, which waits with the outcome
 `passkey_pending`. The security-key page runs a ceremony that requires user verification. Its success rotates the
 session once, publishing the identity and the `passwordless` assurance together, and returns the browser to the login
-page of the flow, which resumes it like after a password login. **Use password instead** (`POST
+page of the flow, which resumes it like after a password login; the self-service portal login opens the portal
+directly. **Use password instead** (`POST
 /login/passwordless/cancel`), any later submission on the flow, and the fifth rejected security key release the flow
 back to the password form.
 
@@ -436,7 +443,7 @@ sequenceDiagram
     B->>F: Begin and finish a user-verified assertion
     alt real StepUp and verified assertion
         F->>R: One rotation with identity and passwordless assurance
-        F-->>B: Redirect to the flow's login page, which resumes OIDC or SAML
+        F-->>B: Redirect to the flow's login page (resumes OIDC or SAML) or to the self-service portal
     else rejected key or decoy
         F->>R: Count the failure, release the flow on the fifth
         F-->>B: Generic rejection (HTTP 400; the fifth answers 401 with a redirect to the password form)
