@@ -32,6 +32,8 @@ const canonicalSelfServicePortal = definitions.MFARoot + "/register/home/de"
 // TOTP factor that a password login would have to confirm first.
 func TestCanonicalSelfServicePasswordlessLoginOpensThePortalWithoutASecondPrompt(t *testing.T) {
 	journey := newCanonicalSelfServicePasswordlessJourney(t, true)
+	emitter := &recordingAuthEventEmitter{}
+	journey.handler.canonicalAuthEventEmitter = emitter
 	entryCookie, loginTarget := journey.enter(t)
 
 	if page := journey.serve(t, http.MethodGet, loginTarget, entryCookie, nil); page.Code != http.StatusOK ||
@@ -61,6 +63,12 @@ func TestCanonicalSelfServicePasswordlessLoginOpensThePortalWithoutASecondPrompt
 	}
 
 	journey.assertPortal(t, rotated, canonicalSelfServicePortal)
+
+	// Account events carry no flow reference: the internal login flow is no protocol flow.
+	if events := emitter.snapshot(); len(events) != 1 || events[0].Method != definitions.MFAMethodPasswordless ||
+		events[0].Protocol != canonicalSelfServiceProtocol || events[0].FlowRef != "" {
+		t.Fatalf("self-service passwordless events = %#v", events)
+	}
 }
 
 // TestCanonicalSelfServicePasswordlessCancelReturnsToThePasswordForm pins that cancelling a passwordless portal login

@@ -94,13 +94,14 @@ func (h *FrontendHandler) emitCanonicalMFAEvent(
 	}
 
 	event := newCanonicalAuthEvent(ctx, pluginapi.AuthEventMFAVerification, pluginapi.AuthEventVersion)
-	event.FlowRef = flowdomain.DiagnosticFlowRef(string(selection.stepUp.Value.Flow))
 	event.Protocol, event.Account, event.ClientIP = canonicalSelfServiceProtocol, selection.identity.Account, ctx.ClientIP()
 	event.FactorRole, event.Method, event.Reason = pluginapi.AuthEventFactorRoleSecond, method, outcome.reason
 	event.Result, event.FlowEffect, event.FailLatched = outcome.result, outcome.flowEffect, selection.failLatched
 
-	// The passwordless portal login keeps the self-service label; only protocol flows name their protocol.
+	// The passwordless portal login keeps the self-service label and, like every account event, no flow reference;
+	// only protocol flows name their protocol and flow.
 	if parent := selection.parent; parent != nil && parent.Protocol != flowdomain.FlowProtocolInternal {
+		event.FlowRef = flowdomain.DiagnosticFlowRef(string(selection.stepUp.Value.Flow))
 		event.Protocol = string(parent.Protocol)
 		event.ClientID = parent.Metadata[flowdomain.FlowMetadataClientID]
 		event.SAMLEntityID = parent.Metadata[flowdomain.FlowMetadataSAMLEntityID]
