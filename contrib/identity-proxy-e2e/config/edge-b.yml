@@ -261,6 +261,33 @@ identity:
             - claim: "name"
               attribute: "displayName"
 
+      - name: "Split Passwordless Browser Client"
+        client_id: "split-e2e-passwordless"
+        client_secret: "split-e2e-passwordless-secret"
+        redirect_uris:
+          - "https://split.example.test:39094/callback"
+        grant_types:
+          - authorization_code
+        token_endpoint_auth_method: "client_secret_post"
+        skip_consent: true
+        # Offers "Sign in with a security key" on the login form; the method list must name passwordless.
+        passwordless_login: true
+        supported_mfa:
+          - totp
+          - webauthn
+          - passwordless
+          - recovery_codes
+        scopes:
+          - openid
+          - profile
+          - email
+        id_token_claims:
+          mappings:
+            - claim: "email"
+              attribute: "uid"
+            - claim: "name"
+              attribute: "displayName"
+
       - name: "Split Delayed MFA Browser Client"
         client_id: "split-e2e-mfa-delayed"
         client_secret: "split-e2e-mfa-delayed-secret"
@@ -364,6 +391,7 @@ identity:
         entity_id: "https://localhost:39095/saml/metadata"
         acs_url: "https://localhost:39095/saml/acs"
         slo_url: "https://localhost:39095/saml/slo"
+        passwordless_login: true
         allowed_attributes:
           - uid
           - displayName

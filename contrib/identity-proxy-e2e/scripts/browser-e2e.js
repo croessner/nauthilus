@@ -76,6 +76,14 @@ const delayedMFAClient = {
   secret: 'split-e2e-mfa-delayed-secret',
 };
 
+const passwordlessClient = {
+  id: 'split-e2e-passwordless',
+  secret: 'split-e2e-passwordless-secret',
+};
+
+// passwordlessUnknownUser names no account, so a passwordless login for it runs as a decoy.
+const passwordlessUnknownUser = 'passwordless-unknown-user';
+
 const requiredMFAJourneyClient = {
   id: 'split-e2e-required-mfa-journey',
   secret: 'split-e2e-required-mfa-journey-secret',
@@ -111,7 +119,8 @@ async function main() {
     await runDeviceCodeFlow(browser);
     await runRequiredMFADelayedResponseWrongPasswordWithoutEnrollment(browser);
     await runRequiredMFAJourneyStateMachine(browser);
-    const webAuthnCredentials = await runRequiredMFAFlows(browser);
+    const mfaWebAuthnCredentials = await runRequiredMFAFlows(browser);
+    const webAuthnCredentials = await runPasswordlessLoginFlows(browser, mfaWebAuthnCredentials);
     await runMultiEdgeContinuity(browser);
     await runMultiEdgeWebAuthnContinuity(browser, webAuthnCredentials);
     await maybeRunSAMLFlow(browser);
@@ -2627,6 +2636,195 @@ function loopbackLookup(hostname, options, callback) {
   callback(null, '127.0.0.1', 4);
 }
 
+// runPasswordlessLoginFlows proves the security-key login without a password and returns the updated credentials:
+// decoy options shaped like a real account's, a user-verified login, a key without user verification, and the
+// password fallback.
+// Edge A allows five passwordless starts per client IP in a burst and one more every five seconds; this block spends
+// all five, and startPasswordlessLogin fails fast when a start is throttled.
+async function runPasswordlessLoginFlows(browser, webAuthnCredentials) {
+  const realShape = await passwordlessBeginShape(browser, mfaUsername);
+  const decoyShape = await passwordlessBeginShape(browser, passwordlessUnknownUser);
+  assert.deepStrictEqual(decoyShape, realShape, 'decoy passwordless options must look like a real account\'s');
+  console.log('ok passwordless-decoy-options-match');
+
+  let credentials = await runPasswordlessLogin(browser, webAuthnCredentials);
+  credentials = await runPasswordlessWithoutUserVerification(browser, credentials);
+
+  return runPasswordlessCancelThenPassword(browser, credentials);
+}
+
+// passwordlessBeginShape starts a passwordless login for user and returns the account-independent shape of its
+// WebAuthn options.
+async function passwordlessBeginShape(browser, user) {
+  const context = await newBrowserContext(browser, edgeA);
+  const page = await context.newPage();
+
+  try {
+    await page.goto(buildAuthorizeURL(edgeA, passwordlessClient.id, defaultRedirectURI(), 'openid profile email'));
+    await startPasswordlessLogin(page, user);
+
+    const begin = await page.evaluate(async () => {
+      const button = document.querySelector('#login-button');
+      const response = await fetch(button.dataset.webauthnBegin, {credentials: 'same-origin'});
+
+      return {status: response.status, body: await response.json()};
+    });
+    assert.equal(begin.status, 200, `passwordless begin for ${user}`);
+
+    const publicKey = begin.body.options.publicKey;
+    const allowed = publicKey.allowCredentials || [];
+    assert.equal(publicKey.userVerification, 'required', `passwordless options for ${user} must require user verification`);
+    assert.ok(allowed.length >= 3, `passwordless allow list for ${user} must hold at least three entries`);
+
+    return {
+      keys: Object.keys(publicKey).sort(),
+      userVerification: publicKey.userVerification,
+      count: allowed.length,
+      entries: allowed.map((entry) => [entry.type, Object.keys(entry).sort().join(','), (entry.transports || []).length > 0]),
+      transportCombinations: new Set(allowed.map((entry) => (entry.transports || []).join('+'))).size,
+    };
+  } finally {
+    await context.close();
+  }
+}
+
+// runPasswordlessLogin completes an OIDC login with only the username and a user-verified security key.
+async function runPasswordlessLogin(browser, webAuthnCredentials) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    const authenticator = await installVirtualAuthenticator(page);
+    await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
+
+    const before = await totalVirtualSignCount(authenticator);
+    const callback = await withPageState(page, 'Passwordless login', async () =>
+      withCallbackServer('Passwordless login', async (redirectURI, callbackPromise) => {
+        await page.goto(buildAuthorizeURL(edgeA, passwordlessClient.id, redirectURI, 'openid profile email'));
+        await startPasswordlessLogin(page, mfaUsername);
+        await completeWebAuthnLogin(page, edgeA);
+
+        return callbackPromise;
+      }));
+    assert.ok(callback.code, 'passwordless login completed the OIDC flow');
+    assert.ok(await totalVirtualSignCount(authenticator) > before, 'passwordless login used the security key');
+    console.log('ok oidc-passwordless-login');
+
+    return await exportVirtualAuthenticatorCredentials(authenticator);
+  } finally {
+    await context.close();
+  }
+}
+
+// runPasswordlessWithoutUserVerification proves that the browser is asked for user verification, so a key that
+// cannot verify its user never answers the ceremony. Server-side rejection of an assertion without the user-verified
+// flag is pinned by the Go test TestWebAuthnLoginRejectsAssertionWithoutUserVerification.
+async function runPasswordlessWithoutUserVerification(browser, webAuthnCredentials) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    const authenticator = await installVirtualAuthenticator(page);
+    await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
+    await authenticator.cdp.send('WebAuthn.setUserVerified', {
+      authenticatorId: authenticator.authenticatorId,
+      isUserVerified: false,
+    });
+
+    const finishRequests = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/login/webauthn/finish')) {
+        finishRequests.push(request.url());
+      }
+    });
+
+    await withPageState(page, 'Passwordless login without user verification', async () => {
+      await page.goto(buildAuthorizeURL(edgeA, passwordlessClient.id, defaultRedirectURI(), 'openid profile email'));
+      await startPasswordlessLogin(page, mfaUsername);
+
+      const [begin] = await Promise.all([
+        page.waitForResponse((response) => new URL(response.url()).pathname.startsWith('/login/webauthn/begin'),
+          {timeout: 15000}),
+        page.click('#login-button'),
+      ]);
+      assert.equal(begin.status(), 200, 'passwordless begin without user verification');
+      const options = await begin.json();
+      assert.equal(options.options.publicKey.userVerification, 'required', 'passwordless begin must require user verification');
+
+      await page.waitForSelector('#webauthn-error:not(.hidden)', {timeout: 15000});
+      assert.match(page.url(), /\/login\/webauthn/, 'a key without user verification stays on the security-key page');
+      assert.deepStrictEqual(finishRequests, [], 'a key without user verification must not answer the ceremony');
+    });
+    console.log('ok passwordless-requests-user-verification');
+
+    return await exportVirtualAuthenticatorCredentials(authenticator);
+  } finally {
+    await context.close();
+  }
+}
+
+// runPasswordlessCancelThenPassword abandons a passwordless login for the password and completes the flow with it.
+async function runPasswordlessCancelThenPassword(browser, webAuthnCredentials) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    const authenticator = await installVirtualAuthenticator(page);
+    await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
+
+    const callback = await withPageState(page, 'Passwordless cancel then password', async () =>
+      withCallbackServer('Passwordless cancel then password', async (redirectURI, callbackPromise) => {
+        await page.goto(buildAuthorizeURL(edgeA, passwordlessClient.id, redirectURI, 'openid profile email'));
+        await startPasswordlessLogin(page, mfaUsername);
+        await cancelPasswordlessLogin(page);
+        await submitPasswordLogin(page, mfaUsername, password);
+        await page.waitForURL(/callback|\/login\/(?:mfa|webauthn|totp|recovery)/, {timeout: 15000});
+        if (!/callback/.test(page.url())) {
+          await completeWebAuthnLogin(page, edgeA);
+        }
+
+        return callbackPromise;
+      }));
+    assert.ok(callback.code, 'the password login after a cancelled passwordless login completed the OIDC flow');
+    console.log('ok oidc-passwordless-cancel-to-password');
+
+    return await exportVirtualAuthenticatorCredentials(authenticator);
+  } finally {
+    await context.close();
+  }
+}
+
+// startPasswordlessLogin submits user to the security-key login and waits for its verify page.
+async function startPasswordlessLogin(page, user) {
+  await page.waitForSelector('[data-action="passwordless-login"]');
+  await page.fill('input[name="username"]', user);
+  const [start] = await Promise.all([
+    page.waitForResponse((response) => response.request().method() === 'POST' &&
+      /^\/login\/passwordless(?:\/[A-Za-z-]+)?$/.test(new URL(response.url()).pathname) &&
+      !new URL(response.url()).pathname.endsWith('/cancel'), {timeout: 15000}),
+    page.click('[data-action="passwordless-login"]'),
+  ]);
+  assert.notEqual(start.status(), 429, 'passwordless start throttled: the per-IP budget of five starts is spent');
+  await page.waitForURL(/\/login\/webauthn/, {timeout: 15000});
+  await expectPageText(page, /Sign in with a security key/);
+}
+
+// cancelPasswordlessLogin leaves the security-key page for the password form of the same flow.
+async function cancelPasswordlessLogin(page) {
+  await Promise.all([
+    page.waitForURL((url) => url.pathname.startsWith('/login') && !url.pathname.includes('/webauthn'), {timeout: 15000}),
+    page.click('form[action*="/login/passwordless/cancel"] button'),
+  ]);
+  await page.waitForSelector('input[name="password"]');
+}
+
+// totalVirtualSignCount sums the sign counters of all virtual credentials.
+async function totalVirtualSignCount(authenticator) {
+  const credentials = await readVirtualAuthenticatorCredentials(authenticator);
+
+  return credentials.reduce((total, credential) => total + credential.signCount, 0);
+}
+
 function newBrowserContext(browser, baseURL) {
   return browser.newContext({baseURL, ignoreHTTPSErrors: true});
 }
@@ -2640,12 +2838,16 @@ async function maybeRunSAMLFlow(browser) {
   const page = await context.newPage();
   try {
     await page.goto(samlLoginURL);
+    // The SAML account holds no security key, so its passwordless login is a decoy the user abandons for the password.
+    await startPasswordlessLogin(page, `${username}.saml`);
+    await cancelPasswordlessLogin(page);
     await submitPasswordLogin(page, `${username}.saml`, password);
     // The SAML response returns to the SP through a redirect and auto-submitted POST after the login
     // response. networkidle can already hold for the IdP page at that point, so wait for the SP URL itself.
     await page.waitForURL(/localhost:39095/i, {timeout: callbackTimeoutMS});
     assert.match(page.url(), /localhost:39095/i, 'SAML flow should return to the local SP');
     await expectPageText(page, /SAML2 Authentication Successful/i);
+    console.log('ok saml-passwordless-cancel-to-password');
     console.log('ok saml-sso-login');
 
     await runSAMLSPInitiatedSLO(page);

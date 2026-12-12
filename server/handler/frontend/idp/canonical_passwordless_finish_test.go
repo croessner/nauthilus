@@ -57,6 +57,25 @@ func TestCanonicalPasswordlessFinishAuthenticatesWithPasswordlessAssurance(t *te
 	}
 }
 
+// TestCanonicalPasswordlessSessionNeedsTheSelfServiceStepUp pins that the passwordless proof of a login is scoped to
+// its client, so a passwordless session still needs the self-service step-up before an MFA change.
+func TestCanonicalPasswordlessSessionNeedsTheSelfServiceStepUp(t *testing.T) {
+	fixture := newCanonicalPasswordlessFixture(t, nil)
+	fixture.injectPasswordlessVerifier(t, nil)
+	ticket := assertPasswordlessRedirect(t, fixture.postPasswordlessStart(t, url.Values{"username": {fixture.username}}))
+
+	login := fixture.postWebAuthnFinish(t, ticket)
+	if login.Code != http.StatusOK {
+		t.Fatalf("passwordless finish = %d %q", login.Code, login.Body.String())
+	}
+
+	mutation := serveCanonicalSelfServiceMutation(t, fixture.runtime, fixture.responseCookie(login), &FrontendHandler{})
+	if location := mutation.Header().Get("Location"); mutation.Code != http.StatusSeeOther ||
+		!strings.HasPrefix(location, frontendMFASelectPath+"?") {
+		t.Fatalf("MFA change after a passwordless login = %d to %q, want the self-service step-up", mutation.Code, location)
+	}
+}
+
 // TestCanonicalPasswordlessFinishCapsRejectedKeys pins that real and decoy logins answer rejected keys alike and that
 // the last tolerated rejection returns the browser to the password form.
 func TestCanonicalPasswordlessFinishCapsRejectedKeys(t *testing.T) {
