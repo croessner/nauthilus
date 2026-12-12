@@ -79,12 +79,28 @@ func (a *testWebAuthnAuthenticator) user() *backend.User {
 	}
 }
 
-// assertion builds a signed assertion response body for the session challenge with the given client outputs.
+// assertion builds a signed assertion response body for the session challenge with the given client outputs; the
+// authenticator reports user presence and user verification.
 func (a *testWebAuthnAuthenticator) assertion(
 	t *testing.T,
 	user *backend.User,
 	sessionData *webauthn.SessionData,
 	clientExtensionResults string,
+) []byte {
+	t.Helper()
+
+	return a.assertionWithFlags(
+		t, user, sessionData, clientExtensionResults, protocol.FlagUserPresent|protocol.FlagUserVerified,
+	)
+}
+
+// assertionWithFlags builds a signed assertion response body with the given authenticator data flags.
+func (a *testWebAuthnAuthenticator) assertionWithFlags(
+	t *testing.T,
+	user *backend.User,
+	sessionData *webauthn.SessionData,
+	clientExtensionResults string,
+	flags protocol.AuthenticatorFlags,
 ) []byte {
 	t.Helper()
 
@@ -97,7 +113,7 @@ func (a *testWebAuthnAuthenticator) assertion(
 	requireNoError(t, err)
 
 	rpIDHash := sha256.Sum256([]byte(testWebAuthnRPID))
-	authenticatorData := append(rpIDHash[:], byte(protocol.FlagUserPresent|protocol.FlagUserVerified))
+	authenticatorData := append(rpIDHash[:], byte(flags))
 	authenticatorData = binary.BigEndian.AppendUint32(authenticatorData, 1)
 
 	clientDataHash := sha256.Sum256(clientDataJSON)

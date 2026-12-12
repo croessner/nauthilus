@@ -72,7 +72,7 @@ const (
 // OIDCDynamicClientRegistrationConfig defines the restricted native-client registration profile.
 type OIDCDynamicClientRegistrationConfig struct {
 	RequireMFA           []string                               `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
-	SupportedMFA         []string                               `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
+	SupportedMFA         []string                               `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
 	RequiredScopes       []string                               `mapstructure:"required_scopes"`
 	OptionalScopes       []string                               `mapstructure:"optional_scopes"`
 	DefaultScopes        []string                               `mapstructure:"default_scopes"`
@@ -638,27 +638,5 @@ func oidcDCRHasRS256Signer(oidc *OIDCConfig) bool {
 
 // validateOIDCDCRMFASettings checks operator-owned enrollment and challenge method lists without copying them.
 func validateOIDCDCRMFASettings(registration OIDCDynamicClientRegistrationConfig) error {
-	for _, list := range []struct {
-		name    string
-		methods []string
-	}{
-		{"require_mfa", registration.RequireMFA},
-		{"supported_mfa", registration.SupportedMFA},
-	} {
-		for index, method := range list.methods {
-			if !isKnownMFAPolicyMethod(method) {
-				return NewValidationProblem(oidcDCRPath+list.name, "contains an unknown MFA method")
-			}
-
-			if slices.Contains(list.methods[:index], method) {
-				return NewValidationProblem(oidcDCRPath+list.name, "must not contain duplicate MFA methods")
-			}
-		}
-	}
-
-	if !validateRequiredWithinSupported(registration.RequireMFA, registration.SupportedMFA) {
-		return NewValidationProblem(oidcDCRPath+"require_mfa", "must be a subset of supported_mfa")
-	}
-
-	return nil
+	return validateMFAMethodLists(oidcDCRPath, registration.RequireMFA, registration.SupportedMFA)
 }

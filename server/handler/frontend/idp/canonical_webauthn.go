@@ -8,7 +8,6 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/core"
-	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/frontend"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
@@ -131,6 +130,9 @@ func (h *FrontendHandler) completeCanonicalWebAuthn(ctx *gin.Context) {
 		return
 	}
 
+	// The proof method follows the bound availability: a ceremony that had to verify the user earns passwordless.
+	method := selection.availability.webAuthnProofMethod()
+
 	finish := h.canonicalWebAuthnFinish
 	if finish == nil {
 		finish = h.finishCanonicalWebAuthn
@@ -139,7 +141,7 @@ func (h *FrontendHandler) completeCanonicalWebAuthn(ctx *gin.Context) {
 	_, err = finish(ctx, selection, ceremony)
 	if err != nil {
 		h.observeCanonicalWebAuthn(ctx, selection, false, err)
-		h.emitCanonicalMFAEvent(ctx, selection, definitions.MFAMethodWebAuthn, canonicalWebAuthnFailureOutcome(err))
+		h.emitCanonicalMFAEvent(ctx, selection, method, canonicalWebAuthnFailureOutcome(err))
 
 		if !ctx.Writer.Written() {
 			ctx.AbortWithStatus(http.StatusServiceUnavailable)
@@ -149,24 +151,24 @@ func (h *FrontendHandler) completeCanonicalWebAuthn(ctx *gin.Context) {
 	}
 
 	if err = selection.session.RefreshAnchor(ctx.Request.Context()); err != nil {
-		h.emitCanonicalMFAEvent(ctx, selection, definitions.MFAMethodWebAuthn, mfaOutcomeStateError)
+		h.emitCanonicalMFAEvent(ctx, selection, method, mfaOutcomeStateError)
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 
 		return
 	}
 
-	if h.completeCanonicalFailLatchedMFA(ctx, selection, definitions.MFAMethodWebAuthn) {
+	if h.completeCanonicalFailLatchedMFA(ctx, selection, method) {
 		return
 	}
 
-	completion, completed := h.completeCanonicalStepUp(ctx, selection, definitions.MFAMethodWebAuthn)
+	completion, completed := h.completeCanonicalStepUp(ctx, selection, method)
 	if !completed {
 		return
 	}
 
 	target, selfService, err := canonicalSelfServiceCompletionTarget(ctx, completion)
 	if err != nil {
-		h.answerCanonicalResumeConflict(ctx, selection, definitions.MFAMethodWebAuthn)
+		h.answerCanonicalResumeConflict(ctx, selection, method)
 
 		return
 	}
@@ -174,14 +176,14 @@ func (h *FrontendHandler) completeCanonicalWebAuthn(ctx *gin.Context) {
 	if !selfService {
 		target, err = canonicalWebAuthnResumeTarget(ctx, selection)
 		if err != nil {
-			h.answerCanonicalResumeConflict(ctx, selection, definitions.MFAMethodWebAuthn)
+			h.answerCanonicalResumeConflict(ctx, selection, method)
 
 			return
 		}
 	}
 
 	h.observeCanonicalWebAuthn(ctx, selection, true, nil)
-	h.emitCanonicalMFAEvent(ctx, selection, definitions.MFAMethodWebAuthn, mfaOutcomeVerified)
+	h.emitCanonicalMFAEvent(ctx, selection, method, mfaOutcomeVerified)
 	stats.GetMetrics().GetIdpLoginsTotal().WithLabelValues("idp", "success").Inc()
 
 	ctx.JSON(http.StatusOK, webAuthnFinishResponse{Redirect: target})
@@ -218,6 +220,7 @@ func (h *FrontendHandler) beginCanonicalWebAuthn(
 		selection.identity.Reference,
 		canonicalMFAProtocol(selection),
 		data.WebAuthnUser,
+		selection.availability.webAuthnUserVerification,
 	)
 }
 
@@ -240,9 +243,10 @@ func (h *FrontendHandler) finishCanonicalWebAuthn(
 		canonicalMFABoundFlow(selection),
 		selection.identity.Reference,
 		canonicalMFAProtocol(selection),
-		canonicalMFAProtocolContext(selection, definitions.MFAMethodWebAuthn, false),
+		canonicalMFAProtocolContext(selection, selection.availability.webAuthnProofMethod(), false),
 		data.WebAuthnUser,
 		data.AuthState,
+		selection.availability.webAuthnUserVerification,
 	)
 }
 
@@ -305,6 +309,6 @@ func (h *FrontendHandler) observeCanonicalWebAuthn(
 	err error,
 ) {
 	h.observeCanonicalMFA(
-		ctx, selection, definitions.MFAMethodWebAuthn, "WebAuthn verification failed", success, err,
+		ctx, selection, selection.availability.webAuthnProofMethod(), "WebAuthn verification failed", success, err,
 	)
 }

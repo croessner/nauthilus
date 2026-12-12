@@ -13,6 +13,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/croessner/nauthilus/v4/server/util"
@@ -119,7 +120,8 @@ func (s *canonicalWebAuthnCeremonyStore) Take(
 	return data, nil
 }
 
-// BeginCanonicalWebAuthnLogin creates one typed, parent-bound login ceremony.
+// BeginCanonicalWebAuthnLogin creates one typed, parent-bound login ceremony. requireUserVerification makes the
+// authenticator verify the user (PIN or biometrics) whatever the configured default is.
 func BeginCanonicalWebAuthnLogin(
 	ctx context.Context,
 	session *cookie.CanonicalSession,
@@ -127,13 +129,14 @@ func BeginCanonicalWebAuthnLogin(
 	identity string,
 	protocolName string,
 	user *backend.User,
+	requireUserVerification bool,
 ) (*protocol.CredentialAssertion, sessionstate.Handle, error) {
 	if session == nil || session.Stores == nil || session.Handle == "" || flow == "" ||
 		identity == "" || user == nil {
 		return nil, "", sessionstate.ErrBindingMismatch
 	}
 
-	options, data, err := beginWebAuthnLoginOptions(ctx, user)
+	options, data, err := beginWebAuthnLoginOptions(ctx, user, webAuthnLoginOptions(requireUserVerification)...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -162,7 +165,10 @@ var (
 	ErrWebAuthnStateUnavailable = errors.New("canonical WebAuthn state unavailable")
 )
 
-// CompleteCanonicalWebAuthnLogin consumes and verifies one typed login ceremony.
+// CompleteCanonicalWebAuthnLogin consumes and verifies one typed login ceremony. With requireUserVerification the
+// ceremony must have asked for user verification and the assertion must report it.
+//
+//nolint:funlen // Completion keeps ceremony consumption, assertion checks and credential persistence in order.
 func CompleteCanonicalWebAuthnLogin(
 	ctx *gin.Context,
 	deps AuthDeps,
@@ -174,6 +180,7 @@ func CompleteCanonicalWebAuthnLogin(
 	protocolContext IDPMFAProtocolContext,
 	user *backend.User,
 	authState *AuthState,
+	requireUserVerification bool,
 ) (*backend.User, error) {
 	if ctx == nil || session == nil || session.Stores == nil || ceremony == "" || flow == "" ||
 		identity == "" || user == nil || authState == nil {
@@ -196,7 +203,7 @@ func CompleteCanonicalWebAuthnLogin(
 			deps,
 			protocolContext,
 			user.Name,
-			"webauthn",
+			definitions.MFAMethodWebAuthn,
 			"WebAuthn session data is missing",
 			false,
 		)
@@ -214,6 +221,12 @@ func CompleteCanonicalWebAuthnLogin(
 		ctx, deps, protocolContext, authState, user, data, span,
 	)
 	if !ok {
+		return nil, ErrWebAuthnAssertionRejected
+	}
+
+	if !webAuthnUserVerificationSatisfied(data, requireUserVerification) {
+		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, "WebAuthn user verification missing")
+
 		return nil, ErrWebAuthnAssertionRejected
 	}
 

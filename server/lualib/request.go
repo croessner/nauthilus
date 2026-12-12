@@ -154,7 +154,7 @@ type CommonRequest struct {
 	// RedirectURI represents the requested redirect URI for OIDC flows.
 	RedirectURI string
 
-	// MFAMethod represents the MFA method used (e.g. totp, webauthn, recovery).
+	// MFAMethod represents the MFA method used (e.g. totp, webauthn, passwordless, recovery).
 	MFAMethod string
 
 	// BruteForceName stores the name of the brute force protection mechanism.

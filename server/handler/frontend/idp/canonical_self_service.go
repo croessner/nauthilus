@@ -154,7 +154,7 @@ func (h *FrontendHandler) authorizeCanonicalSelfServiceCaller(
 
 	availability = filterCanonicalMFAAvailability(availability, nil, 1, h.canonicalGlobalMFAMethodLevels())
 
-	supported := canonicalSelfServiceSupportedMethods(availability)
+	supported := canonicalAvailabilityMethods(availability)
 	if len(supported) == 0 {
 		ctx.AbortWithStatus(http.StatusConflict)
 
@@ -178,23 +178,6 @@ func canonicalSelfServiceMutationPayload(
 	}
 
 	return mutation.webAuthnCredentialID, mutation.webAuthnDeviceName, true
-}
-
-func canonicalSelfServiceSupportedMethods(availability mfaAvailability) []string {
-	methods := make([]string, 0, 3)
-	if availability.haveTOTP {
-		methods = append(methods, definitions.MFAMethodTOTP)
-	}
-
-	if availability.haveWebAuthn {
-		methods = append(methods, definitions.MFAMethodWebAuthn)
-	}
-
-	if availability.haveRecoveryCodes {
-		methods = append(methods, definitions.MFAMethodRecoveryCodes)
-	}
-
-	return methods
 }
 
 func canonicalSessionHasFreshSelfServiceAssurance(session *cookie.CanonicalSession) bool {

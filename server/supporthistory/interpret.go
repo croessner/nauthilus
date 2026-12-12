@@ -385,7 +385,7 @@ func factorUncertainty(record AuthEventRecord) []string {
 		return []string{uncertainTOTPVerifierError, uncertainRecoveryInTOTPForm}
 	case record.Method == "recovery_codes" && record.Reason == reasonInvalidCode:
 		return []string{uncertainRecoveryReuse}
-	case record.Method == "webauthn" && record.Reason == reasonAssertion:
+	case (record.Method == "webauthn" || record.Method == "passwordless") && record.Reason == reasonAssertion:
 		return []string{uncertainWebAuthnHelper}
 	default:
 		return nil

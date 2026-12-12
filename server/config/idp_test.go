@@ -567,6 +567,7 @@ func TestMFAPolicyDefaultLevels(t *testing.T) {
 		definitions.MFAMethodRecoveryCodes: 1,
 		definitions.MFAMethodTOTP:          2,
 		definitions.MFAMethodWebAuthn:      3,
+		definitions.MFAMethodPasswordless:  4,
 	}, policy.GetLevels(nil))
 }
 
@@ -584,6 +585,7 @@ func TestMFAPolicyGlobalOverride(t *testing.T) {
 		definitions.MFAMethodRecoveryCodes: 1,
 		definitions.MFAMethodTOTP:          4,
 		definitions.MFAMethodWebAuthn:      3,
+		definitions.MFAMethodPasswordless:  4,
 	}, idp.GetMFAPolicyLevels())
 }
 
@@ -602,6 +604,7 @@ func TestMFAPolicyIdentitySectionMaterialization(t *testing.T) {
 		definitions.MFAMethodRecoveryCodes: 1,
 		definitions.MFAMethodTOTP:          2,
 		definitions.MFAMethodWebAuthn:      4,
+		definitions.MFAMethodPasswordless:  4,
 	}, cfg.GetIDP().GetMFAPolicyLevels())
 }
 
@@ -619,6 +622,7 @@ func TestOIDCClientMFAPolicyOverride(t *testing.T) {
 		definitions.MFAMethodRecoveryCodes: 1,
 		definitions.MFAMethodTOTP:          2,
 		definitions.MFAMethodWebAuthn:      5,
+		definitions.MFAMethodPasswordless:  4,
 	}, client.GetRequiredMFALevel(), client.GetMFAPolicyLevels(defaultMFAPolicyLevelsForTest()))
 }
 
@@ -636,6 +640,7 @@ func TestSAMLServiceProviderMFAPolicyOverride(t *testing.T) {
 		definitions.MFAMethodRecoveryCodes: 2,
 		definitions.MFAMethodTOTP:          2,
 		definitions.MFAMethodWebAuthn:      3,
+		definitions.MFAMethodPasswordless:  4,
 	}, serviceProvider.GetRequiredMFALevel(), serviceProvider.GetMFAPolicyLevels(defaultMFAPolicyLevelsForTest()))
 }
 
@@ -653,6 +658,7 @@ func TestMFAPolicyEqualRankTOTPAndWebAuthnOverride(t *testing.T) {
 		definitions.MFAMethodRecoveryCodes: 1,
 		definitions.MFAMethodTOTP:          2,
 		definitions.MFAMethodWebAuthn:      2,
+		definitions.MFAMethodPasswordless:  4,
 	}, client.GetMFAPolicyLevels(nil))
 }
 

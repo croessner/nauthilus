@@ -115,10 +115,33 @@ type canonicalEnrollmentResolver func(
 ) ([]string, error)
 
 type mfaAvailability struct {
+	count             int
 	haveTOTP          bool
 	haveWebAuthn      bool
 	haveRecoveryCodes bool
-	count             int
+	// webAuthnUserVerification marks a security-key option that must verify the user, because only the
+	// passwordless level satisfies the step-up; the verified proof then counts as passwordless.
+	webAuthnUserVerification bool
+}
+
+// webAuthnProofMethod names the assurance method a verified security key earns for this availability.
+func (a mfaAvailability) webAuthnProofMethod() string {
+	if a.webAuthnUserVerification {
+		return definitions.MFAMethodPasswordless
+	}
+
+	return definitions.MFAMethodWebAuthn
+}
+
+// canonicalPendingAvailability rebuilds the registered-factor view of a pending identity from a method list. Both
+// security-key methods stand for a registered WebAuthn credential.
+func canonicalPendingAvailability(methods []string) mfaAvailability {
+	return mfaAvailability{
+		haveTOTP: slices.Contains(methods, definitions.MFAMethodTOTP),
+		haveWebAuthn: slices.Contains(methods, definitions.MFAMethodWebAuthn) ||
+			slices.Contains(methods, definitions.MFAMethodPasswordless),
+		haveRecoveryCodes: slices.Contains(methods, definitions.MFAMethodRecoveryCodes),
+	}
 }
 
 // NewFrontendHandler creates a new FrontendHandler.
@@ -1167,20 +1190,9 @@ func (h *FrontendHandler) canonicalPasswordMFAMethods(ctx *gin.Context, user *ba
 
 // availableMFAMethods lists the second factors a user can complete, in the order the login offers them.
 func availableMFAMethods(haveTOTP, haveWebAuthn, haveRecoveryCodes bool) []string {
-	methods := make([]string, 0, 3)
-	if haveTOTP {
-		methods = append(methods, definitions.MFAMethodTOTP)
-	}
-
-	if haveWebAuthn {
-		methods = append(methods, definitions.MFAMethodWebAuthn)
-	}
-
-	if haveRecoveryCodes {
-		methods = append(methods, definitions.MFAMethodRecoveryCodes)
-	}
-
-	return methods
+	return canonicalAvailabilityMethods(mfaAvailability{
+		haveTOTP: haveTOTP, haveWebAuthn: haveWebAuthn, haveRecoveryCodes: haveRecoveryCodes,
+	})
 }
 
 // readPostLoginFlowContext composes request services with one typed protocol record.
@@ -1283,11 +1295,10 @@ func (h *FrontendHandler) handleCanonicalPostLoginAuthFailure(
 		return
 	}
 
-	availability := filterCanonicalMFAAvailability(mfaAvailability{
-		haveTOTP:          slices.Contains(authentication.availableMethods, definitions.MFAMethodTOTP),
-		haveWebAuthn:      slices.Contains(authentication.availableMethods, definitions.MFAMethodWebAuthn),
-		haveRecoveryCodes: slices.Contains(authentication.availableMethods, definitions.MFAMethodRecoveryCodes),
-	}, policy.supported, max(policy.requiredLevel, 1), policy.levels)
+	availability := filterCanonicalMFAAvailability(
+		canonicalPendingAvailability(authentication.availableMethods),
+		policy.supported, max(policy.requiredLevel, 1), policy.levels,
+	)
 	if availability.count == 0 {
 		h.renderDetailedPostLoginFailure(ctx, flowContext, err)
 
@@ -1373,13 +1384,13 @@ func (h *FrontendHandler) startCanonicalFailLatchedStepUp(
 }
 
 func canonicalAvailabilityMethods(availability mfaAvailability) []string {
-	methods := make([]string, 0, availability.count)
+	methods := make([]string, 0, 3)
 	if availability.haveTOTP {
 		methods = append(methods, definitions.MFAMethodTOTP)
 	}
 
 	if availability.haveWebAuthn {
-		methods = append(methods, definitions.MFAMethodWebAuthn)
+		methods = append(methods, availability.webAuthnProofMethod())
 	}
 
 	if availability.haveRecoveryCodes {
@@ -1678,7 +1689,7 @@ func lastMFAMethodPreference(method string) string {
 	switch method {
 	case definitions.MFAMethodTOTP:
 		return mfaMethodTOTP
-	case definitions.MFAMethodWebAuthn:
+	case definitions.MFAMethodWebAuthn, definitions.MFAMethodPasswordless:
 		return mfaMethodWebAuthn
 	case definitions.MFAMethodRecoveryCodes:
 		return mfaMethodRecovery

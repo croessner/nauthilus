@@ -262,7 +262,7 @@ const (
 	// SessionKeyMFACompleted indicates whether MFA verification was successfully completed.
 	SessionKeyMFACompleted = "mfa_completed"
 
-	// SessionKeyMFAMethod stores the MFA method used (e.g. totp, webauthn, recovery).
+	// SessionKeyMFAMethod stores the MFA method used (e.g. totp, webauthn, passwordless, recovery).
 	SessionKeyMFAMethod = "mfa_method"
 
 	// SessionKeyMFAAssuranceAt stores the Unix timestamp for the most recent MFA assurance.
@@ -1177,6 +1177,11 @@ const (
 
 	// MFAMethodRecoveryCodes identifies the recovery codes method.
 	MFAMethodRecoveryCodes = "recovery_codes"
+
+	// MFAMethodPasswordless identifies the assurance of a security key verified with its user verification (PIN or
+	// biometrics). It is earned by a passwordless login or a security-key step-up that requires user verification,
+	// and is never enrolled on its own: it uses the registered WebAuthn credentials.
+	MFAMethodPasswordless = "passwordless"
 
 	// AuthMethodPassword identifies a direct username/password authentication.
 	AuthMethodPassword = "password"
@@ -2368,7 +2373,7 @@ const (
 	// LuaRequestMFACompleted indicates whether MFA verification was completed.
 	LuaRequestMFACompleted = "mfa_completed"
 
-	// LuaRequestMFAMethod represents the MFA method used (e.g. totp, webauthn, recovery).
+	// LuaRequestMFAMethod represents the MFA method used (e.g. totp, webauthn, passwordless, recovery).
 	LuaRequestMFAMethod = "mfa_method"
 
 	// LuaRequestUserGroups represents the user's group memberships.

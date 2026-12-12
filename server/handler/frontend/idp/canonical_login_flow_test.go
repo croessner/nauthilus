@@ -356,6 +356,17 @@ func TestCanonicalSessionMFAPolicyRequiresLiveMatchingAssurance(t *testing.T) {
 	if canonicalSessionSatisfiesMFAPolicy(session, policy, now.Add(6*time.Minute)) {
 		t.Fatal("expired canonical assurance satisfied policy")
 	}
+
+	if err := session.CommitAssurance(context.Background(), cookie.SessionAssurance{
+		Level: 4, Method: definitions.MFAMethodPasswordless, ProvenAt: now, ExpiresAt: now.Add(5 * time.Minute),
+	}); err != nil {
+		t.Fatalf("commit passwordless assurance: %v", err)
+	}
+
+	policy.supported = []string{definitions.MFAMethodWebAuthn}
+	if !canonicalSessionSatisfiesMFAPolicy(session, policy, now) {
+		t.Fatal("passwordless assurance did not satisfy a webauthn-only policy")
+	}
 }
 
 func TestCanonicalSessionMFAPolicyAcceptsSupportedHigherAssuranceMethod(t *testing.T) {

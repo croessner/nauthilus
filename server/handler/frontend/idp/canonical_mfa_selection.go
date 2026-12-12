@@ -239,11 +239,10 @@ func canonicalPendingIdentitySelection(
 		Type: affinity.Type, Name: affinity.Name, Protocol: affinity.Protocol,
 		Authority: affinity.Authority, OpaqueToken: affinity.OpaqueToken,
 	}
-	availability := filterCanonicalMFAAvailability(mfaAvailability{
-		haveTOTP:          slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodTOTP),
-		haveWebAuthn:      slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodWebAuthn),
-		haveRecoveryCodes: slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodRecoveryCodes),
-	}, stepUp.Value.SupportedMethods, stepUp.Value.RequestedLevel, stepUp.Value.MethodLevels)
+	availability := filterCanonicalMFAAvailability(
+		canonicalPendingAvailability(stepUp.Value.SupportedMethods),
+		stepUp.Value.SupportedMethods, stepUp.Value.RequestedLevel, stepUp.Value.MethodLevels,
+	)
 
 	return canonicalMFASelectionState{
 		session: session, identity: identity, backendRef: backendRef, parent: parent,
@@ -339,7 +338,9 @@ func canonicalRemoteMFABackendRef(session *cookie.CanonicalSession) core.RemoteB
 	}
 }
 
-// filterCanonicalMFAAvailability keeps only enrolled methods allowed to satisfy the bound step-up policy.
+// filterCanonicalMFAAvailability keeps only enrolled methods allowed to satisfy the bound step-up policy. A
+// registered security key is offered when webauthn or passwordless qualifies; when only passwordless does, the option
+// requires user verification.
 func filterCanonicalMFAAvailability(
 	availability mfaAvailability,
 	supported []string,
@@ -350,19 +351,18 @@ func filterCanonicalMFAAvailability(
 		methodLevels = config.DefaultMFAPolicyLevels()
 	}
 
-	if len(supported) > 0 {
-		availability.haveTOTP = availability.haveTOTP && slices.Contains(supported, definitions.MFAMethodTOTP)
-		availability.haveWebAuthn = availability.haveWebAuthn && slices.Contains(supported, definitions.MFAMethodWebAuthn)
-		availability.haveRecoveryCodes = availability.haveRecoveryCodes &&
-			slices.Contains(supported, definitions.MFAMethodRecoveryCodes)
+	qualifies := func(enrolled bool, method string) bool {
+		return enrolled && (len(supported) == 0 || slices.Contains(supported, method)) &&
+			methodLevels[method] >= requestedLevel
 	}
 
-	availability.haveTOTP = availability.haveTOTP && methodLevels[definitions.MFAMethodTOTP] >= requestedLevel
-	availability.haveWebAuthn = availability.haveWebAuthn &&
-		methodLevels[definitions.MFAMethodWebAuthn] >= requestedLevel
-	availability.haveRecoveryCodes = availability.haveRecoveryCodes &&
-		methodLevels[definitions.MFAMethodRecoveryCodes] >= requestedLevel
+	webAuthn := qualifies(availability.haveWebAuthn, definitions.MFAMethodWebAuthn)
+	passwordless := qualifies(availability.haveWebAuthn, definitions.MFAMethodPasswordless)
 
+	availability.haveTOTP = qualifies(availability.haveTOTP, definitions.MFAMethodTOTP)
+	availability.haveWebAuthn = webAuthn || passwordless
+	availability.webAuthnUserVerification = !webAuthn && passwordless
+	availability.haveRecoveryCodes = qualifies(availability.haveRecoveryCodes, definitions.MFAMethodRecoveryCodes)
 	availability.count = countMFAAvailability(availability)
 
 	return availability

@@ -21,10 +21,10 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp"
@@ -117,7 +117,7 @@ func canonicalSessionSatisfiesMFAPolicy(
 		return false
 	}
 
-	if len(policy.supported) > 0 && !slices.Contains(policy.supported, assurance.Method) {
+	if len(policy.supported) > 0 && !config.MFAMethodSupported(policy.supported, assurance.Method) {
 		return false
 	}
 

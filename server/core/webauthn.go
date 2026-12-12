@@ -120,18 +120,40 @@ func beginRegistrationOptions(ctx context.Context, user *backend.User) (*protoco
 }
 
 // beginWebAuthnLoginOptions starts either discoverable or user-bound login with the relying party of the request
-// tenant.
-func beginWebAuthnLoginOptions(ctx context.Context, user *backend.User) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
+// tenant. Options override the configured ceremony defaults.
+func beginWebAuthnLoginOptions(
+	ctx context.Context,
+	user *backend.User,
+	opts ...webauthn.LoginOption,
+) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
 	party, err := webAuthnPartyForUser(ctx, user)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	if user == nil {
-		return party.BeginDiscoverableLogin()
+		return party.BeginDiscoverableLogin(opts...)
 	}
 
-	return party.BeginLogin(user)
+	return party.BeginLogin(user, opts...)
+}
+
+// webAuthnLoginOptions returns the ceremony overrides of one login: a ceremony that must prove user verification
+// requires it regardless of the configured default.
+func webAuthnLoginOptions(requireUserVerification bool) []webauthn.LoginOption {
+	if !requireUserVerification {
+		return nil
+	}
+
+	return []webauthn.LoginOption{webauthn.WithUserVerification(protocol.VerificationRequired)}
+}
+
+// webAuthnUserVerificationSatisfied reports whether a login's ceremony meets its user-verification requirement. A
+// required verification needs a ceremony that stored the requirement: go-webauthn then rejects every assertion without
+// the user-verified flag. The verified credential's flags cannot prove it, because they carry the stored
+// verification latch rather than the flag of this assertion.
+func webAuthnUserVerificationSatisfied(sessionData *webauthn.SessionData, required bool) bool {
+	return !required || (sessionData != nil && sessionData.UserVerification == protocol.VerificationRequired)
 }
 
 // decodeWebAuthnCredentialRecords decodes stored credential JSON records and skips records that do not decode, so a

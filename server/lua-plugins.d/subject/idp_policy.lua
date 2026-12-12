@@ -27,7 +27,7 @@
 --   request.oidc_client_name           (string)  - Human-readable OIDC client name
 --   request.redirect_uri               (string)  - Requested redirect URI
 --   request.mfa_completed              (bool)    - Whether MFA was successfully completed
---   request.mfa_method                 (string)  - MFA method used: "totp", "webauthn", "recovery"
+--   request.mfa_method                 (string)  - MFA method used: "totp", "webauthn", "passwordless", "recovery"
 --   request.requested_scopes           (table)   - OIDC scopes requested by the client
 --   request.user_groups                (table)   - User's group memberships (e.g. from LDAP memberOf)
 --   request.allowed_client_scopes      (table)   - Configured allowed scopes for the OIDC client

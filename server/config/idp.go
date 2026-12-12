@@ -29,13 +29,53 @@ import (
 	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
+// validateMFAMethodLists checks the enrollment and challenge method lists of one peer: only known methods, no
+// duplicates, require_mfa ⊆ supported_mfa, and no passwordless enrollment requirement, because passwordless is an
+// assurance earned with a registered security key. pathPrefix ends with the separator before the list name.
+func validateMFAMethodLists(pathPrefix string, required, supported []string) error {
+	for _, list := range []struct {
+		name    string
+		methods []string
+	}{
+		{"require_mfa", required},
+		{"supported_mfa", supported},
+	} {
+		for index, method := range list.methods {
+			if !isKnownMFAPolicyMethod(method) {
+				return NewValidationProblem(pathPrefix+list.name, "contains an unknown MFA method")
+			}
+
+			if slices.Contains(list.methods[:index], method) {
+				return NewValidationProblem(pathPrefix+list.name, "must not contain duplicate MFA methods")
+			}
+		}
+	}
+
+	if slices.Contains(required, definitions.MFAMethodPasswordless) {
+		return NewValidationProblem(pathPrefix+"require_mfa",
+			"must not contain passwordless; require webauthn to enforce a security key")
+	}
+
+	if !validateRequiredWithinSupported(required, supported) {
+		return NewValidationProblem(pathPrefix+"require_mfa", "must be a subset of supported_mfa")
+	}
+
+	return nil
+}
+
+// validateRequiredWithinSupported reports whether every enrollment requirement can be challenged. A required
+// security key also fits a peer that only supports passwordless, which uses the same registered credential.
 func validateRequiredWithinSupported(required, supported []string) bool {
 	if len(required) == 0 || len(supported) == 0 {
 		return true
 	}
 
 	for _, method := range required {
-		if !slices.Contains(supported, method) {
+		if slices.Contains(supported, method) {
+			continue
+		}
+
+		if method != definitions.MFAMethodWebAuthn || !slices.Contains(supported, definitions.MFAMethodPasswordless) {
 			return false
 		}
 	}
@@ -68,6 +108,7 @@ func DefaultMFAPolicyLevels() map[string]int {
 		definitions.MFAMethodRecoveryCodes: 1,
 		definitions.MFAMethodTOTP:          2,
 		definitions.MFAMethodWebAuthn:      3,
+		definitions.MFAMethodPasswordless:  4,
 	}
 }
 
@@ -86,10 +127,18 @@ func validateMFAPolicy(path string, policy MFAPolicy) error {
 	return nil
 }
 
+// MFAMethodSupported reports whether an earned assurance method satisfies a peer's supported_mfa list. A passwordless
+// proof is a user-verified security key, so it also satisfies a list that names webauthn.
+func MFAMethodSupported(supported []string, method string) bool {
+	return slices.Contains(supported, method) ||
+		(method == definitions.MFAMethodPasswordless && slices.Contains(supported, definitions.MFAMethodWebAuthn))
+}
+
 // isKnownMFAPolicyMethod reports whether a method can participate in MFA level policy.
 func isKnownMFAPolicyMethod(method string) bool {
 	switch method {
-	case definitions.MFAMethodRecoveryCodes, definitions.MFAMethodTOTP, definitions.MFAMethodWebAuthn:
+	case definitions.MFAMethodRecoveryCodes, definitions.MFAMethodTOTP, definitions.MFAMethodWebAuthn,
+		definitions.MFAMethodPasswordless:
 		return true
 	default:
 		return false
@@ -132,8 +181,10 @@ func (f *FileSettings) validateIDPMFASettings() error {
 	globalLevels := f.IDP.GetMFAPolicyLevels()
 
 	for _, client := range f.IDP.OIDC.Clients {
-		if !validateRequiredWithinSupported(client.RequireMFA, client.SupportedMFA) {
-			return fmt.Errorf("identity.oidc.clients[%s]: require_mfa must be a subset of supported_mfa", client.ClientID)
+		if err := validateMFAMethodLists(
+			fmt.Sprintf("identity.oidc.clients[%s].", client.ClientID), client.RequireMFA, client.SupportedMFA,
+		); err != nil {
+			return err
 		}
 
 		if err := validateMFAPolicy(fmt.Sprintf("identity.oidc.clients[%s].mfa_policy", client.ClientID), client.MFAPolicy); err != nil {
@@ -151,8 +202,10 @@ func (f *FileSettings) validateIDPMFASettings() error {
 	}
 
 	for _, sp := range f.IDP.SAML2.ServiceProviders {
-		if !validateRequiredWithinSupported(sp.RequireMFA, sp.SupportedMFA) {
-			return fmt.Errorf("identity.saml.service_providers[%s]: require_mfa must be a subset of supported_mfa", sp.EntityID)
+		if err := validateMFAMethodLists(
+			fmt.Sprintf("identity.saml.service_providers[%s].", sp.EntityID), sp.RequireMFA, sp.SupportedMFA,
+		); err != nil {
+			return err
 		}
 
 		if err := validateMFAPolicy(fmt.Sprintf("identity.saml.service_providers[%s].mfa_policy", sp.EntityID), sp.MFAPolicy); err != nil {
@@ -998,7 +1051,7 @@ type OIDCClient struct {
 	CustomScopes             []Oauth2CustomScope `mapstructure:"custom_scopes" validate:"omitempty,dive"`
 	GrantTypes               []string            `mapstructure:"grant_types"`
 	RequireMFA               []string            `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
-	SupportedMFA             []string            `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
+	SupportedMFA             []string            `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
 	RequiredMFALevel         int                 `mapstructure:"required_mfa_level"`
 	MFAPolicy                MFAPolicy           `mapstructure:"mfa_policy"`
 	PostLogoutRedirectURIs   []string            `mapstructure:"post_logout_redirect_uris"`
@@ -1546,7 +1599,7 @@ type SAML2ServiceProvider struct {
 	LogoutResponsesSigned *bool     `mapstructure:"logout_responses_signed"`
 	AllowedAttributes     []string  `mapstructure:"allowed_attributes"`
 	RequireMFA            []string  `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
-	SupportedMFA          []string  `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
+	SupportedMFA          []string  `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
 	RequiredMFALevel      int       `mapstructure:"required_mfa_level"`
 	MFAPolicy             MFAPolicy `mapstructure:"mfa_policy"`
 	LogoutRedirectURI     string    `mapstructure:"logout_redirect_uri"`

@@ -74,7 +74,7 @@ func (h *FrontendHandler) requireCanonicalSelfServiceAssurance(
 		return true
 	}
 
-	supportedMethods := canonicalSelfServiceSupportedMethods(availability)
+	supportedMethods := canonicalAvailabilityMethods(availability)
 	if len(supportedMethods) == 0 {
 		return false
 	}
