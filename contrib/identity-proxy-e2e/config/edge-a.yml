@@ -206,6 +206,9 @@ identity:
       authenticator_attachment: "cross-platform"
       resident_key: "discouraged"
       user_verification: "preferred"
+      # The self-service portal follows this default and offers "Sign in with a security key"; clients and service
+      # providers without their own passwordless_login inherit it as well.
+      passwordless_login: true
 
   oidc:
     enabled: true

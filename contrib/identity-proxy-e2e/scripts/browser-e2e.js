@@ -1298,6 +1298,10 @@ async function runMFASelfServiceStepUpChecks(browser) {
     browser,
     registration.webAuthnCredentials,
   );
+  registration.webAuthnCredentials = await runMFASelfServicePasswordlessLogin(
+    browser,
+    registration.webAuthnCredentials,
+  );
   await runMFASelfServiceMissingStepUpRejected(browser);
   await runMFASelfServiceLocalizedActionsAfterPortalStepUp(browser, registration);
 
@@ -1470,6 +1474,35 @@ async function runMFASelfServiceDirectLogin(browser, webAuthnCredentials) {
   await context.close();
 
   return updatedCredentials;
+}
+
+// runMFASelfServicePasswordlessLogin proves the portal login with only the username and a user-verified security key:
+// the key is the fresh self-service confirmation, so the portal opens after exactly one key prompt. It spends one
+// passwordless start of the per-IP budget, which refills long before runPasswordlessLoginFlows spends all five.
+async function runMFASelfServicePasswordlessLogin(browser, webAuthnCredentials) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    const authenticator = await installVirtualAuthenticator(page);
+    await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
+
+    const before = await totalVirtualSignCount(authenticator);
+    await withPageState(page, 'self-service passwordless login', async () => {
+      await page.goto(`${edgeA}/mfa/register/home/en`);
+      await page.waitForURL(/\/login\/en\?flow=/, {timeout: 15000});
+      await startPasswordlessLogin(page, selfServiceUsername);
+      await completeWebAuthnStepUp(page, edgeA, /\/mfa\/register\/home\/en$/);
+      await expectPageText(page, /2FA Self-Service/);
+    });
+    assert.equal(await totalVirtualSignCount(authenticator), before + 1,
+      'the portal must open after exactly one security-key prompt');
+    console.log('ok mfa-self-service-passwordless-login');
+
+    return await exportVirtualAuthenticatorCredentials(authenticator);
+  } finally {
+    await context.close();
+  }
 }
 
 // verifySelfServiceWebAuthnDevices exercises visible add/delete controls and proves immediate list refresh.
