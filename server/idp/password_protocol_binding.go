@@ -23,9 +23,9 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core"
 )
 
-// passwordProtocolBinding is the OIDC client or SAML service provider of one password attempt.
-// It resolves an OIDC client lazily and at most once, so dynamic clients cost one authoritative
-// repository read per attempt however many decisions consult the binding.
+// passwordProtocolBinding is the OIDC client or SAML service provider of one password attempt, or the IdP's own
+// self-service portal, which has no peer. It resolves an OIDC client lazily and at most once, so dynamic clients cost
+// one authoritative repository read per attempt however many decisions consult the binding.
 type passwordProtocolBinding struct {
 	ctx            context.Context
 	idp            *NauthilusIDP
@@ -34,6 +34,9 @@ type passwordProtocolBinding struct {
 	oidcClientID   string
 	samlEntityID   string
 	clientResolved bool
+	// selfService binds the attempt to the self-service portal explicitly; a binding without peers is otherwise
+	// incomplete.
+	selfService bool
 }
 
 // newPasswordProtocolBinding binds one password attempt to its protocol peer without resolving it yet.
@@ -48,6 +51,11 @@ func (n *NauthilusIDP) newPasswordProtocolBinding(
 		oidcClientID: oidcClientID,
 		samlEntityID: samlEntityID,
 	}
+}
+
+// newSelfServiceProtocolBinding binds one attempt to the IdP's own self-service portal, which has no protocol peer.
+func (n *NauthilusIDP) newSelfServiceProtocolBinding(ctx context.Context) *passwordProtocolBinding {
+	return &passwordProtocolBinding{ctx: ctx, idp: n, selfService: true}
 }
 
 // oidcClient returns the memoized authoritative resolution of the bound OIDC client,
@@ -80,11 +88,15 @@ func (b *passwordProtocolBinding) delayedResponse() bool {
 }
 
 // passwordlessLogin reports whether the bound peer allows signing in with a security key instead of the password.
-// An unset peer setting inherits the identity default; an unresolvable or missing peer never allows it. Unlike
-// delayedResponse, an OIDC client that fails to resolve does not fall through to a SAML entity ID: the stricter
-// answer wins, because this setting widens how a user may sign in.
+// An unset peer setting inherits the identity default, and the self-service portal follows it directly; an
+// unresolvable or missing peer never allows it. Unlike delayedResponse, an OIDC client that fails to resolve does not
+// fall through to a SAML entity ID: the stricter answer wins, because this setting widens how a user may sign in.
 func (b *passwordProtocolBinding) passwordlessLogin() bool {
 	defaultValue := b.idp.deps.Cfg.GetIDP().WebAuthn.GetPasswordlessLogin()
+
+	if b.selfService {
+		return defaultValue
+	}
 
 	if b.oidcClientID != "" {
 		client, err := b.oidcClient()
@@ -101,10 +113,15 @@ func (b *passwordProtocolBinding) passwordlessLogin() bool {
 	return false
 }
 
-// identityAttributes builds the attribute request an identity lookup must satisfy for the bound peer.
+// identityAttributes builds the attribute request an identity lookup must satisfy for the bound peer. The
+// self-service portal releases no attributes, so its lookups request none, like its password logins.
 func (b *passwordProtocolBinding) identityAttributes(
 	protocolContext core.IDPRequestContext,
 ) (*core.IdentityAttributeRequest, error) {
+	if b.selfService {
+		return nil, nil
+	}
+
 	if b.oidcClientID != "" {
 		client, err := b.oidcClient()
 		if err != nil {

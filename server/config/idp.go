@@ -494,7 +494,8 @@ type WebAuthn struct {
 	ResidentKey             string   `mapstructure:"resident_key" validate:"omitempty,oneof=discouraged preferred required"`
 	UserVerification        string   `mapstructure:"user_verification" validate:"omitempty,oneof=discouraged preferred required"`
 	// PasswordlessLogin is the default for OIDC clients and SAML service providers that do not set their own
-	// passwordless_login: sign in with a security key and its user verification instead of the password.
+	// passwordless_login, and the setting of the self-service portal: sign in with a security key and its user
+	// verification instead of the password.
 	PasswordlessLogin *bool `mapstructure:"passwordless_login"`
 }
 

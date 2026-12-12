@@ -317,10 +317,11 @@ func validateIDPEntryBinding(request idpAuthApplicationRequest) error {
 		return validateOIDCIDPEntryBinding(request, definitions.OIDCFlowDeviceCode, "device-code")
 	case core.AuthnEntryIDPSAML:
 		return validateSAMLIDPEntryBinding(request)
-	case core.AuthnEntryIDPDelayedIdentity, core.AuthnEntryIDPMasterFactor, core.AuthnEntryIDPPasskeyIdentity:
+	case core.AuthnEntryIDPDelayedIdentity, core.AuthnEntryIDPMasterFactor:
 		return validateProtocolBoundIDPEntryBinding(request)
-	case core.AuthnEntryIDPMFABackend:
-		// MFA backend lookup may be protocol-bound or internal, but never ambiguous.
+	case core.AuthnEntryIDPMFABackend, core.AuthnEntryIDPPasskeyIdentity:
+		// MFA backend and passkey lookups may be protocol-bound or internal (the self-service portal has no peer);
+		// the general request validation already rejects two peers.
 		return nil
 	default:
 		return &core.AuthInputError{Field: idpAuthApplicationEntryPointField, Reason: idpAuthApplicationUnsupported}

@@ -172,8 +172,9 @@ func TestNauthilusIDPPasskeyIdentityLooksUpLiteralNamesAndKeepsFailures(t *testi
 	}
 }
 
-// TestPasskeyIdentityEntryIsLookupOnlyAndProtocolBound pins the bridge rules of the passkey entry.
-func TestPasskeyIdentityEntryIsLookupOnlyAndProtocolBound(t *testing.T) {
+// TestPasskeyIdentityEntryIsLookupOnlyAndNeverAmbiguous pins the bridge rules of the passkey entry: lookup only, bound
+// to one protocol peer or, for the self-service portal, to none. Two peers fail the general request validation.
+func TestPasskeyIdentityEntryIsLookupOnlyAndNeverAmbiguous(t *testing.T) {
 	entry := core.AuthnEntryIDPPasskeyIdentity
 
 	if idpEntrySupportsOperation(entry, core.AuthModeAuthenticate) ||
@@ -189,11 +190,7 @@ func TestPasskeyIdentityEntryIsLookupOnlyAndProtocolBound(t *testing.T) {
 	}{
 		{name: "OIDC client", oidcClientID: applicationBoundaryClientID},
 		{name: "SAML service provider", samlEntityID: applicationBoundarySAMLEntityID},
-		{name: "no peer", wantErr: true},
-		{
-			name: "both peers", oidcClientID: applicationBoundaryClientID,
-			samlEntityID: applicationBoundarySAMLEntityID, wantErr: true,
-		},
+		{name: "self-service portal without a peer"},
 	}
 
 	for _, tc := range cases {
@@ -210,4 +207,91 @@ func TestPasskeyIdentityEntryIsLookupOnlyAndProtocolBound(t *testing.T) {
 func enablePasskeyLoginForBoundaryPeers(cfg *config.FileSettings) {
 	enabled := true
 	cfg.IDP.WebAuthn.PasswordlessLogin = &enabled
+}
+
+// TestNauthilusIDPSelfServicePasskeyIdentityUsesTheInternalBinding pins that a passwordless portal login resolves its
+// account through the passkey lookup entry without any protocol peer, and only while the identity default allows it.
+func TestNauthilusIDPSelfServicePasskeyIdentityUsesTheInternalBinding(t *testing.T) {
+	ref := applicationBoundaryBackendRef("target")
+	application := &recordingIDPAuthApplication{lookupResults: []applicationBoundaryResult{{
+		outcome: applicationBoundarySuccessOutcome("alice", "uid-1", "Alice", definitions.ProtoIDP, ref),
+	}}}
+	idp, cfg := newApplicationBoundaryIDP(t, application, false)
+	enablePasskeyLoginForBoundaryPeers(cfg)
+
+	if !idp.IsSelfServicePasswordlessLoginEnabled() {
+		t.Fatal("IsSelfServicePasswordlessLoginEnabled() = false with the identity default on")
+	}
+
+	ctx := newApplicationBoundaryContext(t, http.MethodPost, passkeyIdentityRoute)
+
+	result, err := idp.LookupSelfServicePasskeyIdentity(ctx, "alice", core.IDPRequestContext{})
+	if err != nil {
+		t.Fatalf("LookupSelfServicePasskeyIdentity() error = %v", err)
+	}
+
+	assertIDPApplicationCalls(t, application, 0, 1)
+
+	input := application.lookupInputs[0]
+	assertIDPApplicationRouting(t, input, expectedIDPApplicationInput{
+		transport:  applicationBoundaryTransport(http.MethodPost, passkeyIdentityRoute),
+		entryPoint: core.AuthnEntryIDPPasskeyIdentity, protocol: definitions.ProtoIDP,
+	})
+	assertIDPApplicationCredentials(t, input, expectedIDPApplicationInput{username: "alice"})
+
+	if input.IDP.IdentityAttributeRequest != nil {
+		t.Fatalf("self-service passkey lookup requested attributes %#v, want none", input.IDP.IdentityAttributeRequest)
+	}
+
+	if result.User == nil || result.User.Name != "alice" || result.MFAUser != result.User ||
+		result.MFABackendRef != result.BackendRef {
+		t.Fatalf("self-service passkey identity = %#v", result)
+	}
+}
+
+// TestIsSelfServicePasswordlessLoginEnabledFollowsTheIdentityDefault pins that the portal has no switch of its own.
+func TestIsSelfServicePasswordlessLoginEnabledFollowsTheIdentityDefault(t *testing.T) {
+	var missing *NauthilusIDP
+	if missing.IsSelfServicePasswordlessLoginEnabled() {
+		t.Fatal("IsSelfServicePasswordlessLoginEnabled() = true on a missing identity provider")
+	}
+
+	for _, globalDefault := range []bool{false, true} {
+		if got := newPasswordlessLoginTestIDP(t, globalDefault).IsSelfServicePasswordlessLoginEnabled(); got != globalDefault {
+			t.Errorf("IsSelfServicePasswordlessLoginEnabled() = %t with the identity default %t", got, globalDefault)
+		}
+	}
+}
+
+// TestNauthilusIDPSelfServicePasskeyIdentityRefusesWithoutLookup pins the portal lookups that never reach the backend:
+// the identity default is off, or the name is a master-user login.
+func TestNauthilusIDPSelfServicePasskeyIdentityRefusesWithoutLookup(t *testing.T) {
+	cases := []struct {
+		configure func(*config.FileSettings)
+		name      string
+		username  string
+	}{
+		{name: "identity default off", username: "alice"},
+		{name: "master user login", username: "alice*admin", configure: enablePasskeyLoginForBoundaryPeers},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			application := &recordingIDPAuthApplication{}
+			idp, cfg := newApplicationBoundaryIDP(t, application, true)
+
+			if tc.configure != nil {
+				tc.configure(cfg)
+			}
+
+			ctx := newApplicationBoundaryContext(t, http.MethodPost, passkeyIdentityRoute)
+
+			_, err := idp.LookupSelfServicePasskeyIdentity(ctx, tc.username, core.IDPRequestContext{})
+			if !errors.Is(err, ErrPasskeyIdentityUnavailable) {
+				t.Fatalf("LookupSelfServicePasskeyIdentity() error = %v, want %v", err, ErrPasskeyIdentityUnavailable)
+			}
+
+			assertIDPApplicationCalls(t, application, 0, 0)
+		})
+	}
 }
