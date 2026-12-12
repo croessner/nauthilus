@@ -72,6 +72,7 @@ type FrontendHandler struct {
 	canonicalPasswordAuthenticator        canonicalPasswordAuthenticator
 	canonicalPasskeyIdentityLookup        canonicalPasskeyIdentityLookup
 	passwordlessStartLimiter              *limit.IPRateLimiter
+	passwordlessCeremonyLimiter           *limit.IPRateLimiter
 	canonicalOIDCDeviceLoginContinuer     canonicalOIDCDeviceLoginContinuer
 	deviceStore                           idp.DeviceCodeStore
 	canonicalEnrollmentResolver           canonicalEnrollmentResolver
@@ -157,6 +158,9 @@ func NewFrontendHandler(d *deps.Deps) *FrontendHandler {
 		passwordlessStartLimiter: newCappedIPRateLimiter(
 			d, passwordlessStartRatePerSecond, passwordlessStartBurst,
 		),
+		passwordlessCeremonyLimiter: newCappedIPRateLimiter(
+			d, passwordlessStartRatePerSecond, passwordlessFailureLimit,
+		),
 		tracer: monittrace.New("nauthilus/idp/frontend"),
 	}
 }
@@ -170,6 +174,11 @@ func (h *FrontendHandler) getMFASelectPath(ctx *gin.Context) string {
 	}
 
 	return path
+}
+
+// canonicalLoginFlowURL returns the localized login page of one flow.
+func canonicalLoginFlowURL(ctx *gin.Context, flowID string) string {
+	return flowdomain.AppendTicket(localizedLoginPath(ctx, frontendLoginPath), flowID)
 }
 
 // localizedLoginPath appends the active language tag to browser login routes.
@@ -1516,39 +1525,22 @@ func (h *FrontendHandler) storeSuccessfulPostLoginSession(
 		mfaBackendRef = backendRef
 	}
 
-	affinity := canonicalSessionBackendAffinity(backendRef)
-	mfaAffinity := canonicalSessionBackendAffinity(mfaBackendRef)
-
 	nextStep := flowdomain.FlowStepLogin
 	if flowContext.state.Type == flowdomain.FlowTypeSelfServiceLogin {
 		nextStep = flowdomain.FlowStepCallback
 	}
 
 	rotated, err := flowContext.session.CompleteLogin(ctx.Request.Context(), ctx.Writer, cookie.LoginCompletionInput{
-		Identity: cookie.IdentityUpdate{
-			Reference: user.ID, Account: user.Name, Subject: user.ID, DisplayName: user.DisplayName,
-			Protocol: flowContext.protocol, BackendAffinity: affinity,
-			MFAIdentity: &cookie.SessionIdentity{
-				Reference: mfaUser.ID, Account: mfaUser.Name, Subject: mfaUser.ID,
-				DisplayName: mfaUser.DisplayName, Protocol: flowContext.protocol,
-			},
-			MFABackendAffinity: mfaAffinity,
-		},
+		Identity: canonicalLoginIdentityUpdate(
+			canonicalUserIdentity(user, flowContext.protocol), canonicalUserIdentity(mfaUser, flowContext.protocol),
+			backendRef, mfaBackendRef,
+		),
 		Flow: sessionstate.Handle(flowContext.state.FlowID), Protocol: string(flowContext.state.Protocol),
 		NextStep:    string(nextStep),
 		RememberTTL: time.Duration(credentials.rememberMeTTL) * time.Second,
 	})
 	if err != nil {
-		status := canonicalStateWriteStatus(err)
-		if h != nil && h.deps != nil && h.deps.Logger != nil {
-			h.deps.Logger.Error(
-				"Canonical login completion failed",
-				definitions.LogKeyError, err,
-				"http_status", status,
-			)
-		}
-
-		ctx.AbortWithStatus(status)
+		h.answerLoginCompletionFailure(ctx, err)
 
 		return false
 	}
@@ -1564,6 +1556,44 @@ func (h *FrontendHandler) storeSuccessfulPostLoginSession(
 	}
 
 	return true
+}
+
+// answerLoginCompletionFailure logs a failed login rotation and answers with its state-write status.
+func (h *FrontendHandler) answerLoginCompletionFailure(ctx *gin.Context, err error) {
+	status := canonicalStateWriteStatus(err)
+	if h != nil && h.deps != nil && h.deps.Logger != nil {
+		h.deps.Logger.Error(
+			"Canonical login completion failed",
+			definitions.LogKeyError, err,
+			"http_status", status,
+		)
+	}
+
+	ctx.AbortWithStatus(status)
+}
+
+// canonicalUserIdentity returns the session identity of a backend user.
+func canonicalUserIdentity(user *backend.User, protocol string) cookie.SessionIdentity {
+	return cookie.SessionIdentity{
+		Reference: user.ID, Account: user.Name, Subject: user.ID, DisplayName: user.DisplayName, Protocol: protocol,
+	}
+}
+
+// canonicalLoginIdentityUpdate builds the identity a login publishes: the authenticated account, the account whose
+// factors complete step-ups and the backend affinity of each.
+func canonicalLoginIdentityUpdate(
+	identity cookie.SessionIdentity,
+	mfaIdentity cookie.SessionIdentity,
+	backendRef core.RemoteBackendRef,
+	mfaBackendRef core.RemoteBackendRef,
+) cookie.IdentityUpdate {
+	return cookie.IdentityUpdate{
+		Reference: identity.Reference, Account: identity.Account, Subject: identity.Subject,
+		DisplayName: identity.DisplayName, Protocol: identity.Protocol,
+		BackendAffinity:    canonicalSessionBackendAffinity(backendRef),
+		MFAIdentity:        &mfaIdentity,
+		MFABackendAffinity: canonicalSessionBackendAffinity(mfaBackendRef),
+	}
 }
 
 func canonicalSessionBackendAffinity(backendRef core.RemoteBackendRef) *cookie.SessionBackendAffinity {

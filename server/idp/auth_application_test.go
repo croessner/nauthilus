@@ -1080,3 +1080,22 @@ func assertDetachedBackendUser(t *testing.T, user *backend.User, outcome *core.A
 		t.Fatalf("backend user aliased application outcome: %#v", user)
 	}
 }
+
+// TestBackendUserFromAuthOutcomeSeparatesUnknownAccounts pins that only a failed lookup reports an unknown account, so
+// callers can tell it from temporary backend failures.
+func TestBackendUserFromAuthOutcomeSeparatesUnknownAccounts(t *testing.T) {
+	for name, testCase := range map[string]struct {
+		outcome *core.AuthOutcome
+		unknown bool
+	}{
+		"failed":    {outcome: &core.AuthOutcome{Decision: core.AuthDecisionFail}, unknown: true},
+		"temporary": {outcome: &core.AuthOutcome{Decision: core.AuthDecisionTempFail}},
+		"missing":   {},
+		"anonymous": {outcome: &core.AuthOutcome{Decision: core.AuthDecisionOK}},
+	} {
+		if _, err := backendUserFromAuthOutcome(testCase.outcome); err == nil ||
+			errors.Is(err, ErrMFAIdentityUnknown) != testCase.unknown {
+			t.Fatalf("%s: err = %v, want unknown account = %t", name, err, testCase.unknown)
+		}
+	}
+}

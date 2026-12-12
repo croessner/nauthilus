@@ -222,6 +222,10 @@ func TestFinishWebAuthnLoginAssertionHidesVerificationDetails(t *testing.T) {
 	_, ok := finishWebAuthnLoginAssertion(ctx, AuthDeps{}, IDPMFAProtocolContext{}, nil, user, sessionData, nil)
 
 	assert.False(t, ok)
+	assert.False(t, ctx.Writer.Written(), "the rejection answer belongs to the caller")
+
+	AnswerRejectedWebAuthnLogin(ctx, AuthDeps{})
+
 	assert.Equal(t, http.StatusBadRequest, recorder.Code)
 	assert.Equal(t, webAuthnLoginRejectedMessage, recorder.Body.String())
 	assert.NotContains(t, recorder.Body.String(), "credProps")

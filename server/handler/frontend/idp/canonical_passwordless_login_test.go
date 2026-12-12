@@ -48,10 +48,6 @@ func TestCanonicalPasswordlessLoginBeginsPasskeyPendingStepUp(t *testing.T) {
 	if parent.AuthOutcome != flowdomain.AuthOutcomePasskeyPending || parent.PendingMFA {
 		t.Fatalf("parent flow = %#v, want passkey-pending without pending MFA", parent)
 	}
-
-	if begin := fixture.getWebAuthnBegin(t, ticket); begin.Code != http.StatusConflict {
-		t.Fatalf("WebAuthn begin on a passkey-pending step-up = %d, want %d", begin.Code, http.StatusConflict)
-	}
 }
 
 // TestCanonicalPasswordlessLoginKeepsTheFlowLifetime pins that starting and cancelling passwordless logins never
@@ -137,10 +133,6 @@ func TestCanonicalPasswordlessLoginAnswersUnusableAccountsWithADecoy(t *testing.
 
 			if parent := fixture.loadParentFlow(t, session); parent.AuthOutcome != flowdomain.AuthOutcomePasskeyPending {
 				t.Fatalf("decoy parent outcome = %q", parent.AuthOutcome)
-			}
-
-			if begin := fixture.getWebAuthnBegin(t, ticket); begin.Code != http.StatusConflict {
-				t.Fatalf("WebAuthn begin on a decoy step-up = %d, want %d", begin.Code, http.StatusConflict)
 			}
 		})
 	}
@@ -375,25 +367,6 @@ func (fixture canonicalPostLoginFixture) updateParentFlow(t *testing.T, mutate f
 		Save(context.Background(), state); err != nil {
 		t.Fatalf("update parent flow: %v", err)
 	}
-}
-
-// getWebAuthnBegin requests the WebAuthn login options of the step-up behind ticket.
-func (fixture canonicalPostLoginFixture) getWebAuthnBegin(t *testing.T, ticket string) *httptest.ResponseRecorder {
-	t.Helper()
-
-	request := httptest.NewRequest(http.MethodGet, "/login/webauthn/begin?flow="+ticket, nil)
-	request.AddCookie(fixture.browserCookie)
-
-	writer := httptest.NewRecorder()
-	router := gin.New()
-	router.GET(
-		"/login/webauthn/begin",
-		cookie.CanonicalMiddleware(fixture.runtime, cookie.CanonicalContinuation),
-		fixture.handler.LoginWebAuthnBegin,
-	)
-	router.ServeHTTP(writer, request)
-
-	return writer
 }
 
 // loadParentFlow loads the protocol flow of the fixture.

@@ -155,7 +155,8 @@ func BeginCanonicalWebAuthnLogin(
 	return options, handle, nil
 }
 
-// Typed canonical WebAuthn login failures. They classify step events only; the HTTP answer of each path is unchanged.
+// Typed canonical WebAuthn login failures. They classify step events, and callers derive their HTTP answer from them:
+// the completion functions below never answer the request themselves.
 var (
 	// ErrWebAuthnCeremonyUnavailable reports a missing, consumed, expired, or foreign login ceremony.
 	ErrWebAuthnCeremonyUnavailable = errors.New("canonical WebAuthn ceremony unavailable")
@@ -165,51 +166,61 @@ var (
 	ErrWebAuthnStateUnavailable = errors.New("canonical WebAuthn state unavailable")
 )
 
-// CompleteCanonicalWebAuthnLogin consumes and verifies one typed login ceremony. With requireUserVerification the
-// ceremony must have asked for user verification and the assertion must report it.
-//
-//nolint:funlen // Completion keeps ceremony consumption, assertion checks and credential persistence in order.
-func CompleteCanonicalWebAuthnLogin(
-	ctx *gin.Context,
-	deps AuthDeps,
-	session *cookie.CanonicalSession,
-	ceremony sessionstate.Handle,
-	flow sessionstate.Handle,
-	identity string,
-	protocolName string,
-	protocolContext IDPMFAProtocolContext,
-	user *backend.User,
-	authState *AuthState,
-	requireUserVerification bool,
-) (*backend.User, error) {
-	if ctx == nil || session == nil || session.Stores == nil || ceremony == "" || flow == "" ||
-		identity == "" || user == nil || authState == nil {
-		return nil, ErrWebAuthnStateUnavailable
-	}
+// CanonicalWebAuthnLoginBinding names one stored login ceremony, the flow, identity and protocol it is bound to, and
+// the WebAuthn user whose credentials verify its assertion.
+type CanonicalWebAuthnLoginBinding struct {
+	Session         *cookie.CanonicalSession
+	User            *backend.User
+	ProtocolContext IDPMFAProtocolContext
+	Ceremony        sessionstate.Handle
+	Flow            sessionstate.Handle
+	Identity        string
+	Protocol        string
+}
 
-	store := newCanonicalWebAuthnCeremonyStore(session.Stores, nil, session.Handle)
+// usable reports whether the binding names a ceremony of a session with typed state and a user to verify it.
+func (b CanonicalWebAuthnLoginBinding) usable() bool {
+	return b.Session != nil && b.Session.Stores != nil && b.Ceremony != "" && b.Flow != "" && b.Identity != "" &&
+		b.User != nil
+}
 
-	data, err := store.Take(
-		ctx.Request.Context(),
-		ceremony,
-		flow,
-		identity,
-		protocolName,
-		webAuthnCeremonyLogin,
+// take consumes the bound login ceremony and logs a missing one.
+func (b CanonicalWebAuthnLoginBinding) take(ctx *gin.Context, deps AuthDeps) (*webauthn.SessionData, error) {
+	data, err := newCanonicalWebAuthnCeremonyStore(b.Session.Stores, nil, b.Session.Handle).Take(
+		ctx.Request.Context(), b.Ceremony, b.Flow, b.Identity, b.Protocol, webAuthnCeremonyLogin,
 	)
 	if err != nil {
 		LogIDPMFAuthResult(
-			ctx,
-			deps,
-			protocolContext,
-			user.Name,
-			definitions.MFAMethodWebAuthn,
-			"WebAuthn session data is missing",
+			ctx, deps, b.ProtocolContext, b.User.Name, definitions.MFAMethodWebAuthn, "WebAuthn session data is missing",
 			false,
 		)
 
 		return nil, canonicalWebAuthnCeremonyError(err)
 	}
+
+	return data, nil
+}
+
+// CompleteCanonicalWebAuthnLogin consumes and verifies one typed login ceremony. With requireUserVerification the
+// ceremony must have asked for user verification and the assertion must report it.
+func CompleteCanonicalWebAuthnLogin(
+	ctx *gin.Context,
+	deps AuthDeps,
+	binding CanonicalWebAuthnLoginBinding,
+	authState *AuthState,
+	requireUserVerification bool,
+) (*backend.User, error) {
+	if ctx == nil || !binding.usable() || authState == nil {
+		return nil, ErrWebAuthnStateUnavailable
+	}
+
+	data, err := binding.take(ctx, deps)
+	if err != nil {
+		return nil, err
+	}
+
+	user := binding.User
+	protocolContext := binding.ProtocolContext
 
 	_, span := monittrace.New("nauthilus/core/webauthn").Start(
 		ctx.Request.Context(),
@@ -235,6 +246,31 @@ func CompleteCanonicalWebAuthnLogin(
 	}
 
 	return user, nil
+}
+
+// CompleteCanonicalWebAuthnDecoyLogin consumes one login ceremony of a decoy step-up and rejects its assertion. The
+// decoy user holds only filler credentials, so the assertion runs the same verification as a real one and always
+// fails it; a decoy never completes, even if verification passed.
+func CompleteCanonicalWebAuthnDecoyLogin(ctx *gin.Context, deps AuthDeps, binding CanonicalWebAuthnLoginBinding) error {
+	if ctx == nil || !binding.usable() {
+		return ErrWebAuthnStateUnavailable
+	}
+
+	data, err := binding.take(ctx, deps)
+	if err != nil {
+		return err
+	}
+
+	reason := "WebAuthn decoy login rejected"
+	if _, verifyErr := verifyWebAuthnLoginResponse(
+		ctx.Request.Context(), binding.User, data, ctx.Request.Body,
+	); verifyErr != nil {
+		reason = webAuthnErrorDetail(verifyErr)
+	}
+
+	rejectWebAuthnLoginAssertion(ctx, deps, binding.ProtocolContext, binding.User.Name, reason)
+
+	return ErrWebAuthnAssertionRejected
 }
 
 // canonicalWebAuthnCeremonyError separates an unusable ceremony from a technical store failure.

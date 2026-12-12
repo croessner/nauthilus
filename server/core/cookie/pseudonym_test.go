@@ -34,6 +34,10 @@ func TestPseudonymIsStableKeyedAndSeparated(t *testing.T) {
 		t.Fatal("pseudonym does not depend on the key")
 	}
 
+	if length := len(first.session.PseudonymBytes("decoy", "alice", 64)); length != 64 {
+		t.Fatalf("pseudonym bytes length = %d, want 64", length)
+	}
+
 	if (*CanonicalSession)(nil).Pseudonym("decoy", "alice") != "" {
 		t.Fatal("nil session returned a pseudonym")
 	}

@@ -4,27 +4,45 @@
 package cookie
 
 import (
-	"crypto/hmac"
+	"crypto/hkdf"
 	"crypto/sha256"
 	"encoding/base64"
+	"strconv"
 )
 
-// pseudonymDomain separates pseudonyms from every other use of the envelope authentication key.
-const pseudonymDomain = "nauthilus.pseudonym.v1\x00"
+const (
+	// pseudonymDomain separates pseudonyms from every other use of the envelope authentication key.
+	pseudonymDomain = "nauthilus.pseudonym.v1\x00"
 
-// Pseudonym returns a stable, keyed and non-reversible identifier for value under purpose. It stays the same across
-// sessions and requests while the envelope key does not change, and nobody without the key can derive or predict it.
-// It returns "" without a runtime.
+	// pseudonymSize is the byte length behind one textual pseudonym.
+	pseudonymSize = sha256.Size
+)
+
+// PseudonymBytes returns size stable, keyed and non-reversible bytes for value under purpose. They are derived with
+// HKDF from the envelope authentication key, stay the same across sessions and requests while that key does not
+// change, and nobody without the key can derive or predict them. The size is part of the derivation, so outputs of
+// different sizes are unrelated. It returns nil without a runtime or a positive size.
+func (s *CanonicalSession) PseudonymBytes(purpose string, value string, size int) []byte {
+	if s == nil || s.runtime == nil || s.runtime.codec == nil || s.runtime.codec.secure == nil || size <= 0 {
+		return nil
+	}
+
+	info := pseudonymDomain + purpose + "\x00" + strconv.Itoa(size) + "\x00" + value
+
+	derived, err := hkdf.Key(sha256.New, s.runtime.codec.secure.authKey, nil, info, size)
+	if err != nil {
+		return nil
+	}
+
+	return derived
+}
+
+// Pseudonym returns the textual form of PseudonymBytes, or "" without a runtime.
 func (s *CanonicalSession) Pseudonym(purpose string, value string) string {
-	if s == nil || s.runtime == nil || s.runtime.codec == nil || s.runtime.codec.secure == nil {
+	derived := s.PseudonymBytes(purpose, value, pseudonymSize)
+	if derived == nil {
 		return ""
 	}
 
-	mac := hmac.New(sha256.New, s.runtime.codec.secure.authKey)
-	_, _ = mac.Write([]byte(pseudonymDomain))
-	_, _ = mac.Write([]byte(purpose))
-	_, _ = mac.Write([]byte{0})
-	_, _ = mac.Write([]byte(value))
-
-	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return base64.RawURLEncoding.EncodeToString(derived)
 }

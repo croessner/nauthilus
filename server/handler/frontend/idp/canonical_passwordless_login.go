@@ -31,6 +31,9 @@ const (
 	passwordlessStartRatePerSecond = 0.2
 	passwordlessStartBurst         = 5
 
+	// passwordlessFailureLimit is the number of rejected security keys one passwordless login tolerates.
+	passwordlessFailureLimit = 5
+
 	// passkeyDecoyPurpose keys the stable pseudonymous subject of decoy passwordless logins.
 	passkeyDecoyPurpose = "passkey-decoy-subject"
 )
@@ -79,7 +82,7 @@ func (h *FrontendHandler) PostLoginPasswordless(ctx *gin.Context) {
 	h.logPostLoginAttempt(ctx, flowContext, credentials)
 
 	// The limit guards the identity lookups below; refused and malformed starts do not spend it.
-	if !allowIPRequest(h.passwordlessStartLimiter, util.RequestClientIPWithConfig(ctx, h.deps.Cfg, h.deps.Logger)) {
+	if !allowIPRequest(h.passwordlessStartLimiter, h.requestClientIP(ctx)) {
 		ctx.AbortWithStatus(http.StatusTooManyRequests)
 
 		return
@@ -236,7 +239,7 @@ func (h *FrontendHandler) PostLoginPasswordlessCancel(ctx *gin.Context) {
 		return
 	}
 
-	ctx.Redirect(http.StatusFound, flowdomain.AppendTicket(localizedLoginPath(ctx, frontendLoginPath), state.FlowID))
+	ctx.Redirect(http.StatusFound, canonicalLoginFlowURL(ctx, state.FlowID))
 }
 
 // releasePasskeyPendingFlow returns a flow that waits for a passwordless login to the password form: it abandons the
@@ -268,4 +271,15 @@ func (h *FrontendHandler) releasePasskeyPendingFlow(
 
 	// The flow commit moved the anchor revision; later commits of the request need the current one.
 	return session.RefreshAnchor(ctx.Request.Context())
+}
+
+// allowPasswordlessCeremony spends one passwordless security-key ceremony of the client IP. Ceremonies have a budget
+// of their own, so the retries of one login do not lock its client out of starting the next one.
+func (h *FrontendHandler) allowPasswordlessCeremony(ctx *gin.Context) bool {
+	return allowIPRequest(h.passwordlessCeremonyLimiter, h.requestClientIP(ctx))
+}
+
+// requestClientIP returns the client IP of ctx as the configured proxy policy resolves it.
+func (h *FrontendHandler) requestClientIP(ctx *gin.Context) string {
+	return util.RequestClientIPWithConfig(ctx, h.deps.Cfg, h.deps.Logger)
 }

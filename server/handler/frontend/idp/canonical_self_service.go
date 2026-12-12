@@ -199,9 +199,11 @@ func canonicalSelfServiceReturnTarget(ctx *gin.Context, operation string) (strin
 	return localizedMFARootPath(ctx, path), true
 }
 
+// canonicalMFASelectionBackURL returns the page the back link of a step-up leads to: the login page of its parent
+// flow, or the self-service page of its operation. It reports false when the step-up has neither.
 func canonicalMFASelectionBackURL(ctx *gin.Context, selection canonicalMFASelectionState) (string, bool) {
 	if selection.parent != nil {
-		return flowdomain.AppendTicket(localizedLoginPath(ctx, frontendLoginPath), selection.parent.FlowID), true
+		return canonicalLoginFlowURL(ctx, selection.parent.FlowID), true
 	}
 
 	return canonicalSelfServiceReturnTarget(ctx, selection.stepUp.Value.SelfServiceOperation)

@@ -28,30 +28,8 @@ func TestCanonicalWebAuthnCeremonyIsBoundAndSingleUse(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	now := time.Date(2026, time.August, 17, 12, 0, 0, 0, time.UTC)
-	mini := miniredis.RunT(t)
-
-	stores, err := sessionstate.NewRedisStores(
-		redis.NewClient(&redis.Options{Addr: mini.Addr()}),
-		[]byte("canonical-ceremony-test-secret-32bytes"),
-		canonicalCeremonyClock{now: now},
-		sessionstate.RedisStoreConfig{Prefix: "canonical-ceremony"},
-	)
-	if err != nil {
-		t.Fatalf("create typed repositories: %v", err)
-	}
-
 	session := sessionstate.Handle("IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII")
-
-	anchor := sessionstate.SessionAnchor{
-		Record: sessionstate.Record{Handle: session}, CreatedAt: now,
-		IdleExpiresAt: now.Add(30 * time.Minute), AbsoluteExpiresAt: now.Add(time.Hour),
-	}
-	if _, err = stores.Session.Commit(ctx, sessionstate.CommitRequest[sessionstate.SessionAnchor]{
-		Reference: sessionstate.Reference{Session: session, Record: session}, Value: anchor, TTL: time.Hour,
-	}); err != nil {
-		t.Fatalf("commit session anchor: %v", err)
-	}
+	stores := newCanonicalCeremonyTestStores(t, "canonical-ceremony", session)
 
 	ceremonies := newCanonicalWebAuthnCeremonyStore(
 		stores, sessionstate.NewRandomHandleGenerator(nil), session,
@@ -111,30 +89,8 @@ func TestCanonicalWebAuthnCeremonyConsumesBindingMismatch(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	now := time.Date(2026, time.August, 17, 12, 0, 0, 0, time.UTC)
-	mini := miniredis.RunT(t)
-
-	stores, err := sessionstate.NewRedisStores(
-		redis.NewClient(&redis.Options{Addr: mini.Addr()}),
-		[]byte("canonical-ceremony-negative-secret-32"),
-		canonicalCeremonyClock{now: now},
-		sessionstate.RedisStoreConfig{Prefix: "canonical-ceremony-negative"},
-	)
-	if err != nil {
-		t.Fatalf("create typed repositories: %v", err)
-	}
-
 	session := sessionstate.Handle("KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK")
-
-	anchor := sessionstate.SessionAnchor{
-		Record: sessionstate.Record{Handle: session}, CreatedAt: now,
-		IdleExpiresAt: now.Add(30 * time.Minute), AbsoluteExpiresAt: now.Add(time.Hour),
-	}
-	if _, err = stores.Session.Commit(ctx, sessionstate.CommitRequest[sessionstate.SessionAnchor]{
-		Reference: sessionstate.Reference{Session: session, Record: session}, Value: anchor, TTL: time.Hour,
-	}); err != nil {
-		t.Fatalf("commit session anchor: %v", err)
-	}
+	stores := newCanonicalCeremonyTestStores(t, "canonical-ceremony-negative", session)
 
 	ceremonies := newCanonicalWebAuthnCeremonyStore(
 		stores, sessionstate.NewRandomHandleGenerator(nil), session,
@@ -155,4 +111,34 @@ func TestCanonicalWebAuthnCeremonyConsumesBindingMismatch(t *testing.T) {
 	if _, err = ceremonies.Take(ctx, reference, flow, "identity-reference", "saml", webAuthnCeremonyRegister); !errors.Is(err, sessionstate.ErrNotFound) {
 		t.Fatalf("mismatched ceremony was not consumed: %v", err)
 	}
+}
+
+// newCanonicalCeremonyTestStores creates typed repositories with one committed session anchor.
+func newCanonicalCeremonyTestStores(t *testing.T, prefix string, session sessionstate.Handle) *sessionstate.RedisStores {
+	t.Helper()
+
+	now := time.Date(2026, time.August, 17, 12, 0, 0, 0, time.UTC)
+	mini := miniredis.RunT(t)
+
+	stores, err := sessionstate.NewRedisStores(
+		redis.NewClient(&redis.Options{Addr: mini.Addr()}),
+		[]byte("canonical-ceremony-test-secret-32bytes"),
+		canonicalCeremonyClock{now: now},
+		sessionstate.RedisStoreConfig{Prefix: prefix},
+	)
+	if err != nil {
+		t.Fatalf("create typed repositories: %v", err)
+	}
+
+	anchor := sessionstate.SessionAnchor{
+		Record: sessionstate.Record{Handle: session}, CreatedAt: now,
+		IdleExpiresAt: now.Add(30 * time.Minute), AbsoluteExpiresAt: now.Add(time.Hour),
+	}
+	if _, err = stores.Session.Commit(context.Background(), sessionstate.CommitRequest[sessionstate.SessionAnchor]{
+		Reference: sessionstate.Reference{Session: session, Record: session}, Value: anchor, TTL: time.Hour,
+	}); err != nil {
+		t.Fatalf("commit session anchor: %v", err)
+	}
+
+	return stores
 }

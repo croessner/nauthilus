@@ -287,8 +287,8 @@ func finishWebAuthnLoginAssertion(
 	return assertion, true
 }
 
-// rejectWebAuthnLoginAssertion logs and counts a login assertion that did not verify and answers the browser with the
-// generic localized message. The reason goes to the log only, so verification details never reach the user.
+// rejectWebAuthnLoginAssertion logs and counts a login assertion that did not verify. The reason goes to the log only;
+// the caller answers the browser, usually with AnswerRejectedWebAuthnLogin.
 func rejectWebAuthnLoginAssertion(
 	ctx *gin.Context,
 	deps AuthDeps,
@@ -298,6 +298,11 @@ func rejectWebAuthnLoginAssertion(
 ) {
 	LogIDPMFAuthResult(ctx, deps, protocolContext, username, definitions.MFAMethodWebAuthn, reason, false)
 	stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("login", "webauthn", "fail").Inc()
+}
+
+// AnswerRejectedWebAuthnLogin answers a browser whose login assertion was rejected with the generic localized
+// message; the verification detail stays in the log. Callers decide the answer, because some rejections end the login.
+func AnswerRejectedWebAuthnLogin(ctx *gin.Context, deps AuthDeps) {
 	ctx.String(http.StatusBadRequest, frontend.GetLocalized(ctx, deps.Cfg, deps.Logger, webAuthnLoginRejectedMessage))
 }
 

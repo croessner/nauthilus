@@ -4,11 +4,13 @@
 package idp
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/frontend"
+	"github.com/croessner/nauthilus/v4/server/idp"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
@@ -94,6 +96,13 @@ func (h *FrontendHandler) LoginWebAuthnBegin(ctx *gin.Context) {
 		return
 	}
 
+	// A passwordless ceremony needs no password, so each one spends the per-IP passwordless budget; decoys alike.
+	if selection.passkeyPending && !h.allowPasswordlessCeremony(ctx) {
+		ctx.AbortWithStatus(http.StatusTooManyRequests)
+
+		return
+	}
+
 	begin := h.canonicalWebAuthnBegin
 	if begin == nil {
 		begin = h.beginCanonicalWebAuthn
@@ -130,22 +139,17 @@ func (h *FrontendHandler) completeCanonicalWebAuthn(ctx *gin.Context) {
 		return
 	}
 
+	if selection.passkeyPending {
+		h.completeCanonicalPasswordlessLogin(ctx, selection, ceremony)
+
+		return
+	}
+
 	// The proof method follows the bound availability: a ceremony that had to verify the user earns passwordless.
 	method := selection.availability.webAuthnProofMethod()
 
-	finish := h.canonicalWebAuthnFinish
-	if finish == nil {
-		finish = h.finishCanonicalWebAuthn
-	}
-
-	_, err = finish(ctx, selection, ceremony)
-	if err != nil {
-		h.observeCanonicalWebAuthn(ctx, selection, false, err)
-		h.emitCanonicalMFAEvent(ctx, selection, method, canonicalWebAuthnFailureOutcome(err))
-
-		if !ctx.Writer.Written() {
-			ctx.AbortWithStatus(http.StatusServiceUnavailable)
-		}
+	if err = h.verifyCanonicalWebAuthn(ctx, selection, ceremony, method); err != nil {
+		h.answerCanonicalWebAuthnFailure(ctx, err)
 
 		return
 	}
@@ -189,6 +193,32 @@ func (h *FrontendHandler) completeCanonicalWebAuthn(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, webAuthnFinishResponse{Redirect: target})
 }
 
+// verifyCanonicalWebAuthn verifies the assertion of one bound ceremony and reports a failure to metrics and events;
+// the caller answers it. A decoy step-up fails even when its verification passed.
+func (h *FrontendHandler) verifyCanonicalWebAuthn(
+	ctx *gin.Context,
+	selection canonicalMFASelectionState,
+	ceremony sessionstate.Handle,
+	method string,
+) error {
+	finish := h.canonicalWebAuthnFinish
+	if finish == nil {
+		finish = h.finishCanonicalWebAuthn
+	}
+
+	_, err := finish(ctx, selection, ceremony)
+	if err == nil && selection.passkeyPending && selection.stepUp.Value.Decoy {
+		err = core.ErrWebAuthnAssertionRejected
+	}
+
+	if err != nil {
+		h.observeCanonicalWebAuthn(ctx, selection, false, err)
+		h.emitCanonicalMFAEvent(ctx, selection, method, canonicalWebAuthnFailureOutcome(err))
+	}
+
+	return err
+}
+
 // canonicalWebAuthnSelection requires WebAuthn on one incomplete typed step-up.
 func (h *FrontendHandler) canonicalWebAuthnSelection(ctx *gin.Context) (canonicalMFASelectionState, error) {
 	selection, err := h.canonicalMFASelection(ctx)
@@ -196,34 +226,94 @@ func (h *FrontendHandler) canonicalWebAuthnSelection(ctx *gin.Context) (canonica
 		return canonicalMFASelectionState{}, err
 	}
 
-	// A passwordless login needs the padded ceremony that answers real and decoy step-ups alike; until it exists,
-	// both are refused the same way.
-	if !selection.availability.haveWebAuthn || selection.passkeyPending {
+	if !selection.availability.haveWebAuthn {
 		return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
 	}
 
 	return selection, nil
 }
 
-// beginCanonicalWebAuthn resolves the typed identity and stores one bound ceremony.
+// answerCanonicalWebAuthnFailure answers a failed WebAuthn completion that has not answered yet: a rejected
+// assertion gets the generic message, every other failure a temporary error.
+func (h *FrontendHandler) answerCanonicalWebAuthnFailure(ctx *gin.Context, err error) {
+	if ctx.Writer.Written() {
+		return
+	}
+
+	if errors.Is(err, core.ErrWebAuthnAssertionRejected) {
+		core.AnswerRejectedWebAuthnLogin(ctx, h.deps.Auth())
+		ctx.Abort()
+
+		return
+	}
+
+	ctx.AbortWithStatus(http.StatusServiceUnavailable)
+}
+
+// beginCanonicalWebAuthn resolves the typed identity and stores one bound ceremony. A passwordless login pads the
+// allow list with fillers, so real and decoy step-ups send lists of the same shape.
 func (h *FrontendHandler) beginCanonicalWebAuthn(
 	ctx *gin.Context,
 	selection canonicalMFASelectionState,
 ) (any, sessionstate.Handle, error) {
-	data, err := h.canonicalWebAuthnBackendData(ctx, selection)
+	user, err := h.canonicalWebAuthnCeremonyUser(ctx, selection)
 	if err != nil {
 		return nil, "", err
 	}
 
-	return core.BeginCanonicalWebAuthnLogin(
+	options, ceremony, err := core.BeginCanonicalWebAuthnLogin(
 		ctx.Request.Context(),
 		selection.session,
 		canonicalMFABoundFlow(selection),
 		selection.identity.Reference,
 		canonicalMFAProtocol(selection),
-		data.WebAuthnUser,
+		user,
 		selection.availability.webAuthnUserVerification,
 	)
+	if err != nil || !selection.passkeyPending {
+		return options, ceremony, err
+	}
+
+	options.Response.AllowedCredentials = h.canonicalPasskeyFillers(ctx, selection).pad(
+		options.Response.AllowedCredentials,
+	)
+
+	return options, ceremony, nil
+}
+
+// canonicalWebAuthnCeremonyUser resolves the WebAuthn user of a login ceremony: the bound identity's backend user,
+// or for a decoy step-up a user that holds only fillers. A decoy still runs the backend lookup of its account name,
+// so its ceremony takes about as long as that of an existing account; the result is discarded, but a backend failure
+// fails the decoy like it fails a real ceremony.
+func (h *FrontendHandler) canonicalWebAuthnCeremonyUser(
+	ctx *gin.Context,
+	selection canonicalMFASelectionState,
+) (*backend.User, error) {
+	if selection.passkeyPending && selection.stepUp.Value.Decoy {
+		_, err := h.getUserBackendDataForIdentity(ctx, newBackendDataLookupRequest(
+			selection.identity.Account, selection.backendRef, canonicalMFAProtocolContext(selection, "", false),
+		))
+		if err != nil && !errors.Is(err, idp.ErrMFAIdentityUnknown) {
+			return nil, err
+		}
+
+		return h.canonicalPasskeyFillers(ctx, selection).decoyUser(selection.identity), nil
+	}
+
+	data, err := h.canonicalWebAuthnBackendData(ctx, selection)
+	if err != nil {
+		return nil, err
+	}
+
+	return data.WebAuthnUser, nil
+}
+
+// canonicalPasskeyFillers returns the fillers of the bound account on the relying party that serves ctx.
+func (h *FrontendHandler) canonicalPasskeyFillers(
+	ctx *gin.Context,
+	selection canonicalMFASelectionState,
+) passkeyFillers {
+	return newPasskeyFillers(selection.session, h.webAuthnRelyingParty(ctx), selection.identity.Account)
 }
 
 // finishCanonicalWebAuthn verifies one bound ceremony without legacy cookie state.
@@ -232,24 +322,40 @@ func (h *FrontendHandler) finishCanonicalWebAuthn(
 	selection canonicalMFASelectionState,
 	ceremony sessionstate.Handle,
 ) (*backend.User, error) {
+	if selection.passkeyPending && selection.stepUp.Value.Decoy {
+		user, err := h.canonicalWebAuthnCeremonyUser(ctx, selection)
+		if err != nil {
+			return nil, err
+		}
+
+		return nil, core.CompleteCanonicalWebAuthnDecoyLogin(
+			ctx, h.deps.Auth(), canonicalWebAuthnLoginBinding(selection, ceremony, user),
+		)
+	}
+
 	data, err := h.canonicalWebAuthnBackendData(ctx, selection)
 	if err != nil {
 		return nil, err
 	}
 
 	return core.CompleteCanonicalWebAuthnLogin(
-		ctx,
-		h.deps.Auth(),
-		selection.session,
-		ceremony,
-		canonicalMFABoundFlow(selection),
-		selection.identity.Reference,
-		canonicalMFAProtocol(selection),
-		canonicalMFAProtocolContext(selection, selection.availability.webAuthnProofMethod(), false),
-		data.WebAuthnUser,
-		data.AuthState,
+		ctx, h.deps.Auth(), canonicalWebAuthnLoginBinding(selection, ceremony, data.WebAuthnUser), data.AuthState,
 		selection.availability.webAuthnUserVerification,
 	)
+}
+
+// canonicalWebAuthnLoginBinding binds a login ceremony to the flow, identity and protocol of selection.
+func canonicalWebAuthnLoginBinding(
+	selection canonicalMFASelectionState,
+	ceremony sessionstate.Handle,
+	user *backend.User,
+) core.CanonicalWebAuthnLoginBinding {
+	return core.CanonicalWebAuthnLoginBinding{
+		Session: selection.session, User: user,
+		ProtocolContext: canonicalMFAProtocolContext(selection, selection.availability.webAuthnProofMethod(), false),
+		Ceremony:        ceremony, Flow: canonicalMFABoundFlow(selection),
+		Identity: selection.identity.Reference, Protocol: canonicalMFAProtocol(selection),
+	}
 }
 
 // canonicalWebAuthnBackendData resolves the exact typed identity and authority binding.

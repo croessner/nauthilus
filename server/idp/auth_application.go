@@ -4,6 +4,7 @@
 package idp
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -395,7 +396,15 @@ func idpOIDCLookupEntry(request core.IDPRequestContext) (core.AuthnEntryPoint, e
 }
 
 // backendUserFromAuthOutcome maps one successful detached application outcome to IdP identity data.
+// ErrMFAIdentityUnknown reports an identity lookup that the backends answered without an account; temporary failures
+// and incomplete answers return other errors.
+var ErrMFAIdentityUnknown = errors.New("idp identity lookup did not return a successful account")
+
 func backendUserFromAuthOutcome(outcome *core.AuthOutcome) (*backend.User, error) {
+	if outcome != nil && outcome.Decision == core.AuthDecisionFail {
+		return nil, ErrMFAIdentityUnknown
+	}
+
 	if outcome == nil || outcome.Decision != core.AuthDecisionOK || strings.TrimSpace(outcome.Account) == "" {
 		return nil, fmt.Errorf("idp identity lookup did not return a successful account")
 	}
