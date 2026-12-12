@@ -1487,6 +1487,19 @@ async function runMFASelfServicePasswordlessLogin(browser, webAuthnCredentials) 
     const authenticator = await installVirtualAuthenticator(page);
     await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
 
+    // One finish POST and no MFA selection: the security key of the login is the only prompt.
+    const finishRequests = [];
+    const secondPrompts = [];
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'POST' && path.startsWith('/login/webauthn/finish')) {
+        finishRequests.push(path);
+      }
+      if (request.isNavigationRequest() && /^\/login\/(?:mfa|totp|recovery)/.test(path)) {
+        secondPrompts.push(path);
+      }
+    });
+
     const before = await totalVirtualSignCount(authenticator);
     await withPageState(page, 'self-service passwordless login', async () => {
       await page.goto(`${edgeA}/mfa/register/home/en`);
@@ -1495,8 +1508,9 @@ async function runMFASelfServicePasswordlessLogin(browser, webAuthnCredentials) 
       await completeWebAuthnStepUp(page, edgeA, /\/mfa\/register\/home\/en$/);
       await expectPageText(page, /2FA Self-Service/);
     });
-    assert.equal(await totalVirtualSignCount(authenticator), before + 1,
-      'the portal must open after exactly one security-key prompt');
+    assert.ok(await totalVirtualSignCount(authenticator) > before, 'the portal login used the security key');
+    assert.equal(finishRequests.length, 1, 'the portal must open after exactly one security-key ceremony');
+    assert.deepStrictEqual(secondPrompts, [], 'the portal login must not ask for a second factor');
     console.log('ok mfa-self-service-passwordless-login');
 
     return await exportVirtualAuthenticatorCredentials(authenticator);
