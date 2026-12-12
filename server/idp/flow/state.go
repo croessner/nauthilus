@@ -21,6 +21,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/croessner/nauthilus/v4/server/sessionstate"
 )
 
 const (
@@ -131,7 +133,7 @@ const (
 	// AuthOutcomeOK means first-factor authentication succeeded.
 	AuthOutcomeOK AuthOutcome = "ok"
 	// AuthOutcomeFailLatched means first-factor authentication failed and must stay denied until flow termination.
-	AuthOutcomeFailLatched AuthOutcome = "fail_latched"
+	AuthOutcomeFailLatched AuthOutcome = sessionstate.StepUpOutcomeFailLatched
 )
 
 // Valid reports whether the auth outcome is a known value.

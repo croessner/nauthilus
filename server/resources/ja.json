@@ -16,7 +16,6 @@
   "Information": "情報",
   "Please scan and verify the following QR code": "以下のQRコードをスキャンして確認してください",
   "or": "または",
-  "Login with WebAuthn": "WebAuthnでログイン",
   "Home": "ホーム",
   "Register TOTP": "TOTPを登録",
   "Register WebAuthn": "WebAuthnを登録",

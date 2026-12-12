@@ -1248,17 +1248,7 @@ func (h *FrontendHandler) logPostLoginAttempt(ctx *gin.Context, flowContext post
 // renderDetailedPostLoginFailure renders login failure with mapped auth status.
 func (h *FrontendHandler) renderDetailedPostLoginFailure(ctx *gin.Context, flowContext postLoginFlowContext, err error) {
 	data := h.basePageData(ctx)
-	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Login")
-	data["UsernameLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Username")
-	data["UsernamePlaceholder"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Please enter your username or email address")
-	data["PasswordLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Password")
-	data["PasswordPlaceholder"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Please enter your password")
-	data["Submit"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Submit")
-	data["LoginWithWebAuthn"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Login with WebAuthn")
-	data["Or"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "or")
-	data["WebAuthnLoginURL"] = h.getMFAURLFromCookie(ctx, "webauthn")
-	data["CSRFToken"] = csrf.Token(ctx)
-	data["PostLoginEndpoint"] = ctx.Request.URL.Path
+	h.applyLoginPageLabels(ctx, data)
 	data["HaveError"] = true
 	data["ErrorMessage"] = renderIDPAuthFailureMessage(ctx, h.deps, err, idpGenericInvalidLoginMessage)
 
@@ -1349,7 +1339,7 @@ func (h *FrontendHandler) startCanonicalFailLatchedStepUp(
 
 	record := &sessionstate.StepUpRecord{
 		Record: sessionstate.Record{Handle: handle}, Session: flowContext.session.Handle,
-		Flow: sessionstate.Handle(flowContext.state.FlowID), AuthOutcome: string(flowdomain.AuthOutcomeFailLatched),
+		Flow: sessionstate.Handle(flowContext.state.FlowID), AuthOutcome: sessionstate.StepUpOutcomeFailLatched,
 		PendingIdentityReference: user.ID,
 		PendingIdentity: sessionstate.IdentitySummary{
 			Account: user.Name, Subject: user.ID, DisplayName: user.DisplayName, Protocol: flowContext.protocol,
@@ -1803,12 +1793,6 @@ func (h *FrontendHandler) getMFARedirectURLFromAvailability(availability mfaAvai
 
 	// No query parameters needed - all flow state is in the cookie
 	return target, true
-}
-
-// getMFAURLFromCookie returns the URL for a specific MFA method.
-// All flow state is read from the encrypted cookie - no URL parameters are used.
-func (h *FrontendHandler) getMFAURLFromCookie(ctx *gin.Context, mfaType string) string {
-	return localizedLoginPath(ctx, "/login/"+mfaType)
 }
 
 // LoginWebAuthn renders the WebAuthn verification page from one typed step-up ticket.

@@ -172,7 +172,7 @@ func TestAggregatePersistsBoundedFailLatchedPendingIdentityWithoutAuthenticating
 	record := &sessionstate.StepUpRecord{
 		Record: sessionstate.Record{Handle: "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"}, Session: session,
 		Flow: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", RequestedLevel: 1,
-		SupportedMethods: []string{"totp"}, Scope: "oidc:client-a", AuthOutcome: "fail_latched",
+		SupportedMethods: []string{"totp"}, Scope: "oidc:client-a", AuthOutcome: sessionstate.StepUpOutcomeFailLatched,
 		PendingIdentityReference: "identity-42",
 		PendingIdentity: sessionstate.IdentitySummary{
 			Account: "alice", Subject: "identity-42", DisplayName: "Alice", Protocol: "oidc",
@@ -191,7 +191,7 @@ func TestAggregatePersistsBoundedFailLatchedPendingIdentityWithoutAuthenticating
 	if err != nil || loaded.Value.PendingIdentityReference != "identity-42" ||
 		loaded.Value.PendingIdentity.Account != "alice" ||
 		loaded.Value.PendingBackendAffinity.OpaqueToken != "opaque-capability" ||
-		loaded.Value.AuthOutcome != "fail_latched" {
+		loaded.Value.AuthOutcome != sessionstate.StepUpOutcomeFailLatched {
 		t.Fatalf("loaded fail-latched step-up = %#v, err = %v", loaded, err)
 	}
 
@@ -211,7 +211,7 @@ func TestAggregateRejectsPartialOrUnboundedPendingStepUpIdentity(t *testing.T) {
 	base := sessionstate.StepUpRecord{
 		Record: sessionstate.Record{Handle: "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"}, Session: session,
 		Flow: "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF", RequestedLevel: 1,
-		SupportedMethods: []string{"totp"}, Scope: "oidc:client-a", AuthOutcome: "fail_latched",
+		SupportedMethods: []string{"totp"}, Scope: "oidc:client-a", AuthOutcome: sessionstate.StepUpOutcomeFailLatched,
 		PendingIdentityReference: "identity-42",
 		PendingIdentity:          sessionstate.IdentitySummary{Account: "alice", Subject: "identity-42", Protocol: "oidc"},
 	}

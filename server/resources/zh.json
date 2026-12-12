@@ -16,7 +16,6 @@
   "Information": "信息",
   "Please scan and verify the following QR code": "请扫描并验证以下二维码",
   "or": "或",
-  "Login with WebAuthn": "使用 WebAuthn 登录",
   "Home": "首页",
   "Register TOTP": "注册 TOTP",
   "Register WebAuthn": "注册 WebAuthn",

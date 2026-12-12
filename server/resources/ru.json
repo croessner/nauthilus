@@ -16,7 +16,6 @@
   "Information": "Информация",
   "Please scan and verify the following QR code": "Пожалуйста, отсканируйте и подтвердите следующий QR-код",
   "or": "или",
-  "Login with WebAuthn": "Вход с помощью WebAuthn",
   "Home": "Главная",
   "Register TOTP": "Зарегистрировать TOTP",
   "Register WebAuthn": "Зарегистрировать WebAuthn",

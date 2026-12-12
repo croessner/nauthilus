@@ -346,8 +346,6 @@ func (h *Handler) addLoginPreviewData(ctx *gin.Context, data gin.H) {
 		"PasswordLabel":       "Password",
 		"PasswordPlaceholder": "Please enter your password",
 		"Submit":              devUIPreviewSubmit,
-		"LoginWithWebAuthn":   "Login with WebAuthn",
-		"Or":                  "or",
 		"RememberMeLabel":     "Remember me",
 		"LegalNoticeLabel":    "Legal notice",
 		"PrivacyPolicyLabel":  "Privacy policy",
@@ -358,6 +356,7 @@ func (h *Handler) addLoginPreviewData(ctx *gin.Context, data gin.H) {
 func (h *Handler) addMFAPreviewData(ctx *gin.Context, data gin.H) {
 	h.addLocalizedFields(ctx, data, map[string]string{
 		"AuthenticatorAppTOTP":      "Authenticator App (TOTP)",
+		"Or":                        "or",
 		"TOTPDescription":           "Use an app like Google Authenticator or Authy.",
 		"Deactivate":                devUIPreviewDeactivate,
 		"DeactivateTOTPConfirm":     "Are you sure you want to deactivate TOTP?",
@@ -546,7 +545,6 @@ func addSampleProfileData(data gin.H) {
 
 // addSampleEndpointURLs adds static endpoint URLs used by preview templates.
 func addSampleEndpointURLs(data gin.H) {
-	data["WebAuthnLoginURL"] = "#"
 	data["CSRFToken"] = "dev-csrf-token"
 	data["PostLoginEndpoint"] = "#"
 	data["PostTOTPVerifyEndpoint"] = "#"

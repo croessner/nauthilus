@@ -178,35 +178,8 @@ func (h *FrontendHandler) canonicalMFASelection(ctx *gin.Context) (canonicalMFAS
 
 	_, authenticated := session.Identity()
 
-	failLatched := stepUp.Value.AuthOutcome == string(flowdomain.AuthOutcomeFailLatched)
-	if failLatched {
-		pending := stepUp.Value.PendingIdentity
-		if authenticated || parent == nil || parent.AuthOutcome != flowdomain.AuthOutcomeFailLatched ||
-			session.Anchor.Value.Assurance.Level != 0 || stepUp.Value.PendingIdentityReference == "" ||
-			pending.Subject != stepUp.Value.PendingIdentityReference || pending.Account == "" ||
-			pending.Protocol != string(parent.Protocol) {
-			return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
-		}
-
-		identity := cookie.SessionIdentity{
-			Reference: stepUp.Value.PendingIdentityReference, Account: pending.Account,
-			Subject: pending.Subject, DisplayName: pending.DisplayName, Protocol: pending.Protocol,
-		}
-		affinity := stepUp.Value.PendingBackendAffinity
-		backendRef := core.RemoteBackendRef{
-			Type: affinity.Type, Name: affinity.Name, Protocol: affinity.Protocol,
-			Authority: affinity.Authority, OpaqueToken: affinity.OpaqueToken,
-		}
-		availability := filterCanonicalMFAAvailability(mfaAvailability{
-			haveTOTP:          slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodTOTP),
-			haveWebAuthn:      slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodWebAuthn),
-			haveRecoveryCodes: slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodRecoveryCodes),
-		}, stepUp.Value.SupportedMethods, stepUp.Value.RequestedLevel, stepUp.Value.MethodLevels)
-
-		return canonicalMFASelectionState{
-			session: session, identity: identity, backendRef: backendRef, parent: parent,
-			stepUp: stepUp, availability: availability, failLatched: true,
-		}, nil
+	if sessionstate.StepUpOutcomeBindsPendingIdentity(stepUp.Value.AuthOutcome) {
+		return canonicalPendingIdentitySelection(session, stepUp, parent, authenticated)
 	}
 
 	identity, mfaIdentityBound := session.MFAIdentity()
@@ -238,6 +211,44 @@ func (h *FrontendHandler) canonicalMFASelection(ctx *gin.Context) (canonicalMFAS
 	return canonicalMFASelectionState{
 		session: session, identity: identity, backendRef: backendRef, parent: parent,
 		stepUp: stepUp, availability: availability,
+	}, nil
+}
+
+// canonicalPendingIdentitySelection binds a step-up that verifies a pending identity before login completes.
+// The session must still be unauthenticated and the parent flow must carry the step-up's auth outcome.
+func canonicalPendingIdentitySelection(
+	session *cookie.CanonicalSession,
+	stepUp sessionstate.Versioned[sessionstate.StepUpRecord],
+	parent *flowdomain.State,
+	authenticated bool,
+) (canonicalMFASelectionState, error) {
+	pending := stepUp.Value.PendingIdentity
+	if authenticated || parent == nil || parent.AuthOutcome != flowdomain.AuthOutcome(stepUp.Value.AuthOutcome) ||
+		session.Anchor.Value.Assurance.Level != 0 || stepUp.Value.PendingIdentityReference == "" ||
+		pending.Subject != stepUp.Value.PendingIdentityReference || pending.Account == "" ||
+		pending.Protocol != string(parent.Protocol) {
+		return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
+	}
+
+	identity := cookie.SessionIdentity{
+		Reference: stepUp.Value.PendingIdentityReference, Account: pending.Account,
+		Subject: pending.Subject, DisplayName: pending.DisplayName, Protocol: pending.Protocol,
+	}
+	affinity := stepUp.Value.PendingBackendAffinity
+	backendRef := core.RemoteBackendRef{
+		Type: affinity.Type, Name: affinity.Name, Protocol: affinity.Protocol,
+		Authority: affinity.Authority, OpaqueToken: affinity.OpaqueToken,
+	}
+	availability := filterCanonicalMFAAvailability(mfaAvailability{
+		haveTOTP:          slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodTOTP),
+		haveWebAuthn:      slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodWebAuthn),
+		haveRecoveryCodes: slices.Contains(stepUp.Value.SupportedMethods, definitions.MFAMethodRecoveryCodes),
+	}, stepUp.Value.SupportedMethods, stepUp.Value.RequestedLevel, stepUp.Value.MethodLevels)
+
+	return canonicalMFASelectionState{
+		session: session, identity: identity, backendRef: backendRef, parent: parent,
+		stepUp: stepUp, availability: availability,
+		failLatched: stepUp.Value.AuthOutcome == sessionstate.StepUpOutcomeFailLatched,
 	}, nil
 }
 

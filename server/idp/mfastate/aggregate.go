@@ -282,7 +282,7 @@ func validatePendingStepUpIdentity(record *sessionstate.StepUpRecord) error {
 		return nil
 	}
 
-	if outcome != "fail_latched" || record.Flow == "" || strings.TrimSpace(record.SelfServiceOperation) != "" ||
+	if !sessionstate.StepUpOutcomeBindsPendingIdentity(outcome) || record.Flow == "" || strings.TrimSpace(record.SelfServiceOperation) != "" ||
 		reference == "" || account == "" || subject != reference || protocol == "" ||
 		len(reference) > 512 || len(account) > 512 || len(subject) > 512 ||
 		len(identity.DisplayName) > 512 || len(protocol) > 64 {

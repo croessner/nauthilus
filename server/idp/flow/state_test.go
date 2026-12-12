@@ -20,6 +20,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/croessner/nauthilus/v4/server/sessionstate"
 )
 
 func TestStateValidate(t *testing.T) {
@@ -226,5 +228,14 @@ func TestStateUpdateAuthOutcome(t *testing.T) {
 
 	if state.AuthOutcome != AuthOutcomeFailLatched {
 		t.Fatalf("expected fail_latched to remain sticky, got %s", state.AuthOutcome)
+	}
+}
+
+// TestAuthOutcomeFailLatchedMatchesStepUpOutcome pins that the flow outcome and the step-up record outcome share one
+// value, so a fail-latched parent flow and its step-up bind each other.
+func TestAuthOutcomeFailLatchedMatchesStepUpOutcome(t *testing.T) {
+	if string(AuthOutcomeFailLatched) != sessionstate.StepUpOutcomeFailLatched ||
+		!sessionstate.StepUpOutcomeBindsPendingIdentity(string(AuthOutcomeFailLatched)) {
+		t.Fatalf("flow outcome %q does not bind the step-up pending identity", AuthOutcomeFailLatched)
 	}
 }

@@ -16,7 +16,6 @@
   "Information": "معلومات",
   "Please scan and verify the following QR code": "يرجى مسح رمز QR التالي والتحقق منه",
   "or": "أو",
-  "Login with WebAuthn": "تسجيل الدخول باستخدام WebAuthn",
   "Home": "الرئيسية",
   "Register TOTP": "تسجيل TOTP",
   "Register WebAuthn": "تسجيل WebAuthn",

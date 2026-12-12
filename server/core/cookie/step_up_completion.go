@@ -46,7 +46,7 @@ func (s *CanonicalSession) ConsumeFailLatchedStepUp(
 	}
 
 	stepUp := loaded.Value
-	if stepUp.Completed || stepUp.AuthOutcome != "fail_latched" || stepUp.Flow == "" ||
+	if stepUp.Completed || stepUp.AuthOutcome != sessionstate.StepUpOutcomeFailLatched || stepUp.Flow == "" ||
 		strings.TrimSpace(stepUp.SelfServiceOperation) != "" || stepUp.PendingIdentityReference == "" ||
 		stepUp.PendingIdentity.Subject != stepUp.PendingIdentityReference ||
 		!slices.Contains(stepUp.SupportedMethods, method) {
