@@ -93,6 +93,7 @@ type OIDCDynamicClientRegistrationConfig struct {
 	AllowRefreshTokens   bool                                   `mapstructure:"allow_refresh_tokens"`
 	SkipConsent          bool                                   `mapstructure:"skip_consent"`
 	DelayedResponse      bool                                   `mapstructure:"delayed_response"`
+	PasswordlessLogin    *bool                                  `mapstructure:"passwordless_login"`
 }
 
 // OIDCDynamicClientRegistrationLimits bounds registration input, storage, and rate consumption.
@@ -120,7 +121,7 @@ type OIDCDynamicClientRegistrationLifecycle struct {
 
 // String formats dynamic registration configuration without exposing source-key material.
 func (c OIDCDynamicClientRegistrationConfig) String() string {
-	return fmt.Sprintf("OIDCDynamicClientRegistrationConfig:{Enabled:%t Profile:%s ProfileVersion:%d RequiredScopes:%v OptionalScopes:%v DefaultScopes:%v ImpliedScopes:%v AccessTokenType:%s IDTokenClaims:%d AccessTokenClaims:%d AllowRefreshTokens:%t SkipConsent:%t DelayedResponse:%t ConsentMode:%s RequireMFA:%v SupportedMFA:%v RequiredMFALevel:%d AccessTokenLifetime:%s RefreshTokenLifetime:%s SourceHMACKey:<hidden> Limits:%+v Lifecycle:%+v}",
+	return fmt.Sprintf("OIDCDynamicClientRegistrationConfig:{Enabled:%t Profile:%s ProfileVersion:%d RequiredScopes:%v OptionalScopes:%v DefaultScopes:%v ImpliedScopes:%v AccessTokenType:%s IDTokenClaims:%d AccessTokenClaims:%d AllowRefreshTokens:%t SkipConsent:%t DelayedResponse:%t PasswordlessLogin:%s ConsentMode:%s RequireMFA:%v SupportedMFA:%v RequiredMFALevel:%d AccessTokenLifetime:%s RefreshTokenLifetime:%s SourceHMACKey:<hidden> Limits:%+v Lifecycle:%+v}",
 		c.Enabled,
 		c.GetProfile(),
 		c.GetProfileVersion(),
@@ -134,6 +135,7 @@ func (c OIDCDynamicClientRegistrationConfig) String() string {
 		c.AllowRefreshTokens,
 		c.SkipConsent,
 		c.DelayedResponse,
+		formatOptionalBool(c.PasswordlessLogin),
 		c.GetConsentMode(),
 		c.RequireMFA,
 		c.SupportedMFA,
@@ -143,6 +145,12 @@ func (c OIDCDynamicClientRegistrationConfig) String() string {
 		c.GetLimits(),
 		c.GetLifecycle(),
 	)
+}
+
+// GetPasswordlessLogin resolves the profile passwordless-login setting for its dynamic clients or falls back to the
+// provided default.
+func (c OIDCDynamicClientRegistrationConfig) GetPasswordlessLogin(defaultValue bool) bool {
+	return resolveOptionalBool(c.PasswordlessLogin, defaultValue)
 }
 
 // GetProfile returns the fixed native-client profile identifier.

@@ -108,6 +108,11 @@ func TestRuntimePolicyAppliesProfileClientFlags(t *testing.T) {
 			set:  func(p *config.OIDCDynamicClientRegistrationConfig, v bool) { p.DelayedResponse = v },
 			get:  func(c *config.OIDCClient) bool { return c.IsDelayedResponse() },
 		},
+		{
+			name: "passwordless_login",
+			set:  func(p *config.OIDCDynamicClientRegistrationConfig, v bool) { p.PasswordlessLogin = &v },
+			get:  func(c *config.OIDCClient) bool { return c.PasswordlessLogin != nil && c.GetPasswordlessLogin(false) },
+		},
 	}
 
 	for _, test := range tests {
@@ -132,6 +137,24 @@ func TestRuntimePolicyAppliesProfileClientFlags(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRuntimePolicyLeavesUnsetPasswordlessLoginToTheDefault pins that a profile without passwordless_login lets its
+// dynamic clients inherit the effective identity default.
+func TestRuntimePolicyLeavesUnsetPasswordlessLoginToTheDefault(t *testing.T) {
+	client, err := NewRuntimePolicy(config.OIDCDynamicClientRegistrationConfig{
+		Enabled:            true,
+		RequiredScopes:     []string{"openid"},
+		OptionalScopes:     []string{"offline_access", "mail:imap"},
+		AllowRefreshTokens: true,
+	}, config.DefaultMFAPolicyLevels()).Resolve(runtimePolicyTestRecord())
+	if err != nil {
+		t.Fatalf("Resolve() error = %v", err)
+	}
+
+	if client.PasswordlessLogin != nil || !client.GetPasswordlessLogin(true) {
+		t.Fatalf("Resolve() passwordless login = %v, want the inherited default", client.PasswordlessLogin)
 	}
 }
 

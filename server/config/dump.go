@@ -1215,6 +1215,7 @@ func configDumpDynamicClientRegistrationDefaults() map[string]configDumpValuePro
 func configDumpIdentityDefaults() map[string]configDumpValueProvider {
 	return map[string]configDumpValueProvider{
 		"identity.frontend.security_headers.enabled":          func() any { return true },
+		"identity.mfa.webauthn.passwordless_login":            func() any { return false },
 		"identity.mfa.webauthn.resident_key":                  func() any { return defaultWebAuthnResidentKey },
 		"identity.mfa.webauthn.user_verification":             func() any { return defaultWebAuthnUserVerification },
 		"identity.oidc.access_token_type":                     func() any { return "jwt" },

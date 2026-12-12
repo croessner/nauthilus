@@ -79,6 +79,28 @@ func (b *passwordProtocolBinding) delayedResponse() bool {
 	return false
 }
 
+// passwordlessLogin reports whether the bound peer allows signing in with a security key instead of the password.
+// An unset peer setting inherits the identity default; an unresolvable or missing peer never allows it. Unlike
+// delayedResponse, an OIDC client that fails to resolve does not fall through to a SAML entity ID: the stricter
+// answer wins, because this setting widens how a user may sign in.
+func (b *passwordProtocolBinding) passwordlessLogin() bool {
+	defaultValue := b.idp.deps.Cfg.GetIDP().WebAuthn.GetPasswordlessLogin()
+
+	if b.oidcClientID != "" {
+		client, err := b.oidcClient()
+
+		return err == nil && client.GetPasswordlessLogin(defaultValue)
+	}
+
+	if b.samlEntityID != "" {
+		serviceProvider, ok := b.idp.FindSAMLServiceProvider(b.samlEntityID)
+
+		return ok && serviceProvider.GetPasswordlessLogin(defaultValue)
+	}
+
+	return false
+}
+
 // identityAttributes builds the attribute request an identity lookup must satisfy for the bound peer.
 func (b *passwordProtocolBinding) identityAttributes(
 	protocolContext core.IDPRequestContext,

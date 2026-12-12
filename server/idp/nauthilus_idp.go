@@ -248,6 +248,15 @@ func (n *NauthilusIDP) IsDelayedResponse(ctx context.Context, clientID string, s
 	return n.newPasswordProtocolBinding(ctx, clientID, samlEntityID).delayedResponse()
 }
 
+// IsPasswordlessLoginEnabled reports whether the OIDC client or SAML service provider of a login allows signing in
+// with a security key instead of the password. OIDC clients are resolved authoritatively, so dynamic clients follow
+// their registration profile; an unresolvable peer never allows it. Callers still check the relying party and the
+// MFA policy of the flow. Call it on the identity provider of the serving tenant: an instance built from the global
+// configuration sees only the global default and the global clients.
+func (n *NauthilusIDP) IsPasswordlessLoginEnabled(ctx context.Context, clientID string, samlEntityID string) bool {
+	return n.newPasswordProtocolBinding(ctx, clientID, samlEntityID).passwordlessLogin()
+}
+
 // ValidateRedirectURI checks if the given redirect URI is valid for the client.
 func (n *NauthilusIDP) ValidateRedirectURI(client *config.OIDCClient, redirectURI string) bool {
 	if client == nil {

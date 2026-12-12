@@ -386,8 +386,9 @@ func generateTestKey() string {
 
 type mockIdpConfig struct {
 	*config.FileSettings
-	oidc config.OIDCConfig
-	saml config.SAML2Config
+	oidc     config.OIDCConfig
+	saml     config.SAML2Config
+	webAuthn config.WebAuthn
 }
 
 type mockTokenGenerator struct {
@@ -491,8 +492,9 @@ func (c *redisSessionValueCapture) Value() string {
 
 func (m *mockIdpConfig) GetIDP() *config.IDPSection {
 	return &config.IDPSection{
-		OIDC:  m.oidc,
-		SAML2: m.saml,
+		OIDC:     m.oidc,
+		SAML2:    m.saml,
+		WebAuthn: m.webAuthn,
 	}
 }
 

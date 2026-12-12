@@ -236,6 +236,10 @@ func tenantWebAuthn(identity *IDPSection, override *WebAuthn) WebAuthn {
 	overrideString(&webAuthn.ResidentKey, override.ResidentKey)
 	overrideString(&webAuthn.UserVerification, override.UserVerification)
 
+	if override.PasswordlessLogin != nil {
+		webAuthn.PasswordlessLogin = CloneOptionalBool(override.PasswordlessLogin)
+	}
+
 	if len(override.RPOrigins) > 0 {
 		webAuthn.RPOrigins = slices.Clone(override.RPOrigins)
 	}

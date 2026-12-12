@@ -440,6 +440,14 @@ type WebAuthn struct {
 	AuthenticatorAttachment string   `mapstructure:"authenticator_attachment" validate:"omitempty,oneof=platform cross-platform"`
 	ResidentKey             string   `mapstructure:"resident_key" validate:"omitempty,oneof=discouraged preferred required"`
 	UserVerification        string   `mapstructure:"user_verification" validate:"omitempty,oneof=discouraged preferred required"`
+	// PasswordlessLogin is the default for OIDC clients and SAML service providers that do not set their own
+	// passwordless_login: sign in with a security key and its user verification instead of the password.
+	PasswordlessLogin *bool `mapstructure:"passwordless_login"`
+}
+
+// GetPasswordlessLogin reports the effective passwordless-login default. Passwordless login is opt-in.
+func (w *WebAuthn) GetPasswordlessLogin() bool {
+	return w != nil && w.PasswordlessLogin != nil && *w.PasswordlessLogin
 }
 
 func (w *WebAuthn) String() string {
@@ -447,8 +455,9 @@ func (w *WebAuthn) String() string {
 		return "WebAuthn: <nil>"
 	}
 
-	return fmt.Sprintf("WebAuthn: {RPDisplayName:%s RPID:%s RPOrigins:%v RelatedOrigins:%v AuthenticatorAttachment:%s ResidentKey:%s UserVerification:%s}",
-		w.RPDisplayName, w.RPID, w.RPOrigins, w.RelatedOrigins, w.AuthenticatorAttachment, w.ResidentKey, w.UserVerification)
+	return fmt.Sprintf("WebAuthn: {RPDisplayName:%s RPID:%s RPOrigins:%v RelatedOrigins:%v AuthenticatorAttachment:%s ResidentKey:%s UserVerification:%s PasswordlessLogin:%t}",
+		w.RPDisplayName, w.RPID, w.RPOrigins, w.RelatedOrigins, w.AuthenticatorAttachment, w.ResidentKey, w.UserVerification,
+		w.GetPasswordlessLogin())
 }
 
 // WebAuthnRPID returns the relying-party ID that the WebAuthn of this identity section uses: the configured rp_id,
@@ -1017,6 +1026,7 @@ type OIDCClient struct {
 	AllowBackchannelIntrospection       bool          `mapstructure:"allow_backchannel_introspection"`
 	AllowRefreshTokenCombinedClientAuth bool          `mapstructure:"allow_refresh_token_combined_client_auth"`
 	RevokeRefreshToken                  *bool         `mapstructure:"revoke_refresh_token"`
+	PasswordlessLogin                   *bool         `mapstructure:"passwordless_login"`
 	FrontChannelLogoutSessionRequired   bool          `mapstructure:"frontchannel_logout_session_required"`
 	Dynamic                             bool          `mapstructure:"-" validate:"-"`
 	// TokenIntrospection lets a confidential resource server introspect user tokens issued to other clients.
@@ -1134,14 +1144,24 @@ func (c *OIDCClient) AllowsRefreshTokenCombinedClientAuth() bool {
 	return c.AllowRefreshTokenCombinedClientAuth
 }
 
+// GetPasswordlessLogin resolves the client-specific passwordless-login setting or falls back to the provided
+// default. A missing client never allows passwordless login.
+func (c *OIDCClient) GetPasswordlessLogin(defaultValue bool) bool {
+	if c == nil {
+		return false
+	}
+
+	return resolveOptionalBool(c.PasswordlessLogin, defaultValue)
+}
+
 // GetRevokeRefreshToken resolves the client-specific refresh token rotation
 // setting or falls back to the provided global default.
 func (c *OIDCClient) GetRevokeRefreshToken(defaultValue bool) bool {
-	if c != nil && c.RevokeRefreshToken != nil {
-		return *c.RevokeRefreshToken
+	if c == nil {
+		return defaultValue
 	}
 
-	return defaultValue
+	return resolveOptionalBool(c.RevokeRefreshToken, defaultValue)
 }
 
 func (c *OIDCClient) String() string {
@@ -1531,8 +1551,9 @@ type SAML2ServiceProvider struct {
 	MFAPolicy             MFAPolicy `mapstructure:"mfa_policy"`
 	LogoutRedirectURI     string    `mapstructure:"logout_redirect_uri"`
 	// Deprecated: use identity.session.remember_me_ttl instead.
-	RememberMeTTL   time.Duration `mapstructure:"remember_me_ttl"`
-	DelayedResponse bool          `mapstructure:"delayed_response"`
+	RememberMeTTL     time.Duration `mapstructure:"remember_me_ttl"`
+	DelayedResponse   bool          `mapstructure:"delayed_response"`
+	PasswordlessLogin *bool         `mapstructure:"passwordless_login"`
 }
 
 // GetRequireMFA returns the list of MFA methods required for this service provider.
@@ -1676,6 +1697,16 @@ func (s *SAML2ServiceProvider) GetSLOBackChannelURL() string {
 	}
 
 	return s.SLOBackChannelURL
+}
+
+// GetPasswordlessLogin resolves the service-provider passwordless-login setting or falls back to the provided
+// default. A missing service provider never allows passwordless login.
+func (s *SAML2ServiceProvider) GetPasswordlessLogin(defaultValue bool) bool {
+	if s == nil {
+		return false
+	}
+
+	return resolveOptionalBool(s.PasswordlessLogin, defaultValue)
 }
 
 // IsDelayedResponse returns true if delayed response is enabled for this service provider.
