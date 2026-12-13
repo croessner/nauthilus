@@ -187,33 +187,19 @@ func baselineIDPFlowCases() []validIDPFlowCase {
 // oidcIDPFlowCases returns valid and invalid OIDC flow states.
 func oidcIDPFlowCases() []validIDPFlowCase {
 	return []validIDPFlowCase{
-		{
-			name: "Valid OIDC authorization code flow",
-			state: &flowdomain.State{
-				FlowID: "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO", Type: flowdomain.FlowTypeOIDCAuthorization,
-				Protocol: flowdomain.FlowProtocolOIDC, CurrentStep: flowdomain.FlowStepLogin,
-				AuthOutcome: flowdomain.AuthOutcomeUnknown,
-				Metadata: map[string]string{
-					flowdomain.FlowMetadataClientID: "test-client", flowdomain.FlowMetadataRedirectURI: "https://example.com/callback",
-					flowdomain.FlowMetadataResponseType: "code",
-				},
+		oidcAuthorizationLoginFlowCase(
+			"Valid OIDC authorization code flow", "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO", true,
+			map[string]string{
+				flowdomain.FlowMetadataClientID: "test-client", flowdomain.FlowMetadataRedirectURI: "https://example.com/callback",
+				flowdomain.FlowMetadataResponseType: "code",
 			},
-			ticket:   "OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO",
-			expected: true,
-		},
-		{
-			name: "OIDC flow without response type is invalid",
-			state: &flowdomain.State{
-				FlowID: "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN", Type: flowdomain.FlowTypeOIDCAuthorization,
-				Protocol: flowdomain.FlowProtocolOIDC, CurrentStep: flowdomain.FlowStepLogin,
-				AuthOutcome: flowdomain.AuthOutcomeUnknown,
-				Metadata: map[string]string{
-					flowdomain.FlowMetadataClientID: "test-client", flowdomain.FlowMetadataRedirectURI: "https://example.com/callback",
-				},
+		),
+		oidcAuthorizationLoginFlowCase(
+			"OIDC flow without response type is invalid", "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN", false,
+			map[string]string{
+				flowdomain.FlowMetadataClientID: "test-client", flowdomain.FlowMetadataRedirectURI: "https://example.com/callback",
 			},
-			ticket:   "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
-			expected: false,
-		},
+		),
 		{
 			name: "Valid OIDC device code flow",
 			state: &flowdomain.State{
@@ -227,32 +213,33 @@ func oidcIDPFlowCases() []validIDPFlowCase {
 			ticket:   "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
 			expected: true,
 		},
-		{
-			name: "OIDC flow without client_id",
-			state: &flowdomain.State{
-				FlowID: "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", Type: flowdomain.FlowTypeOIDCAuthorization,
-				Protocol: flowdomain.FlowProtocolOIDC, CurrentStep: flowdomain.FlowStepLogin,
-				AuthOutcome: flowdomain.AuthOutcomeUnknown,
-				Metadata: map[string]string{
-					flowdomain.FlowMetadataRedirectURI: "https://example.com/callback", flowdomain.FlowMetadataResponseType: "code",
-				},
+		oidcAuthorizationLoginFlowCase(
+			"OIDC flow without client_id", "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", false,
+			map[string]string{
+				flowdomain.FlowMetadataRedirectURI: "https://example.com/callback", flowdomain.FlowMetadataResponseType: "code",
 			},
-			ticket:   "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-			expected: false,
-		},
-		{
-			name: "OIDC flow without redirect_uri",
-			state: &flowdomain.State{
-				FlowID: "UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU", Type: flowdomain.FlowTypeOIDCAuthorization,
-				Protocol: flowdomain.FlowProtocolOIDC, CurrentStep: flowdomain.FlowStepLogin,
-				AuthOutcome: flowdomain.AuthOutcomeUnknown,
-				Metadata: map[string]string{
-					flowdomain.FlowMetadataClientID: "test-client", flowdomain.FlowMetadataResponseType: "code",
-				},
+		),
+		oidcAuthorizationLoginFlowCase(
+			"OIDC flow without redirect_uri", "UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU", false,
+			map[string]string{
+				flowdomain.FlowMetadataClientID: "test-client", flowdomain.FlowMetadataResponseType: "code",
 			},
-			ticket:   "UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU",
-			expected: false,
+		),
+	}
+}
+
+// oidcAuthorizationLoginFlowCase builds an OIDC authorization flow at the login step whose ticket is its flow ID.
+func oidcAuthorizationLoginFlowCase(name, flowID string, expected bool, metadata map[string]string) validIDPFlowCase {
+	return validIDPFlowCase{
+		name: name,
+		state: &flowdomain.State{
+			FlowID: flowID, Type: flowdomain.FlowTypeOIDCAuthorization,
+			Protocol: flowdomain.FlowProtocolOIDC, CurrentStep: flowdomain.FlowStepLogin,
+			AuthOutcome: flowdomain.AuthOutcomeUnknown,
+			Metadata:    metadata,
 		},
+		ticket:   flowID,
+		expected: expected,
 	}
 }
 

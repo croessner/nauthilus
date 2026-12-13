@@ -263,16 +263,7 @@ func seedCanonicalWebAuthnStepUp(
 	session := openCanonicalFixture(t, runtime, browserCookie)
 
 	handle := sessionstate.Handle("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
-		context.Background(),
-		&sessionstate.StepUpRecord{
-			Record: sessionstate.Record{Handle: handle}, Session: session.Handle,
-			Flow: sessionstate.Handle(flowID), RequestedLevel: 3,
-			SupportedMethods: []string{definitions.MFAMethodWebAuthn}, Scope: "oidc:client-a",
-		},
-	); err != nil {
-		t.Fatalf("seed typed WebAuthn step-up: %v", err)
-	}
+	seedCanonicalStepUp(t, session, flowID, handle, 3, definitions.MFAMethodWebAuthn)
 
 	return handle
 }

@@ -48,18 +48,11 @@ func TestSAMLHandler_validateInboundLogoutResponseSignature_Redirect(t *testing.
 
 	spKey, spCert, spCertPEM := mustGenerateRSACertificate(t, "sp.example.com")
 
-	handler := NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID: spEntityID,
-					ACSURL:   "https://sp.example.com/saml/acs",
-					Cert:     string(spCertPEM),
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	handler := newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID: spEntityID,
+		ACSURL:   "https://sp.example.com/saml/acs",
+		Cert:     string(spCertPEM),
+	})
 
 	logoutResponse := mustBuildSignedLogoutResponse(
 		t,
@@ -74,12 +67,30 @@ func TestSAMLHandler_validateInboundLogoutResponseSignature_Redirect(t *testing.
 		},
 	)
 
+	testCases := logoutResponseRedirectSignatureCases(t, logoutResponse, spKey)
+
+	assertSLOInboundRedirectSignatureCases(t, testCases, func(req *http.Request, message *sloInboundMessage) error {
+		_, err := handler.validateInboundLogoutResponseSignature(req, message)
+
+		return err
+	})
+}
+
+// logoutResponseRedirectSignatureCases derives valid, tampered and unsupported Redirect-binding targets from one
+// signed LogoutResponse.
+func logoutResponseRedirectSignatureCases(
+	t *testing.T,
+	logoutResponse *saml.LogoutResponse,
+	spKey *rsa.PrivateKey,
+) []sloRedirectSignatureCase {
+	t.Helper()
+
 	validTarget := mustBuildRedirectLogoutResponseTarget(t, logoutResponse, "relay-state")
 	tamperedTarget := mustMutateRedirectSAMLResponseTarget(
 		t,
 		validTarget,
 		func(rawXML []byte) []byte {
-			return bytes.Replace(rawXML, []byte("id-request-1"), []byte("id-request-2"), 1)
+			return bytes.Replace(rawXML, []byte(logoutResponse.InResponseTo), []byte("id-request-2"), 1)
 		},
 	)
 	querySignedTarget := mustBuildQuerySignedRedirectLogoutResponseTarget(
@@ -89,7 +100,7 @@ func TestSAMLHandler_validateInboundLogoutResponseSignature_Redirect(t *testing.
 		t, logoutResponse, "relay-state", dsig.RSASHA1SignatureMethod, spKey,
 	)
 
-	testCases := []sloRedirectSignatureCase{
+	return []sloRedirectSignatureCase{
 		{
 			name:   "valid XML signature",
 			target: validTarget,
@@ -119,30 +130,17 @@ func TestSAMLHandler_validateInboundLogoutResponseSignature_Redirect(t *testing.
 			wantErr: "require both Signature and SigAlg",
 		},
 	}
-
-	assertSLOInboundRedirectSignatureCases(t, testCases, func(req *http.Request, message *sloInboundMessage) error {
-		_, err := handler.validateInboundLogoutResponseSignature(req, message)
-
-		return err
-	})
 }
 
 func TestSAMLHandler_validateInboundLogoutResponseSignature_Redirect_OptionalUnsigned(t *testing.T) {
 	spEntityID := "https://sp.example.com/saml/metadata"
 	unsigned := false
 
-	handler := NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID:              spEntityID,
-					ACSURL:                "https://sp.example.com/saml/acs",
-					LogoutResponsesSigned: &unsigned,
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	handler := newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID:              spEntityID,
+		ACSURL:                "https://sp.example.com/saml/acs",
+		LogoutResponsesSigned: &unsigned,
+	})
 
 	target := (&saml.LogoutResponse{
 		ID:           "id-response-unsigned",
@@ -174,17 +172,10 @@ func TestSAMLHandler_validateInboundLogoutResponseSignature_Redirect_OptionalUns
 func TestSAMLHandler_validateInboundLogoutResponseSignature_Redirect_DefaultUnsigned(t *testing.T) {
 	spEntityID := "https://sp.example.com/saml/metadata"
 
-	handler := NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID: spEntityID,
-					ACSURL:   "https://sp.example.com/saml/acs",
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	handler := newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID: spEntityID,
+		ACSURL:   "https://sp.example.com/saml/acs",
+	})
 
 	target := (&saml.LogoutResponse{
 		ID:           "id-response-default-unsigned",

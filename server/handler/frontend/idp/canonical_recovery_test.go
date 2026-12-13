@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -122,16 +121,7 @@ func seedCanonicalRecoveryStepUp(
 	session := openCanonicalFixture(t, runtime, browserCookie)
 
 	handle := sessionstate.Handle("YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY")
-	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
-		context.Background(),
-		&sessionstate.StepUpRecord{
-			Record: sessionstate.Record{Handle: handle}, Session: session.Handle,
-			Flow: sessionstate.Handle(flowID), RequestedLevel: 1,
-			SupportedMethods: []string{definitions.MFAMethodRecoveryCodes}, Scope: "oidc:client-a",
-		},
-	); err != nil {
-		t.Fatalf("seed typed recovery step-up: %v", err)
-	}
+	seedCanonicalStepUp(t, session, flowID, handle, 1, definitions.MFAMethodRecoveryCodes)
 
 	return handle
 }

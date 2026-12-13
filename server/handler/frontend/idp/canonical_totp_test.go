@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -166,16 +165,7 @@ func seedCanonicalTOTPStepUp(
 	session := openCanonicalFixture(t, runtime, browserCookie)
 
 	handle := sessionstate.Handle("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
-	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
-		context.Background(),
-		&sessionstate.StepUpRecord{
-			Record: sessionstate.Record{Handle: handle}, Session: session.Handle,
-			Flow: sessionstate.Handle(flowID), RequestedLevel: 2,
-			SupportedMethods: []string{definitions.MFAMethodTOTP}, Scope: "oidc:client-a",
-		},
-	); err != nil {
-		t.Fatalf("seed typed TOTP step-up: %v", err)
-	}
+	seedCanonicalStepUp(t, session, flowID, handle, 2, definitions.MFAMethodTOTP)
 
 	return handle
 }

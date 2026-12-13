@@ -1167,23 +1167,8 @@ func newOIDCIntrospectionTest(t *testing.T) *oidcIntrospectionTest {
 	idpInstance := idp.NewNauthilusIDP(d)
 	h := NewOIDCHandler(d, idpInstance, nil)
 
-	mock.ExpectGet(testUserTokenEpochKey("user123")).RedisNil()
-
-	idToken, accessToken, _, _, _ := idpInstance.IssueTokens(context.Background(), &idp.OIDCSession{
-		ClientID: "test-client",
-		UserID:   "user123",
-		AuthTime: time.Now(),
-		Scopes:   []string{"openid", "profile"},
-	})
-
-	mock.ExpectGet(testUserTokenEpochKey("jwt-user")).RedisNil()
-
-	_, privateKeyJWTAccessToken, _, _, _ := idpInstance.IssueTokens(context.Background(), &idp.OIDCSession{
-		ClientID: privateKeyJWTClient.ClientID,
-		UserID:   "jwt-user",
-		AuthTime: time.Now(),
-		Scopes:   []string{"openid", "profile"},
-	})
+	idToken, accessToken := issueOIDCIntrospectionTestTokens(mock, idpInstance, client.ClientID, "user123")
+	_, privateKeyJWTAccessToken := issueOIDCIntrospectionTestTokens(mock, idpInstance, privateKeyJWTClient.ClientID, "jwt-user")
 
 	return &oidcIntrospectionTest{
 		handler:                  h,
@@ -1195,6 +1180,26 @@ func newOIDCIntrospectionTest(t *testing.T) *oidcIntrospectionTest {
 		accessToken:              accessToken,
 		privateKeyJWTAccessToken: privateKeyJWTAccessToken,
 	}
+}
+
+// issueOIDCIntrospectionTestTokens issues an ID and access token for userID at clientID after expecting the
+// user's token epoch lookup.
+func issueOIDCIntrospectionTestTokens(
+	mock redismock.ClientMock,
+	idpInstance *idp.NauthilusIDP,
+	clientID string,
+	userID string,
+) (string, string) {
+	mock.ExpectGet(testUserTokenEpochKey(userID)).RedisNil()
+
+	idToken, accessToken, _, _, _ := idpInstance.IssueTokens(context.Background(), &idp.OIDCSession{
+		ClientID: clientID,
+		UserID:   userID,
+		AuthTime: time.Now(),
+		Scopes:   []string{"openid", "profile"},
+	})
+
+	return idToken, accessToken
 }
 
 // postIntrospection submits an introspection request with optional Basic auth.

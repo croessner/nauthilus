@@ -74,16 +74,7 @@ func TestCanonicalMFASelectionLoadsBoundStepUpAndAvailability(t *testing.T) {
 	session := openCanonicalFixture(t, runtime, browserCookie)
 
 	stepUpHandle := sessionstate.Handle("TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT")
-	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
-		context.Background(),
-		&sessionstate.StepUpRecord{
-			Record: sessionstate.Record{Handle: stepUpHandle}, Session: session.Handle,
-			Flow: sessionstate.Handle(flowID), RequestedLevel: 2,
-			SupportedMethods: []string{definitions.MFAMethodTOTP}, Scope: "oidc:client-a",
-		},
-	); err != nil {
-		t.Fatalf("seed typed step-up: %v", err)
-	}
+	seedCanonicalStepUp(t, session, flowID, stepUpHandle, 2, definitions.MFAMethodTOTP)
 
 	handler := &FrontendHandler{canonicalMFAAvailabilityResolver: func(
 		_ *gin.Context,
@@ -130,16 +121,7 @@ func TestLoginMFASelectUsesCanonicalStepUpTicket(t *testing.T) {
 	session := openCanonicalFixture(t, runtime, browserCookie)
 
 	stepUpHandle := sessionstate.Handle("UUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUUU")
-	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
-		context.Background(),
-		&sessionstate.StepUpRecord{
-			Record: sessionstate.Record{Handle: stepUpHandle}, Session: session.Handle,
-			Flow: sessionstate.Handle(flowID), RequestedLevel: 2,
-			SupportedMethods: []string{definitions.MFAMethodTOTP}, Scope: "oidc:client-a",
-		},
-	); err != nil {
-		t.Fatalf("seed typed step-up: %v", err)
-	}
+	seedCanonicalStepUp(t, session, flowID, stepUpHandle, 2, definitions.MFAMethodTOTP)
 
 	handler := &FrontendHandler{canonicalMFAAvailabilityResolver: func(
 		_ *gin.Context,
@@ -153,11 +135,7 @@ func TestLoginMFASelectUsesCanonicalStepUpTicket(t *testing.T) {
 	router := gin.New()
 	router.GET("/login/mfa", cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation), handler.LoginMFASelect)
 
-	request := httptest.NewRequest(http.MethodGet, "/login/mfa?flow="+string(stepUpHandle), nil)
-	request.AddCookie(browserCookie)
-
-	writer := httptest.NewRecorder()
-	router.ServeHTTP(writer, request)
+	writer := serveCanonicalMFASelect(router, browserCookie, stepUpHandle)
 
 	want := "/login/totp?flow=" + string(stepUpHandle)
 	if writer.Code != http.StatusFound || writer.Header().Get("Location") != want {
@@ -168,24 +146,9 @@ func TestLoginMFASelectUsesCanonicalStepUpTicket(t *testing.T) {
 	insufficientHandle := sessionstate.Handle("XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX")
 
 	session = openCanonicalFixture(t, runtime, browserCookie)
-	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
-		context.Background(),
-		&sessionstate.StepUpRecord{
-			Record: sessionstate.Record{Handle: insufficientHandle}, Session: session.Handle,
-			Flow: sessionstate.Handle(flowID), RequestedLevel: 3,
-			SupportedMethods: []string{definitions.MFAMethodTOTP}, Scope: "oidc:client-a",
-		},
-	); err != nil {
-		t.Fatalf("seed insufficient typed step-up: %v", err)
-	}
+	seedCanonicalStepUp(t, session, flowID, insufficientHandle, 3, definitions.MFAMethodTOTP)
 
-	insufficientRequest := httptest.NewRequest(
-		http.MethodGet, "/login/mfa?flow="+string(insufficientHandle), nil,
-	)
-	insufficientRequest.AddCookie(browserCookie)
-
-	insufficientWriter := httptest.NewRecorder()
-	router.ServeHTTP(insufficientWriter, insufficientRequest)
+	insufficientWriter := serveCanonicalMFASelect(router, browserCookie, insufficientHandle)
 
 	if !strings.Contains(insufficientWriter.Body.String(), "no_eligible_mfa_method") {
 		t.Fatalf("missing actionable MFA error: %s", insufficientWriter.Body.String())
@@ -253,16 +216,7 @@ func seedCanonicalMFASelectionFixture(
 	session := openCanonicalFixture(t, runtime, browserCookie)
 
 	stepUpHandle := sessionstate.Handle("WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW")
-	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
-		context.Background(),
-		&sessionstate.StepUpRecord{
-			Record: sessionstate.Record{Handle: stepUpHandle}, Session: session.Handle,
-			Flow: sessionstate.Handle(flowID), RequestedLevel: 2,
-			SupportedMethods: []string{definitions.MFAMethodTOTP}, Scope: "oidc:client-a",
-		},
-	); err != nil {
-		t.Fatalf("seed typed step-up: %v", err)
-	}
+	seedCanonicalStepUp(t, session, flowID, stepUpHandle, 2, definitions.MFAMethodTOTP)
 
 	return runtime, browserCookie, stepUpHandle
 }
@@ -312,4 +266,42 @@ func completeCanonicalStepUpFixture(
 	if err = aggregate.SaveStepUp(context.Background(), &record); err != nil {
 		t.Fatalf("complete typed step-up fixture: %v", err)
 	}
+}
+
+// seedCanonicalStepUp begins a typed step-up for the parent flow that asks for one MFA method at level.
+func seedCanonicalStepUp(
+	t *testing.T,
+	session *cookie.CanonicalSession,
+	flowID string,
+	handle sessionstate.Handle,
+	level int,
+	method string,
+) {
+	t.Helper()
+
+	if err := mfastate.NewAggregate(session.Stores, session.Handle, 10*time.Minute).BeginStepUp(
+		context.Background(),
+		&sessionstate.StepUpRecord{
+			Record: sessionstate.Record{Handle: handle}, Session: session.Handle,
+			Flow: sessionstate.Handle(flowID), RequestedLevel: level,
+			SupportedMethods: []string{method}, Scope: "oidc:client-a",
+		},
+	); err != nil {
+		t.Fatalf("seed typed step-up: %v", err)
+	}
+}
+
+// serveCanonicalMFASelect sends the browser's MFA selection request for a step-up ticket through router.
+func serveCanonicalMFASelect(
+	router http.Handler,
+	browserCookie *http.Cookie,
+	handle sessionstate.Handle,
+) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodGet, "/login/mfa?flow="+string(handle), nil)
+	request.AddCookie(browserCookie)
+
+	writer := httptest.NewRecorder()
+	router.ServeHTTP(writer, request)
+
+	return writer
 }

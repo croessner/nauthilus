@@ -55,7 +55,16 @@ const (
 func TestOIDCTokenRequestsMatchOpenAPIContract(t *testing.T) {
 	validator := requesttest.NewIDPValidator(t)
 
-	requesttest.AssertCases(t, validator, []requesttest.Case{
+	cases := append(oidcAcceptedRequestContractCases(), oidcRejectedTokenRequestContractCases()...)
+
+	requesttest.AssertCases(t, validator, cases)
+}
+
+// oidcAcceptedRequestContractCases returns OIDC protocol requests the OpenAPI contract must accept.
+func oidcAcceptedRequestContractCases() []requesttest.Case {
+	resources := []string{"https://mail.example.org/jmap", "https://dav.example.org"}
+
+	return []requesttest.Case{
 		{
 			Name:      "client credentials token request accepts form body",
 			Request:   requesttest.NewFormRequest(http.MethodPost, "/oidc/token", oidcTokenContractForm(oidcParamGrantType, oidcGrantTypeClientCredentials, oidcParamClientID, "synthetic-client", oidcParamClientSecret, oidcContractClientSecret, oidcParamScope, oidcContractScope)),
@@ -65,7 +74,7 @@ func TestOIDCTokenRequestsMatchOpenAPIContract(t *testing.T) {
 			Name: "token request accepts repeated resource indicators",
 			Request: requesttest.NewFormRequest(http.MethodPost, "/oidc/token", url.Values{
 				oidcParamGrantType: {oidcGrantTypeRefreshToken}, oidcParamRefreshToken: {"synthetic-refresh-token"},
-				oidcParamResource: {"https://mail.example.org/jmap", "https://dav.example.org"},
+				oidcParamResource: resources,
 			}.Encode()),
 			WantValid: true,
 		},
@@ -73,17 +82,24 @@ func TestOIDCTokenRequestsMatchOpenAPIContract(t *testing.T) {
 			Name: "authorization request accepts repeated resource indicators",
 			Request: requesttest.NewRequest(http.MethodGet, "/oidc/authorize?"+url.Values{
 				oidcParamClientID: {"synthetic-client"}, oidcParamResponseType: {oidcResponseTypeCode},
-				oidcParamResource: {"https://mail.example.org/jmap", "https://dav.example.org"},
+				oidcParamResource: resources,
 			}.Encode(), "", ""),
 			WantValid: true,
 		},
 		{
 			Name: "device authorization request accepts repeated resource indicators",
 			Request: requesttest.NewFormRequest(http.MethodPost, "/oidc/device", url.Values{
-				oidcParamClientID: {"synthetic-client"}, oidcParamResource: {"https://mail.example.org/jmap", "https://dav.example.org"},
+				oidcParamClientID: {"synthetic-client"}, oidcParamResource: resources,
 			}.Encode()),
 			WantValid: true,
 		},
+	}
+}
+
+// oidcRejectedTokenRequestContractCases returns token requests the OpenAPI contract must reject without
+// echoing client secrets or assertions in its error.
+func oidcRejectedTokenRequestContractCases() []requesttest.Case {
+	return []requesttest.Case{
 		{
 			Name: "token request rejects missing grant type",
 			Request: requesttest.NewFormRequest(
@@ -115,7 +131,7 @@ func TestOIDCTokenRequestsMatchOpenAPIContract(t *testing.T) {
 			WantErrorContains:        "unexpected value",
 			ForbiddenErrorSubstrings: []string{oidcContractClientSecret},
 		},
-	})
+	}
 }
 
 func TestOIDCDiscoveryAndJWKSResponsesMatchOpenAPIContract(t *testing.T) {

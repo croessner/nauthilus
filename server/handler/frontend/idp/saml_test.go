@@ -80,6 +80,14 @@ type mockSAMLCfg struct {
 	sloBackChannelRetries int
 }
 
+// newSingleSPSAMLHandler builds a SAML handler whose configuration knows exactly one service provider.
+func newSingleSPSAMLHandler(sp config.SAML2ServiceProvider) *SAMLHandler {
+	return NewSAMLHandler(&deps.Deps{
+		Cfg:    &mockSAMLCfg{sps: []config.SAML2ServiceProvider{sp}},
+		Logger: slog.Default(),
+	}, nil)
+}
+
 func (m *mockSAMLCfg) GetIDP() *config.IDPSection {
 	return &config.IDPSection{
 		OIDC: config.OIDCConfig{
@@ -1328,18 +1336,11 @@ func TestSAMLHandler_validateInboundLogoutRequestSignature_Redirect(t *testing.T
 	spEntityID := "https://sp.example.com/saml/metadata"
 	spKey, _, spCertPEM := mustGenerateRSACertificate(t, "sp.example.com")
 
-	handler := NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID: spEntityID,
-					ACSURL:   "https://sp.example.com/saml/acs",
-					Cert:     string(spCertPEM),
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	handler := newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID: spEntityID,
+		ACSURL:   "https://sp.example.com/saml/acs",
+		Cert:     string(spCertPEM),
+	})
 
 	testCases := logoutRequestRedirectSignatureCases(t, spEntityID, spKey)
 	assertSLOInboundRedirectSignatureCases(t, testCases, func(req *http.Request, message *sloInboundMessage) error {
@@ -1412,18 +1413,11 @@ func TestSAMLHandler_validateInboundLogoutRequestSignature_Redirect_OptionalUnsi
 	spEntityID := "https://sp.example.com/saml/metadata"
 	unsigned := false
 
-	handler := NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID:             spEntityID,
-					ACSURL:               "https://sp.example.com/saml/acs",
-					LogoutRequestsSigned: &unsigned,
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	handler := newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID:             spEntityID,
+		ACSURL:               "https://sp.example.com/saml/acs",
+		LogoutRequestsSigned: &unsigned,
+	})
 
 	target := (&saml.LogoutRequest{
 		ID:           "id-redirect-unsigned",
@@ -1453,17 +1447,10 @@ func TestSAMLHandler_validateInboundLogoutRequestSignature_Redirect_OptionalUnsi
 func TestSAMLHandler_validateInboundLogoutRequestSignature_Redirect_DefaultUnsigned(t *testing.T) {
 	spEntityID := "https://sp.example.com/saml/metadata"
 
-	handler := NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID: spEntityID,
-					ACSURL:   "https://sp.example.com/saml/acs",
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	handler := newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID: spEntityID,
+		ACSURL:   "https://sp.example.com/saml/acs",
+	})
 
 	target := (&saml.LogoutRequest{
 		ID:           "id-redirect-default-unsigned",
@@ -1495,18 +1482,11 @@ func TestSAMLHandler_validateInboundLogoutRequestSignature_POST(t *testing.T) {
 	destination := "https://auth.example.com/saml/slo"
 
 	spKey, spCert, spCertPEM := mustGenerateRSACertificate(t, "sp.example.com")
-	handler := NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID: spEntityID,
-					ACSURL:   "https://sp.example.com/saml/acs",
-					Cert:     string(spCertPEM),
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	handler := newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID: spEntityID,
+		ACSURL:   "https://sp.example.com/saml/acs",
+		Cert:     string(spCertPEM),
+	})
 
 	testCases := logoutRequestPostSignatureCases(t, spEntityID, destination, spKey, spCert)
 	assertSLOInboundPostSignatureCases(t, handler, testCases)

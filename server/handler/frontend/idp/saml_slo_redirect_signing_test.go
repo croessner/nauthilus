@@ -18,7 +18,6 @@ package idp
 import (
 	"crypto/x509"
 	"encoding/base64"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -28,7 +27,6 @@ import (
 
 	"github.com/crewjam/saml"
 	"github.com/croessner/nauthilus/v4/server/config"
-	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
 	"github.com/gin-gonic/gin"
 	dsig "github.com/russellhaering/goxmldsig"
@@ -175,20 +173,13 @@ func TestSAMLHandler_respondToLogoutRequest_PostXMLSignature(t *testing.T) {
 func newRequiredSLOSignatureHandler(spCertPEM []byte) *SAMLHandler {
 	required := true
 
-	return NewSAMLHandler(&deps.Deps{
-		Cfg: &mockSAMLCfg{
-			sps: []config.SAML2ServiceProvider{
-				{
-					EntityID:              logoutResponseSigningSPEntityID,
-					ACSURL:                "https://sp.example.com/saml/acs",
-					Cert:                  string(spCertPEM),
-					LogoutRequestsSigned:  &required,
-					LogoutResponsesSigned: &required,
-				},
-			},
-		},
-		Logger: slog.Default(),
-	}, nil)
+	return newSingleSPSAMLHandler(config.SAML2ServiceProvider{
+		EntityID:              logoutResponseSigningSPEntityID,
+		ACSURL:                "https://sp.example.com/saml/acs",
+		Cert:                  string(spCertPEM),
+		LogoutRequestsSigned:  &required,
+		LogoutResponsesSigned: &required,
+	})
 }
 
 // TestSAMLHandler_validateInboundRedirectSLOSignature_RequiredPolicy proves the configured signing policy
