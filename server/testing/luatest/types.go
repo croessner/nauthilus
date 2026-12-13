@@ -732,10 +732,10 @@ func (m *CacheMock) ValidateComplete() error {
 
 // DBMock contains mock data for db module.
 type DBMock struct {
-	OpenError       string           `json:"open_error"`
-	ExecError       string           `json:"exec_error"`
-	QueryError      string           `json:"query_error"`
-	ExpectedCalls   []DBExpectedCall `json:"expected_calls"`
+	OpenError     string           `json:"open_error"`
+	ExecError     string           `json:"exec_error"`
+	QueryError    string           `json:"query_error"`
+	ExpectedCalls []DBExpectedCall `json:"expected_calls"`
 
 	// RequireClosedStatements fails the run when a prepared statement is still open at the end.
 	RequireClosedStatements bool `json:"require_closed_statements"`
