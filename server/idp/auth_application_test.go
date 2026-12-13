@@ -1099,3 +1099,51 @@ func TestBackendUserFromAuthOutcomeSeparatesUnknownAccounts(t *testing.T) {
 		}
 	}
 }
+
+// TestNauthilusIDPRefusesMasterUserLoginOnTheSelfServicePortal keeps master-user logins off the portal: the portal
+// manages the second factors of one account, and a master login would split that account from the one proving MFA.
+// The attempt fails as an ordinary invalid login before any password check, so no success is recorded first.
+func TestNauthilusIDPRefusesMasterUserLoginOnTheSelfServicePortal(t *testing.T) {
+	cases := map[string]func(t *testing.T) *gin.Context{
+		"request":    func(t *testing.T) *gin.Context { return newApplicationBoundaryContext(t, http.MethodPost, "/login") },
+		"no request": func(*testing.T) *gin.Context { return nil },
+	}
+
+	for name, newContext := range cases {
+		t.Run(name, func(t *testing.T) {
+			outcome := applicationBoundarySuccessOutcome(
+				"alice@example.test", "identity-alice", "Alice Example", definitions.ProtoIDP,
+				applicationBoundaryBackendRef("target"),
+			)
+			application := &recordingIDPAuthApplication{
+				authenticateResults: []applicationBoundaryResult{{outcome: outcome}},
+			}
+			idp, _ := newApplicationBoundaryIDP(t, application, true)
+
+			result, err := idp.AuthenticateWithBackend(
+				newContext(t),
+				"alice@example.test*admin@example.test",
+				applicationBoundaryPassword,
+				"",
+				"",
+				core.IDPRequestContext{GrantType: "internal"},
+			)
+
+			var failure *AuthFailureError
+
+			if !errors.As(err, &failure) {
+				t.Fatalf("AuthenticateWithBackend() error = %T %v, want *AuthFailureError", err, err)
+			}
+
+			if failure.Status.DelayedResponseEligible || failure.Status.PolicyTerminal {
+				t.Fatalf("portal master-user failure status = %#v, want an ordinary immediate failure", failure.Status)
+			}
+
+			if result.User != nil || result.MFAUser != nil {
+				t.Fatalf("portal master-user login returned identities: %#v", result)
+			}
+
+			assertIDPApplicationCalls(t, application, 0, 0)
+		})
+	}
+}

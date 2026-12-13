@@ -312,6 +312,11 @@ its principal from the submitted login string, from browser data, or from a lega
 attributes, consent, and logout continue to use only the target identity; MFA verification uses only the bound MFA
 identity and MFA backend affinity.
 
+The MFA self-service portal refuses formatted Master-User logins. The portal manages the second factors of one
+account, and a Master-User login would separate that account from the one proving MFA. The attempt fails as an
+ordinary invalid login before any password check, and the server logs `Refused master-user login on the self-service
+portal`. The passwordless portal login refuses Master Users as well (with a decoy ceremony, like OIDC and SAML).
+
 ```mermaid
 flowchart LR
     P[Successful password authentication] --> C[Atomic canonical login completion]

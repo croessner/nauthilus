@@ -33,6 +33,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/signing"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
+	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/redis/go-redis/v9"
@@ -58,6 +59,8 @@ var (
 	ErrInvalidRefreshToken = errors.New("invalid refresh token")
 	// ErrRefreshTokenClientMismatch indicates the refresh token was not issued to the requesting client.
 	ErrRefreshTokenClientMismatch = errors.New("refresh token client mismatch")
+	// errSelfServiceMasterUserLogin is the cause of a master-user login refused on the self-service portal.
+	errSelfServiceMasterUserLogin = errors.New("master-user login is not available on the self-service portal")
 )
 
 // NewNauthilusIDP creates a new instance of NauthilusIDP.
@@ -1234,6 +1237,10 @@ func (n *NauthilusIDP) AuthenticateWithBackend(
 		return PasswordAuthentication{}, err
 	}
 
+	if refusal := n.refuseSelfServiceMasterUserLogin(ctx, entryPoint, username); refusal != nil {
+		return PasswordAuthentication{}, refusal
+	}
+
 	outcome, _, err := n.authApplication.authenticate(ctx, idpAuthApplicationRequest{
 		protocolContext: typedContext,
 		username:        username,
@@ -1394,6 +1401,42 @@ func (n *NauthilusIDP) lookupPasswordIdentity(
 	}
 
 	return passwordAuthenticationFromOutcome(outcome)
+}
+
+// refuseSelfServiceMasterUserLogin keeps master-user logins off the self-service portal. The portal manages the second
+// factors of one account; a master login would separate that account from the one proving MFA, so it fails as an
+// ordinary immediate invalid login before any password check, and no success is recorded first. The refusal records no
+// brute-force attempt either: no password is checked, so a master-format name guesses nothing on the portal.
+func (n *NauthilusIDP) refuseSelfServiceMasterUserLogin(
+	ctx *gin.Context,
+	entryPoint core.AuthnEntryPoint,
+	username string,
+) error {
+	if entryPoint != core.AuthnEntryIDPInternal {
+		return nil
+	}
+
+	target, master, masterLogin := n.masterUserLogin(username)
+	if !masterLogin {
+		return nil
+	}
+
+	if n.deps.Logger != nil {
+		guid, clientIP := "", ""
+		if ctx != nil && ctx.Request != nil {
+			guid, clientIP = ctx.GetString(definitions.CtxGUIDKey), util.RequestClientIPWithConfig(ctx, n.deps.Cfg, n.deps.Logger)
+		}
+
+		n.deps.Logger.Info(
+			"Refused master-user login on the self-service portal",
+			definitions.LogKeyGUID, guid,
+			definitions.LogKeyClientIP, clientIP,
+			definitions.LogKeyUsername, target,
+			"master_user", master,
+		)
+	}
+
+	return NewAuthFailureError(errSelfServiceMasterUserLogin, AuthFailureStatus{})
 }
 
 // masterUserLogin splits username into target and master account when it uses the enabled master-user format.
