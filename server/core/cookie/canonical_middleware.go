@@ -92,15 +92,16 @@ func CanonicalMiddlewareWithRejection(
 }
 
 // abortCanonicalConflict is the default rejection: a lost session is a conflict, because the route cannot continue
-// without its bound state; a store failure is a temporary unavailability.
+// without its bound state; a store failure is a temporary unavailability. The answer carries its status text as a
+// plain-text body, because browsers save an empty answer without a content type as a file download.
 func abortCanonicalConflict(ctx *gin.Context, err error) {
+	status := http.StatusServiceUnavailable
 	if IsLostBrowserSession(err) {
-		ctx.AbortWithStatus(http.StatusConflict)
-
-		return
+		status = http.StatusConflict
 	}
 
-	ctx.AbortWithStatus(http.StatusServiceUnavailable)
+	ctx.String(status, http.StatusText(status))
+	ctx.Abort()
 }
 
 // IsLostBrowserSession reports whether an open failure means the browser holds no usable session (absent, expired,

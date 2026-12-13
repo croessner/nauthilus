@@ -4,6 +4,7 @@
 package idp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"html/template"
@@ -287,4 +288,42 @@ func serveLostFlowRequest(t *testing.T, tc lostFlowRequest) *httptest.ResponseRe
 	router.ServeHTTP(response, request)
 
 	return response
+}
+
+// TestCanonicalizeLanguageParamClearsUnsupportedSegments pins that a page rendered before the language middleware
+// uses the canonical spelling of a configured language and falls back to the other sources for any other segment.
+func TestCanonicalizeLanguageParamClearsUnsupportedSegments(t *testing.T) {
+	handler := &FrontendHandler{deps: &deps.Deps{LangManager: &mockMultiLangManager{}}}
+
+	for input, want := range map[string]string{"DE": "de", "xx": "", "de-CH": ""} {
+		ctx := &gin.Context{Params: gin.Params{{Key: languageTagParam, Value: input}}}
+		handler.canonicalizeLanguageParam(ctx)
+
+		if got := ctx.Param(languageTagParam); got != want {
+			t.Errorf("canonicalizeLanguageParam(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
+// TestLogInterruptedLoginStepIgnoresClientCancel keeps requests the client abandoned out of the failure log.
+func TestLogInterruptedLoginStepIgnoresClientCancel(t *testing.T) {
+	var logs strings.Builder
+
+	handler := &FrontendHandler{deps: &deps.Deps{Logger: slog.New(slog.NewTextHandler(&logs, nil))}}
+	requestContext, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	ctx := &gin.Context{Request: httptest.NewRequest(http.MethodGet, "/login/de", nil).WithContext(requestContext)}
+	handler.logInterruptedLoginStep(ctx, fmt.Errorf("session redis load: %w", context.Canceled))
+
+	if logs.Len() != 0 {
+		t.Fatalf("client cancel was logged: %q", logs.String())
+	}
+
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/login/de", nil)
+	handler.logInterruptedLoginStep(ctx, errors.New("redis: i/o timeout"))
+
+	if !strings.Contains(logs.String(), "Login step could not be resolved") {
+		t.Fatalf("store failure was not logged: %q", logs.String())
+	}
 }

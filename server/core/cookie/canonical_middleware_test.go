@@ -247,6 +247,11 @@ func TestCanonicalMiddlewareKeepsCookieOnStoreFailure(t *testing.T) {
 		t.Fatalf("store outage: status=%d err=%v", writer.Code, received)
 	}
 
+	// An empty answer without a content type is what browsers save as a file download.
+	if writer.Header().Get("Content-Type") == "" || writer.Body.Len() == 0 {
+		t.Fatalf("store outage answer has no typed body: %q %q", writer.Header().Get("Content-Type"), writer.Body.String())
+	}
+
 	if cookies := writer.Result().Cookies(); len(cookies) != 0 {
 		t.Fatalf("store outage purged browser cookies: %v", cookies)
 	}

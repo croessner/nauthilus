@@ -4,6 +4,7 @@
 package idp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
@@ -129,15 +130,20 @@ func (h *FrontendHandler) renderLostStepPage(ctx *gin.Context, page frontendErro
 func (h *FrontendHandler) canonicalizeLanguageParam(ctx *gin.Context) {
 	for index := range ctx.Params {
 		if ctx.Params[index].Key == languageTagParam {
-			ctx.Params[index].Value, _ = i18n.URLLanguage(h.deps.LangManager, ctx.Params[index].Value)
+			lang, ok := i18n.URLLanguage(h.deps.LangManager, ctx.Params[index].Value)
+			if !ok {
+				lang = ""
+			}
+
+			ctx.Params[index].Value = lang
 		}
 	}
 }
 
-// logInterruptedLoginStep records the store or backend failure behind a retry page; a lost step is routine and is
-// not logged.
+// logInterruptedLoginStep records the store or backend failure behind a retry page. A lost step is routine, and a
+// client that went away is no failure of the server, so neither is logged.
 func (h *FrontendHandler) logInterruptedLoginStep(ctx *gin.Context, err error) {
-	if h.deps == nil || h.deps.Logger == nil {
+	if h.deps == nil || h.deps.Logger == nil || errors.Is(err, context.Canceled) || ctx.Request.Context().Err() != nil {
 		return
 	}
 
