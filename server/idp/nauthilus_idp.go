@@ -1421,22 +1421,32 @@ func (n *NauthilusIDP) refuseSelfServiceMasterUserLogin(
 		return nil
 	}
 
-	if n.deps.Logger != nil {
-		guid, clientIP := "", ""
-		if ctx != nil && ctx.Request != nil {
-			guid, clientIP = ctx.GetString(definitions.CtxGUIDKey), util.RequestClientIPWithConfig(ctx, n.deps.Cfg, n.deps.Logger)
-		}
-
-		n.deps.Logger.Info(
-			"Refused master-user login on the self-service portal",
-			definitions.LogKeyGUID, guid,
-			definitions.LogKeyClientIP, clientIP,
-			definitions.LogKeyUsername, target,
-			"master_user", master,
-		)
-	}
+	n.logSelfServiceMasterUserRefusal(ctx, target, master)
 
 	return NewAuthFailureError(errSelfServiceMasterUserLogin, AuthFailureStatus{})
+}
+
+// logSelfServiceMasterUserRefusal records a refused master-user portal login at info. The refusal writes no login
+// record and no brute-force count, so this line is its only trace; ctx may be nil outside an HTTP request.
+func (n *NauthilusIDP) logSelfServiceMasterUserRefusal(ctx *gin.Context, target string, master string) {
+	if n.deps.Logger == nil {
+		return
+	}
+
+	guid, clientIP := "", ""
+
+	if ctx != nil && ctx.Request != nil {
+		guid = ctx.GetString(definitions.CtxGUIDKey)
+		clientIP = util.RequestClientIPWithConfig(ctx, n.deps.Cfg, n.deps.Logger)
+	}
+
+	n.deps.Logger.Info(
+		"Refused master-user login on the self-service portal",
+		definitions.LogKeyGUID, guid,
+		definitions.LogKeyClientIP, clientIP,
+		definitions.LogKeyUsername, target,
+		"master_user", master,
+	)
 }
 
 // masterUserLogin splits username into target and master account when it uses the enabled master-user format.
