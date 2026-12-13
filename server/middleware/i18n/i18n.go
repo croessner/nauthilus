@@ -94,6 +94,17 @@ func Localize(ctx *gin.Context, cfg config.File, langManager corelang.Manager) {
 	storeLocalizer(ctx, langManager, newLanguageSources(ctx, cfg, langManager))
 }
 
+// RequestLanguage returns the supported base language this middleware resolves for a request from its URL segment,
+// language cookie, browser preference or the configured default. Answers built before the middleware runs use it to
+// link the language the middleware would otherwise redirect to.
+func RequestLanguage(ctx *gin.Context, cfg config.File, langManager corelang.Manager) string {
+	if ctx == nil || langManager == nil {
+		return ""
+	}
+
+	return newLanguageSources(ctx, cfg, langManager).baseName
+}
+
 // storeLocalizer makes the localizer of the resolved language available to the request.
 func storeLocalizer(ctx *gin.Context, langManager corelang.Manager, sources languageSources) {
 	ctx.Set(definitions.CtxLocalizedKey, i18n.NewLocalizer(langManager.GetBundle(), sources.lang, sources.accept))

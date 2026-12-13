@@ -26,12 +26,14 @@ func TestIDPCompositionRootUsesOnlyCanonicalBrowserRuntime(t *testing.T) {
 	for _, required := range []string{
 		"handleridp.NewCanonicalBrowserRuntime(deps)",
 		"handleridp.NewCanonicalFrontendHandler(deps, canonicalRuntime)",
-		"frontendHandler.Register(e)",
+		"routes := e.Group(\"\", frontendHandler.NavigationMiddleware())",
+		"frontendHandler.Register(routes)",
 		"oidcHandler = handleridp.NewOIDCHandler(deps, nauthilusIDP, frontendHandler)",
 		"frontendHandler.SetCanonicalOIDCDeviceLoginContinuer(oidcHandler.ContinueDeviceLoginCanonical)",
-		"oidcHandler.Register(e, canonicalRuntime)",
+		"oidcHandler.ConfigureEngine(e)",
+		"oidcHandler.Register(routes, canonicalRuntime)",
 		"samlHandler = handleridp.NewSAMLHandler(deps, nauthilusIDP)",
-		"samlHandler.Register(e, canonicalRuntime)",
+		"samlHandler.Register(routes, canonicalRuntime)",
 	} {
 		if !strings.Contains(setup+registrar, required) {
 			t.Fatalf("canonical IDP composition missing %q", required)

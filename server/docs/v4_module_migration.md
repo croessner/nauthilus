@@ -72,21 +72,39 @@ and signature, and immutable plugin directory as one compatible release.
 - A browser that navigates to a login step (`/login`, `/login/totp`,
   `/login/webauthn`, `/login/mfa`, `/login/recovery`, the portal pages under
   `/mfa`) whose session has expired, or that has no matching step, is
-  redirected to the self-service portal entry
-  `/mfa/register/home[/<lang>]?restart=1` (302; 303 for a form post), which
-  opens a fresh session and its login page. Before, it received an empty 409
-  without a content type, which browsers offered as a file download. The
-  login page and the signed-in portal drop the `restart` marker once the
-  session cookie proves to persist. A restart that loses its session again,
-  for example because the browser does not keep cookies, gets the page "Your
-  browser did not keep the login session" (HTTP 400) with a login link
-  instead of a redirect loop. A store or backend failure behind a login step
-  is no longer treated as a lost session: the session cookie is kept, a page
-  navigation gets a retry page (HTTP 503), other requests a bare 503, and the
-  failure is logged as `Login step could not be resolved`. Script requests
-  (Fetch Metadata other than `navigate`) keep the 409 for a lost step. The site root `/` of a frontend listener now redirects to the
-  portal entry instead of answering 404. No IdP flow is ever continued
-  without a valid session.
+  redirected in one hop to the self-service portal login page
+  `/login/<lang>?flow=<ticket>&restart=1`, or to the portal
+  `/mfa/register/home/<lang>?restart=1` of a signed-in session (302; 303 for
+  a form post). The language comes from the URL, the language cookie, the
+  browser or the configured default, so no language redirect follows. A
+  browser without a usable session gets a fresh one with that redirect. Before, it received an empty 409 without a content type, which
+  browsers offered as a file download. The page script removes the `restart`
+  marker from the address bar once the page loaded; the server no longer
+  redirects only to drop it. A restart whose next step is lost again gets an
+  explanation (HTTP 400) with a login link instead of a redirect loop: "Your
+  browser did not keep the login session" when the browser did not keep the
+  new cookie, otherwise "The login could not be continued. Please start
+  again." The site root `/` of a frontend listener redirects a page
+  navigation the same way in one hop instead of answering 404; other
+  requests, such as probes, get a plain redirect to `/mfa/register/home`
+  without a session.
+- A store or backend failure behind a login step is no longer treated as a
+  lost session: the session cookie is kept, a page navigation gets a retry
+  page (HTTP 503), other requests a bare 503, and the failure is logged at
+  WARN as `Login step could not be resolved` (requests the client abandoned
+  are not logged). A logout during a store failure also gets the retry page
+  instead of reporting a logout that revoked nothing. A signed-in session whose stored MFA identity is inconsistent, or
+  whose record names a malformed handle, counts as lost and starts a fresh
+  login instead of failing until it expires.
+- A page navigation to any IdP route (frontend, OIDC, SAML) that a handler
+  answers with an error status and no body, or that panics, now gets a
+  localized error page: client errors with a link to a fresh login, server
+  errors with a retry hint. Routes outside the IdP keep their answers. Script requests (Fetch Metadata other than `navigate`) keep the bare
+  status, and answers with their own body are unchanged. Script requests also
+  keep the 409 for a lost step. No IdP flow is ever continued without a valid
+  session.
+- The two messages of the "Authentication method unavailable" page are now
+  translated in every shipped locale; ten locales showed them in English.
 
 ## v4.2.4: A Ban Resets The Bucket That Triggered It
 

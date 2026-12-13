@@ -650,14 +650,17 @@ func buildTenantIDPRoutes(runtime httpServerRuntime, tenant *config.Tenant) (fun
 	}
 
 	return func(e *gin.Engine) {
-		frontendHandler.Register(e)
+		// Page navigations of every IDP route, and only of those, get rendered error pages instead of bare statuses.
+		routes := e.Group("", frontendHandler.NavigationMiddleware())
+		frontendHandler.Register(routes)
 
 		if oidcHandler != nil {
-			oidcHandler.Register(e, canonicalRuntime)
+			oidcHandler.ConfigureEngine(e)
+			oidcHandler.Register(routes, canonicalRuntime)
 		}
 
 		if samlHandler != nil {
-			samlHandler.Register(e, canonicalRuntime)
+			samlHandler.Register(routes, canonicalRuntime)
 		}
 	}, nil
 }

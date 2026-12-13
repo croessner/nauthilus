@@ -1937,9 +1937,27 @@
         }
     }
 
+    /**
+     * Removes the restart marker of a lost-login restart from the address bar once its page loaded, so a reload or
+     * bookmark of the page never carries it. The server sets the marker only to recognize a browser that drops the
+     * session cookie the restart set; a page that rendered has its session.
+     *
+     * @returns {void}
+     */
+    function dropRestartMarker() {
+        const url = new URL(window.location.href);
+        if (!url.searchParams.has('restart')) {
+            return;
+        }
+
+        url.searchParams.delete('restart');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    }
+
     // Set theme as early as possible to avoid flashing the wrong theme.
     setTheme(getPreferredTheme());
     initDevHtmxLogging();
+    dropRestartMarker();
 
     if (window.matchMedia) {
         const mq = window.matchMedia('(prefers-color-scheme: dark)');

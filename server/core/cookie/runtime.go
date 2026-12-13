@@ -264,13 +264,31 @@ func (r *CanonicalRuntime) Open(ctx context.Context, request *http.Request) (*Ca
 		return nil, errors.Join(ErrEnvelopeRejected, sessionstate.ErrBindingMismatch)
 	}
 
-	if err = r.touch(ctx, reference, &anchor.Value); err != nil {
+	session := &CanonicalSession{
+		Handle: envelope.Session, Anchor: anchor, Stores: r.stores, clock: r.clock, runtime: r,
+	}
+	if !session.consistentIdentity() {
+		return nil, errors.Join(ErrEnvelopeRejected, sessionstate.ErrBindingMismatch)
+	}
+
+	if err = r.touch(ctx, reference, &session.Anchor.Value); err != nil {
 		return nil, err
 	}
 
-	return &CanonicalSession{
-		Handle: envelope.Session, Anchor: anchor, Stores: r.stores, clock: r.clock, runtime: r,
-	}, nil
+	return session, nil
+}
+
+// consistentIdentity reports whether a signed-in anchor binds both an account and the account whose factors prove
+// its assurance. Every login commits both, so an anchor without them is corrupt and can serve no MFA step.
+func (s *CanonicalSession) consistentIdentity() bool {
+	if !s.Anchor.Value.Authenticated {
+		return true
+	}
+
+	_, identityBound := s.Identity()
+	_, mfaIdentityBound := s.MFAIdentity()
+
+	return identityBound && mfaIdentityBound
 }
 
 // touch slides the idle expiry of a loaded anchor and its logout index for browser activity and mirrors the

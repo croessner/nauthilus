@@ -145,5 +145,10 @@
   "Self-Service Not Available": "Самообслуживание недоступно",
   "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "Самообслуживание 2FA управляет только вторыми факторами учётной записи, с которой вы вошли сами. Выйдите и войдите со своей учётной записью, чтобы управлять своими вторыми факторами.",
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "Ваш браузер не сохранил сеанс входа. Разрешите файлы cookie для этого сайта и повторите попытку.",
-  "The login could not be continued. Please try again in a moment.": "Не удалось продолжить вход. Повторите попытку через некоторое время."
+  "The login could not be continued. Please try again in a moment.": "Не удалось продолжить вход. Повторите попытку через некоторое время.",
+  "Authentication method unavailable": "Метод аутентификации недоступен",
+  "No registered authentication method meets this application's requirements. Please contact your administrator.": "Ни один зарегистрированный метод аутентификации не соответствует требованиям этого приложения. Обратитесь к администратору.",
+  "The login could not be continued. Please start again.": "Не удалось продолжить вход. Пожалуйста, начните заново.",
+  "This request could not be completed.": "Не удалось выполнить этот запрос.",
+  "This request could not be completed. Please try again in a moment.": "Не удалось выполнить этот запрос. Пожалуйста, повторите попытку через некоторое время."
 }

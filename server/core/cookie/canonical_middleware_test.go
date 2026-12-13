@@ -247,12 +247,83 @@ func TestCanonicalMiddlewareKeepsCookieOnStoreFailure(t *testing.T) {
 		t.Fatalf("store outage: status=%d err=%v", writer.Code, received)
 	}
 
-	// An empty answer without a content type is what browsers save as a file download.
-	if writer.Header().Get("Content-Type") == "" || writer.Body.Len() == 0 {
-		t.Fatalf("store outage answer has no typed body: %q %q", writer.Header().Get("Content-Type"), writer.Body.String())
-	}
-
 	if cookies := writer.Result().Cookies(); len(cookies) != 0 {
 		t.Fatalf("store outage purged browser cookies: %v", cookies)
+	}
+}
+
+// TestCanonicalLogoutEntryFailsOnStoreFailure pins that a logout during a store outage fails instead of reporting a
+// logout that revoked nothing: the session and its relying-party sessions would stay alive while the browser shows
+// it signed out. The cookie is kept, so the logout can be retried once the store answers.
+func TestCanonicalLogoutEntryFailsOnStoreFailure(t *testing.T) {
+	t.Parallel()
+	gin.SetMode(gin.TestMode)
+
+	mini := miniredis.RunT(t)
+	runtime := newCanonicalMiddlewareRuntime(t, mini, "canonical-middleware-logout-outage")
+	created := httptest.NewRecorder()
+
+	if _, err := runtime.Create(t.Context(), created, false); err != nil {
+		t.Fatalf("create canonical session: %v", err)
+	}
+
+	mini.Close()
+
+	reached := false
+	router := gin.New()
+	router.GET("/logout", CanonicalMiddleware(runtime, CanonicalLogoutEntry), func(ctx *gin.Context) {
+		reached = true
+
+		ctx.Status(http.StatusNoContent)
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/logout", nil)
+	request.AddCookie(created.Result().Cookies()[0])
+
+	writer := httptest.NewRecorder()
+	router.ServeHTTP(writer, request)
+
+	if reached || writer.Code != http.StatusServiceUnavailable || len(writer.Result().Cookies()) != 0 {
+		t.Fatalf("logout during store outage: reached=%t status=%d cookies=%v",
+			reached, writer.Code, writer.Result().Cookies())
+	}
+}
+
+// TestCanonicalOpenRejectsAuthenticatedAnchorWithoutMFAIdentity pins that a signed-in anchor whose MFA identity does
+// not validate is unusable: the portal would start a step-up its MFA selection must refuse, and the browser would be
+// sent back and forth between them. Opening it fails as a lost session, so the browser starts a fresh login.
+func TestCanonicalOpenRejectsAuthenticatedAnchorWithoutMFAIdentity(t *testing.T) {
+	t.Parallel()
+
+	mini := miniredis.RunT(t)
+	runtime := newCanonicalMiddlewareRuntime(t, mini, "canonical-open-mfa-identity")
+	created := httptest.NewRecorder()
+
+	session, err := runtime.Create(t.Context(), created, false)
+	if err != nil {
+		t.Fatalf("create canonical session: %v", err)
+	}
+
+	if err = session.CommitIdentity(t.Context(), IdentityUpdate{
+		Reference: "identity-42", Account: "alice", Subject: "identity-42", DisplayName: "Alice", Protocol: "oidc",
+	}); err != nil {
+		t.Fatalf("authenticate canonical session: %v", err)
+	}
+
+	anchor := session.Anchor.Value
+	anchor.MFAIdentityReference = "identity-other"
+
+	if _, err = session.Stores.Session.Commit(t.Context(), sessionstate.CommitRequest[sessionstate.SessionAnchor]{
+		Reference:        sessionstate.Reference{Session: session.Handle, Record: session.Handle},
+		ExpectedRevision: session.Anchor.Revision, Value: anchor, TTL: time.Hour,
+	}); err != nil {
+		t.Fatalf("store inconsistent anchor: %v", err)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/mfa/register/home", nil)
+	request.AddCookie(created.Result().Cookies()[0])
+
+	if _, err = runtime.Open(t.Context(), request); !IsLostBrowserSession(err) {
+		t.Fatalf("open inconsistent signed-in anchor: err=%v, want a lost browser session", err)
 	}
 }

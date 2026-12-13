@@ -145,5 +145,10 @@
   "Self-Service Not Available": "سلف‌سرویس در دسترس نیست",
   "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "سلف‌سرویس 2FA فقط عامل‌های دوم حسابی را مدیریت می‌کند که خودتان با آن وارد شده‌اید. برای مدیریت عامل‌های دوم خود، خارج شوید و با حساب خودتان وارد شوید.",
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "مرورگر شما نشست ورود را نگه نداشت. لطفاً کوکی‌ها را برای این سایت مجاز کنید و دوباره تلاش کنید.",
-  "The login could not be continued. Please try again in a moment.": "ادامه ورود ممکن نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید."
+  "The login could not be continued. Please try again in a moment.": "ادامه ورود ممکن نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید.",
+  "Authentication method unavailable": "روش احراز هویت در دسترس نیست",
+  "No registered authentication method meets this application's requirements. Please contact your administrator.": "هیچ روش احراز هویت ثبت‌شده‌ای الزامات این برنامه را برآورده نمی‌کند. لطفاً با مدیر سیستم تماس بگیرید.",
+  "The login could not be continued. Please start again.": "ادامهٔ ورود ممکن نشد. لطفاً از ابتدا شروع کنید.",
+  "This request could not be completed.": "این درخواست انجام نشد.",
+  "This request could not be completed. Please try again in a moment.": "این درخواست انجام نشد. لطفاً لحظاتی دیگر دوباره تلاش کنید."
 }

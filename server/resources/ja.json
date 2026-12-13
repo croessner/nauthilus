@@ -145,5 +145,10 @@
   "Self-Service Not Available": "セルフサービスは利用できません",
   "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FAセルフサービスでは、ご自身でサインインしたアカウントの第2要素のみを管理できます。ご自身の第2要素を管理するには、サインアウトしてご自分のアカウントでサインインしてください。",
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "ブラウザーがログインセッションを保持しませんでした。このサイトの Cookie を許可して、もう一度お試しください。",
-  "The login could not be continued. Please try again in a moment.": "ログインを続行できませんでした。しばらくしてからもう一度お試しください。"
+  "The login could not be continued. Please try again in a moment.": "ログインを続行できませんでした。しばらくしてからもう一度お試しください。",
+  "Authentication method unavailable": "認証方法を利用できません",
+  "No registered authentication method meets this application's requirements. Please contact your administrator.": "このアプリケーションの要件を満たす登録済みの認証方法がありません。管理者にお問い合わせください。",
+  "The login could not be continued. Please start again.": "ログインを続行できませんでした。最初からやり直してください。",
+  "This request could not be completed.": "このリクエストを完了できませんでした。",
+  "This request could not be completed. Please try again in a moment.": "このリクエストを完了できませんでした。しばらくしてからもう一度お試しください。"
 }

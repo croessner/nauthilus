@@ -39,6 +39,10 @@ const (
 	sessionNotKeptMessage = "Your browser did not keep the login session. Please allow cookies for this site and try again."
 	// loginInterruptedMessage explains a login step that a store or backend failure interrupted.
 	loginInterruptedMessage = "The login could not be continued. Please try again in a moment."
+	// loginRestartFailedMessage explains a restart whose own login step was lost although its session persisted.
+	loginRestartFailedMessage = "The login could not be continued. Please start again."
+	// loginActionLabel labels the link that starts a fresh login at the self-service portal.
+	loginActionLabel = "Login"
 )
 
 // errCanonicalSessionUnavailable reports a route that reached its handler without the canonical session its
@@ -48,8 +52,8 @@ var errCanonicalSessionUnavailable = errors.New("canonical browser session unava
 // abortLostLoginStep answers a login step that cannot continue; err says why its session, ticket or bound state
 // could not be resolved. A store or backend failure is answered as temporarily unavailable and never discards the
 // step. Otherwise script requests keep the conflict status their callers handle, and a page navigation starts over at
-// the self-service portal, unless it already is such a restart: then the browser did not keep the new session, and it
-// gets an explanation instead of another round.
+// the self-service portal in one hop, unless it already is such a restart: then it gets an explanation instead of
+// another round.
 func (h *FrontendHandler) abortLostLoginStep(ctx *gin.Context, err error) {
 	switch {
 	case ctx.Writer.Written():
@@ -58,14 +62,76 @@ func (h *FrontendHandler) abortLostLoginStep(ctx *gin.Context, err error) {
 		h.abortLoginUnavailable(ctx, err)
 	case !isPageNavigation(ctx.Request):
 		ctx.AbortWithStatus(http.StatusConflict)
-	case isLostFlowRestart(ctx.Request):
-		h.renderLostStepPage(ctx, frontendErrorPage{
-			code: "session_not_kept", title: sessionExpiredTitle, message: sessionNotKeptMessage,
-			actionURL: h.selfServiceStartPath(ctx), actionLabel: "Login", status: http.StatusBadRequest,
-		})
+	case isLostFlowRestart(ctx):
+		h.explainLostRestart(ctx)
 	default:
-		redirectNoStore(ctx, restartStatus(ctx.Request), withLostFlowRestart(h.selfServiceStartPath(ctx)))
+		h.restartAtSelfService(ctx)
 	}
+}
+
+// restartAtSelfService redirects a lost step straight to where the portal entry would lead its browser: the portal of
+// a signed-in session, otherwise the portal login page with a pending or new flow. A browser without a usable session
+// gets a new one here. The target carries the restart marker, which the portal passes on to the step it opens, so a
+// restart whose next step is lost again, because the browser dropped the new cookie or for any other reason, ends on
+// an explanation instead of another round.
+func (h *FrontendHandler) restartAtSelfService(ctx *gin.Context) {
+	h.localizeLostStep(ctx)
+
+	session := cookie.GetCanonicalSession(ctx)
+	if session == nil {
+		var err error
+
+		if session, err = h.createCanonicalSession(ctx); err != nil {
+			h.abortLoginUnavailable(ctx, err)
+
+			return
+		}
+	}
+
+	target, err := h.selfServiceStartTarget(ctx, session)
+	if err != nil {
+		h.abortLoginUnavailable(ctx, err)
+
+		return
+	}
+
+	redirectNoStore(ctx, restartStatus(ctx.Request), withLostFlowRestart(target))
+}
+
+// createCanonicalSession opens a fresh anonymous browser session and sets its cookie on the response.
+func (h *FrontendHandler) createCanonicalSession(ctx *gin.Context) (*cookie.CanonicalSession, error) {
+	if h.canonicalRuntime == nil {
+		return nil, errCanonicalSessionUnavailable
+	}
+
+	return h.canonicalRuntime.Create(ctx.Request.Context(), ctx.Writer, false)
+}
+
+// selfServiceStartTarget returns where the portal entry leads a browser session: the portal itself when the session
+// is signed in, otherwise the portal login page with the session's pending or a new login flow.
+func (h *FrontendHandler) selfServiceStartTarget(ctx *gin.Context, session *cookie.CanonicalSession) (string, error) {
+	if _, authenticated := session.Identity(); authenticated {
+		return h.selfServiceStartPath(ctx), nil
+	}
+
+	return h.startOrResumeCanonicalSelfServiceLogin(ctx, session)
+}
+
+// explainLostRestart answers a restart whose step was lost again with a page and a link to a fresh login. Without a
+// session the browser did not keep the cookie the restart set; with one, the restart itself could not continue.
+func (h *FrontendHandler) explainLostRestart(ctx *gin.Context) {
+	h.localizeLostStep(ctx)
+
+	page := frontendErrorPage{
+		code: "session_not_kept", title: sessionExpiredTitle, message: sessionNotKeptMessage,
+		actionURL: h.selfServiceStartPath(ctx), actionLabel: loginActionLabel, status: http.StatusBadRequest,
+	}
+
+	if cookie.GetCanonicalSession(ctx) != nil {
+		page.code, page.message = "login_restart_failed", loginRestartFailedMessage
+	}
+
+	h.renderLostStepPage(ctx, page)
 }
 
 // abortLoginUnavailable answers a store or backend failure behind a login page: it is logged, a page navigation gets
@@ -86,7 +152,7 @@ func (h *FrontendHandler) abortLoginUnavailable(ctx *gin.Context, err error) {
 	}
 
 	h.renderLostStepPage(ctx, frontendErrorPage{
-		code: "login_interrupted", title: "Error", message: loginInterruptedMessage,
+		code: "login_interrupted", title: errorPageTitle, message: loginInterruptedMessage,
 		status: http.StatusServiceUnavailable,
 	})
 }
@@ -107,9 +173,38 @@ func redirectNoStore(ctx *gin.Context, status int, target string) {
 	ctx.Abort()
 }
 
-// redirectToSelfServiceStart sends a visitor of the site root to the self-service portal entry.
-func (h *FrontendHandler) redirectToSelfServiceStart(ctx *gin.Context) {
+// redirectSiteRootProbe answers a site-root request that is no page navigation, such as a probe or a scanner, with a
+// plain redirect to the portal entry, so only a browser that opens the site gets a session and a login flow.
+func (h *FrontendHandler) redirectSiteRootProbe(ctx *gin.Context) {
+	if isPageNavigation(ctx.Request) {
+		ctx.Next()
+
+		return
+	}
+
 	redirectNoStore(ctx, http.StatusFound, h.selfServiceStartPath(ctx))
+}
+
+// openSelfService sends a visitor of the site root where the portal entry would: to the portal when signed in,
+// otherwise straight to the portal login page.
+func (h *FrontendHandler) openSelfService(ctx *gin.Context) {
+	h.localizeLostStep(ctx)
+
+	session := cookie.GetCanonicalSession(ctx)
+	if session == nil {
+		h.abortLoginUnavailable(ctx, errCanonicalSessionUnavailable)
+
+		return
+	}
+
+	target, err := h.selfServiceStartTarget(ctx, session)
+	if err != nil {
+		h.abortLoginUnavailable(ctx, err)
+
+		return
+	}
+
+	redirectNoStore(ctx, http.StatusFound, target)
 }
 
 // renderLostStepPage renders one frontend error page and ends the request. A rejection by the session middleware
@@ -117,12 +212,45 @@ func (h *FrontendHandler) redirectToSelfServiceStart(ctx *gin.Context) {
 // language segment.
 func (h *FrontendHandler) renderLostStepPage(ctx *gin.Context, page frontendErrorPage) {
 	if _, localized := ctx.Get(definitions.CtxLocalizedKey); !localized && h.deps != nil {
-		h.canonicalizeLanguageParam(ctx)
+		h.localizeLostStep(ctx)
 		i18n.Localize(ctx, h.deps.Cfg, h.deps.LangManager)
 	}
 
 	h.renderFrontendError(ctx, page)
 	ctx.Abort()
+}
+
+// localizeLostStep prepares the language of an answer that may be built before the language middleware runs: it
+// canonicalizes the URL language segment and fills a missing or unsupported one from the language cookie, the browser
+// or the configured default. Pages and redirects built from it then carry the language the middleware would redirect
+// to anyway, which spares the browser that extra hop.
+func (h *FrontendHandler) localizeLostStep(ctx *gin.Context) {
+	if h == nil || h.deps == nil {
+		return
+	}
+
+	h.canonicalizeLanguageParam(ctx)
+
+	if ctx.Param(languageTagParam) != "" {
+		return
+	}
+
+	if lang := i18n.RequestLanguage(ctx, h.deps.Cfg, h.deps.LangManager); lang != "" {
+		setLanguageParam(ctx, lang)
+	}
+}
+
+// setLanguageParam sets the URL language segment of a request, also on a route that has none.
+func setLanguageParam(ctx *gin.Context, lang string) {
+	for index := range ctx.Params {
+		if ctx.Params[index].Key == languageTagParam {
+			ctx.Params[index].Value = lang
+
+			return
+		}
+	}
+
+	ctx.Params = append(ctx.Params, gin.Param{Key: languageTagParam, Value: lang})
 }
 
 // canonicalizeLanguageParam replaces the URL language segment with the base name the language middleware accepts, or
@@ -170,8 +298,7 @@ func (h *FrontendHandler) selfServiceStartPath(ctx *gin.Context) string {
 // match, as opposed to a store or backend failure that a retry may resolve.
 func isLostLoginStep(err error) bool {
 	return cookie.IsLostBrowserSession(err) || sessionstate.IsUnusable(err) ||
-		errors.Is(err, sessionstate.ErrInvalidHandle) || errors.Is(err, flowdomain.ErrEmptyFlowID) ||
-		errors.Is(err, flowdomain.ErrFlowNotFound)
+		errors.Is(err, flowdomain.ErrEmptyFlowID) || errors.Is(err, flowdomain.ErrFlowNotFound)
 }
 
 // isPageNavigation reports whether a request loads a document. For GET, Fetch Metadata decides when the browser
@@ -198,9 +325,19 @@ func isPageNavigation(request *http.Request) bool {
 	}
 }
 
-// isLostFlowRestart reports whether a request carries the restart marker of a lost-step redirect.
-func isLostFlowRestart(request *http.Request) bool {
-	return request != nil && request.URL.Query().Get(lostFlowRestartParameter) == lostFlowRestartValue
+// isLostFlowRestart reports whether a page navigation carried the restart marker of a lost-step redirect, which
+// NavigationMiddleware takes off its URL.
+func isLostFlowRestart(ctx *gin.Context) bool {
+	return ctx.GetBool(lostFlowRestartContextKey)
+}
+
+// keepLostFlowRestart passes the restart marker of a request on to the step it redirects to.
+func keepLostFlowRestart(ctx *gin.Context, target string) string {
+	if !isLostFlowRestart(ctx) {
+		return target
+	}
+
+	return withLostFlowRestart(target)
 }
 
 // withLostFlowRestart adds the restart marker to one local target URL; a target that does not parse is returned as
@@ -216,22 +353,4 @@ func withLostFlowRestart(target string) string {
 	parsed.RawQuery = query.Encode()
 
 	return parsed.String()
-}
-
-// dropLostFlowRestart redirects a page that a restart reached with a session that proved to persist to its URL without
-// the restart marker, so a bookmark of the page never carries it. It reports whether it answered.
-func dropLostFlowRestart(ctx *gin.Context) bool {
-	if ctx.Request.Method != http.MethodGet || !isLostFlowRestart(ctx.Request) {
-		return false
-	}
-
-	target := *ctx.Request.URL
-	query := target.Query()
-	query.Del(lostFlowRestartParameter)
-	target.RawQuery = query.Encode()
-	target.Scheme, target.Host, target.User = "", "", nil
-
-	redirectNoStore(ctx, http.StatusFound, target.RequestURI())
-
-	return true
 }

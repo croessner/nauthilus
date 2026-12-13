@@ -296,6 +296,9 @@ func validCanonicalSAMLLoginFlow(state *flowdomain.State) bool {
 		state.Metadata[flowdomain.FlowMetadataOriginalURL] != ""
 }
 
+// errorPageTitle titles the frontend error pages.
+const errorPageTitle = "Error"
+
 // frontendErrorPage describes one browser-safe frontend error response.
 type frontendErrorPage struct {
 	code    string
@@ -319,7 +322,7 @@ func (h *FrontendHandler) renderFrontendError(ctx *gin.Context, page frontendErr
 	}
 
 	data := h.basePageData(ctx)
-	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Error")
+	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, errorPageTitle)
 	data["ErrorTitle"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, page.title)
 	data["ErrorMessage"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, page.message)
 
@@ -361,7 +364,8 @@ func (h *FrontendHandler) renderExpiredSelfServiceSessionError(ctx *gin.Context)
 	})
 }
 
-// Register adds frontend routes using only the canonical browser-session boundary.
+// Register adds frontend routes using only the canonical browser-session boundary. The caller installs
+// NavigationMiddleware on the router group of all IDP routes, so page navigations never get a bare error answer.
 func (h *FrontendHandler) Register(router gin.IRouter) {
 	// The well-known document is registered before the frontend middlewares, so it stays a plain JSON response.
 	registerWebAuthnRelatedOrigins(router, &h.deps.Cfg.GetIDP().WebAuthn)
@@ -369,7 +373,7 @@ func (h *FrontendHandler) Register(router gin.IRouter) {
 	registerIDPContextMiddleware(router)
 
 	middlewares := h.newFrontendRouteMiddlewares()
-	router.GET("/", middlewares.security, h.redirectToSelfServiceStart)
+	router.GET("/", middlewares.security, h.redirectSiteRootProbe, middlewares.selfServiceEntry, h.openSelfService)
 	h.registerLoginRoutes(router, middlewares, frontendRouteHandlers)
 	h.registerAuthRoutes(router, middlewares, frontendAuthRouteHandlers, h.CanonicalAuthMiddleware())
 	h.registerLoggedOutRoutes(router, middlewares)
@@ -437,15 +441,25 @@ func sealedFrontendAssetHandler(asset core.FrontendAsset) gin.HandlerFunc {
 	}
 }
 
-// registerIDPContextMiddleware annotates frontend requests with the IDP service context.
+// idpRequestContextKey marks a request whose IDP context is set up.
+const idpRequestContextKey = "idp_request_context"
+
+// registerIDPContextMiddleware annotates IDP requests with the IDP service and a Lua data exchange context. The
+// frontend, OIDC and SAML registrars each install it on the shared engine, so it sets the context up once per request.
 func registerIDPContextMiddleware(router gin.IRouter) {
-	router.Use(idpServiceMiddleware(), mdlua.ContextMiddleware())
+	router.Use(idpRequestContextMiddleware())
 }
 
-// idpServiceMiddleware marks the current request as an IDP frontend request.
-func idpServiceMiddleware() gin.HandlerFunc {
+// idpRequestContextMiddleware marks the current request as an IDP request with its own Lua context, unless an earlier
+// installation on the same route already did.
+func idpRequestContextMiddleware() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		ctx.Set(definitions.CtxServiceKey, definitions.ServIDP)
+		if _, set := ctx.Get(idpRequestContextKey); !set {
+			ctx.Set(idpRequestContextKey, true)
+			ctx.Set(definitions.CtxServiceKey, definitions.ServIDP)
+			mdlua.SetContext(ctx)
+		}
+
 		ctx.Next()
 	}
 }
@@ -874,10 +888,6 @@ func (h *FrontendHandler) Login(ctx *gin.Context) {
 			h.renderNoFlowError(ctx)
 		}
 
-		return
-	}
-
-	if dropLostFlowRestart(ctx) {
 		return
 	}
 
@@ -2369,7 +2379,7 @@ func (h *FrontendHandler) LoggedOut(ctx *gin.Context) {
 
 func (h *FrontendHandler) renderErrorModal(ctx *gin.Context, msg string) {
 	data := h.basePageData(ctx)
-	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Error")
+	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, errorPageTitle)
 	data["Message"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, msg)
 	data["Close"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Close")
 
@@ -2380,7 +2390,7 @@ func (h *FrontendHandler) renderErrorModal(ctx *gin.Context, msg string) {
 // DetailedError instances, showing a translatable message and technical details separately.
 func (h *FrontendHandler) renderErrorModalWithErr(ctx *gin.Context, msg string, err error) {
 	data := h.basePageData(ctx)
-	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Error")
+	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, errorPageTitle)
 	data["Message"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, msg)
 	data["Close"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Close")
 

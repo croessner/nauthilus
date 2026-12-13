@@ -43,7 +43,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
 	"github.com/croessner/nauthilus/v4/server/middleware/limit"
-	mdlua "github.com/croessner/nauthilus/v4/server/middleware/lua"
 	"github.com/croessner/nauthilus/v4/server/middleware/securityheaders"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/util"
@@ -477,10 +476,7 @@ func resolveSAMLIDPEndpoints(samlCfg config.SAML2Config, issuer string) (url.URL
 
 // Register adds SAML routes with explicit canonical browser checkpoints.
 func (h *SAMLHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRuntime) {
-	router.Use(func(ctx *gin.Context) {
-		ctx.Set(definitions.CtxServiceKey, definitions.ServIDP)
-		ctx.Next()
-	}, mdlua.ContextMiddleware())
+	registerIDPContextMiddleware(router)
 
 	securityMW := securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler()
 	protocolEntryMW := cookie.CanonicalMiddleware(runtime, cookie.CanonicalProtocolEntry)

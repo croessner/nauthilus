@@ -92,16 +92,15 @@ func CanonicalMiddlewareWithRejection(
 }
 
 // abortCanonicalConflict is the default rejection: a lost session is a conflict, because the route cannot continue
-// without its bound state; a store failure is a temporary unavailability. The answer carries its status text as a
-// plain-text body, because browsers save an empty answer without a content type as a file download.
+// without its bound state; a store failure is a temporary unavailability. The answer is a bare status: the IDP routes
+// render a page in its place for a browser navigation, which would otherwise save an empty answer as a download.
 func abortCanonicalConflict(ctx *gin.Context, err error) {
 	status := http.StatusServiceUnavailable
 	if IsLostBrowserSession(err) {
 		status = http.StatusConflict
 	}
 
-	ctx.String(status, http.StatusText(status))
-	ctx.Abort()
+	ctx.AbortWithStatus(status)
 }
 
 // IsLostBrowserSession reports whether an open failure means the browser holds no usable session (absent, expired,
@@ -110,7 +109,8 @@ func IsLostBrowserSession(err error) bool {
 	return errors.Is(err, ErrEnvelopeRejected) || errors.Is(err, ErrInvalidCookie) || errors.Is(err, ErrExpiredCookie)
 }
 
-// mayContinueWithoutCanonicalSession restricts sessionless handling to logout requests.
+// mayContinueWithoutCanonicalSession restricts sessionless handling to logout requests whose session is lost. A store
+// failure fails the logout instead: continuing would report a logout that revoked nothing.
 func mayContinueWithoutCanonicalSession(mode CanonicalMode, err error) bool {
 	return mode == CanonicalLogoutEntry && errors.Is(err, ErrEnvelopeRejected)
 }

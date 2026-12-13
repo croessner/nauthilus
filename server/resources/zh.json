@@ -145,5 +145,10 @@
   "Self-Service Not Available": "自助服务不可用",
   "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA 自助服务只管理您本人登录所用账户的第二因素。请退出并使用您自己的账户登录，以管理您的第二因素。",
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "您的浏览器未保留登录会话。请允许此网站使用 Cookie，然后重试。",
-  "The login could not be continued. Please try again in a moment.": "无法继续登录。请稍后重试。"
+  "The login could not be continued. Please try again in a moment.": "无法继续登录。请稍后重试。",
+  "Authentication method unavailable": "身份验证方式不可用",
+  "No registered authentication method meets this application's requirements. Please contact your administrator.": "没有已注册的身份验证方式满足此应用程序的要求。请联系您的管理员。",
+  "The login could not be continued. Please start again.": "无法继续登录。请重新开始。",
+  "This request could not be completed.": "无法完成此请求。",
+  "This request could not be completed. Please try again in a moment.": "无法完成此请求。请稍后重试。"
 }

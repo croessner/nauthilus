@@ -25,8 +25,13 @@ import (
 // ContextMiddleware sets up a Lua context and adds it to the Gin context for use throughout the request lifecycle.
 func ContextMiddleware() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
-		ctx.Set(definitions.CtxDataExchangeKey, lualib.NewContext())
+		SetContext(ctx)
 
 		ctx.Next()
 	}
+}
+
+// SetContext attaches a fresh Lua data exchange context to the request.
+func SetContext(ctx *gin.Context) {
+	ctx.Set(definitions.CtxDataExchangeKey, lualib.NewContext())
 }

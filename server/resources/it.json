@@ -145,5 +145,10 @@
   "Self-Service Not Available": "Gestione autonoma non disponibile",
   "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "La gestione autonoma 2FA gestisce solo i secondi fattori dell'account con cui hai effettuato personalmente l'accesso. Esci e accedi con il tuo account per gestire i tuoi secondi fattori.",
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "Il browser non ha conservato la sessione di accesso. Consenti i cookie per questo sito e riprova.",
-  "The login could not be continued. Please try again in a moment.": "Non è stato possibile proseguire l'accesso. Riprova tra un momento."
+  "The login could not be continued. Please try again in a moment.": "Non è stato possibile proseguire l'accesso. Riprova tra un momento.",
+  "Authentication method unavailable": "Metodo di autenticazione non disponibile",
+  "No registered authentication method meets this application's requirements. Please contact your administrator.": "Nessun metodo di autenticazione registrato soddisfa i requisiti di questa applicazione. Contatta il tuo amministratore.",
+  "The login could not be continued. Please start again.": "Non è stato possibile proseguire l'accesso. Ricomincia da capo.",
+  "This request could not be completed.": "Non è stato possibile completare questa richiesta.",
+  "This request could not be completed. Please try again in a moment.": "Non è stato possibile completare questa richiesta. Riprova tra un momento."
 }

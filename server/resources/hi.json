@@ -145,5 +145,10 @@
   "Self-Service Not Available": "स्व-सेवा उपलब्ध नहीं है",
   "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA स्व-सेवा केवल उसी खाते के दूसरे कारकों का प्रबंधन करती है जिससे आपने स्वयं साइन इन किया है। अपने दूसरे कारकों को प्रबंधित करने के लिए साइन आउट करें और अपने खाते से साइन इन करें।",
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "आपके ब्राउज़र ने लॉगिन सत्र नहीं रखा। कृपया इस साइट के लिए कुकी की अनुमति दें और फिर से प्रयास करें।",
-  "The login could not be continued. Please try again in a moment.": "लॉगिन जारी नहीं रखा जा सका। कृपया थोड़ी देर बाद फिर से प्रयास करें।"
+  "The login could not be continued. Please try again in a moment.": "लॉगिन जारी नहीं रखा जा सका। कृपया थोड़ी देर बाद फिर से प्रयास करें।",
+  "Authentication method unavailable": "प्रमाणीकरण विधि उपलब्ध नहीं है",
+  "No registered authentication method meets this application's requirements. Please contact your administrator.": "कोई भी पंजीकृत प्रमाणीकरण विधि इस एप्लिकेशन की आवश्यकताओं को पूरा नहीं करती। कृपया अपने व्यवस्थापक से संपर्क करें।",
+  "The login could not be continued. Please start again.": "लॉगिन जारी नहीं रखा जा सका। कृपया फिर से शुरू करें।",
+  "This request could not be completed.": "यह अनुरोध पूरा नहीं किया जा सका।",
+  "This request could not be completed. Please try again in a moment.": "यह अनुरोध पूरा नहीं किया जा सका। कृपया थोड़ी देर बाद फिर से प्रयास करें।"
 }

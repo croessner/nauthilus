@@ -35,11 +35,6 @@ func (h *FrontendHandler) CanonicalSelfServiceLoginMiddleware() gin.HandlerFunc 
 		}
 
 		if identity, authenticated := session.Identity(); authenticated {
-			// The session proved to persist, so a restart marker has done its job.
-			if dropLostFlowRestart(ctx) {
-				return
-			}
-
 			if h.refuseForeignFactorSelfService(ctx, session, identity) {
 				return
 			}
@@ -61,12 +56,7 @@ func (h *FrontendHandler) CanonicalSelfServiceLoginMiddleware() gin.HandlerFunc 
 			return
 		}
 
-		// A restart keeps its marker until the login page proves the new session cookie persists.
-		if isLostFlowRestart(ctx.Request) {
-			target = withLostFlowRestart(target)
-		}
-
-		ctx.Redirect(http.StatusFound, target)
+		ctx.Redirect(http.StatusFound, keepLostFlowRestart(ctx, target))
 		ctx.Abort()
 	}
 }
@@ -125,7 +115,7 @@ func (h *FrontendHandler) requireCanonicalSelfServiceAssurance(
 
 	availability, err := resolver(ctx, session, identity, nil, nil)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusServiceUnavailable)
+		h.abortLoginUnavailable(ctx, err)
 
 		return true
 	}
@@ -140,12 +130,12 @@ func (h *FrontendHandler) requireCanonicalSelfServiceAssurance(
 		h.canonicalGlobalMFAMethodLevels(), "", "",
 	)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusServiceUnavailable)
+		h.abortLoginUnavailable(ctx, err)
 
 		return true
 	}
 
-	ctx.Redirect(http.StatusFound, flowdomain.AppendTicket(h.getMFASelectPath(ctx), string(handle)))
+	ctx.Redirect(http.StatusFound, keepLostFlowRestart(ctx, flowdomain.AppendTicket(h.getMFASelectPath(ctx), string(handle))))
 	ctx.Abort()
 
 	return true

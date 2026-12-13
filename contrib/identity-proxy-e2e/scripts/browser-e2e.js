@@ -332,8 +332,9 @@ async function runAuthorizeParameterFailures(browser) {
   await context.close();
 }
 
-// assertLostFlowRestarted proves that a navigation to a login step without its flow was answered with a restart at
-// the self-service portal entry and ended on a rendered page, never on an empty conflict or a protocol callback.
+// assertLostFlowRestarted proves that a navigation to a login step without its flow was answered with one restart
+// redirect straight to the self-service portal login, or to the portal of a signed-in session, and ended on a rendered
+// page, never on an empty conflict or a protocol callback.
 async function assertLostFlowRestarted(page, response, label) {
   const hops = [];
   for (let request = response.request(); request; request = request.redirectedFrom()) {
@@ -341,13 +342,14 @@ async function assertLostFlowRestarted(page, response, label) {
   }
 
   const first = hops[0];
+  const restartTarget = /^\/(login(\/[a-z]{2})?\?flow=[^&]+&restart=1|mfa\/register\/home(\/[a-z]{2})?\?restart=1)$/;
 
   // Only language redirects of the same page may precede the restart; a live session meets them first.
   let index = 0;
   for (; index < hops.length - 1; index += 1) {
     const hop = await hops[index].response();
     const location = hop.headers().location || '';
-    if (/^\/mfa\/register\/home/.test(location)) {
+    if (restartTarget.test(location)) {
       break;
     }
 
@@ -357,10 +359,17 @@ async function assertLostFlowRestarted(page, response, label) {
   }
 
   const rejected = await hops[index].response();
+  const target = rejected.headers().location || '';
   assert.equal(rejected.status(), 302, `${label} must not continue a login flow`);
-  assert.match(rejected.headers().location || '', /^\/mfa\/register\/home(\/[a-z]{2})?\?restart=1$/,
-    `${label} must start over at the self-service portal`);
+  assert.match(target, restartTarget, `${label} must start over at the self-service portal`);
+  if (target.startsWith('/login')) {
+    assert.equal(index, hops.length - 2, `${label} must reach the login page with its restart redirect alone`);
+  }
+
   assert.equal(response.status(), 200, `${label} must end on a rendered page, never on an empty conflict`);
+
+  // The page script removes the restart marker from the address bar once the page loaded.
+  await page.waitForFunction(() => !new URL(window.location.href).searchParams.has('restart'));
 
   const landed = new URL(page.url());
   assert.equal(landed.origin, new URL(first.url()).origin, `${label} must stay on the identity provider`);
@@ -371,7 +380,7 @@ async function assertLostFlowRestarted(page, response, label) {
 }
 
 // assertLostFlowStartsSelfService proves that a page navigation without a usable canonical session never reaches an
-// IdP flow: the login step redirects to the self-service portal, which opens a fresh anonymous login of its own.
+// IdP flow: the login step redirects straight to a fresh anonymous login of the self-service portal.
 async function assertLostFlowStartsSelfService(page, response, label) {
   const landed = await assertLostFlowRestarted(page, response, label);
 

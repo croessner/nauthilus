@@ -557,7 +557,7 @@ paths:
       tags:
         - Browser
       operationId: getFrontendRoot
-      summary: Redirect the site root to the MFA self-service portal entry.
+      summary: Redirect the site root to the MFA self-service portal, or to its login page with a fresh flow.
       security: []
       responses:
         "302":

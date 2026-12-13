@@ -44,7 +44,6 @@ import (
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
 	"github.com/croessner/nauthilus/v4/server/middleware/i18n"
-	mdlua "github.com/croessner/nauthilus/v4/server/middleware/lua"
 	"github.com/croessner/nauthilus/v4/server/middleware/securityheaders"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/stats"
@@ -221,12 +220,17 @@ func NewOIDCHandler(d *deps.Deps, idpInstance *idp.NauthilusIDP, frontendHandler
 	}
 }
 
+// ConfigureEngine applies the engine settings the OIDC routes need when Register receives a route group: dynamic
+// client registration answers a wrong method with 405.
+func (h *OIDCHandler) ConfigureEngine(engine *gin.Engine) {
+	if engine != nil && h.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration.Enabled {
+		engine.HandleMethodNotAllowed = true
+	}
+}
+
 // Register registers OIDC routes with explicit canonical browser checkpoints.
 func (h *OIDCHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRuntime) {
-	router.Use(func(ctx *gin.Context) {
-		ctx.Set(definitions.CtxServiceKey, definitions.ServIDP)
-		ctx.Next()
-	}, mdlua.ContextMiddleware())
+	registerIDPContextMiddleware(router)
 
 	securityMW := securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler()
 	csrfMW := csrf.NewHandler(csrf.WithBaseCookie(http.Cookie{
@@ -244,11 +248,11 @@ func (h *OIDCHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRunt
 	router.GET(authorizationServerMetadataPath, h.AuthorizationServerMetadata)
 	router.GET(authorizationServerMetadataPath+"/*"+authorizationServerMetadataIssuerPathParam, h.AuthorizationServerMetadata)
 
-	if h.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration.Enabled {
-		if engine, ok := router.(*gin.Engine); ok {
-			engine.HandleMethodNotAllowed = true
-		}
+	if engine, ok := router.(*gin.Engine); ok {
+		h.ConfigureEngine(engine)
+	}
 
+	if h.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration.Enabled {
 		router.Use(registrationNoStoreMiddleware())
 		router.POST(oidcRegistrationEndpointPath, h.RegisterDynamicClient)
 	}
@@ -1906,7 +1910,7 @@ func (h *OIDCHandler) oidcLogoutPageData(ctx *gin.Context, tasks []frontChannelL
 	data["LogoutStatusRunning"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Running")
 	data["LogoutStatusSuccess"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Success")
 	data["LogoutStatusTimeout"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Timeout")
-	data["LogoutStatusError"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Error")
+	data["LogoutStatusError"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, errorPageTitle)
 	data["LogoutStatusSkipped"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Skipped")
 	data["LogoutRetrying"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Retrying")
 	data["LogoutAttempt"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Attempt")

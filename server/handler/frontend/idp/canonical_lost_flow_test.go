@@ -4,10 +4,12 @@
 package idp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -48,9 +50,14 @@ type lostFlowRequest struct {
 	method       string
 	target       string
 	wantLocation string
-	wantBody     string
-	wantStatus   int
-	cookie       lostFlowCookie
+	// wantLoginAt is the login page a restart opens with a fresh flow ticket; the ticket is random, so the location is
+	// checked by path, ticket and restart marker instead of wantLocation.
+	wantLoginAt string
+	wantBody    string
+	wantStatus  int
+	cookie      lostFlowCookie
+	// wantMarker expects the restart marker on wantLoginAt; every lost-step restart sets it, a plain portal entry not.
+	wantMarker bool
 }
 
 // TestCanonicalLostFlowNavigationStartsSelfService pins that a browser navigating to a login step whose session or
@@ -65,7 +72,8 @@ func TestCanonicalLostFlowNavigationStartsSelfService(t *testing.T) {
 	}
 }
 
-// lostFlowNavigationCases lists navigations and script requests against lost login steps.
+// lostFlowNavigationCases lists navigations and script requests against lost login steps. A navigation reaches the
+// portal login page, or the portal of a signed-in browser, in one hop.
 func lostFlowNavigationCases() []lostFlowRequest {
 	navigate := map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept": htmlMediaType}
 	script := map[string]string{secFetchModeHeader: "cors", "Accept": "application/json"}
@@ -73,32 +81,41 @@ func lostFlowNavigationCases() []lostFlowRequest {
 
 	return []lostFlowRequest{
 		{name: "expired session on localized TOTP step", method: http.MethodGet, target: "/login/totp/de",
-			headers: navigate, wantStatus: http.StatusFound, wantLocation: home + "/de" + testRestartQuery},
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
 		{name: "expired session on localized login page", method: http.MethodGet, target: "/login/de",
-			headers: navigate, wantStatus: http.StatusFound, wantLocation: home + "/de" + testRestartQuery},
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
 		{name: "tampered cookie on TOTP step", method: http.MethodGet, target: "/login/totp/en",
 			headers: navigate, cookie: lostFlowTamperedCookie,
-			wantStatus: http.StatusFound, wantLocation: home + "/en" + testRestartQuery},
+			wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
 		{name: "language tag is canonicalized", method: http.MethodGet, target: "/login/totp/DE",
-			headers: navigate, wantStatus: http.StatusFound, wantLocation: home + "/de" + testRestartQuery},
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
 		{name: "expired session without language", method: http.MethodGet, target: "/login/recovery",
 			headers:    map[string]string{"Accept": "text/html,application/xhtml+xml"},
-			wantStatus: http.StatusFound, wantLocation: home + testRestartQuery},
-		{name: "unsupported language tag is dropped", method: http.MethodGet, target: "/login/mfa/xx",
-			headers: navigate, wantStatus: http.StatusFound, wantLocation: home + testRestartQuery},
+			wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
+		{name: "browser language fills a missing segment", method: http.MethodGet, target: "/login/recovery",
+			headers:    map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept-Language": "de-DE,de;q=0.9"},
+			wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
+		{name: "language cookie fills a missing segment", method: http.MethodGet, target: "/login",
+			headers:    map[string]string{secFetchModeHeader: secFetchModeNavigate, "Cookie": definitions.LanguageCookieName + "=de"},
+			wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
+		{name: "unsupported language tag is replaced", method: http.MethodGet, target: "/login/mfa/xx",
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
 		{name: "expired session on portal enrollment", method: http.MethodGet, target: "/mfa/totp/register/de",
-			headers: navigate, wantStatus: http.StatusFound, wantLocation: home + "/de" + testRestartQuery},
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
 		{name: "live session without a TOTP step", method: http.MethodGet, target: "/login/totp/de",
-			headers: navigate, cookie: lostFlowLiveCookie,
-			wantStatus: http.StatusFound, wantLocation: home + "/de" + testRestartQuery},
+			headers: navigate, cookie: lostFlowLiveCookie, wantStatus: http.StatusFound, wantLoginAt: "/login/de",
+			wantMarker: true},
 		{name: "live session without an MFA selection", method: http.MethodGet, target: "/login/mfa/en",
-			headers: navigate, cookie: lostFlowLiveCookie,
-			wantStatus: http.StatusFound, wantLocation: home + "/en" + testRestartQuery},
+			headers: navigate, cookie: lostFlowLiveCookie, wantStatus: http.StatusFound, wantLoginAt: "/login/en",
+			wantMarker: true},
 		{name: "live session without a login flow", method: http.MethodGet, target: "/login/de",
-			headers: navigate, cookie: lostFlowLiveCookie,
+			headers: navigate, cookie: lostFlowLiveCookie, wantStatus: http.StatusFound, wantLoginAt: "/login/de",
+			wantMarker: true},
+		{name: "authenticated session without a TOTP step", method: http.MethodGet, target: "/login/totp/de",
+			headers: navigate, cookie: lostFlowAuthenticatedCookie,
 			wantStatus: http.StatusFound, wantLocation: home + "/de" + testRestartQuery},
 		{name: "form post with expired session", method: http.MethodPost, target: "/login/totp/de",
-			headers: navigate, wantStatus: http.StatusSeeOther, wantLocation: home + "/de" + testRestartQuery},
+			headers: navigate, wantStatus: http.StatusSeeOther, wantLoginAt: "/login/de", wantMarker: true},
 		{name: "script request keeps conflict", method: http.MethodGet, target: "/login/webauthn/begin/de",
 			headers: script, wantStatus: http.StatusConflict},
 		{name: "script request accepting HTML keeps conflict", method: http.MethodGet, target: "/login/totp/de",
@@ -108,8 +125,10 @@ func lostFlowNavigationCases() []lostFlowRequest {
 			headers: script, cookie: lostFlowLiveCookie, wantStatus: http.StatusConflict},
 		{name: "script post keeps conflict", method: http.MethodPost, target: "/login/totp/de",
 			headers: map[string]string{"Accept": htmlMediaType}, wantStatus: http.StatusConflict},
-		{name: "site root", method: http.MethodGet, target: "/",
-			headers: navigate, wantStatus: http.StatusFound, wantLocation: home},
+		{name: "site root opens the portal login", method: http.MethodGet, target: "/",
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/en"},
+		{name: "site root of a signed-in browser opens the portal", method: http.MethodGet, target: "/",
+			headers: navigate, cookie: lostFlowAuthenticatedCookie, wantStatus: http.StatusFound, wantLocation: home + "/en"},
 	}
 }
 
@@ -201,11 +220,13 @@ func assertLostFlowResponse(t *testing.T, tc lostFlowRequest, response *httptest
 		t.Fatalf("status = %d, want %d (body %q)", response.Code, tc.wantStatus, response.Body.String())
 	}
 
-	if location := response.Header().Get("Location"); location != tc.wantLocation {
+	if tc.wantLoginAt != "" {
+		assertLostFlowLoginRestart(t, tc, response)
+	} else if location := response.Header().Get("Location"); location != tc.wantLocation {
 		t.Fatalf("location = %q, want %q", location, tc.wantLocation)
 	}
 
-	if tc.wantLocation != "" && response.Header().Get("Cache-Control") != "no-store" {
+	if (tc.wantLocation != "" || tc.wantLoginAt != "") && response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("redirect Cache-Control = %q, want no-store", response.Header().Get("Cache-Control"))
 	}
 
@@ -214,37 +235,77 @@ func assertLostFlowResponse(t *testing.T, tc lostFlowRequest, response *httptest
 	}
 }
 
-// lostFlowErrorTemplate stands in for idp_error.html with the fields a lost-step page fills.
-func lostFlowErrorTemplate() *template.Template {
-	return template.Must(template.New("idp_error.html").Parse(
-		`{{ .ErrorTitle }}|{{ .ErrorMessage }}|<a href="{{ .ErrorActionURL }}">{{ .ErrorActionLabel }}</a>`))
+// assertLostFlowLoginRestart checks that a redirect leads to the portal login page with a fresh flow ticket and the
+// expected restart marker, and sets a new session cookie exactly when the browser held no usable session.
+func assertLostFlowLoginRestart(t *testing.T, tc lostFlowRequest, response *httptest.ResponseRecorder) {
+	t.Helper()
+
+	location, err := url.Parse(response.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("location %q: %v", response.Header().Get("Location"), err)
+	}
+
+	query := location.Query()
+	ticket := query.Get(flowdomain.FlowTicketParameter)
+
+	if location.Path != tc.wantLoginAt || ticket == "" || ticket == testLostFlowTicket {
+		t.Fatalf("location = %q, want %s with a fresh flow ticket", location, tc.wantLoginAt)
+	}
+
+	if marked := query.Get(lostFlowRestartParameter) == lostFlowRestartValue; marked != tc.wantMarker {
+		t.Fatalf("location = %q, restart marker = %v, want %v", location, marked, tc.wantMarker)
+	}
+
+	browserHeldSession := tc.cookie == lostFlowLiveCookie || tc.cookie == lostFlowAuthenticatedCookie
+	if created := setsSessionCookie(response); created == browserHeldSession {
+		t.Fatalf("new session cookie = %v, want it exactly when the browser held no usable session", created)
+	}
 }
 
-// lostFlowRestartCases lists the hops of a restart: its marker survives until the session proves to persist, and a
-// restart that loses its session again ends on an explanation instead of looping.
+// setsSessionCookie reports whether a response sets a non-empty canonical session cookie.
+func setsSessionCookie(response *httptest.ResponseRecorder) bool {
+	for _, set := range response.Result().Cookies() {
+		if set.Name == definitions.SecureDataCookieName && set.Value != "" {
+			return true
+		}
+	}
+
+	return false
+}
+
+// testLoginPageBody is what the login page stand-in renders.
+const testLoginPageBody = "login page"
+
+// lostFlowErrorTemplate stands in for idp_error.html with the fields a lost-step page fills, and for the login page.
+func lostFlowErrorTemplate() *template.Template {
+	pages := template.Must(template.New("idp_error.html").Parse(
+		`{{ .ErrorTitle }}|{{ .ErrorMessage }}|<a href="{{ .ErrorActionURL }}">{{ .ErrorActionLabel }}</a>`))
+
+	return template.Must(pages.New("idp_login.html").Parse(testLoginPageBody))
+}
+
+// lostFlowRestartCases lists requests that carry the restart marker: a page the restart reached renders at once, and a
+// restart that loses its step again ends on an explanation instead of looping.
 func lostFlowRestartCases() []lostFlowRequest {
 	navigate := map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept": htmlMediaType}
 	home := frontendSelfServiceHomePath
+	restarted := "?flow=" + testLostFlowTicket + "&" + testRestartQuery[1:]
 
 	return []lostFlowRequest{
 		{name: "restart without the new cookie explains instead of looping", method: http.MethodGet,
-			target:  "/login/de?flow=" + testLostFlowTicket + "&" + testRestartQuery[1:],
-			headers: navigate, wantStatus: http.StatusBadRequest, wantBody: sessionNotKeptMessage},
-		{name: "restart lost again with a cookie explains instead of looping", method: http.MethodGet,
-			target:  "/login/totp/DE?flow=" + testLostFlowTicket + "&" + testRestartQuery[1:],
-			headers: navigate, cookie: lostFlowTamperedCookie,
+			target: "/login/de" + restarted, headers: navigate,
+			wantStatus: http.StatusBadRequest, wantBody: sessionNotKeptMessage},
+		{name: "restart rejected again with a cookie explains instead of looping", method: http.MethodGet,
+			target: "/login/totp/DE" + restarted, headers: navigate, cookie: lostFlowTamperedCookie,
 			wantStatus: http.StatusBadRequest, wantBody: `href="` + home + `/de"`},
-		{name: "authenticated portal drops the restart marker", method: http.MethodGet,
-			target:  home + "/de" + testRestartQuery,
-			headers: navigate, cookie: lostFlowAuthenticatedCookie,
-			wantStatus: http.StatusFound, wantLocation: home + "/de"},
+		{name: "restart whose step is lost in a live session explains", method: http.MethodGet,
+			target: "/login/totp/de" + restarted, headers: navigate, cookie: lostFlowLiveCookie,
+			wantStatus: http.StatusBadRequest, wantBody: loginRestartFailedMessage},
+		{name: "restart reaching its login page renders it", method: http.MethodGet,
+			target: "/login/de" + restarted, headers: navigate, cookie: lostFlowLiveCookie,
+			wantStatus: http.StatusOK, wantBody: testLoginPageBody},
 		{name: "expired session on recovery post", method: http.MethodPost, target: "/login/recovery/de",
-			headers: navigate, wantStatus: http.StatusSeeOther, wantLocation: home + "/de" + testRestartQuery},
-
-		{name: "restart reaching its login page drops the marker", method: http.MethodGet,
-			target:  "/login/de?flow=" + testLostFlowTicket + "&" + testRestartQuery[1:],
-			headers: navigate, cookie: lostFlowLiveCookie,
-			wantStatus: http.StatusFound, wantLocation: "/login/de?flow=" + testLostFlowTicket},
+			headers: navigate, wantStatus: http.StatusSeeOther, wantLoginAt: "/login/de", wantMarker: true},
 	}
 }
 
@@ -252,21 +313,8 @@ func lostFlowRestartCases() []lostFlowRequest {
 // holds one OIDC login flow.
 func serveLostFlowRequest(t *testing.T, tc lostFlowRequest) *httptest.ResponseRecorder {
 	t.Helper()
-	gin.SetMode(gin.TestMode)
 
-	runtime, sessionCookie, _ := seedCanonicalIDPFlow(t, canonicalDecisionOIDCState(""))
-
-	handler, err := NewCanonicalFrontendHandler(&deps.Deps{
-		Cfg: &mockFrontendCfg{}, Env: config.NewTestEnvironmentConfig(),
-		LangManager: &mockMultiLangManager{}, Logger: slog.Default(),
-	}, runtime)
-	if err != nil {
-		t.Fatalf("compose canonical frontend registrar: %v", err)
-	}
-
-	router := gin.New()
-	router.SetHTMLTemplate(lostFlowErrorTemplate())
-	handler.Register(router)
+	router, _, runtime, sessionCookie := newLostFlowRouter(t)
 
 	request := httptest.NewRequest(tc.method, tc.target, nil)
 	for name, value := range tc.headers {
@@ -288,6 +336,205 @@ func serveLostFlowRequest(t *testing.T, tc lostFlowRequest) *httptest.ResponseRe
 	router.ServeHTTP(response, request)
 
 	return response
+}
+
+// newLostFlowRouter registers the canonical frontend routes, behind the navigation middleware and an outer panic
+// recovery as in the server, over a live session that holds one OIDC login flow. It also returns the route group, so
+// tests can add probe routes behind the same middleware.
+func newLostFlowRouter(t *testing.T) (*gin.Engine, *gin.RouterGroup, *cookie.CanonicalRuntime, *http.Cookie) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+
+	runtime, sessionCookie, _ := seedCanonicalIDPFlow(t, canonicalDecisionOIDCState(""))
+
+	handler, err := NewCanonicalFrontendHandler(&deps.Deps{
+		Cfg: &mockFrontendCfg{}, Env: config.NewTestEnvironmentConfig(),
+		LangManager: &mockMultiLangManager{}, Logger: slog.Default(),
+	}, runtime)
+	if err != nil {
+		t.Fatalf("compose canonical frontend registrar: %v", err)
+	}
+
+	router := gin.New()
+	router.SetHTMLTemplate(lostFlowErrorTemplate())
+	router.Use(gin.RecoveryWithWriter(io.Discard), bufferingTestWriterMiddleware())
+
+	routes := router.Group("", handler.NavigationMiddleware())
+	handler.Register(routes)
+
+	return router, routes, runtime, sessionCookie
+}
+
+// bufferingTestHeader makes bufferingTestWriterMiddleware buffer the body of a request.
+const bufferingTestHeader = "X-Test-Buffer-Body"
+
+// bufferingTestWriterMiddleware stands in for a compressing writer: on request it keeps the body until the handlers
+// returned, so the writer it wraps reports no size while they run.
+func bufferingTestWriterMiddleware() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		if ctx.GetHeader(bufferingTestHeader) == "" {
+			ctx.Next()
+
+			return
+		}
+
+		writer := &bufferingTestWriter{ResponseWriter: ctx.Writer}
+		ctx.Writer = writer
+
+		ctx.Next()
+
+		ctx.Writer = writer.ResponseWriter
+		_, _ = writer.ResponseWriter.Write(writer.body.Bytes())
+	}
+}
+
+// bufferingTestWriter buffers every body write until its middleware flushes it.
+type bufferingTestWriter struct {
+	gin.ResponseWriter
+	body bytes.Buffer
+}
+
+// Write buffers the body.
+func (w *bufferingTestWriter) Write(data []byte) (int, error) {
+	return w.body.Write(data)
+}
+
+// WriteString buffers the body.
+func (w *bufferingTestWriter) WriteString(data string) (int, error) {
+	return w.body.WriteString(data)
+}
+
+// navigationProbe is one request against the probe routes of TestNavigationNeverGetsAnEmptyErrorAnswer.
+type navigationProbe struct {
+	headers    map[string]string
+	method     string
+	target     string
+	wantBody   string
+	wantType   string
+	wantStatus int
+}
+
+// TestNavigationNeverGetsAnEmptyErrorAnswer pins that a page navigation which a handler answers with a bare error
+// status, or which panics, gets a rendered error page: browsers offer an empty answer without a content type as a file
+// download. Script requests and answers that bring their own body keep them, also behind a writer that buffers the
+// body, such as a compressing one.
+func TestNavigationNeverGetsAnEmptyErrorAnswer(t *testing.T) {
+	router, routes, _, _ := newLostFlowRouter(t)
+	routes.GET("/probe/conflict/:languageTag", func(ctx *gin.Context) { ctx.AbortWithStatus(http.StatusConflict) })
+	routes.POST("/probe/unavailable", func(ctx *gin.Context) { ctx.AbortWithStatus(http.StatusServiceUnavailable) })
+	routes.GET("/probe/status", func(ctx *gin.Context) { ctx.Status(http.StatusNotFound) })
+	routes.GET("/probe/json", func(ctx *gin.Context) { ctx.JSON(http.StatusConflict, gin.H{"error": "conflict"}) })
+	routes.GET("/probe/panic", func(*gin.Context) { panic("probe") })
+	routes.GET("/probe/flush", func(ctx *gin.Context) {
+		ctx.Status(http.StatusConflict)
+		ctx.Writer.Flush()
+	})
+
+	for _, tc := range navigationProbes() {
+		t.Run(tc.method+" "+tc.target+" "+tc.headers[secFetchModeHeader]+tc.headers[bufferingTestHeader], func(t *testing.T) {
+			response := serveNavigationProbe(router, tc)
+
+			contentType := response.Header().Get("Content-Type")
+			if response.Code != tc.wantStatus || !strings.HasPrefix(contentType, tc.wantType) ||
+				!strings.Contains(response.Body.String(), tc.wantBody) || (tc.wantType == "") != (response.Body.Len() == 0) {
+				t.Fatalf("status=%d type=%q body=%q, want %d %q containing %q",
+					response.Code, contentType, response.Body.String(), tc.wantStatus, tc.wantType, tc.wantBody)
+			}
+
+			if strings.Count(response.Body.String(), "|") > 2 {
+				t.Fatalf("body %q holds more than one page", response.Body.String())
+			}
+		})
+	}
+}
+
+// navigationProbes lists the probe requests and the answers they must get.
+func navigationProbes() []navigationProbe {
+	navigate := map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept": htmlMediaType}
+	buffered := map[string]string{secFetchModeHeader: secFetchModeNavigate, bufferingTestHeader: "1"}
+
+	return []navigationProbe{
+		{method: http.MethodGet, target: "/probe/conflict/de", headers: navigate, wantStatus: http.StatusConflict,
+			wantType: htmlMediaType, wantBody: `href="` + frontendSelfServiceHomePath + `/de"`},
+		{method: http.MethodPost, target: "/probe/unavailable", headers: navigate,
+			wantStatus: http.StatusServiceUnavailable, wantType: htmlMediaType, wantBody: requestUnavailableMessage},
+		{method: http.MethodGet, target: "/probe/status", headers: map[string]string{"Accept": htmlMediaType},
+			wantStatus: http.StatusNotFound, wantType: htmlMediaType, wantBody: requestFailedMessage},
+		{method: http.MethodGet, target: "/probe/panic", headers: navigate,
+			wantStatus: http.StatusInternalServerError, wantType: htmlMediaType, wantBody: requestUnavailableMessage},
+		{method: http.MethodGet, target: "/probe/json", headers: navigate, wantStatus: http.StatusConflict,
+			wantType: "application/json", wantBody: `"conflict"`},
+		{method: http.MethodGet, target: "/probe/json", headers: buffered, wantStatus: http.StatusConflict,
+			wantType: "application/json", wantBody: `"conflict"`},
+		{method: http.MethodGet, target: "/login/de" + testRestartQuery, headers: buffered,
+			wantStatus: http.StatusBadRequest, wantType: htmlMediaType, wantBody: sessionNotKeptMessage},
+		{method: http.MethodGet, target: "/probe/flush", headers: navigate, wantStatus: http.StatusConflict},
+		{method: http.MethodGet, target: "/probe/conflict/de", wantStatus: http.StatusConflict,
+			headers: map[string]string{secFetchModeHeader: "cors", "Accept": htmlMediaType}},
+	}
+}
+
+// serveNavigationProbe sends one probe request.
+func serveNavigationProbe(router *gin.Engine, tc navigationProbe) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(tc.method, tc.target, nil)
+	for name, value := range tc.headers {
+		request.Header.Set(name, value)
+	}
+
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	return response
+}
+
+// TestSiteRootProbeCreatesNoSession pins that a site-root request that is no page navigation, such as a health probe
+// or a scanner, gets a plain redirect to the portal entry without a session or login flow.
+func TestSiteRootProbeCreatesNoSession(t *testing.T) {
+	router, _, _, _ := newLostFlowRouter(t)
+	response := httptest.NewRecorder()
+
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if response.Code != http.StatusFound || response.Header().Get("Location") != frontendSelfServiceHomePath ||
+		len(response.Result().Cookies()) != 0 {
+		t.Fatalf("site root probe: status=%d location=%q cookies=%v",
+			response.Code, response.Header().Get("Location"), response.Result().Cookies())
+	}
+}
+
+// TestNavigationTakesRestartMarkerOffTheURL pins that a page reached by a restart never builds links, such as the
+// language switch, that carry the restart marker, while a later lost step in the same request still sees it. The
+// other query pairs keep their order and encoding. A GET without a language segment keeps the marker in its URL for
+// the language redirect that follows.
+func TestNavigationTakesRestartMarkerOffTheURL(t *testing.T) {
+	router, routes, _, _ := newLostFlowRouter(t)
+
+	var (
+		query  string
+		marked bool
+	)
+
+	probe := func(ctx *gin.Context) {
+		query, marked = ctx.Request.URL.RawQuery, isLostFlowRestart(ctx)
+
+		ctx.Status(http.StatusNoContent)
+	}
+
+	routes.GET("/probe/links/:languageTag", probe)
+	routes.GET("/probe/links", probe)
+
+	for target, want := range map[string]string{
+		"/probe/links/de?z=1&flow=a%2Fb&restart=1&a=2": "z=1&flow=a%2Fb&a=2",
+		"/probe/links?flow=abc&restart=1":              "flow=abc&restart=1",
+	} {
+		request := httptest.NewRequest(http.MethodGet, target, nil)
+		request.Header.Set(secFetchModeHeader, secFetchModeNavigate)
+		router.ServeHTTP(httptest.NewRecorder(), request)
+
+		if query != want || !marked {
+			t.Errorf("%s: query = %q, marked = %v; want %q and the marker in the request context", target, query, marked, want)
+		}
+	}
 }
 
 // TestCanonicalizeLanguageParamClearsUnsupportedSegments pins that a page rendered before the language middleware

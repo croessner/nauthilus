@@ -145,5 +145,10 @@
   "Self-Service Not Available": "الخدمة الذاتية غير متاحة",
   "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "تدير الخدمة الذاتية لـ 2FA العوامل الثانية للحساب الذي سجّلت الدخول به بنفسك فقط. سجّل الخروج ثم سجّل الدخول بحسابك الخاص لإدارة عواملك الثانية.",
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "لم يحتفظ متصفحك بجلسة تسجيل الدخول. يُرجى السماح بملفات تعريف الارتباط لهذا الموقع والمحاولة مرة أخرى.",
-  "The login could not be continued. Please try again in a moment.": "تعذّر متابعة تسجيل الدخول. يُرجى المحاولة مرة أخرى بعد قليل."
+  "The login could not be continued. Please try again in a moment.": "تعذّر متابعة تسجيل الدخول. يُرجى المحاولة مرة أخرى بعد قليل.",
+  "Authentication method unavailable": "طريقة المصادقة غير متاحة",
+  "No registered authentication method meets this application's requirements. Please contact your administrator.": "لا توجد طريقة مصادقة مسجلة تستوفي متطلبات هذا التطبيق. يرجى التواصل مع المسؤول.",
+  "The login could not be continued. Please start again.": "تعذّر متابعة تسجيل الدخول. يرجى البدء من جديد.",
+  "This request could not be completed.": "تعذّر إكمال هذا الطلب.",
+  "This request could not be completed. Please try again in a moment.": "تعذّر إكمال هذا الطلب. يرجى المحاولة مرة أخرى بعد قليل."
 }
