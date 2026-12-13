@@ -57,8 +57,6 @@ type canonicalOIDCConsentSelection struct {
 }
 
 // AuthorizeCanonical validates a fresh OIDC request and starts only typed canonical state.
-//
-//nolint:gocyclo // Protocol entry keeps parse, validation, session creation, and response handling fail-closed.
 func (h *OIDCHandler) AuthorizeCanonical(ctx *gin.Context) {
 	if ctx == nil {
 		return
@@ -84,18 +82,40 @@ func (h *OIDCHandler) AuthorizeCanonical(ctx *gin.Context) {
 		return
 	}
 
+	session, ok := h.canonicalOIDCAuthorizeSession(ctx, request)
+	if !ok {
+		return
+	}
+
+	identity, authenticated := session.Identity()
+	if !authenticated {
+		h.startUnauthenticatedCanonicalOIDCAuthorization(ctx, session, request)
+
+		return
+	}
+
+	h.continueAuthenticatedCanonicalOIDCAuthorization(ctx, session, identity, client, request)
+}
+
+// canonicalOIDCAuthorizeSession loads the canonical browser session for an authorize request and restarts
+// its login when the request demands a fresh login or the hosted login is too old. It writes the error
+// response itself and reports false when the request must stop.
+func (h *OIDCHandler) canonicalOIDCAuthorizeSession(
+	ctx *gin.Context,
+	request oidcAuthorizeRequest,
+) (*cookie.CanonicalSession, bool) {
 	session := cookie.GetCanonicalSession(ctx)
 	if session == nil {
 		ctx.AbortWithStatus(http.StatusConflict)
 
-		return
+		return nil, false
 	}
 
 	hostedLoginTooOld := h.hostedLoginTooOld(session, request)
 	if hostedLoginTooOld && request.prompt == oidcClientAuthMethodNone {
 		h.authorizationResponse().redirectError(ctx, request.redirectURI, request.state, oidcErrorLoginRequired)
 
-		return
+		return nil, false
 	}
 
 	if (requestsFreshOIDCLogin(request.prompt) || hostedLoginTooOld) &&
@@ -105,34 +125,50 @@ func (h *OIDCHandler) AuthorizeCanonical(ctx *gin.Context) {
 		session, err = session.RestartLogin(ctx.Request.Context(), ctx.Writer)
 		if err != nil {
 			ctx.AbortWithStatus(http.StatusServiceUnavailable)
-			return
+
+			return nil, false
 		}
 
 		cookie.SetCanonicalSession(ctx, session)
 	}
 
-	identity, authenticated := session.Identity()
-	if !authenticated {
-		if request.prompt == oidcClientAuthMethodNone {
-			h.authorizationResponse().redirectError(ctx, request.redirectURI, request.state, oidcErrorLoginRequired)
+	return session, true
+}
 
-			return
-		}
-
-		_, target, err := startCanonicalOIDCAuthorization(
-			ctx.Request.Context(), session, request, ctx.Request.URL.RequestURI(),
-		)
-		if err != nil {
-			ctx.AbortWithStatus(http.StatusServiceUnavailable)
-
-			return
-		}
-
-		ctx.Redirect(http.StatusFound, target)
+// startUnauthenticatedCanonicalOIDCAuthorization answers prompt=none with login_required and otherwise
+// starts the canonical login flow for an anonymous browser session.
+func (h *OIDCHandler) startUnauthenticatedCanonicalOIDCAuthorization(
+	ctx *gin.Context,
+	session *cookie.CanonicalSession,
+	request oidcAuthorizeRequest,
+) {
+	if request.prompt == oidcClientAuthMethodNone {
+		h.authorizationResponse().redirectError(ctx, request.redirectURI, request.state, oidcErrorLoginRequired)
 
 		return
 	}
 
+	_, target, err := startCanonicalOIDCAuthorization(
+		ctx.Request.Context(), session, request, ctx.Request.URL.RequestURI(),
+	)
+	if err != nil {
+		ctx.AbortWithStatus(http.StatusServiceUnavailable)
+
+		return
+	}
+
+	ctx.Redirect(http.StatusFound, target)
+}
+
+// continueAuthenticatedCanonicalOIDCAuthorization resumes a pending enrollment chain first and otherwise
+// completes the authorization for an authenticated browser session.
+func (h *OIDCHandler) continueAuthenticatedCanonicalOIDCAuthorization(
+	ctx *gin.Context,
+	session *cookie.CanonicalSession,
+	identity cookie.SessionIdentity,
+	client *config.OIDCClient,
+	request oidcAuthorizeRequest,
+) {
 	resumed, err := resumeCanonicalPendingOIDCEnrollment(
 		ctx, session, identity, request,
 	)
@@ -738,16 +774,11 @@ func (h *OIDCHandler) loadCanonicalOIDCConsentSelection(
 	return selection, nil
 }
 
+// validateCanonicalOIDCConsentSelection fails closed unless the pending consent still matches the flow
+// binding, the authenticated identity and the scopes the client may receive.
 func (h *OIDCHandler) validateCanonicalOIDCConsentSelection(selection canonicalOIDCConsentSelection) error {
 	if selection.state == nil || selection.pending == nil || selection.client == nil ||
-		selection.pending.ClientID != selection.state.Metadata[flowdomain.FlowMetadataClientID] ||
-		selection.pending.RedirectURI != selection.state.Metadata[flowdomain.FlowMetadataRedirectURI] ||
-		selection.pending.UserID != selection.identity.Reference ||
-		selection.pending.Username != selection.identity.Account ||
-		selection.pending.Nonce != selection.state.Metadata[flowdomain.FlowMetadataNonce] ||
-		selection.pending.CodeChallenge != selection.state.Metadata[flowdomain.FlowMetadataCodeChallenge] ||
-		selection.pending.CodeChallengeMethod != selection.state.Metadata[flowdomain.FlowMetadataCodeChallengeMethod] ||
-		!slices.Equal(selection.pending.AccessTokenResources, flowdomain.SplitResources(selection.state.Metadata[flowdomain.FlowMetadataResource])) {
+		!canonicalOIDCConsentBindingMatches(selection) {
 		return sessionstate.ErrBindingMismatch
 	}
 
@@ -759,6 +790,22 @@ func (h *OIDCHandler) validateCanonicalOIDCConsentSelection(selection canonicalO
 	}
 
 	return nil
+}
+
+// canonicalOIDCConsentBindingMatches compares the pending consent with the flow metadata and the
+// authenticated identity. The caller guarantees that state and pending are present.
+func canonicalOIDCConsentBindingMatches(selection canonicalOIDCConsentSelection) bool {
+	pending := selection.pending
+	metadata := selection.state.Metadata
+
+	return pending.ClientID == metadata[flowdomain.FlowMetadataClientID] &&
+		pending.RedirectURI == metadata[flowdomain.FlowMetadataRedirectURI] &&
+		pending.UserID == selection.identity.Reference &&
+		pending.Username == selection.identity.Account &&
+		pending.Nonce == metadata[flowdomain.FlowMetadataNonce] &&
+		pending.CodeChallenge == metadata[flowdomain.FlowMetadataCodeChallenge] &&
+		pending.CodeChallengeMethod == metadata[flowdomain.FlowMetadataCodeChallengeMethod] &&
+		slices.Equal(pending.AccessTokenResources, flowdomain.SplitResources(metadata[flowdomain.FlowMetadataResource]))
 }
 
 func discardCanonicalOIDCConsent(

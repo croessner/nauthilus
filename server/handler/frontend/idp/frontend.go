@@ -849,8 +849,6 @@ func (h *FrontendHandler) Login(ctx *gin.Context) {
 }
 
 // resumeCanonicalExistingLoginSession applies enrollment and assurance policy before typed protocol resume.
-//
-//nolint:gocyclo // Existing-login resume owns the complete enrollment, assurance, and protocol continuation decision.
 func (h *FrontendHandler) resumeCanonicalExistingLoginSession(
 	ctx *gin.Context,
 	session *cookie.CanonicalSession,
@@ -869,6 +867,24 @@ func (h *FrontendHandler) resumeCanonicalExistingLoginSession(
 		return h.resumeCanonicalSelfServiceLogin(ctx, session, state)
 	}
 
+	if h.enforceCanonicalResumeMFAPolicy(ctx, session, state, identity) {
+		return true
+	}
+
+	h.continueCanonicalProtocolAfterLogin(ctx, session, state)
+
+	return true
+}
+
+// enforceCanonicalResumeMFAPolicy checks the flow's MFA policy against the existing login session. It
+// answers prompt=none with interaction_required, starts required enrollment or an assurance step-up, and
+// reports true whenever it handled the request so the protocol must not resume yet.
+func (h *FrontendHandler) enforceCanonicalResumeMFAPolicy(
+	ctx *gin.Context,
+	session *cookie.CanonicalSession,
+	state *flowdomain.State,
+	identity cookie.SessionIdentity,
+) bool {
 	policy, ok := h.canonicalFlowMFAPolicy(ctx.Request.Context(), state)
 	if !ok {
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
@@ -909,20 +925,28 @@ func (h *FrontendHandler) resumeCanonicalExistingLoginSession(
 		return true
 	}
 
+	return false
+}
+
+// continueCanonicalProtocolAfterLogin hands a policy-satisfied login to the device-code continuation or
+// to the typed IdP protocol resume, failing closed when neither writes a response.
+func (h *FrontendHandler) continueCanonicalProtocolAfterLogin(
+	ctx *gin.Context,
+	session *cookie.CanonicalSession,
+	state *flowdomain.State,
+) {
 	if state.Type == flowdomain.FlowTypeOIDCDeviceCode {
 		if h.canonicalOIDCDeviceLoginContinuer == nil ||
 			!h.canonicalOIDCDeviceLoginContinuer(ctx, session, state) && !ctx.Writer.Written() {
 			ctx.AbortWithStatus(http.StatusServiceUnavailable)
 		}
 
-		return true
+		return
 	}
 
 	if !h.resumeCanonicalIDPFlow(ctx, session, state) && !ctx.Writer.Written() {
 		ctx.AbortWithStatus(http.StatusConflict)
 	}
-
-	return true
 }
 
 func (h *FrontendHandler) canonicalMissingEnrollment(
@@ -2321,13 +2345,37 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 		return
 	}
 
+	never := h.applyWebAuthnDevicesPageLabels(ctx, data)
+
+	data["Devices"] = webAuthnDeviceRows(ctx, userData.WebAuthnUser, never)
+	data["CSRFToken"] = csrf.Token(ctx)
+
+	ctx.HTML(http.StatusOK, "idp_2fa_webauthn_devices.html", data)
+}
+
+// webAuthnDeviceRow is one credential as the WebAuthn devices page renders it.
+type webAuthnDeviceRow struct {
+	Name           string
+	ID             string
+	LastUsed       string
+	RelyingParty   string
+	NameEndpoint   string
+	DeleteEndpoint string
+	Foreign        bool
+}
+
+// applyWebAuthnDevicesPageLabels adds the localized labels and endpoints of the WebAuthn devices page and
+// returns the localized "Never" label used for credentials without a last-use time.
+func (h *FrontendHandler) applyWebAuthnDevicesPageLabels(ctx *gin.Context, data gin.H) string {
+	never := frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Never")
+
 	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Security Keys (WebAuthn)")
 	data["RegisteredDevices"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Registered Devices")
 	data["DeviceName"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Device name")
 	data["DeviceID"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Device ID")
 	data["NoDevicesFound"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "No registered security keys found.")
 	data["LastUsed"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Last used")
-	data["Never"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Never")
+	data["Never"] = never
 	data["Rename"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Rename")
 	data["Save"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Save")
 	data["Cancel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Cancel")
@@ -2340,44 +2388,37 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 	data["BackTo2FAEndpoint"] = localizedPath(ctx, frontendSelfServiceHomePath)
 	data["AddDeviceEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/webauthn/register")
 
-	type device struct {
-		Name           string
-		ID             string
-		LastUsed       string
-		RelyingParty   string
-		NameEndpoint   string
-		DeleteEndpoint string
-		Foreign        bool
+	return never
+}
+
+// webAuthnDeviceRows lists the user's credentials with their localized rename and delete endpoints.
+// never is the localized label for a credential that was never used; a nil user yields no rows.
+func webAuthnDeviceRows(ctx *gin.Context, user *backend.User, never string) []webAuthnDeviceRow {
+	if user == nil {
+		return nil
 	}
 
-	var devices []device
+	var devices []webAuthnDeviceRow
 
-	if userData.WebAuthnUser != nil {
-		for _, cred := range userData.WebAuthnUser.Credentials {
-			name := strings.TrimSpace(cred.Name)
-
-			lastUsed := data["Never"].(string)
-			if !cred.LastUsed.IsZero() {
-				lastUsed = cred.LastUsed.Format("2006-01-02 15:04:05")
-			}
-
-			encodedID := mfa.WebAuthnDeviceID(cred.ID)
-			devices = append(devices, device{
-				Name:           name,
-				ID:             encodedID,
-				LastUsed:       lastUsed,
-				RelyingParty:   cred.RPID,
-				Foreign:        !userData.WebAuthnUser.RelyingParty.Owns(&cred),
-				NameEndpoint:   localizedPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID+"/name"),
-				DeleteEndpoint: localizedPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID),
-			})
+	for _, cred := range user.Credentials {
+		lastUsed := never
+		if !cred.LastUsed.IsZero() {
+			lastUsed = cred.LastUsed.Format("2006-01-02 15:04:05")
 		}
+
+		encodedID := mfa.WebAuthnDeviceID(cred.ID)
+		devices = append(devices, webAuthnDeviceRow{
+			Name:           strings.TrimSpace(cred.Name),
+			ID:             encodedID,
+			LastUsed:       lastUsed,
+			RelyingParty:   cred.RPID,
+			Foreign:        !user.RelyingParty.Owns(&cred),
+			NameEndpoint:   localizedPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID+"/name"),
+			DeleteEndpoint: localizedPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID),
+		})
 	}
 
-	data["Devices"] = devices
-	data["CSRFToken"] = csrf.Token(ctx)
-
-	ctx.HTML(http.StatusOK, "idp_2fa_webauthn_devices.html", data)
+	return devices
 }
 
 // DeleteWebAuthnDevice removes a specific WebAuthn credential for the user.

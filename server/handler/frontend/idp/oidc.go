@@ -50,6 +50,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -1309,11 +1310,35 @@ func (h *OIDCHandler) Introspect(ctx *gin.Context) {
 
 	token := ctx.PostForm("token")
 	if token == "" {
-		ctx.JSON(http.StatusOK, gin.H{oidcJSONFieldActive: false})
+		writeIntrospectionInactive(ctx)
 
 		return
 	}
 
+	claims, ok := h.activeIntrospectionClaims(ctx, client, token)
+	if !ok {
+		return
+	}
+
+	response := gin.H{
+		oidcJSONFieldActive: true,
+	}
+
+	maps.Copy(response, claims)
+	response[oidcJSONFieldActive] = true
+	response[oidcJSONFieldTokenType] = oidcJSONTokenTypeBearer
+
+	ctx.JSON(http.StatusOK, response)
+}
+
+// activeIntrospectionClaims validates the presented token and returns its claims only when it is an
+// access token the authenticated client may introspect. Otherwise it writes the inactive or unavailable
+// answer itself and reports false.
+func (h *OIDCHandler) activeIntrospectionClaims(
+	ctx *gin.Context,
+	client *config.OIDCClient,
+	token string,
+) (jwt.MapClaims, bool) {
 	claims, err := h.idp.ValidateToken(ctx.Request.Context(), token)
 	if err != nil {
 		util.DebugModuleWithCfg(
@@ -1329,37 +1354,34 @@ func (h *OIDCHandler) Introspect(ctx *gin.Context) {
 		if servererrors.IsTokenValidationUnavailable(err) {
 			writeIntrospectionUnavailable(ctx)
 
-			return
+			return nil, false
 		}
 
-		ctx.JSON(http.StatusOK, gin.H{oidcJSONFieldActive: false})
+		writeIntrospectionInactive(ctx)
 
-		return
+		return nil, false
 	}
 
 	if tokenType, ok := claims[definitions.ClaimTokenType].(string); !ok || tokenType != definitions.TokenTypeAccessToken {
-		ctx.JSON(http.StatusOK, gin.H{oidcJSONFieldActive: false})
+		writeIntrospectionInactive(ctx)
 
-		return
+		return nil, false
 	}
 
 	// Verify that the token was issued to the client making the request,
 	// or that the client is otherwise authorized to introspect this token.
 	if !h.introspectionPolicy().allows(ctx.Request.Context(), client, claims) {
-		ctx.JSON(http.StatusOK, gin.H{oidcJSONFieldActive: false})
+		writeIntrospectionInactive(ctx)
 
-		return
+		return nil, false
 	}
 
-	response := gin.H{
-		oidcJSONFieldActive: true,
-	}
+	return claims, true
+}
 
-	maps.Copy(response, claims)
-	response[oidcJSONFieldActive] = true
-	response[oidcJSONFieldTokenType] = oidcJSONTokenTypeBearer
-
-	ctx.JSON(http.StatusOK, response)
+// writeIntrospectionInactive answers RFC 7662 "active": false for a token the caller may not learn about.
+func writeIntrospectionInactive(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{oidcJSONFieldActive: false})
 }
 
 // writeIntrospectionUnavailable answers an introspection whose token state could not be read.
