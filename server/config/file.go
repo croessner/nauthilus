@@ -3260,13 +3260,13 @@ func (f *FileSettings) validateLuaHooks() error {
 			continue
 		}
 
-		canonicalLocation := "/api/v1/custom/" + strings.TrimLeft(luaHook.GetLocation(), "/")
+		canonicalLocation := definitions.CustomHookPathPrefix + strings.TrimLeft(luaHook.GetLocation(), "/")
 		if aliasLocation == canonicalLocation {
 			return fmt.Errorf("auth.controls.lua.hooks[%d].http_alias_location duplicates canonical hook location %q", idx, canonicalLocation)
 		}
 
-		if strings.HasPrefix(aliasLocation, "/api/v1/custom/") {
-			return fmt.Errorf("auth.controls.lua.hooks[%d].http_alias_location must not use reserved custom hook prefix %q", idx, "/api/v1/custom/")
+		if strings.HasPrefix(aliasLocation, definitions.CustomHookPathPrefix) {
+			return fmt.Errorf("auth.controls.lua.hooks[%d].http_alias_location must not use reserved custom hook prefix %q", idx, definitions.CustomHookPathPrefix)
 		}
 
 		aliasKey := strings.ToUpper(luaHook.GetMethod()) + ":" + aliasLocation

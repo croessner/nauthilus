@@ -45,6 +45,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	approuter "github.com/croessner/nauthilus/v4/server/router"
 	"github.com/croessner/nauthilus/v4/server/tenancy"
+	"github.com/croessner/nauthilus/v4/server/util"
 
 	"github.com/gin-contrib/pprof"
 	"github.com/gin-gonic/gin"
@@ -297,7 +298,7 @@ func (c DefaultRouterComposer) RegisterRoutes(r *gin.Engine,
 			return
 		}
 
-		if strings.HasPrefix(ctx.Request.URL.Path, "/api/v1") {
+		if util.IsAPIV1Path(ctx.Request.URL.Path) {
 			ctx.Status(http.StatusNotFound)
 
 			return

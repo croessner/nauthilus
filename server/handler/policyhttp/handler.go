@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	management "github.com/croessner/nauthilus/v4/server/openapi/generated/management"
 	policy "github.com/croessner/nauthilus/v4/server/policy"
 	"github.com/croessner/nauthilus/v4/server/policy/admission"
@@ -283,7 +284,7 @@ func (h *Handler) authentication(ctx *gin.Context, captured config.File) (decisi
 		Kind:          kind,
 		Credential:    presentation,
 		TransportKind: policyHTTPTransportKind,
-		HTTPRoute:     "/api/v1/policy/decisions",
+		HTTPRoute:     definitions.APIV1PathPrefix + pathDecisions,
 		Peer:          peer,
 		Protected:     transport.Protected(ctx),
 	})

@@ -53,6 +53,23 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## Upcoming Release: API Access Log Level And GeoIP Refresh Records
+
+- The `msg="HTTP request"` access line of every request below `/api/v1`
+  (authentication API, management API, hooks) is a NOTICE record. Before, it
+  was INFO unless the request failed with a handler error (ERROR) or was rate
+  limited (WARN); both keep their levels. Other paths, including hook aliases
+  outside `/api/v1`, stay at INFO. Alerts or queries that select these lines
+  by level must use NOTICE, and `observability.log.notice_ignore_fields` now
+  applies to them. At `observability.log.level: notice` the API calls stay in
+  the log while the other access lines are dropped.
+- GeoIP refresh failures name the failure with bounded fields
+  (`error_class`, `source_index`, `source_host`, `source_followed`,
+  `http_status`). Retried ASN download failures are WARN records with
+  `consecutive_failures` and `retry_in`; the third consecutive failure is an
+  ERROR. Alerts that matched these messages at ERROR fire only for persisting
+  failures now.
+
 ## v4.2.4: A Ban Resets The Bucket That Triggered It
 
 Nauthilus 4.2.4 is a patch release on the v4 line. The module path,

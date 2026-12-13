@@ -83,3 +83,39 @@ func TestLoggerMiddlewareUsesTrustedForwardedClientIPFromConfig(t *testing.T) {
 		t.Fatalf("expected forwarded client IP in log line, got %q", logLine)
 	}
 }
+
+// TestLoggerMiddlewareLogsAPIRequestsAtNotice reproduces API requests that were access-logged at info: requests below
+// /api/v1 use notice whatever their status, other paths stay at info, and errors and rate limits keep their levels.
+func TestLoggerMiddlewareLogsAPIRequestsAtNotice(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	tests := []struct {
+		name   string
+		path   string
+		status int
+		want   string
+	}{
+		{name: "api request", path: "/api/v1/auth/json", status: http.StatusOK, want: "level=INFO+2"},
+		{name: "api client error", path: "/api/v1/auth/json", status: http.StatusUnauthorized, want: "level=INFO+2"},
+		{name: "api rate limit", path: "/api/v1/auth/json", status: http.StatusTooManyRequests, want: "level=WARN"},
+		{name: "path that only shares the prefix", path: "/api/v10/auth", status: http.StatusOK, want: "level=INFO "},
+		{name: "other request", path: "/login", status: http.StatusOK, want: "level=INFO "},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var buf bytes.Buffer
+
+			logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			router := gin.New()
+			router.Use(LoggerMiddleware(logger))
+			router.GET(test.path, func(ctx *gin.Context) { ctx.Status(test.status) })
+
+			router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, test.path, nil))
+
+			if line := buf.String(); !strings.Contains(line, test.want) {
+				t.Fatalf("access log line = %q, want %q", line, test.want)
+			}
+		})
+	}
+}

@@ -1552,6 +1552,12 @@ const (
 	LuaBackendServerTypeName = "nauthilus_backend_server"
 )
 
+// APIV1PathPrefix is the route prefix of the versioned HTTP API (authentication, management, hooks).
+const APIV1PathPrefix = "/api/v1"
+
+// CustomHookPathPrefix is the reserved route prefix of custom Lua and plugin hooks.
+const CustomHookPathPrefix = APIV1PathPrefix + "/custom/"
+
 const (
 	// LuaPackagePathLocal is the administrator-installed Lua module pattern.
 	LuaPackagePathLocal = "/usr/local/share/nauthilus/lua/?.lua"

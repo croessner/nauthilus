@@ -174,7 +174,7 @@ func isAuthenticatedCaller(ctx *gin.Context) bool {
 func openAPIContextMiddleware() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		switch ctx.Request.URL.Path {
-		case "/api/v1/openapi.yaml", "/api/v1/openapi.json":
+		case definitions.APIV1PathPrefix + "/openapi.yaml", definitions.APIV1PathPrefix + "/openapi.json":
 			ctx.Set(definitions.CtxCategoryKey, openAPICategory)
 			ctx.Set(definitions.CtxServiceKey, openAPIService)
 		}
@@ -303,7 +303,7 @@ func registerPolicyRoutes(router *gin.Engine, deps *handlerdeps.Deps) {
 		return
 	}
 
-	policyhttp.New(deps.PolicyDecision, deps.PolicyTransport).Register(router.Group("/api/v1"))
+	policyhttp.New(deps.PolicyDecision, deps.PolicyTransport).Register(router.Group(definitions.APIV1PathPrefix))
 }
 
 // backchannelGroups are the two /api/v1 route groups behind backchannel caller authentication.
@@ -325,7 +325,7 @@ func newBackchannelGroups(
 	validator oidcbearer.TokenValidator,
 ) backchannelGroups {
 	newGroup := func(baseScopes ...string) *gin.RouterGroup {
-		group := router.Group("/api/v1")
+		group := router.Group(definitions.APIV1PathPrefix)
 		group.Use(openAPIContextMiddleware())
 
 		if hasConfiguredBackchannelAuth(cfg) {
@@ -444,7 +444,7 @@ func oidcSessionStoreFromDeps(deps *handlerdeps.Deps) handlerapiv1.OIDCSessionSt
 
 // registerCustomHookRoutes registers unauthenticated custom hook routes.
 func registerCustomHookRoutes(router *gin.Engine, deps *handlerdeps.Deps, nauthilusIDP oidcbearer.TokenValidator) {
-	hookGroup := router.Group("/api/v1")
+	hookGroup := router.Group(definitions.APIV1PathPrefix)
 	hookGroup.Use(mdlua.ContextMiddleware())
 
 	custom.New(

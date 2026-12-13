@@ -56,7 +56,7 @@ func LoggerMiddlewareWithConfig(logger *slog.Logger, cfg config.File) gin.Handle
 		activeLogger := loggerWithDefault(logger)
 		keyvals := requestLogFields(ctx, cfg, activeLogger, guid, time.Since(start), err)
 
-		_ = requestLogWrapper(ctx.Writer.Status(), err)(activeLogger).
+		_ = requestLogWrapper(ctx.Request.URL.Path, ctx.Writer.Status(), err)(activeLogger).
 			WithContext(ctx.Request.Context()).
 			Log(keyvals...)
 	}
@@ -71,14 +71,19 @@ func loggerWithDefault(logger *slog.Logger) *slog.Logger {
 	return logger
 }
 
-// requestLogWrapper selects the log level wrapper for the completed request.
-func requestLogWrapper(status int, err *gin.Error) func(logger *slog.Logger) level.Logger {
+// requestLogWrapper selects the log level wrapper for the completed request: error for a handler error, warn for a
+// rate limit, notice for every other request below the versioned API (any status) and info for everything else.
+func requestLogWrapper(path string, status int, err *gin.Error) func(logger *slog.Logger) level.Logger {
 	if err != nil {
 		return level.Error
 	}
 
 	if status == http.StatusTooManyRequests {
 		return level.Warn
+	}
+
+	if util.IsAPIV1Path(path) {
+		return level.Notice
 	}
 
 	return level.Info

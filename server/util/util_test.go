@@ -456,3 +456,17 @@ func TestGenerateRandomString(t *testing.T) {
 		}
 	}
 }
+
+// TestIsAPIV1PathMatchesOnlyTheVersionedAPI keeps paths that only share the prefix out of the API.
+func TestIsAPIV1PathMatchesOnlyTheVersionedAPI(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/api/v1": true, "/api/v1/": true, "/api/v1/auth/json": true,
+		"/api/v10": false, "/api/v1x/auth": false, "/api": false, "/login": false,
+	} {
+		t.Run(path, func(t *testing.T) {
+			if got := IsAPIV1Path(path); got != want {
+				t.Fatalf("IsAPIV1Path(%q) = %v, want %v", path, got, want)
+			}
+		})
+	}
+}
