@@ -143,5 +143,7 @@
   "Read recorded sign-in history for support": "Read the recorded sign-in history of accounts for support purposes (read-only).",
   "Read operational diagnostics for support": "Read operational diagnostics of the authentication service for support purposes (read-only).",
   "No additional permissions requested.": "No additional permissions requested. You can continue without granting extra access.",
-  "Forgot password?": "Forgot password?"
+  "Forgot password?": "Forgot password?",
+  "Self-Service Not Available": "Self-Service Not Available",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors."
 }

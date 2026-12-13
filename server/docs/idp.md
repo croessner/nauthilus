@@ -317,6 +317,16 @@ account, and a Master-User login would separate that account from the one provin
 ordinary invalid login before any password check, and the server logs `Refused master-user login on the self-service
 portal`. The passwordless portal login refuses Master Users as well (with a decoy ceremony, like OIDC and SAML).
 
+An OIDC or SAML session of a formatted Master-User login cannot open the portal either. The session names the target
+account, but the Master User proved its second factor, so the portal entry and every protected self-service route
+answer HTTP 403 with the page "Self-Service Not Available" instead of showing or changing the target's factors. The
+Master User manages its own factors through a plain login with its own account name.
+
+A `require_mfa` policy is checked against the factors of the MFA identity, so a Master-User login needs the Master
+User's enrolled factors. A Master-User session never enrolls a factor: the factor would belong to the Master User
+while the session belongs to the target. A missing required factor therefore ends the login with the page
+"Authentication method unavailable" (HTTP 409) before any enrollment record is written.
+
 ```mermaid
 flowchart LR
     P[Successful password authentication] --> C[Atomic canonical login completion]

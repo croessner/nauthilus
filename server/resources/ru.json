@@ -141,5 +141,7 @@
   "Read recorded sign-in history for support": "Читать сохранённую историю входов учётных записей для целей поддержки (только чтение).",
   "Read operational diagnostics for support": "Читать эксплуатационную диагностику службы аутентификации для целей поддержки (только чтение).",
   "No additional permissions requested.": "Дополнительные разрешения не запрошены. Вы можете продолжить без предоставления дополнительного доступа.",
-  "Forgot password?": "Забыли пароль?"
+  "Forgot password?": "Забыли пароль?",
+  "Self-Service Not Available": "Самообслуживание недоступно",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "Самообслуживание 2FA управляет только вторыми факторами учётной записи, с которой вы вошли сами. Выйдите и войдите со своей учётной записью, чтобы управлять своими вторыми факторами."
 }

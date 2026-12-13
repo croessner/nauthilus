@@ -1041,6 +1041,13 @@ func abortCanonicalOIDCConsent(
 		return
 	}
 
+	// A policy check may already have answered with its own page; only the consent state still needs discarding.
+	if ctx.Writer.Written() {
+		ctx.Abort()
+
+		return
+	}
+
 	ctx.AbortWithStatus(status)
 }
 

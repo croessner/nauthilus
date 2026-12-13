@@ -35,6 +35,10 @@ func (h *FrontendHandler) CanonicalSelfServiceLoginMiddleware() gin.HandlerFunc 
 		}
 
 		if identity, authenticated := session.Identity(); authenticated {
+			if h.refuseForeignFactorSelfService(ctx, session, identity) {
+				return
+			}
+
 			if h.requireCanonicalSelfServiceAssurance(ctx, session, identity) {
 				return
 			}
@@ -55,6 +59,43 @@ func (h *FrontendHandler) CanonicalSelfServiceLoginMiddleware() gin.HandlerFunc 
 		ctx.Redirect(http.StatusFound, target)
 		ctx.Abort()
 	}
+}
+
+const (
+	// selfServiceForeignAccountTitle and selfServiceForeignAccountMessage are the localized answer to a session whose
+	// second factors belong to another account.
+	selfServiceForeignAccountTitle   = "Self-Service Not Available"
+	selfServiceForeignAccountMessage = "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors."
+)
+
+// refuseForeignFactorSelfService answers and aborts when the session's second factors were proven by another account.
+// A master-user login binds the target as the session account and the master as its MFA identity; the portal manages
+// the factors of one account, so such a session must neither see nor change the target's factors. It reports whether
+// the request was answered.
+func (h *FrontendHandler) refuseForeignFactorSelfService(
+	ctx *gin.Context,
+	session *cookie.CanonicalSession,
+	identity cookie.SessionIdentity,
+) bool {
+	if canonicalSessionProvesOwnFactors(session, identity) {
+		return false
+	}
+
+	h.renderForeignFactorSelfServiceError(ctx)
+	ctx.Abort()
+
+	return true
+}
+
+// canonicalSessionProvesOwnFactors reports whether the session's MFA identity is its account. A session without a
+// bound MFA identity has proven no factor of another account.
+func canonicalSessionProvesOwnFactors(session *cookie.CanonicalSession, identity cookie.SessionIdentity) bool {
+	mfaIdentity, bound := session.MFAIdentity()
+	if !bound {
+		return true
+	}
+
+	return mfaIdentity.Reference == identity.Reference && mfaIdentity.Account == identity.Account
 }
 
 // requireCanonicalSelfServiceAssurance starts a portal-entry challenge when an enrolled factor exists.

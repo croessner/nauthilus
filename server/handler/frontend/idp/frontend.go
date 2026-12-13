@@ -319,6 +319,16 @@ func (h *FrontendHandler) renderNoFlowError(ctx *gin.Context) {
 	})
 }
 
+// renderForeignFactorSelfServiceError explains that the portal manages only the factors of the account that proved them.
+func (h *FrontendHandler) renderForeignFactorSelfServiceError(ctx *gin.Context) {
+	h.renderFrontendError(ctx, frontendErrorPage{
+		code:    "self_service_foreign_account",
+		title:   selfServiceForeignAccountTitle,
+		message: selfServiceForeignAccountMessage,
+		status:  http.StatusForbidden,
+	})
+}
+
 // renderExpiredSelfServiceSessionError explains how to restart self-service safely.
 func (h *FrontendHandler) renderExpiredSelfServiceSessionError(ctx *gin.Context) {
 	h.renderFrontendError(ctx, frontendErrorPage{
@@ -595,10 +605,15 @@ func (h *FrontendHandler) CanonicalAuthMiddleware() gin.HandlerFunc {
 			return
 		}
 
-		if _, authenticated := session.Identity(); !authenticated {
+		identity, authenticated := session.Identity()
+		if !authenticated {
 			h.renderExpiredSelfServiceSessionError(ctx)
 			ctx.Abort()
 
+			return
+		}
+
+		if h.refuseForeignFactorSelfService(ctx, session, identity) {
 			return
 		}
 
@@ -949,6 +964,9 @@ func (h *FrontendHandler) continueCanonicalProtocolAfterLogin(
 	}
 }
 
+// canonicalMissingEnrollment returns the required factors the account proving MFA has not enrolled. It answers and
+// aborts the request itself when the lookup fails or, outside prompt=none, a master-user session misses a factor it
+// cannot enroll.
 func (h *FrontendHandler) canonicalMissingEnrollment(
 	ctx *gin.Context,
 	session *cookie.CanonicalSession,
@@ -975,6 +993,15 @@ func (h *FrontendHandler) canonicalMissingEnrollment(
 		}
 
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
+
+		return nil, false
+	}
+
+	// A master-user session cannot enroll: the factors would belong to the master while the session is the target's.
+	// A prompt=none request keeps the missing list, so its caller answers interaction_required instead of a page.
+	if len(missing) > 0 && !canonicalPromptNone(state) && !canonicalSessionProvesOwnFactors(session, identity) {
+		h.renderUnavailableMFAError(ctx)
+		ctx.Abort()
 
 		return nil, false
 	}

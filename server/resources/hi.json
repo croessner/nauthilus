@@ -141,5 +141,7 @@
   "Read recorded sign-in history for support": "सहायता के उद्देश्य से खातों का दर्ज किया गया साइन-इन इतिहास पढ़ें (केवल पढ़ने के लिए)।",
   "Read operational diagnostics for support": "सहायता के उद्देश्य से प्रमाणीकरण सेवा का परिचालन निदान पढ़ें (केवल पढ़ने के लिए)।",
   "No additional permissions requested.": "कोई अतिरिक्त अनुमति नहीं मांगी गई है। आप अतिरिक्त पहुंच दिए बिना आगे बढ़ सकते हैं।",
-  "Forgot password?": "पासवर्ड भूल गए?"
+  "Forgot password?": "पासवर्ड भूल गए?",
+  "Self-Service Not Available": "स्व-सेवा उपलब्ध नहीं है",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA स्व-सेवा केवल उसी खाते के दूसरे कारकों का प्रबंधन करती है जिससे आपने स्वयं साइन इन किया है। अपने दूसरे कारकों को प्रबंधित करने के लिए साइन आउट करें और अपने खाते से साइन इन करें।"
 }

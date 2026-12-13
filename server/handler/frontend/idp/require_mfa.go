@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp"
@@ -147,19 +148,21 @@ func (h *FrontendHandler) canonicalMissingRequiredMFA(
 		return nil, sessionstate.ErrBindingMismatch
 	}
 
+	subject, backendRef := canonicalEnrollmentSubject(session, identity)
+
 	data, err := h.getUserBackendDataForIdentity(
 		ctx,
 		newBackendDataLookupRequest(
-			identity.Account,
-			canonicalRemoteBackendRef(session),
-			backendDataProtocolContext(state, identity.Protocol),
+			subject.Account,
+			backendRef,
+			backendDataProtocolContext(state, subject.Protocol),
 		),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("canonical enrollment policy: backend state: %w", err)
 	}
 
-	if data == nil || data.Username != identity.Account || data.UniqueUserID != identity.Reference {
+	if data == nil || data.Username != subject.Account || data.UniqueUserID != subject.Reference {
 		return nil, sessionstate.ErrBindingMismatch
 	}
 
@@ -184,6 +187,20 @@ func (h *FrontendHandler) canonicalMissingRequiredMFA(
 	}
 
 	return missing, nil
+}
+
+// canonicalEnrollmentSubject returns the identity whose enrolled factors a required-MFA policy checks, with its
+// backend: the account that proves MFA. A master-user session proves MFA with the master's factors, so the master's
+// enrollment decides; every other session checks its own account.
+func canonicalEnrollmentSubject(
+	session *cookie.CanonicalSession,
+	identity cookie.SessionIdentity,
+) (cookie.SessionIdentity, core.RemoteBackendRef) {
+	if mfaIdentity, bound := session.MFAIdentity(); bound && !canonicalSessionProvesOwnFactors(session, identity) {
+		return mfaIdentity, canonicalRemoteMFABackendRef(session)
+	}
+
+	return identity, canonicalRemoteBackendRef(session)
 }
 
 const (

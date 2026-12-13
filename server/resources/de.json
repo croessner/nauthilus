@@ -143,5 +143,7 @@
   "Read recorded sign-in history for support": "Aufgezeichnete Anmeldeverläufe von Konten für Supportzwecke lesen (nur lesend).",
   "Read operational diagnostics for support": "Betriebsdiagnosen des Anmeldedienstes für Supportzwecke lesen (nur lesend).",
   "No additional permissions requested.": "Es wurden keine zusätzlichen Berechtigungen angefordert. Sie können ohne weitere Freigaben fortfahren.",
-  "Forgot password?": "Passwort vergessen?"
+  "Forgot password?": "Passwort vergessen?",
+  "Self-Service Not Available": "Selbstverwaltung nicht verfügbar",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "Die 2FA-Selbstverwaltung verwaltet nur die zweiten Faktoren des Kontos, mit dem Sie sich selbst angemeldet haben. Melden Sie sich ab und mit Ihrem eigenen Konto an, um Ihre zweiten Faktoren zu verwalten."
 }

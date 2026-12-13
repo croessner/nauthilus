@@ -141,5 +141,7 @@
   "Read recorded sign-in history for support": "Lire l'historique des connexions enregistrées des comptes à des fins d'assistance (lecture seule).",
   "Read operational diagnostics for support": "Lire les diagnostics d'exploitation du service d'authentification à des fins d'assistance (lecture seule).",
   "No additional permissions requested.": "Aucune autorisation supplémentaire n'est demandée. Vous pouvez continuer sans accès additionnel.",
-  "Forgot password?": "Mot de passe oublié ?"
+  "Forgot password?": "Mot de passe oublié ?",
+  "Self-Service Not Available": "Auto-service indisponible",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "L'auto-service 2FA gère uniquement les seconds facteurs du compte avec lequel vous vous êtes vous-même connecté. Déconnectez-vous et connectez-vous avec votre propre compte pour gérer vos seconds facteurs."
 }

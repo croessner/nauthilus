@@ -141,5 +141,7 @@
   "Read recorded sign-in history for support": "خواندن سابقه ورودهای ثبت‌شده حساب‌ها برای اهداف پشتیبانی (فقط خواندنی).",
   "Read operational diagnostics for support": "خواندن عیب‌یابی‌های عملیاتی سرویس احراز هویت برای اهداف پشتیبانی (فقط خواندنی).",
   "No additional permissions requested.": "هیچ مجوز اضافی درخواست نشده است. می توانید بدون اعطای دسترسی بیشتر ادامه دهید.",
-  "Forgot password?": "رمز عبور را فراموش کرده‌اید؟"
+  "Forgot password?": "رمز عبور را فراموش کرده‌اید؟",
+  "Self-Service Not Available": "سلف‌سرویس در دسترس نیست",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "سلف‌سرویس 2FA فقط عامل‌های دوم حسابی را مدیریت می‌کند که خودتان با آن وارد شده‌اید. برای مدیریت عامل‌های دوم خود، خارج شوید و با حساب خودتان وارد شوید."
 }

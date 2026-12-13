@@ -141,5 +141,7 @@
   "Read recorded sign-in history for support": "サポート目的で、アカウントの記録されたサインイン履歴を読み取ります（読み取り専用）。",
   "Read operational diagnostics for support": "サポート目的で、認証サービスの運用診断を読み取ります（読み取り専用）。",
   "No additional permissions requested.": "追加の権限は要求されていません。追加アクセスを許可せずに続行できます。",
-  "Forgot password?": "パスワードをお忘れですか？"
+  "Forgot password?": "パスワードをお忘れですか？",
+  "Self-Service Not Available": "セルフサービスは利用できません",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FAセルフサービスでは、ご自身でサインインしたアカウントの第2要素のみを管理できます。ご自身の第2要素を管理するには、サインアウトしてご自分のアカウントでサインインしてください。"
 }

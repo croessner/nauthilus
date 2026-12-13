@@ -141,5 +141,7 @@
   "Read recorded sign-in history for support": "出于支持目的，读取账户已记录的登录历史（只读）。",
   "Read operational diagnostics for support": "出于支持目的，读取认证服务的运行诊断信息（只读）。",
   "No additional permissions requested.": "未请求额外权限。您可以在不授予额外访问权限的情况下继续。",
-  "Forgot password?": "忘记密码？"
+  "Forgot password?": "忘记密码？",
+  "Self-Service Not Available": "自助服务不可用",
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA 自助服务只管理您本人登录所用账户的第二因素。请退出并使用您自己的账户登录，以管理您的第二因素。"
 }
