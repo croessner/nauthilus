@@ -218,9 +218,10 @@ func zstdHandler(cfg *config) gin.HandlerFunc {
 		w := &zstdResponseWriter{ResponseWriter: c.Writer, cfg: cfg, status: http.StatusOK}
 		c.Writer = w
 
-		c.Next()
+		// Closing the encoder also while a panic unwinds gets an error page written on the way out to the client.
+		defer w.finish()
 
-		w.finish()
+		c.Next()
 	}
 }
 

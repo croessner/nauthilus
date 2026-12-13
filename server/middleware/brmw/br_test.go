@@ -182,3 +182,39 @@ func TestBrotliWithOptionsBuilder_ExcludePath_SkipsCompression(t *testing.T) {
 		t.Fatalf("expected factory not to be called when excluded, called=%d", called)
 	}
 }
+
+// TestBrotliMiddleware_PanicClosesEncoder pins that a handler that wrote its answer and then panics still gets the
+// answer out: the encoder is closed while the panic unwinds, so a page written by an inner recovery path is not
+// lost in the encoder.
+func TestBrotliMiddleware_PanicClosesEncoder(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	fe := &fakeEncoder{}
+	origFactory := newEncoder
+
+	newEncoder = func(_ io.Writer, _ Level) (BrotliEncoder, error) {
+		return fe, nil
+	}
+
+	defer func() { newEncoder = origFactory }()
+
+	r := gin.New()
+
+	r.Use(gin.RecoveryWithWriter(io.Discard), Brotli(DefaultCompression))
+	r.GET("/", func(c *gin.Context) {
+		c.String(http.StatusInternalServerError, "error page")
+
+		panic("handler failure")
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+
+	req.Header.Set("Accept-Encoding", "br")
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if !fe.closed || fe.wrote == 0 {
+		t.Fatalf("encoder after panic: closed=%t wrote=%d, want a closed encoder with the answer", fe.closed, fe.wrote)
+	}
+}

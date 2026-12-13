@@ -222,9 +222,10 @@ func brHandler(cfg *config) gin.HandlerFunc {
 		w := &brResponseWriter{ResponseWriter: c.Writer, cfg: cfg, status: http.StatusOK}
 		c.Writer = w
 
-		c.Next()
+		// Closing the encoder also while a panic unwinds gets an error page written on the way out to the client.
+		defer w.finish()
 
-		w.finish()
+		c.Next()
 	}
 }
 
