@@ -85,6 +85,9 @@ func (state *passwordPipelineState) tryPasswordBackend(ctx *gin.Context, auth *A
 		return nil, true, util.HTTPRequestContextError(ctx.Request)
 	}
 
+	// handleMasterUserMode switches the lookup mode on every call; each backend starts with the master lookup again.
+	auth.Runtime.MasterUserMode = false
+
 	res, err := passDB.fn(auth)
 	if err != nil {
 		return nil, false, state.handlePasswordBackendError(index, passDBs, passDB, err, auth)
