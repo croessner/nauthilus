@@ -223,7 +223,7 @@ func TestSAMLHandler_validateInboundLogoutResponseProtocol_FieldValidation(t *te
 			ID:           "id-response-protocol",
 			InResponseTo: "id-request-protocol",
 			Version:      "2.0",
-			IssueInstant: saml.TimeNow().UTC(),
+			IssueInstant: time.Now().UTC(),
 			Destination:  "https://auth.example.com/saml/slo",
 			Issuer: &saml.Issuer{
 				Value: "https://sp.example.com/saml/metadata",
@@ -288,7 +288,7 @@ func logoutResponseProtocolFieldCases() []logoutResponseProtocolFieldCase {
 		{
 			name: "issue instant too old",
 			mutate: func(response *saml.LogoutResponse) {
-				response.IssueInstant = saml.TimeNow().UTC().Add(-(saml.MaxIssueDelay + time.Second))
+				response.IssueInstant = time.Now().UTC().Add(-(saml.MaxIssueDelay + time.Second))
 			},
 			wantErr: "IssueInstant is too old",
 		},
@@ -560,7 +560,7 @@ func newSLOFanoutTestLogoutResponse(responseID, requestID, entityID, responseSta
 	return &saml.LogoutResponse{
 		ID:           responseID,
 		InResponseTo: requestID,
-		IssueInstant: saml.TimeNow().UTC(),
+		IssueInstant: time.Now().UTC(),
 		Issuer: &saml.Issuer{
 			Value: entityID,
 		},
@@ -596,7 +596,7 @@ func mustBuildSignedLogoutResponse(
 		ID:           "id-response-" + strings.ReplaceAll(inResponseTo, " ", "-"),
 		InResponseTo: inResponseTo,
 		Version:      "2.0",
-		IssueInstant: saml.TimeNow().UTC(),
+		IssueInstant: time.Now().UTC(),
 		Destination:  destination,
 		Issuer: &saml.Issuer{
 			Format: samlEntityIssuerFormat,

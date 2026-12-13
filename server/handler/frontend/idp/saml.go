@@ -48,6 +48,7 @@ import (
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
+	dsig "github.com/russellhaering/goxmldsig"
 	"github.com/segmentio/ksuid"
 )
 
@@ -57,6 +58,7 @@ type SAMLHandler struct {
 	artifacts                         *config.ArtifactSnapshot
 	idp                               samlIdentityProvider
 	tracer                            monittrace.Tracer
+	clock                             *dsig.Clock
 	sloRateLimiter                    *limit.IPRateLimiter
 	canonicalSAMLUserLoader           canonicalSAMLUserLoader
 	canonicalSAMLPostBinder           canonicalSAMLPostBinder
@@ -176,6 +178,7 @@ func NewSAMLHandler(d *deps.Deps, provider samlIdentityProvider) *SAMLHandler {
 		artifacts:      identityArtifactSnapshot(d.Cfg),
 		idp:            provider,
 		tracer:         monittrace.New("nauthilus/idp/saml"),
+		clock:          dsig.NewRealClock(),
 		sloRateLimiter: newSLORateLimiter(d),
 	}
 }
@@ -406,6 +409,7 @@ func (h *SAMLHandler) getSAMLIDP() (*saml.IdentityProvider, error) {
 		ServiceProviderProvider: h,
 		SignatureMethod:         samlCfg.GetSignatureMethod(),
 		Logger:                  &samlLogger{logger: h.deps.Logger},
+		Clock:                   h.samlClock(),
 		// IdpAuthnRequest.Validate verifies AuthnRequest signatures itself; keep it aligned with the
 		// Nauthilus signature policy, which already refuses SHA-1 based XML and Redirect signatures.
 		RejectSHA1Signatures: true,

@@ -58,7 +58,7 @@ func (h *SAMLHandler) enforceSAMLAuthnRequestSignature(httpRequest *http.Request
 		return err
 	}
 
-	return validateAuthnRequestSignatureForBinding(binding, httpRequest.URL.RawQuery, request.RequestBuffer, certs)
+	return h.validateAuthnRequestSignatureForBinding(binding, httpRequest.URL.RawQuery, request.RequestBuffer, certs)
 }
 
 // authnRequestBinding maps the HTTP method to the SAML binding used by the request.
@@ -79,7 +79,7 @@ func shouldValidateInboundAuthnRequestSignature(binding slodomain.Binding, rawQu
 }
 
 // validateAuthnRequestSignatureForBinding validates an AuthnRequest signature for its binding.
-func validateAuthnRequestSignatureForBinding(
+func (h *SAMLHandler) validateAuthnRequestSignatureForBinding(
 	binding slodomain.Binding,
 	rawQuery string,
 	requestXML []byte,
@@ -89,7 +89,7 @@ func validateAuthnRequestSignatureForBinding(
 	case slodomain.SLOBindingRedirect:
 		return validateRedirectAuthnRequestSignature(rawQuery, certs)
 	case slodomain.SLOBindingPost:
-		return validateXMLAuthnRequestSignature(requestXML, certs)
+		return h.validateXMLAuthnRequestSignature(requestXML, certs)
 	default:
 		return fmt.Errorf("unsupported AuthnRequest binding %q", binding)
 	}
@@ -111,6 +111,6 @@ func validateRedirectAuthnRequestSignature(rawQuery string, certs []*x509.Certif
 }
 
 // validateXMLAuthnRequestSignature verifies an enveloped XML AuthnRequest signature.
-func validateXMLAuthnRequestSignature(requestXML []byte, certs []*x509.Certificate) error {
-	return validateXMLLogoutSignature(requestXML, certs, "AuthnRequest", "authn request")
+func (h *SAMLHandler) validateXMLAuthnRequestSignature(requestXML []byte, certs []*x509.Certificate) error {
+	return validateXMLLogoutSignature(requestXML, certs, h.samlClock(), "AuthnRequest", "authn request")
 }

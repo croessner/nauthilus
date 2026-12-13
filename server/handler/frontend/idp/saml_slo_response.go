@@ -143,7 +143,7 @@ func (h *SAMLHandler) buildLogoutResponse(
 		ID:           "id-" + ksuid.New().String(),
 		InResponseTo: requestID,
 		Version:      samlProtocolVersion,
-		IssueInstant: saml.TimeNow().UTC(),
+		IssueInstant: h.samlNow(),
 		Destination:  destination,
 		Issuer: &saml.Issuer{
 			Format: samlEntityIssuerFormat,

@@ -168,7 +168,7 @@ func TestSAMLHandler_respondToLogoutRequest_PostXMLSignature(t *testing.T) {
 		t.FailNow()
 	}
 
-	assert.NoError(t, validateXMLLogoutResponseSignature(responseXML, []*x509.Certificate{fixture.idpCert}))
+	assert.NoError(t, new(SAMLHandler).validateXMLLogoutResponseSignature(responseXML, []*x509.Certificate{fixture.idpCert}))
 }
 
 // newRequiredSLOSignatureHandler builds a handler whose single SP must sign LogoutRequests and LogoutResponses.

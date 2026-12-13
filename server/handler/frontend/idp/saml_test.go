@@ -1013,7 +1013,7 @@ func TestSAMLHandler_validateInboundLogoutRequestProtocol_FieldValidation(t *tes
 		return &saml.LogoutRequest{
 			ID:           "id-protocol-field",
 			Version:      "2.0",
-			IssueInstant: saml.TimeNow().UTC(),
+			IssueInstant: time.Now().UTC(),
 			Destination:  "https://auth.example.com/saml/slo",
 			Issuer: &saml.Issuer{
 				Value: spEntityID,
@@ -1076,21 +1076,21 @@ func logoutRequestProtocolFieldCases() []logoutRequestProtocolFieldCase {
 		{
 			name: "issue instant too old",
 			mutate: func(request *saml.LogoutRequest) {
-				request.IssueInstant = saml.TimeNow().UTC().Add(-(saml.MaxIssueDelay + time.Second))
+				request.IssueInstant = time.Now().UTC().Add(-(saml.MaxIssueDelay + time.Second))
 			},
 			wantErr: "IssueInstant is too old",
 		},
 		{
 			name: "issue instant too far in the future",
 			mutate: func(request *saml.LogoutRequest) {
-				request.IssueInstant = saml.TimeNow().UTC().Add(saml.MaxClockSkew + time.Second)
+				request.IssueInstant = time.Now().UTC().Add(saml.MaxClockSkew + time.Second)
 			},
 			wantErr: "IssueInstant is in the future",
 		},
 		{
 			name: "not on or after expired",
 			mutate: func(request *saml.LogoutRequest) {
-				expired := saml.TimeNow().UTC().Add(-(saml.MaxClockSkew + time.Second))
+				expired := time.Now().UTC().Add(-(saml.MaxClockSkew + time.Second))
 				request.NotOnOrAfter = &expired
 			},
 			wantErr: "NotOnOrAfter is expired",
@@ -1229,7 +1229,7 @@ func newLogoutRequestProtocolTestRequest(account, requestID, issuer string, sess
 	request := &saml.LogoutRequest{
 		ID:           requestID,
 		Version:      "2.0",
-		IssueInstant: saml.TimeNow().UTC(),
+		IssueInstant: time.Now().UTC(),
 		Destination:  "https://auth.example.com/saml/slo",
 		Issuer: &saml.Issuer{
 			Value: issuer,

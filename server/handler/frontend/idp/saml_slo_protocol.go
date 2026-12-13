@@ -40,7 +40,7 @@ func (h *SAMLHandler) validateInboundLogoutRequestProtocol(ctx context.Context, 
 		return err
 	}
 
-	now := saml.TimeNow().UTC()
+	now := h.samlNow()
 
 	if err := validateLogoutRequestTimeWindow(logoutRequest, now); err != nil {
 		return err
@@ -165,7 +165,7 @@ func (h *SAMLHandler) validateInboundLogoutResponseProtocol(logoutResponse *saml
 		return err
 	}
 
-	now := saml.TimeNow().UTC()
+	now := h.samlNow()
 
 	if err := validateSLOIssueInstant("logout response", logoutResponse.IssueInstant, now); err != nil {
 		return err

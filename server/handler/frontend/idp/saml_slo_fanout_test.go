@@ -655,7 +655,7 @@ func assertPostFanoutDispatch(
 	}
 
 	assert.Equal(t, dispatch.Participant.RequestID, logoutRequest.ID)
-	assert.NoError(t, validateXMLLogoutRequestSignature(rawRequestXML, []*x509.Certificate{idpCert}))
+	assert.NoError(t, new(SAMLHandler).validateXMLLogoutRequestSignature(rawRequestXML, []*x509.Certificate{idpCert}))
 }
 
 // mustDecodePostFanoutRequestXML extracts and decodes POST-binding SAMLRequest XML.
@@ -707,7 +707,7 @@ func assertBackChannelFanoutRequest(
 	assert.Equal(t, transaction.Participants[0].RequestID, logoutRequest.ID)
 	assert.Equal(t, wantNameID, logoutRequest.NameID.Value)
 	assert.Equal(t, wantSessionIndex, logoutRequest.SessionIndex.Value)
-	assert.NoError(t, validateXMLLogoutRequestSignature(rawRequestXML, []*x509.Certificate{idpCert}))
+	assert.NoError(t, new(SAMLHandler).validateXMLLogoutRequestSignature(rawRequestXML, []*x509.Certificate{idpCert}))
 }
 
 // assertMaxParticipantsFanoutResult validates participant-limit fanout behavior.

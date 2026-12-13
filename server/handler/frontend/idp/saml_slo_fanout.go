@@ -794,7 +794,7 @@ func (h *SAMLHandler) newSLOFanoutLogoutRequest(
 	logoutRequest := &saml.LogoutRequest{
 		ID:           requestID,
 		Version:      samlProtocolVersion,
-		IssueInstant: saml.TimeNow().UTC(),
+		IssueInstant: h.samlNow(),
 		Destination:  destination,
 		Issuer: &saml.Issuer{
 			Format: samlEntityIssuerFormat,

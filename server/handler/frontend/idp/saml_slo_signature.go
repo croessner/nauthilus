@@ -65,7 +65,7 @@ func (h *SAMLHandler) validateInboundLogoutRequestSignature(req *http.Request, m
 		decode:         decodeLogoutRequestPayload,
 		issuer:         logoutRequestIssuerValue,
 		shouldValidate: shouldValidateInboundLogoutRequestSignature,
-		validate:       validateLogoutRequestSignatureForBinding,
+		validate:       h.validateLogoutRequestSignatureForBinding,
 		required:       h.logoutRequestSignatureRequired,
 		messageType:    sloMessageTypeRequest,
 		label:          "logout request",
@@ -77,7 +77,7 @@ func (h *SAMLHandler) validateInboundLogoutResponseSignature(req *http.Request, 
 		decode:         decodeLogoutResponsePayload,
 		issuer:         logoutResponseIssuerValue,
 		shouldValidate: shouldValidateInboundLogoutResponseSignature,
-		validate:       validateLogoutResponseSignatureForBinding,
+		validate:       h.validateLogoutResponseSignatureForBinding,
 		required:       h.logoutResponseSignatureRequired,
 		messageType:    sloMessageTypeResponse,
 		label:          "logout response",
@@ -186,7 +186,7 @@ func (h *SAMLHandler) logoutResponseSignatureRequired(issuer string) bool {
 }
 
 // validateLogoutRequestSignatureForBinding validates a LogoutRequest signature for its binding.
-func validateLogoutRequestSignatureForBinding(
+func (h *SAMLHandler) validateLogoutRequestSignatureForBinding(
 	binding slodomain.Binding,
 	rawQuery string,
 	requestXML []byte,
@@ -196,14 +196,14 @@ func validateLogoutRequestSignatureForBinding(
 	case slodomain.SLOBindingRedirect:
 		return validateRedirectLogoutRequestSignature(rawQuery, certs)
 	case slodomain.SLOBindingPost:
-		return validateXMLLogoutRequestSignature(requestXML, certs)
+		return h.validateXMLLogoutRequestSignature(requestXML, certs)
 	default:
 		return fmt.Errorf("unsupported SLO binding %q", binding)
 	}
 }
 
 // validateLogoutResponseSignatureForBinding validates a LogoutResponse signature for its binding.
-func validateLogoutResponseSignatureForBinding(
+func (h *SAMLHandler) validateLogoutResponseSignatureForBinding(
 	binding slodomain.Binding,
 	rawQuery string,
 	responseXML []byte,
@@ -211,9 +211,9 @@ func validateLogoutResponseSignatureForBinding(
 ) error {
 	switch binding {
 	case slodomain.SLOBindingRedirect:
-		return validateRedirectLogoutResponseSignature(rawQuery, responseXML, certs)
+		return h.validateRedirectLogoutResponseSignature(rawQuery, responseXML, certs)
 	case slodomain.SLOBindingPost:
-		return validateXMLLogoutResponseSignature(responseXML, certs)
+		return h.validateXMLLogoutResponseSignature(responseXML, certs)
 	default:
 		return fmt.Errorf("unsupported SLO binding %q", binding)
 	}
@@ -493,14 +493,16 @@ func validateRedirectLogoutRequestSignature(rawQuery string, certs []*x509.Certi
 	return verifyRedirectSLOSignature(parts, certs, "logout request")
 }
 
-func validateRedirectLogoutResponseSignature(rawQuery string, responseXML []byte, certs []*x509.Certificate) error {
+// validateRedirectLogoutResponseSignature verifies a Redirect-binding LogoutResponse signature and falls back
+// to the enveloped XML signature when the query carries no detached signature.
+func (h *SAMLHandler) validateRedirectLogoutResponseSignature(rawQuery string, responseXML []byte, certs []*x509.Certificate) error {
 	parts, err := parseRedirectSLOSignatureParts(rawQuery, samlRedirectResponseParam, false)
 	if err != nil {
 		return err
 	}
 
 	if !parts.HasSignature {
-		if err = validateXMLLogoutResponseSignature(responseXML, certs); err != nil {
+		if err = h.validateXMLLogoutResponseSignature(responseXML, certs); err != nil {
 			return err
 		}
 
@@ -635,12 +637,19 @@ func redirectSLOHasDetachedSignature(rawQuery string) (bool, error) {
 }
 
 // validateXMLLogoutRequestSignature validates an enveloped XML signature on a LogoutRequest.
-func validateXMLLogoutRequestSignature(requestXML []byte, certs []*x509.Certificate) error {
-	return validateXMLLogoutSignature(requestXML, certs, "LogoutRequest", "logout request")
+func (h *SAMLHandler) validateXMLLogoutRequestSignature(requestXML []byte, certs []*x509.Certificate) error {
+	return validateXMLLogoutSignature(requestXML, certs, h.samlClock(), "LogoutRequest", "logout request")
 }
 
 // validateXMLLogoutSignature performs the shared SLO XML signature validation flow.
-func validateXMLLogoutSignature(documentXML []byte, certs []*x509.Certificate, messageName string, lowerMessageName string) error {
+// The clock bounds certificate validity; a nil clock reads the real system time.
+func validateXMLLogoutSignature(
+	documentXML []byte,
+	certs []*x509.Certificate,
+	clock *dsig.Clock,
+	messageName string,
+	lowerMessageName string,
+) error {
 	root, err := prepareSLOXMLSignatureRoot(documentXML, messageName, lowerMessageName)
 	if err != nil {
 		return err
@@ -653,9 +662,7 @@ func validateXMLLogoutSignature(documentXML []byte, certs []*x509.Certificate, m
 	validationContext := dsig.NewDefaultValidationContext(&certificateStore)
 
 	validationContext.IdAttribute = samlXMLIDAttribute
-	if saml.Clock != nil {
-		validationContext.Clock = saml.Clock
-	}
+	validationContext.Clock = clock
 
 	ctx, err := etreeutils.NSBuildParentContext(root)
 	if err != nil {
@@ -740,8 +747,8 @@ func xmlSLOHasSignature(document []byte) (bool, error) {
 }
 
 // validateXMLLogoutResponseSignature validates an enveloped XML signature on a LogoutResponse.
-func validateXMLLogoutResponseSignature(responseXML []byte, certs []*x509.Certificate) error {
-	return validateXMLLogoutSignature(responseXML, certs, "LogoutResponse", "logout response")
+func (h *SAMLHandler) validateXMLLogoutResponseSignature(responseXML []byte, certs []*x509.Certificate) error {
+	return validateXMLLogoutSignature(responseXML, certs, h.samlClock(), "LogoutResponse", "logout response")
 }
 
 func signatureAlgorithmForRedirectSLO(identifier string) (x509.SignatureAlgorithm, bool) {
