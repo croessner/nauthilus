@@ -406,3 +406,38 @@ func TestCanonicalSelfServiceLoginRendersADelayedFailureAsAnInvalidLogin(t *test
 		t.Fatalf("delayed portal login failure = %d %q, want the login page", response.Code, response.Body.String())
 	}
 }
+
+// TestIDPRequestContextCarriesTheFlowReferenceOfProtocolFlowsOnly pins the flow_ref contract of login records: a
+// protocol login carries the diagnostic reference of its flow, the internal portal login none, like its account
+// events, because no protocol event shares that reference.
+func TestIDPRequestContextCarriesTheFlowReferenceOfProtocolFlowsOnly(t *testing.T) {
+	cases := map[string]struct {
+		state *flowdomain.State
+		want  string
+	}{
+		"oidc": {
+			state: &flowdomain.State{FlowID: "flow-oidc", Type: flowdomain.FlowTypeOIDCAuthorization,
+				Protocol: flowdomain.FlowProtocolOIDC},
+			want: flowdomain.DiagnosticFlowRef("flow-oidc"),
+		},
+		"oidc device code": {
+			state: &flowdomain.State{FlowID: "flow-device", Type: flowdomain.FlowTypeOIDCDeviceCode,
+				Protocol: flowdomain.FlowProtocolOIDC},
+			want: flowdomain.DiagnosticFlowRef("flow-device"),
+		},
+		"saml": {
+			state: &flowdomain.State{FlowID: "flow-saml", Type: flowdomain.FlowTypeSAML, Protocol: flowdomain.FlowProtocolSAML},
+			want:  flowdomain.DiagnosticFlowRef("flow-saml"),
+		},
+		"portal": {state: &flowdomain.State{FlowID: "flow-portal", Type: flowdomain.FlowTypeSelfServiceLogin,
+			Protocol: flowdomain.FlowProtocolInternal}},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := (postLoginFlowContext{state: tc.state}).idpRequestContext().FlowRef; got != tc.want {
+				t.Fatalf("login flow_ref = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

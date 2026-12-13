@@ -329,7 +329,7 @@ from. All `logins` fields live in `clickHouseRow` (`row.go`), built by
 | 83 | `fsm_state` | `LowCardinality(String)` | `DEFAULT ''` | `FSMState` | Terminal auth FSM state. |
 | 84 | `transport` | `LowCardinality(String)` | `DEFAULT ''` | `Transport` <- `Outcome.Transport` | `http`, `grpc`, or empty when unknown. |
 | 85 | `transport_status` | `Nullable(UInt16)` | - | `TransportStatus`, only for `http` and values above 0 | Committed HTTP writer status; NULL for gRPC or unknown. Never derive the result from it. |
-| 86 | `flow_ref` | `String` | `DEFAULT ''` | `FlowRef` <- `Snapshot.IDP.FlowRef` | Non-authorizing IdP flow digest (32 hex); joins `auth_events.flow_ref`; empty outside IdP browser flows. |
+| 86 | `flow_ref` | `String` | `DEFAULT ''` | `FlowRef` <- `Snapshot.IDP.FlowRef` | Non-authorizing IdP flow digest (32 hex); joins `auth_events.flow_ref`; empty outside OIDC and SAML browser flows, including the MFA self-service portal login. |
 | 87 | `brute_force_tolerated` | `Nullable(Bool)` | - | `BruteForceTolerated` <- `Diagnostics.BruteForceTolerated`, only when a bucket name is set | `true` when toleration suppressed a triggered bucket; NULL without a bucket. |
 | 88 | `reputation_assessments` | `Array(Tuple(...))`, see below | empty array | `ReputationAssessments` (`[]reputationAssessmentRow`) <- record facts decoded by `reputationview` | One tuple per (fact, subject record); measured fields are NULL for `not_found` / `unavailable`; at most 64 tuples. |
 | 89 | `reputation_truncated` | `Bool` | `DEFAULT false` | `ReputationTruncated` <- `request.FactsTrimmed`, or a record beyond the 64-tuple cap was dropped | The host or the plugin dropped assessment records to stay within bounds. Exactly 64 tuples alone do not set it. |
@@ -398,7 +398,7 @@ columns of a fresh table.
 | 5 | `deployment` | `LowCardinality(String)` | module config | Writer separation. |
 | 6 | `instance` | `LowCardinality(String)` | module config | Writer instance. |
 | 7 | `request_id` | `String` | `RequestID` | `Runtime.GUID` of the observing request; joins `logins.session` for the same request only. |
-| 8 | `flow_ref` | `String` | `FlowRef` | Flow digest; joins `logins.flow_ref`; empty for self-service step-ups. |
+| 8 | `flow_ref` | `String` | `FlowRef` | Flow digest; joins `logins.flow_ref`; empty for account events (self-service step-ups and the portal login). |
 | 9 | `protocol` | `LowCardinality(String)` | `Protocol` | `oidc`, `saml`, or `account` (self-service). |
 | 10 | `client_id` | `LowCardinality(String)` | `ClientID` | OIDC relying party. |
 | 11 | `saml_entity_id` | `LowCardinality(String)` | `SAMLEntityID` | SAML relying party. |

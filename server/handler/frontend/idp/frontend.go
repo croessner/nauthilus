@@ -1282,9 +1282,20 @@ func canonicalLoginCompletionStep(state *flowdomain.State) flowdomain.Step {
 // idpRequestContext returns the protocol request context that identity lookups of this login flow carry.
 func (context postLoginFlowContext) idpRequestContext() core.IDPRequestContext {
 	request := flowIDPRequestContext(context.state)
-	request.FlowRef = flowdomain.DiagnosticFlowRef(context.state.FlowID)
+	request.FlowRef = canonicalProtocolFlowRef(context.state)
 
 	return request
+}
+
+// canonicalProtocolFlowRef returns the diagnostic reference of a protocol flow for login records and auth events. The
+// internal self-service flow gets none: its account events carry no reference either, so a login record of it would
+// name a flow no event shares.
+func canonicalProtocolFlowRef(state *flowdomain.State) string {
+	if state == nil || state.Protocol == flowdomain.FlowProtocolInternal {
+		return ""
+	}
+
+	return flowdomain.DiagnosticFlowRef(state.FlowID)
 }
 
 // isDeviceCodeLoginFlow reports whether login must continue via device verification.
