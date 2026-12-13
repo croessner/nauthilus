@@ -42,27 +42,13 @@ func TestCanonicalSelfServicePasswordlessLoginOpensThePortalWithoutASecondPrompt
 		t.Fatalf("self-service login page = %d %q, want the security-key button", page.Code, page.Body.String())
 	}
 
-	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
-		url.Values{"username": {"alice"}})
-	ticket := assertPasswordlessRedirect(t, start)
-	startCookie := canonicalResponseCookieOr(start, entryCookie)
-
-	finish := journey.serve(t, http.MethodPost,
-		"/login/webauthn/finish/de?flow="+ticket+"&ceremony="+passwordlessTestCeremony, startCookie, nil)
+	finish, _ := journey.finishPasswordless(t, entryCookie, loginTarget, "alice", "de")
 	if finish.Code != http.StatusOK || decodeFinishRedirect(t, finish) != canonicalSelfServicePortal {
 		t.Fatalf("self-service passwordless finish = %d %q", finish.Code, finish.Body.String())
 	}
 
 	rotated := canonicalResponseCookie(t, finish)
-	session := journey.openSession(t, rotated)
-	assurance := session.Anchor.Value.Assurance
-
-	if identity, authenticated := session.Identity(); !authenticated || identity.Reference != "identity-42" ||
-		identity.Protocol != definitions.ProtoIDP || assurance.Method != definitions.MFAMethodPasswordless ||
-		assurance.Level != 4 || assurance.Scope != canonicalSelfServiceAssuranceScope {
-		t.Fatalf("self-service passwordless session = %#v assurance = %#v", identity, assurance)
-	}
-
+	assertPasswordlessPortalSession(t, journey.openSession(t, rotated))
 	journey.assertPortal(t, rotated, canonicalSelfServicePortal)
 
 	// Account events carry no flow reference: the internal login flow is no protocol flow.
@@ -78,13 +64,7 @@ func TestCanonicalSelfServicePasswordlessLoginSurvivesALanguageSwitch(t *testing
 	journey := newCanonicalSelfServicePasswordlessJourney(t, true)
 	entryCookie, loginTarget := journey.enter(t)
 
-	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
-		url.Values{"username": {"alice"}})
-	ticket := assertPasswordlessRedirect(t, start)
-	startCookie := canonicalResponseCookieOr(start, entryCookie)
-
-	finish := journey.serve(t, http.MethodPost,
-		"/login/webauthn/finish/en?flow="+ticket+"&ceremony="+passwordlessTestCeremony, startCookie, nil)
+	finish, _ := journey.finishPasswordless(t, entryCookie, loginTarget, "alice", "en")
 	if want := frontendSelfServiceHomePath + "/en"; finish.Code != http.StatusOK || decodeFinishRedirect(t, finish) != want {
 		t.Fatalf("passwordless finish after a language switch = %d %q, want the portal %q",
 			finish.Code, finish.Body.String(), want)
@@ -197,6 +177,41 @@ func (journey canonicalSelfServicePasswordlessJourney) passwordlessTarget(t *tes
 	return frontendPasswordlessLoginPath + "/de?" + target.RawQuery
 }
 
+// finishPasswordless starts a passwordless portal login for username from loginTarget and finishes its ceremony on the
+// security-key route of lang. It returns the finish response and the browser cookie the start left.
+func (journey canonicalSelfServicePasswordlessJourney) finishPasswordless(
+	t *testing.T,
+	entryCookie *http.Cookie,
+	loginTarget string,
+	username string,
+	lang string,
+) (*httptest.ResponseRecorder, *http.Cookie) {
+	t.Helper()
+
+	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
+		url.Values{"username": {username}})
+	ticket := assertPasswordlessRedirect(t, start)
+	startCookie := canonicalResponseCookieOr(start, entryCookie)
+	finish := journey.serve(t, http.MethodPost,
+		"/login/webauthn/finish/"+lang+"?flow="+ticket+"&ceremony="+passwordlessTestCeremony, startCookie, nil)
+
+	return finish, startCookie
+}
+
+// assertPasswordlessPortalSession requires the session a passwordless portal login leaves: alice's identity with the
+// passwordless method at level 4 as the self-service assurance.
+func assertPasswordlessPortalSession(t *testing.T, session *cookie.CanonicalSession) {
+	t.Helper()
+
+	assurance := session.Anchor.Value.Assurance
+
+	if identity, authenticated := session.Identity(); !authenticated || identity.Reference != "identity-42" ||
+		identity.Protocol != definitions.ProtoIDP || assurance.Method != definitions.MFAMethodPasswordless ||
+		assurance.Level != 4 || assurance.Scope != canonicalSelfServiceAssuranceScope {
+		t.Fatalf("self-service passwordless session = %#v assurance = %#v", identity, assurance)
+	}
+}
+
 // serve sends one request of the journey browser with browserCookie and an optional form.
 func (journey canonicalSelfServicePasswordlessJourney) serve(
 	t *testing.T,
@@ -278,13 +293,7 @@ func TestCanonicalSelfServicePasswordlessFinishNeverCompletesADecoy(t *testing.T
 	journey.handler.canonicalPasskeyIdentityLookup = unknownPasskeyAccount
 	entryCookie, loginTarget := journey.enter(t)
 
-	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
-		url.Values{"username": {"mallory"}})
-	ticket := assertPasswordlessRedirect(t, start)
-	startCookie := canonicalResponseCookieOr(start, entryCookie)
-
-	finish := journey.serve(t, http.MethodPost,
-		"/login/webauthn/finish/de?flow="+ticket+"&ceremony="+passwordlessTestCeremony, startCookie, nil)
+	finish, startCookie := journey.finishPasswordless(t, entryCookie, loginTarget, "mallory", "de")
 	if finish.Code != http.StatusBadRequest {
 		t.Fatalf("verified portal decoy finish = %d %q, want %d", finish.Code, finish.Body.String(), http.StatusBadRequest)
 	}
