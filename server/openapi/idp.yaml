@@ -552,6 +552,16 @@ paths:
           $ref: "#/components/responses/HTMLPage"
         "302":
           $ref: "#/components/responses/Redirect"
+  /:
+    get:
+      tags:
+        - Browser
+      operationId: getFrontendRoot
+      summary: Redirect the site root to the MFA self-service portal entry.
+      security: []
+      responses:
+        "302":
+          $ref: "#/components/responses/Redirect"
   /login:
     get:
       tags:
@@ -642,6 +652,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/HTMLPage"
+        "302":
+          $ref: "#/components/responses/Redirect"
     post:
       tags:
         - Browser
@@ -674,6 +686,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/HTMLPage"
+        "302":
+          $ref: "#/components/responses/Redirect"
   /login/webauthn/begin:
     get:
       tags:
@@ -726,6 +740,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/HTMLPage"
+        "302":
+          $ref: "#/components/responses/Redirect"
   /login/recovery:
     get:
       tags:
@@ -737,6 +753,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/HTMLPage"
+        "302":
+          $ref: "#/components/responses/Redirect"
     post:
       tags:
         - Browser

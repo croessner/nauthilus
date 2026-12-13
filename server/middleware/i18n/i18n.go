@@ -73,9 +73,8 @@ func withLanguage(
 			return
 		}
 
-		localizer := i18n.NewLocalizer(langManager.GetBundle(), sources.lang, sources.accept)
+		storeLocalizer(ctx, langManager, sources)
 		saveLanguageCookie(ctx, logger, sources, secureCookie())
-		ctx.Set(definitions.CtxLocalizedKey, localizer)
 
 		if redirectLanguageRequest(ctx, sources) {
 			return
@@ -83,6 +82,21 @@ func withLanguage(
 
 		ctx.Next()
 	}
+}
+
+// Localize stores the localizer of the request language without saving a cookie or redirecting. It serves answers
+// that end a request before this middleware runs; an unsupported language falls back to the bundle default.
+func Localize(ctx *gin.Context, cfg config.File, langManager corelang.Manager) {
+	if ctx == nil || langManager == nil {
+		return
+	}
+
+	storeLocalizer(ctx, langManager, newLanguageSources(ctx, cfg, langManager))
+}
+
+// storeLocalizer makes the localizer of the resolved language available to the request.
+func storeLocalizer(ctx *gin.Context, langManager corelang.Manager, sources languageSources) {
+	ctx.Set(definitions.CtxLocalizedKey, i18n.NewLocalizer(langManager.GetBundle(), sources.lang, sources.accept))
 }
 
 // newLanguageSources collects language sources and resolves the final language.
@@ -114,6 +128,19 @@ func browserLanguage(sources languageSources, langManager corelang.Manager) stri
 	baseName, _ := tag.Base()
 
 	return baseName.String()
+}
+
+// URLLanguage returns the supported base language that a URL language segment names, and whether the segment
+// names one. It applies the match this middleware uses for the segment, ignoring letter case, so callers that build
+// localized URLs produce only segments the middleware accepts.
+func URLLanguage(langManager corelang.Manager, lang string) (string, bool) {
+	if langManager == nil || strings.TrimSpace(lang) == "" {
+		return "", false
+	}
+
+	baseName := matchedLanguageBaseName(langManager, lang, "")
+
+	return baseName, strings.EqualFold(baseName, lang)
 }
 
 // matchedLanguageBaseName resolves the supported base language name for a candidate language.

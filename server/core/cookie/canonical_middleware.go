@@ -28,6 +28,25 @@ const (
 
 // CanonicalMiddleware composes the sole envelope runtime with an explicit route checkpoint.
 func CanonicalMiddleware(runtime *CanonicalRuntime, mode CanonicalMode) gin.HandlerFunc {
+	return CanonicalMiddlewareWithRejection(runtime, mode, nil)
+}
+
+// CanonicalRejection answers a request that cannot get a canonical session: its envelope could not be opened and its
+// mode may not create a fresh anchor, or creating one failed. err is that failure. A lost browser session is already
+// purged (see IsLostBrowserSession); a store failure is not. It must abort the request.
+type CanonicalRejection func(ctx *gin.Context, err error)
+
+// CanonicalMiddlewareWithRejection is CanonicalMiddleware with a route-owned rejection response. A nil rejection
+// keeps the bare default statuses.
+func CanonicalMiddlewareWithRejection(
+	runtime *CanonicalRuntime,
+	mode CanonicalMode,
+	rejected CanonicalRejection,
+) gin.HandlerFunc {
+	if rejected == nil {
+		rejected = abortCanonicalConflict
+	}
+
 	return func(ctx *gin.Context) {
 		if runtime == nil {
 			ctx.AbortWithStatus(http.StatusServiceUnavailable)
@@ -43,7 +62,10 @@ func CanonicalMiddleware(runtime *CanonicalRuntime, mode CanonicalMode) gin.Hand
 			return
 		}
 
-		runtime.PurgeBrowser(ctx.Writer)
+		// A store failure leaves the cookie in place, so a retry can still resume the session.
+		if IsLostBrowserSession(err) {
+			runtime.PurgeBrowser(ctx.Writer)
+		}
 
 		if mayContinueWithoutCanonicalSession(mode, err) {
 			ctx.Next()
@@ -52,14 +74,14 @@ func CanonicalMiddleware(runtime *CanonicalRuntime, mode CanonicalMode) gin.Hand
 		}
 
 		if !mayCreateCanonicalSession(mode, err) {
-			ctx.AbortWithStatus(http.StatusConflict)
+			rejected(ctx, err)
 
 			return
 		}
 
 		session, err = runtime.Create(ctx.Request.Context(), ctx.Writer, false)
 		if err != nil {
-			ctx.AbortWithStatus(http.StatusServiceUnavailable)
+			rejected(ctx, err)
 
 			return
 		}
@@ -67,6 +89,24 @@ func CanonicalMiddleware(runtime *CanonicalRuntime, mode CanonicalMode) gin.Hand
 		ctx.Set(canonicalSessionContextKey, session)
 		ctx.Next()
 	}
+}
+
+// abortCanonicalConflict is the default rejection: a lost session is a conflict, because the route cannot continue
+// without its bound state; a store failure is a temporary unavailability.
+func abortCanonicalConflict(ctx *gin.Context, err error) {
+	if IsLostBrowserSession(err) {
+		ctx.AbortWithStatus(http.StatusConflict)
+
+		return
+	}
+
+	ctx.AbortWithStatus(http.StatusServiceUnavailable)
+}
+
+// IsLostBrowserSession reports whether an open failure means the browser holds no usable session (absent, expired,
+// revoked or tampered envelope), as opposed to a store failure that a retry may resolve.
+func IsLostBrowserSession(err error) bool {
+	return errors.Is(err, ErrEnvelopeRejected) || errors.Is(err, ErrInvalidCookie) || errors.Is(err, ErrExpiredCookie)
 }
 
 // mayContinueWithoutCanonicalSession restricts sessionless handling to logout requests.

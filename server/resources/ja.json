@@ -143,5 +143,7 @@
   "No additional permissions requested.": "追加の権限は要求されていません。追加アクセスを許可せずに続行できます。",
   "Forgot password?": "パスワードをお忘れですか？",
   "Self-Service Not Available": "セルフサービスは利用できません",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FAセルフサービスでは、ご自身でサインインしたアカウントの第2要素のみを管理できます。ご自身の第2要素を管理するには、サインアウトしてご自分のアカウントでサインインしてください。"
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FAセルフサービスでは、ご自身でサインインしたアカウントの第2要素のみを管理できます。ご自身の第2要素を管理するには、サインアウトしてご自分のアカウントでサインインしてください。",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "ブラウザーがログインセッションを保持しませんでした。このサイトの Cookie を許可して、もう一度お試しください。",
+  "The login could not be continued. Please try again in a moment.": "ログインを続行できませんでした。しばらくしてからもう一度お試しください。"
 }

@@ -110,6 +110,7 @@ func parserBackedContractDocuments() []openAPIContractDocument {
 				operationExpectation{method: methodGet, path: pathBrowserLogin},
 				operationExpectation{method: methodPost, path: pathBrowserLogin},
 				operationExpectation{method: methodGet, path: "/logged_out"},
+				operationExpectation{method: methodGet, path: "/"},
 			),
 		},
 	}

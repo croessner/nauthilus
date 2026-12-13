@@ -143,5 +143,7 @@
   "No additional permissions requested.": "لم يتم طلب صلاحيات اضافية. يمكنك المتابعة بدون منح وصول اضافي.",
   "Forgot password?": "هل نسيت كلمة المرور؟",
   "Self-Service Not Available": "الخدمة الذاتية غير متاحة",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "تدير الخدمة الذاتية لـ 2FA العوامل الثانية للحساب الذي سجّلت الدخول به بنفسك فقط. سجّل الخروج ثم سجّل الدخول بحسابك الخاص لإدارة عواملك الثانية."
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "تدير الخدمة الذاتية لـ 2FA العوامل الثانية للحساب الذي سجّلت الدخول به بنفسك فقط. سجّل الخروج ثم سجّل الدخول بحسابك الخاص لإدارة عواملك الثانية.",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "لم يحتفظ متصفحك بجلسة تسجيل الدخول. يُرجى السماح بملفات تعريف الارتباط لهذا الموقع والمحاولة مرة أخرى.",
+  "The login could not be continued. Please try again in a moment.": "تعذّر متابعة تسجيل الدخول. يُرجى المحاولة مرة أخرى بعد قليل."
 }

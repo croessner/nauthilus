@@ -228,7 +228,8 @@ func (r *CanonicalRuntime) Create(
 	}, nil
 }
 
-// Open validates exactly one canonical envelope and loads its live anchor.
+// Open validates exactly one canonical envelope and loads its live anchor. Only an envelope the browser can no longer
+// use is reported as ErrEnvelopeRejected; a store failure is returned as it is, so callers keep the cookie and retry.
 func (r *CanonicalRuntime) Open(ctx context.Context, request *http.Request) (*CanonicalSession, error) {
 	if r == nil || r.stores == nil || request == nil {
 		return nil, ErrEnvelopeConfiguration
@@ -251,8 +252,12 @@ func (r *CanonicalRuntime) Open(ctx context.Context, request *http.Request) (*Ca
 	reference := sessionstate.Reference{Session: envelope.Session, Record: envelope.Session}
 
 	anchor, err := r.stores.Session.Load(ctx, reference)
-	if err != nil {
+	if sessionstate.IsUnusable(err) {
 		return nil, errors.Join(ErrEnvelopeRejected, err)
+	}
+
+	if err != nil {
+		return nil, err
 	}
 
 	if anchor.Value.SchemaVersion != canonicalAnchorSchemaVersion || anchor.Value.Handle != envelope.Session {
@@ -270,7 +275,7 @@ func (r *CanonicalRuntime) Open(ctx context.Context, request *http.Request) (*Ca
 
 // touch slides the idle expiry of a loaded anchor and its logout index for browser activity and mirrors the
 // stored lifetime into the loaded value, so later commits in the same request keep the extended window.
-// A missing or revoked anchor rejects the envelope; other Redis failures fail closed as they are.
+// An unusable anchor rejects the envelope; other Redis failures fail closed as they are.
 func (r *CanonicalRuntime) touch(
 	ctx context.Context,
 	reference sessionstate.Reference,
@@ -281,7 +286,7 @@ func (r *CanonicalRuntime) touch(
 		Children:  appendCanonicalOwnedChildren(nil, sessionstate.OwnerConsent, reference.Session, anchor.LogoutIndexes),
 		IdleTTL:   canonicalIdleTTL,
 	})
-	if errors.Is(err, sessionstate.ErrNotFound) || errors.Is(err, sessionstate.ErrRevoked) {
+	if sessionstate.IsUnusable(err) {
 		return errors.Join(ErrEnvelopeRejected, err)
 	}
 

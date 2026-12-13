@@ -171,7 +171,7 @@ func localizedScopeDescriptionFromOther(other map[string]any, lang string) strin
 }
 
 func consentLanguage(ctx *gin.Context) string {
-	if tag := strings.TrimSpace(ctx.Param("languageTag")); tag != "" {
+	if tag := strings.TrimSpace(ctx.Param(languageTagParam)); tag != "" {
 		return tag
 	}
 

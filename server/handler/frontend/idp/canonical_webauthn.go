@@ -42,7 +42,7 @@ type canonicalWebAuthnBeginResponse struct {
 func (h *FrontendHandler) renderCanonicalWebAuthn(ctx *gin.Context) {
 	selection, err := h.canonicalWebAuthnSelection(ctx)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}

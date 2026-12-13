@@ -145,7 +145,7 @@ func explicitIDPUILanguage(ctx *gin.Context) string {
 		return ""
 	}
 
-	if tag := strings.TrimSpace(ctx.Param("languageTag")); tag != "" {
+	if tag := strings.TrimSpace(ctx.Param(languageTagParam)); tag != "" {
 		return tag
 	}
 

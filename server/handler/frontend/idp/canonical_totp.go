@@ -26,7 +26,7 @@ type canonicalTOTPVerifier func(*gin.Context, canonicalMFASelectionState, string
 func (h *FrontendHandler) renderCanonicalTOTP(ctx *gin.Context, haveError bool) {
 	selection, err := h.canonicalTOTPSelection(ctx)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
@@ -55,7 +55,7 @@ func (h *FrontendHandler) renderCanonicalTOTP(ctx *gin.Context, haveError bool) 
 func (h *FrontendHandler) completeCanonicalTOTP(ctx *gin.Context) {
 	selection, err := h.canonicalTOTPSelection(ctx)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}

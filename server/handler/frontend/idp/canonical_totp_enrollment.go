@@ -102,7 +102,11 @@ func (h *FrontendHandler) canonicalEnrollmentSelection(
 
 	parent, err := flowdomain.NewProtocolAggregate(session.Stores, session.Handle, 0).
 		Load(ctx.Request.Context(), string(value.Flow))
-	if err != nil || parent.AuthOutcome != flowdomain.AuthOutcomeOK || !validCanonicalLoginFlow(parent) {
+	if err != nil {
+		return canonicalEnrollmentSelectionState{}, fmt.Errorf("canonical enrollment selection: parent: %w", err)
+	}
+
+	if parent.AuthOutcome != flowdomain.AuthOutcomeOK || !validCanonicalLoginFlow(parent) {
 		return canonicalEnrollmentSelectionState{}, sessionstate.ErrBindingMismatch
 	}
 
@@ -115,7 +119,7 @@ func (h *FrontendHandler) canonicalEnrollmentSelection(
 func (h *FrontendHandler) renderCanonicalTOTPEnrollment(ctx *gin.Context) {
 	selection, err := h.canonicalEnrollmentSelection(ctx, definitions.MFAMethodTOTP)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}

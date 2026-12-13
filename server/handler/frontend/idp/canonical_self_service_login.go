@@ -29,12 +29,17 @@ func (h *FrontendHandler) CanonicalSelfServiceLoginMiddleware() gin.HandlerFunc 
 	return func(ctx *gin.Context) {
 		session := cookie.GetCanonicalSession(ctx)
 		if session == nil {
-			ctx.AbortWithStatus(http.StatusServiceUnavailable)
+			h.abortLoginUnavailable(ctx, errCanonicalSessionUnavailable)
 
 			return
 		}
 
 		if identity, authenticated := session.Identity(); authenticated {
+			// The session proved to persist, so a restart marker has done its job.
+			if dropLostFlowRestart(ctx) {
+				return
+			}
+
 			if h.refuseForeignFactorSelfService(ctx, session, identity) {
 				return
 			}
@@ -51,9 +56,14 @@ func (h *FrontendHandler) CanonicalSelfServiceLoginMiddleware() gin.HandlerFunc 
 
 		target, err := h.startOrResumeCanonicalSelfServiceLogin(ctx, session)
 		if err != nil {
-			ctx.AbortWithStatus(http.StatusServiceUnavailable)
+			h.abortLoginUnavailable(ctx, err)
 
 			return
+		}
+
+		// A restart keeps its marker until the login page proves the new session cookie persists.
+		if isLostFlowRestart(ctx.Request) {
+			target = withLostFlowRestart(target)
 		}
 
 		ctx.Redirect(http.StatusFound, target)

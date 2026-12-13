@@ -21,7 +21,7 @@ type canonicalRecoveryVerifier func(*gin.Context, canonicalMFASelectionState, st
 func (h *FrontendHandler) renderCanonicalRecovery(ctx *gin.Context, haveError bool) {
 	selection, err := h.canonicalRecoverySelection(ctx)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
@@ -50,7 +50,7 @@ func (h *FrontendHandler) renderCanonicalRecovery(ctx *gin.Context, haveError bo
 func (h *FrontendHandler) completeCanonicalRecovery(ctx *gin.Context) {
 	selection, err := h.canonicalRecoverySelection(ctx)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}

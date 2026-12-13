@@ -145,5 +145,7 @@
   "No additional permissions requested.": "No additional permissions requested. You can continue without granting extra access.",
   "Forgot password?": "Forgot password?",
   "Self-Service Not Available": "Self-Service Not Available",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors."
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "Your browser did not keep the login session. Please allow cookies for this site and try again.",
+  "The login could not be continued. Please try again in a moment.": "The login could not be continued. Please try again in a moment."
 }

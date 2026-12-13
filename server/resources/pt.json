@@ -143,5 +143,7 @@
   "No additional permissions requested.": "Nenhuma permissao adicional foi solicitada. Voce pode continuar sem conceder acesso extra.",
   "Forgot password?": "Esqueceu a palavra-passe?",
   "Self-Service Not Available": "Autogestão indisponível",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "A autogestão de 2FA gerencia apenas os segundos fatores da conta com a qual você mesmo entrou. Saia e entre com sua própria conta para gerenciar seus segundos fatores."
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "A autogestão de 2FA gerencia apenas os segundos fatores da conta com a qual você mesmo entrou. Saia e entre com sua própria conta para gerenciar seus segundos fatores.",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "O seu navegador não manteve a sessão de login. Permita cookies para este site e tente novamente.",
+  "The login could not be continued. Please try again in a moment.": "Não foi possível continuar o login. Tente novamente em instantes."
 }

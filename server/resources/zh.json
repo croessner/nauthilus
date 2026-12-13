@@ -143,5 +143,7 @@
   "No additional permissions requested.": "未请求额外权限。您可以在不授予额外访问权限的情况下继续。",
   "Forgot password?": "忘记密码？",
   "Self-Service Not Available": "自助服务不可用",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA 自助服务只管理您本人登录所用账户的第二因素。请退出并使用您自己的账户登录，以管理您的第二因素。"
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA 自助服务只管理您本人登录所用账户的第二因素。请退出并使用您自己的账户登录，以管理您的第二因素。",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "您的浏览器未保留登录会话。请允许此网站使用 Cookie，然后重试。",
+  "The login could not be continued. Please try again in a moment.": "无法继续登录。请稍后重试。"
 }

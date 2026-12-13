@@ -145,5 +145,7 @@
   "No additional permissions requested.": "Es wurden keine zusätzlichen Berechtigungen angefordert. Sie können ohne weitere Freigaben fortfahren.",
   "Forgot password?": "Passwort vergessen?",
   "Self-Service Not Available": "Selbstverwaltung nicht verfügbar",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "Die 2FA-Selbstverwaltung verwaltet nur die zweiten Faktoren des Kontos, mit dem Sie sich selbst angemeldet haben. Melden Sie sich ab und mit Ihrem eigenen Konto an, um Ihre zweiten Faktoren zu verwalten."
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "Die 2FA-Selbstverwaltung verwaltet nur die zweiten Faktoren des Kontos, mit dem Sie sich selbst angemeldet haben. Melden Sie sich ab und mit Ihrem eigenen Konto an, um Ihre zweiten Faktoren zu verwalten.",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "Ihr Browser hat die Anmeldesitzung nicht gespeichert. Bitte erlauben Sie Cookies für diese Seite und versuchen Sie es erneut.",
+  "The login could not be continued. Please try again in a moment.": "Die Anmeldung konnte nicht fortgesetzt werden. Bitte versuchen Sie es gleich noch einmal."
 }

@@ -6,6 +6,7 @@ package sessionstate
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 )
@@ -43,15 +44,18 @@ func (g *RandomHandleGenerator) NewHandle() (Handle, error) {
 	return Handle(base64.RawURLEncoding.EncodeToString(raw)), nil
 }
 
+// ErrInvalidHandle rejects a value that is not a canonical opaque handle, such as a truncated or edited URL ticket.
+var ErrInvalidHandle = errors.New("session handle: invalid")
+
 // validateHandle rejects empty, truncated, oversized, or non-canonical handles.
 func validateHandle(handle Handle) error {
 	if len(handle) != EncodedHandleLength {
-		return fmt.Errorf("session handle: invalid encoded length")
+		return fmt.Errorf("%w: invalid encoded length", ErrInvalidHandle)
 	}
 
 	raw, err := base64.RawURLEncoding.DecodeString(string(handle))
 	if err != nil || len(raw) != handleBytes {
-		return fmt.Errorf("session handle: invalid encoding")
+		return fmt.Errorf("%w: invalid encoding", ErrInvalidHandle)
 	}
 
 	return nil

@@ -162,7 +162,11 @@ func (h *FrontendHandler) canonicalMFASelection(ctx *gin.Context) (canonicalMFAS
 	if hasParentFlow {
 		parent, err = flowdomain.NewLoginAggregate(session.Stores, session.Handle, 0).
 			Load(ctx.Request.Context(), string(stepUp.Value.Flow))
-		if err != nil || !validCanonicalStepUpParent(parent, stepUp.Value) {
+		if err != nil {
+			return canonicalMFASelectionState{}, fmt.Errorf("canonical MFA selection: parent: %w", err)
+		}
+
+		if !validCanonicalStepUpParent(parent, stepUp.Value) {
 			return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
 		}
 	} else if stepUp.Value.Scope != canonicalSelfServiceAssuranceScope {

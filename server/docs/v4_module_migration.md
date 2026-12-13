@@ -53,7 +53,7 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
-## Upcoming Release: API Access Log Level And GeoIP Refresh Records
+## Upcoming Release: API Access Log Level, GeoIP Refresh Records And Lost Login Steps
 
 - The `msg="HTTP request"` access line of every request below `/api/v1`
   (authentication API, management API, hooks) is a NOTICE record. Before, it
@@ -69,6 +69,24 @@ and signature, and immutable plugin directory as one compatible release.
   `consecutive_failures` and `retry_in`; the third consecutive failure is an
   ERROR. Alerts that matched these messages at ERROR fire only for persisting
   failures now.
+- A browser that navigates to a login step (`/login`, `/login/totp`,
+  `/login/webauthn`, `/login/mfa`, `/login/recovery`, the portal pages under
+  `/mfa`) whose session has expired, or that has no matching step, is
+  redirected to the self-service portal entry
+  `/mfa/register/home[/<lang>]?restart=1` (302; 303 for a form post), which
+  opens a fresh session and its login page. Before, it received an empty 409
+  without a content type, which browsers offered as a file download. The
+  login page and the signed-in portal drop the `restart` marker once the
+  session cookie proves to persist. A restart that loses its session again,
+  for example because the browser does not keep cookies, gets the page "Your
+  browser did not keep the login session" (HTTP 400) with a login link
+  instead of a redirect loop. A store or backend failure behind a login step
+  is no longer treated as a lost session: the session cookie is kept, a page
+  navigation gets a retry page (HTTP 503), other requests a bare 503, and the
+  failure is logged as `Login step could not be resolved`. Script requests
+  (Fetch Metadata other than `navigate`) keep the 409 for a lost step. The site root `/` of a frontend listener now redirects to the
+  portal entry instead of answering 404. No IdP flow is ever continued
+  without a valid session.
 
 ## v4.2.4: A Ban Resets The Bucket That Triggered It
 

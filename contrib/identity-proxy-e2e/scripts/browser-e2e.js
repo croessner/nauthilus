@@ -332,12 +332,59 @@ async function runAuthorizeParameterFailures(browser) {
   await context.close();
 }
 
+// assertLostFlowRestarted proves that a navigation to a login step without its flow was answered with a restart at
+// the self-service portal entry and ended on a rendered page, never on an empty conflict or a protocol callback.
+async function assertLostFlowRestarted(page, response, label) {
+  const hops = [];
+  for (let request = response.request(); request; request = request.redirectedFrom()) {
+    hops.unshift(request);
+  }
+
+  const first = hops[0];
+
+  // Only language redirects of the same page may precede the restart; a live session meets them first.
+  let index = 0;
+  for (; index < hops.length - 1; index += 1) {
+    const hop = await hops[index].response();
+    const location = hop.headers().location || '';
+    if (/^\/mfa\/register\/home/.test(location)) {
+      break;
+    }
+
+    const from = new URL(hops[index].url()).pathname.replace(/\/$/, '');
+    assert.match(location, new RegExp(`^${from}/[a-z]{2}(\\?|$)`),
+      `${label} may only change the language before restarting`);
+  }
+
+  const rejected = await hops[index].response();
+  assert.equal(rejected.status(), 302, `${label} must not continue a login flow`);
+  assert.match(rejected.headers().location || '', /^\/mfa\/register\/home(\/[a-z]{2})?\?restart=1$/,
+    `${label} must start over at the self-service portal`);
+  assert.equal(response.status(), 200, `${label} must end on a rendered page, never on an empty conflict`);
+
+  const landed = new URL(page.url());
+  assert.equal(landed.origin, new URL(first.url()).origin, `${label} must stay on the identity provider`);
+  assert.equal(landed.searchParams.get('code'), null, `${label} must not issue an authorization code`);
+  assert.equal(landed.searchParams.get('restart'), null, `${label} must not leave the restart marker in the URL`);
+
+  return landed;
+}
+
+// assertLostFlowStartsSelfService proves that a page navigation without a usable canonical session never reaches an
+// IdP flow: the login step redirects to the self-service portal, which opens a fresh anonymous login of its own.
+async function assertLostFlowStartsSelfService(page, response, label) {
+  const landed = await assertLostFlowRestarted(page, response, label);
+
+  assert.match(landed.pathname, /^\/login(\/[a-z]{2})?$/, `${label} must land on the self-service login page`);
+  assert.ok(landed.searchParams.get('flow'), `${label} must land on a fresh self-service flow`);
+}
+
 async function runDirectLoginFailure(browser) {
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
   const response = await page.goto(`${edgeA}/login`);
 
-  assert.equal(response.status(), 409, 'direct /login access without a canonical continuation must be rejected');
+  await assertLostFlowStartsSelfService(page, response, 'direct /login access without a canonical continuation');
   console.log('ok oidc-login-direct-access-rejected');
   await context.close();
 }
@@ -491,7 +538,7 @@ async function runTamperedSessionCookie(browser) {
   const page = await context.newPage();
   const response = await page.goto(`${edgeA}/login`);
 
-  assert.equal(response.status(), 409, 'tampered session cookie must not create a valid IdP flow');
+  await assertLostFlowStartsSelfService(page, response, 'tampered session cookie');
   console.log('ok oidc-session-tampered-cookie-rejected');
   await context.close();
 }
@@ -537,11 +584,11 @@ async function runFlowReplayAfterCallback(browser) {
   assert.ok(callback.code, 'flow replay setup must complete a real OIDC callback');
 
   const replayA = await page.goto(`${edgeA}/login`);
-  assert.equal(replayA.status(), 400, 'completed OIDC flow must not leave reusable /login state on edge-a');
+  await assertLostFlowRestarted(page, replayA, 'completed OIDC flow replayed through /login on edge-a');
   console.log('ok oidc-flow-replay-after-callback-rejected');
 
   const replayB = await page.goto(`${edgeB}/login`);
-  assert.equal(replayB.status(), 400, 'completed OIDC flow must not leave reusable /login state on edge-b');
+  await assertLostFlowRestarted(page, replayB, 'completed OIDC flow replayed through /login on edge-b');
   console.log('ok oidc-cross-edge-flow-replay-after-callback-rejected');
   await context.close();
 }

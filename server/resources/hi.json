@@ -143,5 +143,7 @@
   "No additional permissions requested.": "कोई अतिरिक्त अनुमति नहीं मांगी गई है। आप अतिरिक्त पहुंच दिए बिना आगे बढ़ सकते हैं।",
   "Forgot password?": "पासवर्ड भूल गए?",
   "Self-Service Not Available": "स्व-सेवा उपलब्ध नहीं है",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA स्व-सेवा केवल उसी खाते के दूसरे कारकों का प्रबंधन करती है जिससे आपने स्वयं साइन इन किया है। अपने दूसरे कारकों को प्रबंधित करने के लिए साइन आउट करें और अपने खाते से साइन इन करें।"
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "2FA स्व-सेवा केवल उसी खाते के दूसरे कारकों का प्रबंधन करती है जिससे आपने स्वयं साइन इन किया है। अपने दूसरे कारकों को प्रबंधित करने के लिए साइन आउट करें और अपने खाते से साइन इन करें।",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "आपके ब्राउज़र ने लॉगिन सत्र नहीं रखा। कृपया इस साइट के लिए कुकी की अनुमति दें और फिर से प्रयास करें।",
+  "The login could not be continued. Please try again in a moment.": "लॉगिन जारी नहीं रखा जा सका। कृपया थोड़ी देर बाद फिर से प्रयास करें।"
 }

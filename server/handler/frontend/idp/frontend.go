@@ -179,7 +179,7 @@ func canonicalLoginFlowURL(ctx *gin.Context, flowID string) string {
 // variants, such as the login and MFA self-service routes. The i18n middleware answers unsupported tags with 404
 // before the route handler that calls this runs, so the appended tag is always a supported base language.
 func localizedPath(ctx *gin.Context, path string) string {
-	lang := ctx.Param("languageTag")
+	lang := ctx.Param(languageTagParam)
 	if lang == "" {
 		return path
 	}
@@ -190,7 +190,7 @@ func localizedPath(ctx *gin.Context, path string) string {
 // unlocalizedMFARootPath removes the active language suffix from localized MFA
 // self-service request paths before route-sensitive comparisons.
 func unlocalizedMFARootPath(ctx *gin.Context, path string) string {
-	lang := ctx.Param("languageTag")
+	lang := ctx.Param(languageTagParam)
 	if lang == "" {
 		return path
 	}
@@ -223,31 +223,45 @@ func (h *FrontendHandler) canonicalIDPFlow(ctx *gin.Context) (*flowdomain.State,
 
 // canonicalLoginFlow resolves and validates one external or internal typed browser-login flow.
 func (h *FrontendHandler) canonicalLoginFlow(ctx *gin.Context) (*flowdomain.State, bool) {
-	session := cookie.GetCanonicalSession(ctx)
+	state, err := h.canonicalLoginFlowState(ctx)
 
+	return state, err == nil
+}
+
+// canonicalLoginFlowState resolves one typed browser-login flow and says why it is unusable: a missing session or a
+// flow of no valid login kind is a binding mismatch; ticket and store errors are returned as they are. An invalid
+// flow is returned with its error.
+func (h *FrontendHandler) canonicalLoginFlowState(ctx *gin.Context) (*flowdomain.State, error) {
 	ticket, err := flowdomain.TicketFromRequest(ctx.Request)
-	if session == nil || err != nil {
-		return nil, false
+	if err != nil {
+		return nil, err
+	}
+
+	session := cookie.GetCanonicalSession(ctx)
+	if session == nil {
+		return nil, sessionstate.ErrBindingMismatch
 	}
 
 	state, err := flowdomain.NewLoginAggregate(session.Stores, session.Handle, 0).
 		Load(ctx.Request.Context(), string(ticket))
 	if err != nil {
-		return nil, false
+		return nil, err
 	}
 
-	valid := false
-
-	switch state.Protocol {
-	case flowdomain.FlowProtocolOIDC:
-		valid = validCanonicalOIDCLoginFlow(state)
-	case flowdomain.FlowProtocolSAML:
-		valid = validCanonicalSAMLLoginFlow(state)
-	case flowdomain.FlowProtocolInternal:
-		valid = validCanonicalSelfServiceLoginFlow(state)
+	if !validCanonicalBrowserLoginFlow(state) {
+		return state, sessionstate.ErrBindingMismatch
 	}
 
-	return state, valid
+	return state, nil
+}
+
+// validCanonicalBrowserLoginFlow reports whether state is a protocol login flow or the portal's own login flow.
+func validCanonicalBrowserLoginFlow(state *flowdomain.State) bool {
+	if state.Protocol == flowdomain.FlowProtocolInternal {
+		return validCanonicalSelfServiceLoginFlow(state)
+	}
+
+	return validCanonicalLoginFlow(state)
 }
 
 // isValidIDPFlow reports whether the request resolves to one valid canonical protocol flow.
@@ -287,7 +301,10 @@ type frontendErrorPage struct {
 	code    string
 	title   string
 	message string
-	status  int
+	// actionURL and actionLabel offer one local link that leads out of the error, such as a fresh login.
+	actionURL   string
+	actionLabel string
+	status      int
 }
 
 // renderFrontendError renders a localized browser error with a JSON fallback.
@@ -305,6 +322,11 @@ func (h *FrontendHandler) renderFrontendError(ctx *gin.Context, page frontendErr
 	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Error")
 	data["ErrorTitle"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, page.title)
 	data["ErrorMessage"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, page.message)
+
+	if page.actionURL != "" {
+		data["ErrorActionURL"] = page.actionURL
+		data["ErrorActionLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, page.actionLabel)
+	}
 
 	ctx.HTML(page.status, "idp_error.html", data)
 }
@@ -333,7 +355,7 @@ func (h *FrontendHandler) renderForeignFactorSelfServiceError(ctx *gin.Context) 
 func (h *FrontendHandler) renderExpiredSelfServiceSessionError(ctx *gin.Context) {
 	h.renderFrontendError(ctx, frontendErrorPage{
 		code:    "self_service_session_expired",
-		title:   "Session Expired",
+		title:   sessionExpiredTitle,
 		message: "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.",
 		status:  http.StatusUnauthorized,
 	})
@@ -347,6 +369,7 @@ func (h *FrontendHandler) Register(router gin.IRouter) {
 	registerIDPContextMiddleware(router)
 
 	middlewares := h.newFrontendRouteMiddlewares()
+	router.GET("/", middlewares.security, h.redirectToSelfServiceStart)
 	h.registerLoginRoutes(router, middlewares, frontendRouteHandlers)
 	h.registerAuthRoutes(router, middlewares, frontendAuthRouteHandlers, h.CanonicalAuthMiddleware())
 	h.registerLoggedOutRoutes(router, middlewares)
@@ -435,12 +458,13 @@ func (h *FrontendHandler) newFrontendRouteMiddlewares() frontendRouteMiddlewares
 	})).Middleware()
 
 	return frontendRouteMiddlewares{
-		security:  securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler(),
-		csrf:      csrfMiddleware,
-		canonical: cookie.CanonicalMiddleware(h.canonicalRuntime, cookie.CanonicalContinuation),
-		selfServiceEntry: cookie.CanonicalMiddleware(
-			h.canonicalRuntime,
-			cookie.CanonicalSelfServiceEntry,
+		security: securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler(),
+		csrf:     csrfMiddleware,
+		canonical: cookie.CanonicalMiddlewareWithRejection(
+			h.canonicalRuntime, cookie.CanonicalContinuation, h.abortLostLoginStep,
+		),
+		selfServiceEntry: cookie.CanonicalMiddlewareWithRejection(
+			h.canonicalRuntime, cookie.CanonicalSelfServiceEntry, h.abortLostLoginStep,
 		),
 		i18n: i18n.WithLanguageCookieSecurity(
 			h.deps.Cfg, h.deps.Logger, h.deps.LangManager, !h.deps.Env.GetDevMode(),
@@ -767,7 +791,7 @@ func languageTagsFromManager(langManager corelang.Manager) []language.Tag {
 
 // resolveBasePageLanguageTag selects the URL, cookie, or default language tag.
 func resolveBasePageLanguageTag(ctx *gin.Context) string {
-	lang := strings.TrimSpace(ctx.Param("languageTag"))
+	lang := strings.TrimSpace(ctx.Param(languageTagParam))
 	if lang != "" {
 		return lang
 	}
@@ -842,10 +866,18 @@ func resolveIDPClientName(cfg config.File, flowType string, oidcClientID string,
 // This endpoint is ONLY for IDP flows (OIDC/SAML2). Direct access without a proper flow is rejected.
 // The opaque URL ticket selects server-side flow state bound to the canonical browser session.
 func (h *FrontendHandler) Login(ctx *gin.Context) {
-	protocolState, valid := h.canonicalLoginFlow(ctx)
-	if !valid {
-		h.renderNoFlowError(ctx)
+	protocolState, err := h.canonicalLoginFlowState(ctx)
+	if err != nil {
+		if isPageNavigation(ctx.Request) {
+			h.abortLostLoginStep(ctx, err)
+		} else {
+			h.renderNoFlowError(ctx)
+		}
 
+		return
+	}
+
+	if dropLostFlowRestart(ctx) {
 		return
 	}
 
@@ -959,8 +991,8 @@ func (h *FrontendHandler) continueCanonicalProtocolAfterLogin(
 		return
 	}
 
-	if !h.resumeCanonicalIDPFlow(ctx, session, state) && !ctx.Writer.Written() {
-		ctx.AbortWithStatus(http.StatusConflict)
+	if !h.resumeCanonicalIDPFlow(ctx, session, state) {
+		h.abortLostLoginStep(ctx, sessionstate.ErrBindingMismatch)
 	}
 }
 
@@ -1276,7 +1308,7 @@ func (h *FrontendHandler) canonicalPrimaryLoginFlowContext(ctx *gin.Context) (po
 
 	if protocolState.CurrentStep != flowdomain.FlowStepLogin ||
 		protocolState.AuthOutcome != flowdomain.AuthOutcomeUnknown || protocolState.PendingMFA {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, sessionstate.ErrBindingMismatch)
 
 		return postLoginFlowContext{}, false
 	}
@@ -1817,7 +1849,7 @@ func (h *FrontendHandler) hasRecoveryCodes(user *backend.User) bool {
 func (h *FrontendHandler) LoginMFASelect(ctx *gin.Context) {
 	selection, err := h.canonicalMFASelection(ctx)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
@@ -1836,7 +1868,7 @@ func (h *FrontendHandler) LoginMFASelect(ctx *gin.Context) {
 
 	backURL, ok := canonicalMFASelectionBackURL(ctx, selection)
 	if !ok {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, sessionstate.ErrBindingMismatch)
 
 		return
 	}

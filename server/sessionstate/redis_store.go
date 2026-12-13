@@ -407,6 +407,18 @@ func (r *RedisRepository[T]) Load(ctx context.Context, reference Reference) (Ver
 	return result, unreadableAsNotFound(err)
 }
 
+// IsUnusable reports whether err means a record is gone or belongs elsewhere (missing, expired, revoked, orphaned by
+// its parent, or bound to another owner), as opposed to a store failure that a retry may resolve.
+func IsUnusable(err error) bool {
+	for _, unusable := range []error{ErrNotFound, ErrExpired, ErrRevoked, ErrParentMissing, ErrBindingMismatch} {
+		if errors.Is(err, unusable) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // unreadableAsNotFound reports an unreadable payload also as a missing record, so callers restart the affected
 // state instead of failing on it until the record expires.
 func unreadableAsNotFound(err error) error {

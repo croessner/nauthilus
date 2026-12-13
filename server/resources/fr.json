@@ -143,5 +143,7 @@
   "No additional permissions requested.": "Aucune autorisation supplémentaire n'est demandée. Vous pouvez continuer sans accès additionnel.",
   "Forgot password?": "Mot de passe oublié ?",
   "Self-Service Not Available": "Auto-service indisponible",
-  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "L'auto-service 2FA gère uniquement les seconds facteurs du compte avec lequel vous vous êtes vous-même connecté. Déconnectez-vous et connectez-vous avec votre propre compte pour gérer vos seconds facteurs."
+  "The 2FA self-service only manages the second factors of the account you signed in with yourself. Sign out and sign in with your own account to manage your second factors.": "L'auto-service 2FA gère uniquement les seconds facteurs du compte avec lequel vous vous êtes vous-même connecté. Déconnectez-vous et connectez-vous avec votre propre compte pour gérer vos seconds facteurs.",
+  "Your browser did not keep the login session. Please allow cookies for this site and try again.": "Votre navigateur n'a pas conservé la session de connexion. Veuillez autoriser les cookies pour ce site et réessayer.",
+  "The login could not be continued. Please try again in a moment.": "La connexion n'a pas pu être poursuivie. Veuillez réessayer dans un instant."
 }
