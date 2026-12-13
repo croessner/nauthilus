@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
@@ -108,7 +109,6 @@ func (h *FrontendHandler) startOrResumeCanonicalSelfServiceLogin(
 	}
 
 	loginTarget := localizedPath(ctx, frontendLoginPath)
-	resumeTarget := localizedPath(ctx, frontendSelfServiceHomePath)
 	store := flowdomain.NewTypedStore(
 		session.Stores,
 		session.Handle,
@@ -123,14 +123,14 @@ func (h *FrontendHandler) startOrResumeCanonicalSelfServiceLogin(
 		}
 
 		// A re-entered portal abandons a passwordless login the flow still waits for, so the flow serves again.
-		if state.AuthOutcome == flowdomain.AuthOutcomePasskeyPending &&
-			canonicalSelfServiceLoginAt(state, loginTarget, resumeTarget) {
+		if state.AuthOutcome == flowdomain.AuthOutcomePasskeyPending && canonicalSelfServiceLoginAt(state) {
 			if err = h.releasePasskeyPendingFlow(ctx, session, state); err != nil {
 				return "", fmt.Errorf("canonical self-service login: release passwordless login: %w", err)
 			}
 		}
 
-		if reusableCanonicalSelfServiceLogin(state, loginTarget, resumeTarget) {
+		// A pending flow serves in every language; the ticket continues on the login page of the current one.
+		if reusableCanonicalSelfServiceLogin(state) {
 			return flowdomain.AppendTicket(loginTarget, state.FlowID), nil
 		}
 
@@ -140,22 +140,52 @@ func (h *FrontendHandler) startOrResumeCanonicalSelfServiceLogin(
 	}
 
 	return startCanonicalSelfServiceLogin(
-		ctx.Request.Context(), session, store, loginTarget, resumeTarget,
+		ctx.Request.Context(), session, store, loginTarget, localizedPath(ctx, frontendSelfServiceHomePath),
 	)
 }
 
-// reusableCanonicalSelfServiceLogin validates one pending flow against its server-derived route targets.
-func reusableCanonicalSelfServiceLogin(state *flowdomain.State, loginTarget string, resumeTarget string) bool {
-	return canonicalSelfServiceLoginAt(state, loginTarget, resumeTarget) &&
-		state.AuthOutcome == flowdomain.AuthOutcomeUnknown
+// reusableCanonicalSelfServiceLogin reports whether one pending flow can serve the portal login again.
+func reusableCanonicalSelfServiceLogin(state *flowdomain.State) bool {
+	return canonicalSelfServiceLoginAt(state) && state.AuthOutcome == flowdomain.AuthOutcomeUnknown
 }
 
-// canonicalSelfServiceLoginAt reports whether state is a self-service flow at its login step with the given
-// server-derived route targets, whatever the login waits for.
-func canonicalSelfServiceLoginAt(state *flowdomain.State, loginTarget string, resumeTarget string) bool {
-	return state != nil && state.Type == flowdomain.FlowTypeSelfServiceLogin &&
-		state.Protocol == flowdomain.FlowProtocolInternal && state.CurrentStep == flowdomain.FlowStepLogin &&
-		state.ReturnTarget == loginTarget && state.Metadata[flowdomain.FlowMetadataResumeTarget] == resumeTarget
+// canonicalSelfServiceLoginAt reports whether state is a self-service flow at its login step with the server-owned
+// portal targets, whatever the login waits for.
+func canonicalSelfServiceLoginAt(state *flowdomain.State) bool {
+	return canonicalSelfServiceFlowAt(state, flowdomain.FlowStepLogin)
+}
+
+// canonicalSelfServiceLoginFlow reports whether state is the primary-login flow of the MFA self-service portal, which
+// completes into the portal instead of resuming a protocol peer.
+func canonicalSelfServiceLoginFlow(state *flowdomain.State) bool {
+	return state != nil && state.Type == flowdomain.FlowTypeSelfServiceLogin
+}
+
+// canonicalSelfServiceFlowAt reports whether state is an internal self-service flow at step with the server-owned
+// portal targets; see canonicalSelfServiceTargets.
+func canonicalSelfServiceFlowAt(state *flowdomain.State, step flowdomain.Step) bool {
+	return canonicalSelfServiceLoginFlow(state) &&
+		state.Protocol == flowdomain.FlowProtocolInternal && state.CurrentStep == step &&
+		canonicalSelfServiceTargets(state.ReturnTarget, state.Metadata[flowdomain.FlowMetadataResumeTarget])
+}
+
+// canonicalSelfServiceTargets reports whether loginTarget and resumeTarget are the portal login and home routes the
+// flow start wrote: both unlocalized, or both with the same single language segment. Any language is accepted, so a
+// language switch on the login or security-key page keeps the flow usable; the portal then opens in the language of
+// the request that completes the login.
+//
+// The stored targets keep the language of the flow start. Redirects after the start must therefore be built from the
+// current request (see consumeCanonicalSelfServiceLogin), not from a flow decision on the stored targets, or the
+// browser would return to the start language.
+func canonicalSelfServiceTargets(loginTarget string, resumeTarget string) bool {
+	languageSuffix, ok := strings.CutPrefix(loginTarget, frontendLoginPath)
+	if !ok || resumeTarget != frontendSelfServiceHomePath+languageSuffix {
+		return false
+	}
+
+	tag, localized := strings.CutPrefix(languageSuffix, "/")
+
+	return languageSuffix == "" || (localized && tag != "" && !strings.ContainsAny(tag, "/?#"))
 }
 
 // startCanonicalSelfServiceLogin creates one typed internal flow bound to the current canonical session.
@@ -188,24 +218,11 @@ func startCanonicalSelfServiceLogin(
 	return decision.RedirectURI, nil
 }
 
-// canonicalSelfServiceLoginFlow reports whether state is the primary-login flow of the MFA self-service portal, which
-// completes into the portal instead of resuming a protocol peer.
-func canonicalSelfServiceLoginFlow(state *flowdomain.State) bool {
-	return state != nil && state.Type == flowdomain.FlowTypeSelfServiceLogin
-}
-
-// validCanonicalSelfServiceLoginFlow verifies the internal flow and both localized server-owned targets. A flow that
-// waits for a passwordless login stays valid, so the security-key page and the password form can still use it.
-func validCanonicalSelfServiceLoginFlow(ctx *gin.Context, state *flowdomain.State) bool {
-	if ctx == nil || state == nil || state.Metadata == nil {
-		return false
-	}
-
-	return canonicalSelfServiceLoginAt(
-		state,
-		localizedPath(ctx, frontendLoginPath),
-		localizedPath(ctx, frontendSelfServiceHomePath),
-	) && (state.AuthOutcome == flowdomain.AuthOutcomeUnknown || state.AuthOutcome == flowdomain.AuthOutcomePasskeyPending)
+// validCanonicalSelfServiceLoginFlow verifies the internal flow and its server-owned targets in any language. A flow
+// that waits for a passwordless login stays valid, so the security-key page and the password form can still use it.
+func validCanonicalSelfServiceLoginFlow(state *flowdomain.State) bool {
+	return canonicalSelfServiceLoginAt(state) &&
+		(state.AuthOutcome == flowdomain.AuthOutcomeUnknown || state.AuthOutcome == flowdomain.AuthOutcomePasskeyPending)
 }
 
 // resumeCanonicalSelfServiceLogin completes a pending internal flow for an already authenticated session.
@@ -214,7 +231,7 @@ func (h *FrontendHandler) resumeCanonicalSelfServiceLogin(
 	session *cookie.CanonicalSession,
 	state *flowdomain.State,
 ) bool {
-	if !validCanonicalSelfServiceLoginFlow(ctx, state) || state.AuthOutcome != flowdomain.AuthOutcomeUnknown {
+	if !validCanonicalSelfServiceLoginFlow(state) || state.AuthOutcome != flowdomain.AuthOutcomeUnknown {
 		ctx.AbortWithStatus(http.StatusConflict)
 
 		return true
@@ -281,8 +298,7 @@ func (h *FrontendHandler) consumeCanonicalSelfServiceLogin(
 		return "", errCanonicalSelfServiceLoginIncomplete
 	}
 
-	target := state.Metadata[flowdomain.FlowMetadataResumeTarget]
-	if !completedCanonicalSelfServiceLogin(ctx, state, target) {
+	if !completedCanonicalSelfServiceLogin(state) {
 		return "", errCanonicalSelfServiceLoginIncomplete
 	}
 
@@ -290,15 +306,13 @@ func (h *FrontendHandler) consumeCanonicalSelfServiceLogin(
 		return "", err
 	}
 
-	return target, nil
+	// The portal opens in the language of the request that completed the login.
+	return localizedPath(ctx, frontendSelfServiceHomePath), nil
 }
 
-// completedCanonicalSelfServiceLogin validates terminal state and its server-owned localized target.
-func completedCanonicalSelfServiceLogin(ctx *gin.Context, state *flowdomain.State, target string) bool {
-	return state != nil && state.Type == flowdomain.FlowTypeSelfServiceLogin &&
-		state.Protocol == flowdomain.FlowProtocolInternal && state.CurrentStep == flowdomain.FlowStepCallback &&
-		state.AuthOutcome == flowdomain.AuthOutcomeOK &&
-		target == localizedPath(ctx, frontendSelfServiceHomePath)
+// completedCanonicalSelfServiceLogin validates the terminal state of a successful self-service flow.
+func completedCanonicalSelfServiceLogin(state *flowdomain.State) bool {
+	return canonicalSelfServiceFlowAt(state, flowdomain.FlowStepCallback) && state.AuthOutcome == flowdomain.AuthOutcomeOK
 }
 
 // handleCanonicalSelfServiceConsumeError maps replay races to a handled conflict response.

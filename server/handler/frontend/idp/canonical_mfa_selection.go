@@ -152,7 +152,7 @@ func (h *FrontendHandler) canonicalMFASelection(ctx *gin.Context) (canonicalMFAS
 	if hasParentFlow {
 		parent, err = flowdomain.NewLoginAggregate(session.Stores, session.Handle, 0).
 			Load(ctx.Request.Context(), string(stepUp.Value.Flow))
-		if err != nil || !validCanonicalStepUpParent(ctx, parent, stepUp.Value) {
+		if err != nil || !validCanonicalStepUpParent(parent, stepUp.Value) {
 			return canonicalMFASelectionState{}, sessionstate.ErrBindingMismatch
 		}
 	} else if stepUp.Value.Scope != canonicalSelfServiceAssuranceScope {
@@ -237,14 +237,10 @@ func canonicalPendingIdentitySelection(
 
 // validCanonicalStepUpParent reports whether parent may carry stepUp: a protocol login flow, or the self-service
 // login flow when the step-up is the passwordless login of the portal.
-func validCanonicalStepUpParent(
-	ctx *gin.Context,
-	parent *flowdomain.State,
-	stepUp sessionstate.StepUpRecord,
-) bool {
+func validCanonicalStepUpParent(parent *flowdomain.State, stepUp sessionstate.StepUpRecord) bool {
 	if parent.Protocol == flowdomain.FlowProtocolInternal {
 		return stepUp.AuthOutcome == sessionstate.StepUpOutcomePasskeyPending &&
-			stepUp.Scope == canonicalSelfServiceAssuranceScope && validCanonicalSelfServiceLoginFlow(ctx, parent)
+			stepUp.Scope == canonicalSelfServiceAssuranceScope && validCanonicalSelfServiceLoginFlow(parent)
 	}
 
 	return validCanonicalLoginFlow(parent)

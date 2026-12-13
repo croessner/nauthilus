@@ -244,7 +244,7 @@ func (h *FrontendHandler) canonicalLoginFlow(ctx *gin.Context) (*flowdomain.Stat
 	case flowdomain.FlowProtocolSAML:
 		valid = validCanonicalSAMLLoginFlow(state)
 	case flowdomain.FlowProtocolInternal:
-		valid = validCanonicalSelfServiceLoginFlow(ctx, state)
+		valid = validCanonicalSelfServiceLoginFlow(state)
 	}
 
 	return state, valid

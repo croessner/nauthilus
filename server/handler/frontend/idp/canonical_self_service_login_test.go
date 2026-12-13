@@ -35,6 +35,31 @@ func TestCanonicalSelfServiceMissingSessionCompletesPasswordLoginAndOpensPortal(
 	journey.assertPortal(t, rotatedCookie, portalTarget)
 }
 
+// TestCanonicalSelfServiceLoginSurvivesALanguageSwitch pins that switching the language on the portal login page
+// keeps the flow: the page renders in the new language and the login opens the portal in that language.
+func TestCanonicalSelfServiceLoginSurvivesALanguageSwitch(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	journey := newCanonicalSelfServiceLoginJourney(t, false)
+	entryCookie, loginTarget := journey.enter(t)
+	switched := strings.Replace(loginTarget, "/login/de?", "/login/en?", 1)
+
+	pageRequest := httptest.NewRequest(http.MethodGet, switched, nil)
+	pageRequest.AddCookie(entryCookie)
+
+	page := httptest.NewRecorder()
+	journey.router.ServeHTTP(page, pageRequest)
+
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "LOGIN") {
+		t.Fatalf("portal login page after a language switch = %d %q", page.Code, page.Body.String())
+	}
+
+	rotatedCookie, portalTarget := journey.authenticateTo(
+		t, entryCookie, switched, definitions.MFARoot+"/register/home/en",
+	)
+	journey.assertPortal(t, rotatedCookie, portalTarget)
+}
+
 func TestCanonicalSelfServiceExistingFactorRequiresFreshAssurance(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -133,6 +158,18 @@ func (journey *canonicalSelfServiceLoginJourney) authenticate(
 ) (*http.Cookie, string) {
 	t.Helper()
 
+	return journey.authenticateTo(t, entryCookie, loginTarget, definitions.MFARoot+"/register/home/de")
+}
+
+// authenticateTo submits the primary credentials at loginTarget and requires the redirect to wantPortal.
+func (journey *canonicalSelfServiceLoginJourney) authenticateTo(
+	t *testing.T,
+	entryCookie *http.Cookie,
+	loginTarget string,
+	wantPortal string,
+) (*http.Cookie, string) {
+	t.Helper()
+
 	form := url.Values{"username": {"alice"}, "password": {"correct-password"}}
 	loginRequest := httptest.NewRequest(
 		http.MethodPost,
@@ -145,7 +182,6 @@ func (journey *canonicalSelfServiceLoginJourney) authenticate(
 	login := httptest.NewRecorder()
 	journey.router.ServeHTTP(login, loginRequest)
 
-	wantPortal := definitions.MFARoot + "/register/home/de"
 	if login.Code != http.StatusSeeOther || login.Header().Get("Location") != wantPortal {
 		t.Fatalf(
 			"self-service password completion = %d %q, want %d %q",

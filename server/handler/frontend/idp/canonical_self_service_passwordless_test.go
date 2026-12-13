@@ -71,6 +71,25 @@ func TestCanonicalSelfServicePasswordlessLoginOpensThePortalWithoutASecondPrompt
 	}
 }
 
+// TestCanonicalSelfServicePasswordlessLoginSurvivesALanguageSwitch pins that switching the language on the
+// security-key page keeps the portal login: the key confirmed in the new language opens the portal in it.
+func TestCanonicalSelfServicePasswordlessLoginSurvivesALanguageSwitch(t *testing.T) {
+	journey := newCanonicalSelfServicePasswordlessJourney(t, true)
+	entryCookie, loginTarget := journey.enter(t)
+
+	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
+		url.Values{"username": {"alice"}})
+	ticket := assertPasswordlessRedirect(t, start)
+	startCookie := canonicalResponseCookieOr(start, entryCookie)
+
+	finish := journey.serve(t, http.MethodPost,
+		"/login/webauthn/finish/en?flow="+ticket+"&ceremony="+passwordlessTestCeremony, startCookie, nil)
+	if want := frontendSelfServiceHomePath + "/en"; finish.Code != http.StatusOK || decodeFinishRedirect(t, finish) != want {
+		t.Fatalf("passwordless finish after a language switch = %d %q, want the portal %q",
+			finish.Code, finish.Body.String(), want)
+	}
+}
+
 // TestCanonicalSelfServicePasswordlessCancelReturnsToThePasswordForm pins that cancelling a passwordless portal login
 // returns the internal flow to the password form, which then completes the login as before.
 func TestCanonicalSelfServicePasswordlessCancelReturnsToThePasswordForm(t *testing.T) {
@@ -254,16 +273,11 @@ func TestCanonicalSelfServicePasswordlessLoginAnswersUnknownAccountsWithADecoy(t
 // TestValidCanonicalStepUpParentAdmitsTheSelfServiceFlowOnlyForPasswordless pins that the internal self-service flow
 // parents no step-up but the passwordless login of the portal.
 func TestValidCanonicalStepUpParentAdmitsTheSelfServiceFlowOnlyForPasswordless(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/login/webauthn/finish", nil)
-
 	parent := &flowdomain.State{
 		FlowID: "flow", Type: flowdomain.FlowTypeSelfServiceLogin, Protocol: flowdomain.FlowProtocolInternal,
 		CurrentStep: flowdomain.FlowStepLogin, AuthOutcome: flowdomain.AuthOutcomePasskeyPending,
 		ReturnTarget: frontendLoginPath,
-		Metadata:     map[string]string{flowdomain.FlowMetadataResumeTarget: definitions.MFARoot + "/register/home"},
+		Metadata:     map[string]string{flowdomain.FlowMetadataResumeTarget: frontendSelfServiceHomePath},
 	}
 	passwordless := sessionstate.StepUpRecord{
 		AuthOutcome: sessionstate.StepUpOutcomePasskeyPending, Scope: canonicalSelfServiceAssuranceScope,
@@ -284,7 +298,7 @@ func TestValidCanonicalStepUpParentAdmitsTheSelfServiceFlowOnlyForPasswordless(t
 	}
 
 	for name, tc := range cases {
-		if got := validCanonicalStepUpParent(ctx, parent, tc.stepUp); got != tc.want {
+		if got := validCanonicalStepUpParent(parent, tc.stepUp); got != tc.want {
 			t.Errorf("%s: validCanonicalStepUpParent() = %t, want %t", name, got, tc.want)
 		}
 	}
@@ -293,28 +307,64 @@ func TestValidCanonicalStepUpParentAdmitsTheSelfServiceFlowOnlyForPasswordless(t
 // TestCanonicalSelfServicePortalReentryReleasesAPendingPasswordlessLogin pins that opening the portal again while a
 // passwordless login waits abandons that login and serves the same flow's password form, so no step-up is orphaned.
 func TestCanonicalSelfServicePortalReentryReleasesAPendingPasswordlessLogin(t *testing.T) {
-	journey := newCanonicalSelfServicePasswordlessJourney(t, false)
-	entryCookie, loginTarget := journey.enter(t)
+	for _, language := range []string{"de", "en"} {
+		t.Run(language, func(t *testing.T) {
+			journey := newCanonicalSelfServicePasswordlessJourney(t, false)
+			entryCookie, loginTarget := journey.enter(t)
 
-	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
-		url.Values{"username": {"alice"}})
-	ticket := assertPasswordlessRedirect(t, start)
-	browserCookie := canonicalResponseCookieOr(start, entryCookie)
+			start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
+				url.Values{"username": {"alice"}})
+			ticket := assertPasswordlessRedirect(t, start)
+			browserCookie := canonicalResponseCookieOr(start, entryCookie)
 
-	reentry := journey.serve(t, http.MethodGet, canonicalSelfServicePortal, browserCookie, nil)
-	if reentry.Code != http.StatusFound || reentry.Header().Get("Location") != loginTarget {
-		t.Fatalf("portal re-entry = %d %q, want the pending flow %q",
-			reentry.Code, reentry.Header().Get("Location"), loginTarget)
+			// The pending flow continues on the login page of the re-entry language.
+			wantLogin := strings.Replace(loginTarget, frontendLoginPath+"/de", frontendLoginPath+"/"+language, 1)
+
+			reentry := journey.serve(t, http.MethodGet, frontendSelfServiceHomePath+"/"+language, browserCookie, nil)
+			if reentry.Code != http.StatusFound || reentry.Header().Get("Location") != wantLogin {
+				t.Fatalf("portal re-entry = %d %q, want the pending flow %q",
+					reentry.Code, reentry.Header().Get("Location"), wantLogin)
+			}
+
+			browserCookie = canonicalResponseCookieOr(reentry, browserCookie)
+			session := journey.openSession(t, browserCookie)
+
+			if _, err := mfastate.NewAggregate(session.Stores, session.Handle, 0).
+				LoadStepUp(context.Background(), sessionstate.Handle(ticket)); !errors.Is(err, sessionstate.ErrNotFound) {
+				t.Fatalf("abandoned passwordless step-up still loads: %v", err)
+			}
+
+			rotated, portal := journey.authenticateTo(t, browserCookie, wantLogin, frontendSelfServiceHomePath+"/"+language)
+			journey.assertPortal(t, rotated, portal)
+		})
+	}
+}
+
+// TestCanonicalSelfServiceTargetsAcceptOneSharedLanguageSegment pins the target pairs a self-service flow may carry:
+// the portal login and home routes, both unlocalized or both with the same single language segment.
+func TestCanonicalSelfServiceTargetsAcceptOneSharedLanguageSegment(t *testing.T) {
+	home := frontendSelfServiceHomePath
+	cases := []struct {
+		login, resume string
+		want          bool
+	}{
+		{login: frontendLoginPath, resume: home, want: true},
+		{login: frontendLoginPath + "/de", resume: home + "/de", want: true},
+		{login: frontendLoginPath + "/pt-BR", resume: home + "/pt-BR", want: true},
+		{login: frontendLoginPath + "/de", resume: home + "/en"},
+		{login: frontendLoginPath + "/de", resume: home},
+		{login: frontendLoginPath + "/", resume: home + "/"},
+		{login: frontendLoginPath + "/de/x", resume: home + "/de/x"},
+		{login: frontendLoginPath + "/de?x", resume: home + "/de?x"},
+		{login: frontendMFASelectPath, resume: home},
+		{login: frontendLoginPath + "x", resume: home + "x"},
 	}
 
-	browserCookie = canonicalResponseCookieOr(reentry, browserCookie)
-	session := journey.openSession(t, browserCookie)
-
-	if _, err := mfastate.NewAggregate(session.Stores, session.Handle, 0).
-		LoadStepUp(context.Background(), sessionstate.Handle(ticket)); !errors.Is(err, sessionstate.ErrNotFound) {
-		t.Fatalf("abandoned passwordless step-up still loads: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.login+" "+tc.resume, func(t *testing.T) {
+			if got := canonicalSelfServiceTargets(tc.login, tc.resume); got != tc.want {
+				t.Fatalf("canonicalSelfServiceTargets(%q, %q) = %t, want %t", tc.login, tc.resume, got, tc.want)
+			}
+		})
 	}
-
-	rotated, portal := journey.authenticate(t, browserCookie, loginTarget)
-	journey.assertPortal(t, rotated, portal)
 }
