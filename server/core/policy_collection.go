@@ -232,7 +232,7 @@ func (a *AuthState) recordPolicyTLS(ctx *gin.Context, triggered bool) {
 func (a *AuthState) recordPolicyRelayDomains(ctx *gin.Context, triggered bool) {
 	fact := a.Runtime.RelayDomainPolicy
 	if fact == (RelayDomainPolicyFact{}) {
-		fact = a.relayDomainPolicyFact(a.handleMasterUserMode(), a.cfg().GetRelayDomains(), false)
+		fact = a.relayDomainPolicyFact(a.relayDomainUsername(), a.cfg().GetRelayDomains(), false)
 		fact.Rejected = triggered
 	}
 

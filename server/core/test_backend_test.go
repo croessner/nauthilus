@@ -25,6 +25,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/util"
@@ -345,5 +346,63 @@ func assertStoredWebAuthnCredentials(t *testing.T, manager BackendManager, auth 
 		if !got.LastUsed.Equal(want.LastUsed) {
 			t.Fatalf("credential %d last_used = %s, want %s", index, got.LastUsed, want.LastUsed)
 		}
+	}
+}
+
+// TestMasterUserLoginSurvivesRelayDomainEnvironment pins that the relay-domain environment of a non-IdP request reads
+// the master-user login without switching the lookup mode, so the backend still authenticates the master first and
+// answers for the target account.
+func TestMasterUserLoginSurvivesRelayDomainEnvironment(t *testing.T) {
+	testCases := []struct {
+		name         string
+		relayDomains *config.RelayDomainsSection
+	}{
+		{name: "relay domains not configured"},
+		{name: "relay domains configured", relayDomains: &config.RelayDomainsSection{StaticDomains: []string{"example.test"}}},
+	}
+
+	for _, testCase := range testCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			setupMinimalTestConfig(t)
+			util.SetDefaultEnvironment(config.GetEnvironment())
+
+			cfg, ok := config.GetFile().(*config.FileSettings)
+			if !ok {
+				t.Fatalf("unexpected config type %T", config.GetFile())
+			}
+
+			cfg.Server.MasterUser = config.MasterUser{Enabled: true, UserFormat: config.DefaultMasterUserFormat}
+			cfg.RelayDomains = testCase.relayDomains
+
+			manager := NewTestBackendManager("test_backend_master_user_relay_"+t.Name(), AuthDeps{})
+			seedTestBackendAccount(t, manager, testBackendMasterTargetLogin, "target-secret")
+			seedTestBackendAccount(t, manager, testBackendMasterAdminLogin, "master-secret")
+
+			loginAuth := newTestBackendPasswordAuth(testBackendMasterFormatted, "master-secret")
+			loginAuth.Runtime.Context = lualib.NewContext()
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/api/v1/auth/json", nil)
+
+			triggered := loginAuth.ControlRelayDomains()
+			loginAuth.recordPolicyRelayDomains(ctx, triggered)
+
+			result, err := manager.PassDB(loginAuth)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !result.Authenticated || result.Account != testBackendMasterTargetLogin {
+				t.Fatalf("authenticated/account = %v/%q, want true/%q", result.Authenticated, result.Account, testBackendMasterTargetLogin)
+			}
+		})
+	}
+}
+
+// seedTestBackendAccount creates one in-memory account with its own password.
+func seedTestBackendAccount(t *testing.T, manager BackendManager, username string, password string) {
+	t.Helper()
+
+	if _, err := manager.PassDB(newTestBackendPasswordAuth(username, password)); err != nil {
+		t.Fatalf("seed PassDB for %s returned error: %v", username, err)
 	}
 }

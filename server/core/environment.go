@@ -265,8 +265,7 @@ func (a *AuthState) ControlRelayDomains() (triggered bool) {
 		defer stopTimer()
 	}
 
-	username := a.handleMasterUserMode()
-	fact := a.relayDomainPolicyFact(username, relayDomains, false)
+	fact := a.relayDomainPolicyFact(a.relayDomainUsername(), relayDomains, false)
 	a.Runtime.RelayDomainPolicy = fact
 
 	if fact.Rejected {
@@ -277,6 +276,17 @@ func (a *AuthState) ControlRelayDomains() (triggered bool) {
 	}
 
 	return
+}
+
+// relayDomainUsername returns the login name whose domain the relay-domain control checks: the authenticating master
+// account of a master-user login, otherwise the submitted name. It only reads the login, because handleMasterUserMode
+// switches the lookup mode of the backends on every call and the environment runs before the backend lookup.
+func (a *AuthState) relayDomainUsername() string {
+	if identity := a.masterUserIdentity(); identity.active {
+		return identity.masterUser
+	}
+
+	return a.Request.Username
 }
 
 func (a *AuthState) relayDomainPolicyFact(
@@ -511,7 +521,7 @@ func (a *AuthState) checkRelayDomainsEnvironment(ctx *gin.Context, record func(b
 	if a.cfg().ShouldRunControl(definitions.ControlRelayDomains, a.Request.NoAuth) {
 		if isWhitelisted() {
 			a.logEnvironmentControlAllowlisting(definitions.ControlRelayDomains)
-			a.Runtime.RelayDomainPolicy = a.relayDomainPolicyFact(a.handleMasterUserMode(), a.cfg().GetRelayDomains(), true)
+			a.Runtime.RelayDomainPolicy = a.relayDomainPolicyFact(a.relayDomainUsername(), a.cfg().GetRelayDomains(), true)
 		} else {
 			checkFunc()
 		}
