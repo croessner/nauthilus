@@ -24,6 +24,7 @@ scenarios:
   - oidc-authorize-response-type-id-token-rejected
   - oidc-authorize-pkce-plain-rejected
   - oidc-authorize-prompt-none-login-required
+  - idp-lost-login-step-expired
   - oidc-login-direct-access-rejected
   - oidc-login-invalid-password
   - oidc-consent-denied
@@ -117,6 +118,7 @@ scenarios:
   - mfa-self-service-missing-step-up-rejected
   - mfa-self-service-recovery-regeneration-step-up
   - mfa-self-service-totp-delete-step-up
+  - mfa-self-service-totp-enrollment
   - mfa-self-service-webauthn-delete-step-up
   - master-user-mfa-registration
   - oidc-master-user-totp-login

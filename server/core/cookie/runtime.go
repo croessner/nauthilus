@@ -31,6 +31,14 @@ type CanonicalSession struct {
 	Stores  *sessionstate.RedisStores
 	clock   sessionstate.Clock
 	runtime *CanonicalRuntime
+	// created marks a session that this request created, so its browser has not shown yet that it keeps the cookie.
+	created bool
+}
+
+// Created reports whether this request created the session. Its browser has not shown yet that it keeps the session
+// cookie; a later request that opens the session has.
+func (s *CanonicalSession) Created() bool {
+	return s != nil && s.created
 }
 
 // PurgeBrowser removes the canonical browser envelope after an explicit session-ending action.
@@ -224,7 +232,7 @@ func (r *CanonicalRuntime) Create(
 
 	return &CanonicalSession{
 		Handle: handle, Anchor: sessionstate.Versioned[sessionstate.SessionAnchor]{Value: anchor, Revision: revision},
-		Stores: r.stores, clock: r.clock, runtime: r,
+		Stores: r.stores, clock: r.clock, runtime: r, created: true,
 	}, nil
 }
 

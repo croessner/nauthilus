@@ -18,12 +18,12 @@ const (
 	requestFailedMessage = "This request could not be completed."
 	// requestUnavailableMessage explains a page request that ended in a server error without its own page.
 	requestUnavailableMessage = "This request could not be completed. Please try again in a moment."
-	// lostFlowRestartContextKey records that a page navigation carried the restart marker of a lost-step redirect.
+	// lostFlowRestartContextKey records that a page navigation carried the restart marker of a lost-entry redirect.
 	lostFlowRestartContextKey = "idp_lost_flow_restart"
 )
 
 // NavigationMiddleware prepares the page navigations of the IDP routes it is installed on. It takes the restart
-// marker of a lost-step redirect off the request URL, so no page builds links that carry it, and it makes sure a
+// marker of a lost-entry redirect off the request URL, so no page builds links that carry it, and it makes sure a
 // navigation never ends in an error status without a body: browsers offer such an answer, which has no content type,
 // as a file download. Script requests pass unchanged.
 func (h *FrontendHandler) NavigationMiddleware() gin.HandlerFunc {

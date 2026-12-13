@@ -69,40 +69,71 @@ and signature, and immutable plugin directory as one compatible release.
   `consecutive_failures` and `retry_in`; the third consecutive failure is an
   ERROR. Alerts that matched these messages at ERROR fire only for persisting
   failures now.
-- A browser that navigates to a login step (`/login`, `/login/totp`,
-  `/login/webauthn`, `/login/mfa`, `/login/recovery`, the portal pages under
-  `/mfa`) whose session has expired, or that has no matching step, is
-  redirected in one hop to the self-service portal login page
-  `/login/<lang>?flow=<ticket>&restart=1`, or to the portal
-  `/mfa/register/home/<lang>?restart=1` of a signed-in session (302; 303 for
-  a form post). The language comes from the URL, the language cookie, the
-  browser or the configured default, so no language redirect follows. A
-  browser without a usable session gets a fresh one with that redirect. Before, it received an empty 409 without a content type, which
-  browsers offered as a file download. The page script removes the `restart`
-  marker from the address bar once the page loaded; the server no longer
-  redirects only to drop it. A restart whose next step is lost again gets an
-  explanation (HTTP 400) with a login link instead of a redirect loop: "Your
-  browser did not keep the login session" when the browser did not keep the
-  new cookie, otherwise "The login could not be continued. Please start
-  again." The site root `/` of a frontend listener redirects a page
-  navigation the same way in one hop instead of answering 404; other
-  requests, such as probes, get a plain redirect to `/mfa/register/home`
-  without a session.
+- Frontend pages answer a page navigation whose session or login flow is
+  gone by the kind of page. Before, every such navigation received an empty
+  409 without a content type, which browsers offered as a file download.
+  - An entry, a page a browser may open directly, starts over at the
+    self-service portal in one hop when its URL names no flow: the site root
+    `/`, the login page `/login`, `/login/<lang>`, and the portal pages under
+    `/mfa` (home, TOTP, WebAuthn and recovery-code management). It redirects
+    to the portal login page `/login/<lang>?flow=<ticket>&restart=1`, or to
+    the portal `/mfa/register/home/<lang>?restart=1` of a signed-in session
+    (302; 303 for a form post). The language comes from the URL, the language
+    cookie, the browser or the configured default, so no language redirect
+    follows. A browser without a usable session gets a fresh one with that
+    redirect. A portal page opened by a session that is not signed in leads to
+    the portal login the same way; before, it showed a "self-service session
+    has expired" page (HTTP 401) that sent the user back to an application.
+    The site root and the portal home set the same marker on the login page
+    they open for a session they just created. The page script removes the
+    `restart` marker from the address bar once the page loaded. A marked login
+    page whose login is lost gets an explanation (HTTP 400) with a login link
+    instead of a redirect loop or the expiry page: "Your browser did not keep
+    the login session" when the browser did not keep the new cookie, otherwise
+    "The login could not be continued. Please start again."
+  - A login step belongs to one login, which an application may have started
+    and alone can start again: the password and passwordless submissions,
+    `/login/totp`, `/login/webauthn`, `/login/mfa`, `/login/recovery`, the
+    continuation routes `/mfa/self-service/continue`, `/mfa/register/continue`
+    and `/mfa/register/cancel`, and every entry whose URL names a flow
+    (`?flow=<ticket>`), such as a login page left open until its flow expired.
+    Such a navigation gets the localized page "Login Expired" (HTTP 409) with
+    the hint to start the login again in the application and a link "Sign in
+    to the portal" to `/mfa/register/home/<lang>`. It is not redirected, and
+    no session or login flow is created. This includes a password form posted
+    after its flow expired while the browser session lived on; before, it
+    showed "This login page can only be accessed through a valid OIDC or SAML2
+    authentication flow" (HTTP 400), and a store failure there showed the same
+    page instead of the retry page.
+  - Requests other than page navigations keep the bare 409 of a lost session
+    or step; a route under `/mfa` reached by a session that is not signed in
+    answers them with a bare 401. Other requests to the site root, such as probes, get
+    a plain redirect to `/mfa/register/home` without a session.
 - A store or backend failure behind a login step is no longer treated as a
   lost session: the session cookie is kept, a page navigation gets a retry
   page (HTTP 503), other requests a bare 503, and the failure is logged at
   WARN as `Login step could not be resolved` (requests the client abandoned
   are not logged). A logout during a store failure also gets the retry page
-  instead of reporting a logout that revoked nothing. A signed-in session whose stored MFA identity is inconsistent, or
-  whose record names a malformed handle, counts as lost and starts a fresh
-  login instead of failing until it expires.
+  instead of reporting a logout that revoked nothing. A signed-in session
+  whose stored MFA identity is inconsistent, or whose record names a malformed
+  handle, counts as lost and gets the answer of its page above instead of
+  failing until it expires.
 - A page navigation to any IdP route (frontend, OIDC, SAML) that a handler
   answers with an error status and no body, or that panics, now gets a
   localized error page: client errors with a link to a fresh login, server
-  errors with a retry hint. Routes outside the IdP keep their answers. Script requests (Fetch Metadata other than `navigate`) keep the bare
-  status, and answers with their own body are unchanged. Script requests also
-  keep the 409 for a lost step. No IdP flow is ever continued without a valid
-  session.
+  errors with a retry hint. Routes outside the IdP keep their answers. Script
+  requests (Fetch Metadata other than `navigate`) keep the bare status, and
+  answers with their own body are unchanged. No IdP flow is ever continued
+  without a valid session.
+- The "Register TOTP" button of the MFA self-service portal works again. It
+  opens a self-service TOTP enrollment, like the WebAuthn registration, and
+  the verified code returns to the portal home. Since the canonical browser
+  session it answered with an empty HTTP 409, which browsers offered as a
+  file download, and enrolled nothing. The self-service assurance of the
+  portal applies as for WebAuthn: an account whose first factor this is
+  confirms it once before the portal home opens again. Starting another
+  portal enrollment discards the one the user left, and a portal enrollment
+  never holds up an OIDC authorization of the same session.
 - The two messages of the "Authentication method unavailable" page are now
   translated in every shipped locale; ten locales showed them in English.
 

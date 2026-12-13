@@ -219,6 +219,13 @@ func resumeCanonicalPendingOIDCEnrollment(
 	return false, nil
 }
 
+// enrollmentHoldsUpAuthorization reports whether record is a pending required enrollment of identity that an
+// authorization of the same session must resume. A portal enrollment belongs to no protocol flow, so it never does.
+func enrollmentHoldsUpAuthorization(record sessionstate.EnrollmentRecord, identity cookie.SessionIdentity) bool {
+	return !record.Completed && !record.SelfService && record.Flow != "" &&
+		record.IdentityReference == identity.Reference && record.AccountReference == identity.Account
+}
+
 func canonicalPendingOIDCEnrollmentTarget(
 	ctx context.Context,
 	session *cookie.CanonicalSession,
@@ -237,8 +244,7 @@ func canonicalPendingOIDCEnrollmentTarget(
 		return "", err
 	}
 
-	if enrollment.Value.Completed || enrollment.Value.IdentityReference != identity.Reference ||
-		enrollment.Value.AccountReference != identity.Account {
+	if !enrollmentHoldsUpAuthorization(enrollment.Value, identity) {
 		return "", nil
 	}
 

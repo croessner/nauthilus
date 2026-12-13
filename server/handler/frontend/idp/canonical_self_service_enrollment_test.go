@@ -90,3 +90,178 @@ func TestWebAuthnDeleteInvalidatesCachedDuplicates(t *testing.T) {
 	assert.Equal(t, http.StatusOK, writer.Code)
 	assert.Equal(t, "/mfa/webauthn/devices", writer.Header().Get("HX-Redirect"))
 }
+
+// TestSelfServiceTOTPRegistrationStartsEnrollment reproduces the dead "Register TOTP" button of the portal home: a
+// signed-in browser opening the TOTP registration without a ticket gets a self-service enrollment, and its completion
+// returns to the portal home instead of a required-registration continuation.
+func TestSelfServiceTOTPRegistrationStartsEnrollment(t *testing.T) {
+	runtime, browserCookie := seedSelfServiceAssuredSession(t)
+
+	var operation sessionstate.Handle
+
+	handler := newLoginMFAViewHandler(t)
+	handler.canonicalTOTPEnrollmentStarter = func(
+		_ *gin.Context, selection canonicalEnrollmentSelectionState, started sessionstate.Handle,
+	) (canonicalTOTPEnrollmentPending, error) {
+		operation = started
+
+		assert.Nil(t, selection.parent)
+		assert.True(t, selection.enrollment.Value.SelfService)
+
+		return canonicalTOTPEnrollmentPending{Secret: "SECRET", QRCodeURL: "otpauth://totp/test"}, nil
+	}
+	handler.canonicalTOTPEnrollmentFinisher = func(
+		*gin.Context, canonicalEnrollmentSelectionState, canonicalTOTPEnrollmentPending, sessionstate.Handle, string,
+	) (bool, error) {
+		return true, nil
+	}
+
+	router := canonicalTOTPEnrollmentRouter(runtime, handler)
+
+	response := getCanonicalEnrollmentRequest(router, browserCookie, "/mfa/totp/register")
+	if !assert.Equal(t, http.StatusSeeOther, response.Code) {
+		return
+	}
+
+	location, err := url.Parse(response.Header().Get("Location"))
+	if !assert.NoError(t, err) || !assert.Equal(t, "/mfa/totp/register", location.Path) {
+		return
+	}
+
+	page := getCanonicalEnrollmentRequest(router, browserCookie, location.String())
+	if !assert.Equal(t, http.StatusOK, page.Code) {
+		return
+	}
+
+	enrollment := sessionstate.Handle(location.Query().Get("flow"))
+	finish := postCanonicalTOTPEnrollment(router, browserCookie, enrollment, operation, "123456")
+
+	assert.Equal(t, http.StatusOK, finish.Code)
+	assert.Equal(t, frontendSelfServiceHomePath, finish.Header().Get("HX-Redirect"))
+}
+
+// TestAbandonedSelfServiceEnrollmentsStayOutOfTheWay reproduces enrollments the portal left behind: each "Register"
+// click and each render of the TOTP page added one more record to the session's bounded indexes, and a pending portal
+// enrollment made the OIDC authorization of the same session fail while it looked for a protocol flow it never had.
+// A portal enrollment of another method, as another tab holds it, stays.
+func TestAbandonedSelfServiceEnrollmentsStayOutOfTheWay(t *testing.T) {
+	runtime, browserCookie := seedSelfServiceAssuredSession(t)
+	handler := newLoginMFAViewHandler(t)
+	handler.canonicalTOTPEnrollmentStarter = func(
+		*gin.Context, canonicalEnrollmentSelectionState, sessionstate.Handle,
+	) (canonicalTOTPEnrollmentPending, error) {
+		return canonicalTOTPEnrollmentPending{Secret: "SECRET", QRCodeURL: "otpauth://totp/test"}, nil
+	}
+
+	router := canonicalTOTPEnrollmentRouter(runtime, handler)
+	router.GET("/mfa/webauthn/register", cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation),
+		handler.RegisterWebAuthn)
+
+	webAuthn := startSelfServiceEnrollmentFixture(t, router, browserCookie, "/mfa/webauthn/register")
+	totp := startSelfServiceEnrollmentFixture(t, router, browserCookie, "/mfa/totp/register")
+
+	for range 2 {
+		page := getCanonicalEnrollmentRequest(router, browserCookie, totp)
+		assert.Equal(t, http.StatusOK, page.Code, "render of the TOTP page")
+	}
+
+	anchor := openCanonicalFixture(t, runtime, browserCookie).Anchor.Value
+	assert.Len(t, anchor.TOTPRecovery, 1, "a reload replaces the pending TOTP setup")
+
+	startSelfServiceEnrollmentFixture(t, router, browserCookie, "/mfa/totp/register")
+
+	session := openCanonicalFixture(t, runtime, browserCookie)
+	assert.Empty(t, session.Anchor.Value.TOTPRecovery, "a new start releases the setup of the enrollment it replaces")
+	assert.Len(t, session.Anchor.Value.Enrollments, 2, "one portal enrollment per method")
+	assert.Contains(t, session.Anchor.Value.Enrollments, enrollmentHandleOf(t, webAuthn))
+
+	identity, _ := session.Identity()
+	for _, handle := range session.Anchor.Value.Enrollments {
+		target, err := canonicalPendingOIDCEnrollmentTarget(
+			context.Background(), session, handle, identity, oidcAuthorizeRequest{},
+		)
+
+		assert.NoError(t, err)
+		assert.Empty(t, target)
+	}
+}
+
+// startSelfServiceEnrollmentFixture opens a registration page without a ticket and returns the page it starts.
+func startSelfServiceEnrollmentFixture(t *testing.T, router http.Handler, browserCookie *http.Cookie, path string) string {
+	t.Helper()
+
+	response := getCanonicalEnrollmentRequest(router, browserCookie, path)
+	if response.Code != http.StatusSeeOther {
+		t.Fatalf("start %s = %d, want %d", path, response.Code, http.StatusSeeOther)
+	}
+
+	return response.Header().Get("Location")
+}
+
+// enrollmentHandleOf returns the enrollment ticket of a registration page target.
+func enrollmentHandleOf(t *testing.T, target string) sessionstate.Handle {
+	t.Helper()
+
+	location, err := url.Parse(target)
+	if err != nil {
+		t.Fatalf("parse %q: %v", target, err)
+	}
+
+	return sessionstate.Handle(location.Query().Get("flow"))
+}
+
+// seedSelfServiceAssuredSession returns a signed-in browser session whose portal assurance is fresh.
+func seedSelfServiceAssuredSession(t *testing.T) (*cookie.CanonicalRuntime, *http.Cookie) {
+	t.Helper()
+
+	runtime, browserCookie, _ := seedCanonicalIDPFlow(t, nil)
+	authenticateCanonicalFixture(t, runtime, browserCookie)
+	session := openCanonicalFixture(t, runtime, browserCookie)
+	now := session.EvaluationTime()
+	assert.NoError(t, session.CommitAssurance(context.Background(), cookie.SessionAssurance{
+		Level: 1, Method: definitions.MFAMethodWebAuthn, Scope: canonicalSelfServiceAssuranceScope,
+		ProvenAt: now, ExpiresAt: now.Add(5 * time.Minute),
+	}))
+
+	return runtime, browserCookie
+}
+
+// TestReplacedTOTPSetupReopensTheRegistrationPage pins what a tab whose setup another tab replaced gets when it submits
+// its code: the registration page again, with the setup that is current now, instead of a silent conflict.
+func TestReplacedTOTPSetupReopensTheRegistrationPage(t *testing.T) {
+	runtime, browserCookie := seedSelfServiceAssuredSession(t)
+
+	var operations []sessionstate.Handle
+
+	handler := newLoginMFAViewHandler(t)
+	handler.canonicalTOTPEnrollmentStarter = func(
+		_ *gin.Context, _ canonicalEnrollmentSelectionState, started sessionstate.Handle,
+	) (canonicalTOTPEnrollmentPending, error) {
+		operations = append(operations, started)
+
+		return canonicalTOTPEnrollmentPending{Secret: "SECRET", QRCodeURL: "otpauth://totp/test"}, nil
+	}
+	handler.canonicalTOTPEnrollmentFinisher = func(
+		*gin.Context, canonicalEnrollmentSelectionState, canonicalTOTPEnrollmentPending, sessionstate.Handle, string,
+	) (bool, error) {
+		t.Fatal("a replaced setup must not be verified")
+
+		return false, nil
+	}
+
+	router := canonicalTOTPEnrollmentRouter(runtime, handler)
+	page := startSelfServiceEnrollmentFixture(t, router, browserCookie, "/mfa/totp/register")
+
+	for range 2 {
+		assert.Equal(t, http.StatusOK, getCanonicalEnrollmentRequest(router, browserCookie, page).Code)
+	}
+
+	if !assert.Len(t, operations, 2) {
+		return
+	}
+
+	stale := postCanonicalTOTPEnrollment(router, browserCookie, enrollmentHandleOf(t, page), operations[0], "123456")
+
+	assert.Equal(t, http.StatusOK, stale.Code)
+	assert.Equal(t, page, stale.Header().Get("HX-Redirect"))
+}

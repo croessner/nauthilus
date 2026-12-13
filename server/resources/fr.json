@@ -106,7 +106,6 @@
   "Cancel": "Annuler",
   "Invalid Request": "Requête invalide",
   "Session Expired": "Session expirée",
-  "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.": "Votre session en libre-service a expiré. Reconnectez-vous depuis votre application, puis rouvrez le libre-service 2FA.",
   "This login page can only be accessed through a valid OIDC or SAML2 authentication flow. Please use your application to initiate the login process.": "Cette page de connexion ne peut être accédée qu'à travers un flux d'authentification OIDC ou SAML2 valide. Veuillez utiliser votre application pour démarrer le processus de connexion.",
   "Device Authorization": "Autorisation de l'appareil",
   "Enter the code displayed on your device and sign in to authorize it.": "Saisissez le code affiché sur votre appareil et connectez-vous pour l'autoriser.",
@@ -149,6 +148,9 @@
   "Authentication method unavailable": "Méthode d'authentification indisponible",
   "No registered authentication method meets this application's requirements. Please contact your administrator.": "Aucune méthode d'authentification enregistrée ne répond aux exigences de cette application. Veuillez contacter votre administrateur.",
   "The login could not be continued. Please start again.": "La connexion n'a pas pu être poursuivie. Veuillez recommencer.",
+  "Login Expired": "Connexion expirée",
+  "This login is no longer valid. If you started it from an application, please start the login there again.": "Cette connexion n'est plus valide. Si vous l'avez commencée depuis une application, veuillez relancer la connexion depuis celle-ci.",
+  "Sign in to the portal": "Se connecter au portail",
   "This request could not be completed.": "Cette demande n'a pas pu être traitée.",
   "This request could not be completed. Please try again in a moment.": "Cette demande n'a pas pu être traitée. Veuillez réessayer dans un instant."
 }

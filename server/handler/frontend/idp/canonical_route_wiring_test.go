@@ -33,12 +33,12 @@ func TestCanonicalFrontendRouteChainsNeverInstallLegacySecureMiddleware(t *testi
 		expected []string
 	}{
 		{
-			name: "login_and_mfa", chain: frontendRouteHandlers,
-			expected: []string{"security", "canonical", "csrf", "i18n", "handler"},
+			name: "login_step", chain: frontendStepRouteHandlers,
+			expected: []string{"security", "canonical-step", "csrf", "i18n", "handler"},
 		},
 		{
-			name: "authenticated_self_service", chain: frontendAuthRouteHandlers,
-			expected: []string{"security", "canonical", "csrf", "i18n", "handler"},
+			name: "entry", chain: frontendEntryRouteHandlers,
+			expected: []string{"security", "canonical-entry", "csrf", "i18n", "handler"},
 		},
 		{
 			name: "self_service_entry", chain: frontendSelfServiceEntryRouteHandlers,
@@ -56,7 +56,8 @@ func TestCanonicalFrontendRouteChainsNeverInstallLegacySecureMiddleware(t *testi
 			}
 			middlewares := frontendRouteMiddlewares{
 				security: middleware("security"), csrf: middleware("csrf"),
-				canonical:        middleware("canonical"),
+				canonicalStep:    middleware("canonical-step"),
+				canonicalEntry:   middleware("canonical-entry"),
 				selfServiceEntry: middleware("self-service-entry"),
 				i18n:             middleware("i18n"),
 			}

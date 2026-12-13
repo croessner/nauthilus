@@ -106,7 +106,6 @@
   "Cancel": "रद्द करें",
   "Invalid Request": "अमान्य अनुरोध",
   "Session Expired": "सत्र समाप्त हो गया",
-  "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.": "आपका स्वयं-सेवा सत्र समाप्त हो गया है। कृपया अपने अनुप्रयोग के माध्यम से फिर से साइन इन करें और 2FA स्वयं-सेवा को दोबारा खोलें।",
   "This login page can only be accessed through a valid OIDC or SAML2 authentication flow. Please use your application to initiate the login process.": "यह लॉगिन पृष्ठ केवल एक वैध OIDC या SAML2 प्रमाणीकरण प्रवाह के माध्यम से एक्सेस किया जा सकता है। कृपया लॉगिन प्रक्रिया शुरू करने के लिए अपने एप्लिकेशन का उपयोग करें।",
   "Device Authorization": "डिवाइस प्राधिकरण",
   "Enter the code displayed on your device and sign in to authorize it.": "अपने डिवाइस पर प्रदर्शित कोड दर्ज करें और इसे अधिकृत करने के लिए साइन इन करें।",
@@ -149,6 +148,9 @@
   "Authentication method unavailable": "प्रमाणीकरण विधि उपलब्ध नहीं है",
   "No registered authentication method meets this application's requirements. Please contact your administrator.": "कोई भी पंजीकृत प्रमाणीकरण विधि इस एप्लिकेशन की आवश्यकताओं को पूरा नहीं करती। कृपया अपने व्यवस्थापक से संपर्क करें।",
   "The login could not be continued. Please start again.": "लॉगिन जारी नहीं रखा जा सका। कृपया फिर से शुरू करें।",
+  "Login Expired": "लॉगिन की अवधि समाप्त",
+  "This login is no longer valid. If you started it from an application, please start the login there again.": "यह लॉगिन अब मान्य नहीं है। यदि आपने इसे किसी एप्लिकेशन से शुरू किया था, तो कृपया वहीं से फिर से लॉगिन शुरू करें।",
+  "Sign in to the portal": "पोर्टल में लॉगिन करें",
   "This request could not be completed.": "यह अनुरोध पूरा नहीं किया जा सका।",
   "This request could not be completed. Please try again in a moment.": "यह अनुरोध पूरा नहीं किया जा सका। कृपया थोड़ी देर बाद फिर से प्रयास करें।"
 }

@@ -20,9 +20,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/idp/mfastate"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
@@ -366,6 +369,80 @@ func TestCanonicalRequiredMFAContinueConsumesCompletedEnrollmentOnce(t *testing.
 	replay := getCanonicalEnrollmentRequest(router, browserCookie, target)
 	if replay.Code != http.StatusConflict {
 		t.Fatalf("canonical enrollment continue replay = %d, want %d", replay.Code, http.StatusConflict)
+	}
+}
+
+// TestCanonicalRequiredMFAContinueKeepsStoreFailuresApart pins that a parent flow the store cannot read sends the
+// required-registration continuation to the retry page, while a parent flow that is gone means the login expired.
+func TestCanonicalRequiredMFAContinueKeepsStoreFailuresApart(t *testing.T) {
+	for name, tc := range map[string]struct {
+		damage     func(mini *miniredis.Miniredis, key string)
+		wantStatus int
+	}{
+		"unreadable parent": {
+			damage: func(mini *miniredis.Miniredis, key string) {
+				// The record is a hash; a value of another type makes every read of it fail.
+				mini.Del(key)
+				_ = mini.Set(key, "not a flow record")
+			},
+			wantStatus: http.StatusServiceUnavailable,
+		},
+		"missing parent": {
+			damage:     func(mini *miniredis.Miniredis, key string) { mini.Del(key) },
+			wantStatus: http.StatusConflict,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mini := miniredis.RunT(t)
+			runtime, browserCookie, flowID := seedCanonicalIDPFlowOn(t, mini, canonicalDecisionOIDCState(""),
+				canonicalLoginClock{now: time.Date(2026, time.August, 17, 12, 0, 0, 0, time.UTC)})
+			authenticateCanonicalFixture(t, runtime, browserCookie)
+			enrollment := seedCanonicalEnrollmentForMethods(t, runtime, browserCookie, flowID,
+				[]string{definitions.MFAMethodWebAuthn})
+
+			session := openCanonicalFixture(t, runtime, browserCookie)
+			if _, err := mfastate.NewAggregate(session.Stores, session.Handle, canonicalEnrollmentTTL).
+				CompleteEnrollmentMethod(context.Background(), enrollment, definitions.MFAMethodWebAuthn); err != nil {
+				t.Fatalf("complete enrollment fixture: %v", err)
+			}
+
+			damaged := 0
+
+			for _, key := range mini.Keys() {
+				// Record keys hash their handle, so the session's only OIDC flow is the parent.
+				if strings.Contains(key, ":oidc_flow:") {
+					tc.damage(mini, key)
+
+					damaged++
+				}
+			}
+
+			if damaged != 1 {
+				t.Fatalf("parent flow keys of %s = %d, want 1 in %q", flowID, damaged, mini.Keys())
+			}
+
+			handler := &FrontendHandler{deps: &deps.Deps{
+				Cfg: &mockFrontendCfg{}, Env: config.NewTestEnvironmentConfig(),
+				LangManager: &mockMultiLangManager{}, Logger: slog.Default(),
+			}}
+			router := gin.New()
+			router.SetHTMLTemplate(lostFlowErrorTemplate())
+			router.GET(definitions.MFARoot+"/register/continue",
+				cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation),
+				handler.ContinueRequiredMFARegistration)
+
+			request := httptest.NewRequest(http.MethodGet,
+				flowdomain.AppendTicket(definitions.MFARoot+"/register/continue", string(enrollment)), nil)
+			request.Header.Set(secFetchModeHeader, secFetchModeNavigate)
+			request.AddCookie(browserCookie)
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			if response.Code != tc.wantStatus {
+				t.Fatalf("continue = %d %q, want %d", response.Code, response.Body.String(), tc.wantStatus)
+			}
+		})
 	}
 }
 

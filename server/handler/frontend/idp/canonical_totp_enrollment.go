@@ -93,7 +93,7 @@ func (h *FrontendHandler) canonicalEnrollmentSelection(
 	}
 
 	if value.SelfService {
-		if !validSelfServiceWebAuthnEnrollment(value) || h.requireCanonicalSelfServiceAssurance(ctx, session, identity) {
+		if !validSelfServiceEnrollment(value) || h.requireCanonicalSelfServiceAssurance(ctx, session, identity) {
 			return canonicalEnrollmentSelectionState{}, sessionstate.ErrBindingMismatch
 		}
 
@@ -119,7 +119,7 @@ func (h *FrontendHandler) canonicalEnrollmentSelection(
 func (h *FrontendHandler) renderCanonicalTOTPEnrollment(ctx *gin.Context) {
 	selection, err := h.canonicalEnrollmentSelection(ctx, definitions.MFAMethodTOTP)
 	if err != nil {
-		h.abortLostLoginStep(ctx, err)
+		h.abortLostEntry(ctx, err)
 
 		return
 	}
@@ -161,12 +161,17 @@ func (h *FrontendHandler) renderCanonicalTOTPEnrollment(ctx *gin.Context) {
 		PendingMaterial:   payload,
 		Generated:         true,
 	}
-	if err = mfastate.NewAggregate(
-		selection.session.Stores,
-		selection.session.Handle,
-		canonicalEnrollmentTTL,
-	).SaveTOTPRecovery(ctx.Request.Context(), record); err != nil {
-		ctx.AbortWithStatus(http.StatusServiceUnavailable)
+	aggregate := mfastate.NewAggregate(selection.session.Stores, selection.session.Handle, canonicalEnrollmentTTL)
+
+	// A reload replaces the setup the page showed before, so the enrollment keeps one pending setup.
+	err = releasePendingTOTPSetups(ctx.Request.Context(), aggregate, selection.session.Anchor.Value.TOTPRecovery,
+		selection.enrollment.Value.Handle)
+	if err == nil {
+		err = aggregate.SaveTOTPRecovery(ctx.Request.Context(), record)
+	}
+
+	if err != nil {
+		ctx.AbortWithStatus(canonicalStateWriteStatus(err))
 
 		return
 	}
@@ -196,13 +201,15 @@ func (h *FrontendHandler) renderCanonicalTOTPEnrollmentPage(
 		string(selection.enrollment.Value.Handle),
 	)
 	data["PostTOTPRegisterPath"] = appendCanonicalEnrollmentOperation(postPath, operation)
-	data["RequireMFAFlow"] = true
+	data["RequireMFAFlow"] = !selection.enrollment.Value.SelfService
 	data["RequireMFAMessage"] = frontend.GetLocalized(
 		ctx,
 		h.deps.Cfg,
 		h.deps.Logger,
 		"Your application requires this authentication method to be set up before you can continue",
 	)
+	data["Back"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Back")
+	data["BackURL"] = safeLocalIDPResumeTarget(selection.enrollment.Value.Continuation)
 	data["Cancel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Cancel")
 	data["CancelMFAEndpoint"] = flowdomain.AppendTicket(
 		localizedPath(ctx, definitions.MFARoot+"/register/cancel"),
@@ -274,7 +281,7 @@ func (h *FrontendHandler) completeCanonicalTOTPEnrollment(ctx *gin.Context) {
 
 	pending, err := h.loadCanonicalTOTPEnrollment(ctx, selection, operation)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		answerUnavailableTOTPSetup(ctx, selection, err)
 
 		return
 	}
@@ -314,7 +321,9 @@ func (h *FrontendHandler) completeCanonicalTOTPEnrollment(ctx *gin.Context) {
 		return
 	}
 
-	if err = aggregate.DeleteTOTPRecovery(ctx.Request.Context(), operation); err != nil {
+	// A render of the same page in another tab may have released the setup already; the enrollment advanced anyway.
+	if err = aggregate.DeleteTOTPRecovery(ctx.Request.Context(), operation); err != nil &&
+		!errors.Is(err, sessionstate.ErrNotFound) {
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 
 		return
@@ -328,6 +337,21 @@ func (h *FrontendHandler) completeCanonicalTOTPEnrollment(ctx *gin.Context) {
 	}
 
 	redirectCanonicalBrowserMutation(ctx, target)
+}
+
+// answerUnavailableTOTPSetup answers a code submitted for a setup that cannot be loaded. A setup that is gone, as a
+// render of the page in another tab replaces it, reopens the registration page with the setup that is current now; a
+// setup of another enrollment or identity stays a conflict, and a store failure gets 503.
+func answerUnavailableTOTPSetup(ctx *gin.Context, selection canonicalEnrollmentSelectionState, err error) {
+	switch {
+	case errors.Is(err, sessionstate.ErrNotFound) || errors.Is(err, sessionstate.ErrExpired):
+		redirectCanonicalBrowserMutation(ctx,
+			flowdomain.AppendTicket(ctx.Request.URL.Path, string(selection.enrollment.Value.Handle)))
+	case isLostLoginStep(err):
+		ctx.AbortWithStatus(http.StatusConflict)
+	default:
+		ctx.AbortWithStatus(http.StatusServiceUnavailable)
+	}
 }
 
 // redirectCanonicalBrowserMutation supports both HTMX mutations and native form submissions.
@@ -513,7 +537,11 @@ func (h *FrontendHandler) canonicalEnrollmentContinuation(
 	aggregate := flowdomain.NewProtocolAggregate(session.Stores, session.Handle, 0)
 
 	parent, err := aggregate.Load(ctx.Request.Context(), string(value.Flow))
-	if err != nil || parent.AuthOutcome != flowdomain.AuthOutcomeOK || !validCanonicalLoginFlow(parent) {
+	if err != nil {
+		return canonicalEnrollmentContinuationState{}, err
+	}
+
+	if parent.AuthOutcome != flowdomain.AuthOutcomeOK || !validCanonicalLoginFlow(parent) {
 		return canonicalEnrollmentContinuationState{}, sessionstate.ErrBindingMismatch
 	}
 
@@ -535,7 +563,7 @@ func (h *FrontendHandler) canonicalEnrollmentContinuation(
 // canonicalEnrollmentNextTarget selects the next typed method or the stored safe continuation.
 func canonicalEnrollmentNextTarget(record sessionstate.EnrollmentRecord) string {
 	if record.Completed {
-		if record.SelfService && validSelfServiceWebAuthnEnrollment(record) {
+		if validSelfServiceEnrollment(record) {
 			return record.Continuation
 		}
 

@@ -689,7 +689,17 @@ func seedCanonicalIDPFlowWithClock(
 ) (*cookie.CanonicalRuntime, *http.Cookie, string) {
 	t.Helper()
 
-	mini := miniredis.RunT(t)
+	return seedCanonicalIDPFlowOn(t, miniredis.RunT(t), state, clock)
+}
+
+// seedCanonicalIDPFlowOn seeds a canonical browser session in mini, so a test can reach the stored records.
+func seedCanonicalIDPFlowOn(
+	t *testing.T,
+	mini *miniredis.Miniredis,
+	state *flowdomain.State,
+	clock sessionstate.Clock,
+) (*cookie.CanonicalRuntime, *http.Cookie, string) {
+	t.Helper()
 
 	runtime, err := cookie.NewCanonicalRuntime(
 		[]byte("canonical-login-flow-test-secret-32bytes"), 1,

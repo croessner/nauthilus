@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,6 +32,8 @@ const (
 	testRestartQuery = "?" + lostFlowRestartParameter + "=" + lostFlowRestartValue
 	// testLostFlowTicket is the flow ticket of canonicalDecisionOIDCState.
 	testLostFlowTicket = "QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"
+	// testStaleFlowTicket is a well-formed flow ticket that no session holds.
+	testStaleFlowTicket = "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRQ"
 )
 
 // lostFlowCookie selects the session cookie a lost-flow request carries.
@@ -56,66 +59,159 @@ type lostFlowRequest struct {
 	wantBody    string
 	wantStatus  int
 	cookie      lostFlowCookie
-	// wantMarker expects the restart marker on wantLoginAt; every lost-step restart sets it, a plain portal entry not.
+	// wantMarker expects the restart marker on wantLoginAt: a lost-entry restart sets it, and so does an entry that
+	// opens a login for a session it just created, because the browser has not shown yet that it keeps the cookie.
 	wantMarker bool
+	// wantNoSession forbids a new session cookie: only a restart opens a session.
+	wantNoSession bool
 }
 
-// TestCanonicalLostFlowNavigationStartsSelfService pins that a browser navigating to a login step whose session or
-// flow is gone lands on the self-service start instead of an empty 409, which browsers offer as a file download.
-// Script requests keep the 409 their callers rely on, and a browser that keeps no cookie gets an explanation instead
-// of a redirect loop.
-func TestCanonicalLostFlowNavigationStartsSelfService(t *testing.T) {
-	for _, tc := range append(lostFlowNavigationCases(), lostFlowRestartCases()...) {
+// expiredLogin describes the answer to a page navigation whose login step is gone: the expiry page with a link to the
+// portal login in the given language, without a new session or login flow.
+func expiredLogin(request lostFlowRequest, lang string) lostFlowRequest {
+	request.wantStatus = http.StatusConflict
+	request.wantBody = loginExpiredMessage + `|<a href="` + frontendSelfServiceHomePath + "/" + lang + `">`
+	request.wantNoSession = true
+
+	return request
+}
+
+// TestCanonicalLostFlowNavigation pins what a browser gets when the session or flow behind a frontend page is gone.
+// An entry, such as the login page or a portal page, that names no flow starts over at the portal login in one hop. A
+// login step, or any page that names a flow, belongs to one login, possibly started by an application that alone can
+// start it again: a navigation gets the expiry page with a link to the portal login instead of an empty 409, which
+// browsers offer as a file download, and never a new login. Script requests keep the 409 their callers rely on, and a
+// browser that keeps no cookie gets an explanation instead of a redirect loop.
+func TestCanonicalLostFlowNavigation(t *testing.T) {
+	for _, tc := range slices.Concat(
+		lostEntryCases(), lostStepCases(), lostMFAStepCases(), lostScriptCases(), lostFlowRestartCases(),
+	) {
 		t.Run(tc.name, func(t *testing.T) {
 			assertLostFlowResponse(t, tc, serveLostFlowRequest(t, tc))
 		})
 	}
 }
 
-// lostFlowNavigationCases lists navigations and script requests against lost login steps. A navigation reaches the
-// portal login page, or the portal of a signed-in browser, in one hop.
-func lostFlowNavigationCases() []lostFlowRequest {
-	navigate := map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept": htmlMediaType}
-	script := map[string]string{secFetchModeHeader: "cors", "Accept": "application/json"}
+// lostEntryCases lists navigations to entries that name no flow: they reach the portal login page, or the portal of a
+// signed-in browser, in one hop.
+func lostEntryCases() []lostFlowRequest {
+	navigate := lostFlowNavigation
 	home := frontendSelfServiceHomePath
 
 	return []lostFlowRequest{
-		{name: "expired session on localized TOTP step", method: http.MethodGet, target: "/login/totp/de",
-			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
 		{name: "expired session on localized login page", method: http.MethodGet, target: "/login/de",
 			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
-		{name: "tampered cookie on TOTP step", method: http.MethodGet, target: "/login/totp/en",
-			headers: navigate, cookie: lostFlowTamperedCookie,
-			wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
-		{name: "language tag is canonicalized", method: http.MethodGet, target: "/login/totp/DE",
-			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
-		{name: "expired session without language", method: http.MethodGet, target: "/login/recovery",
-			headers:    map[string]string{"Accept": "text/html,application/xhtml+xml"},
-			wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
-		{name: "browser language fills a missing segment", method: http.MethodGet, target: "/login/recovery",
-			headers:    map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept-Language": "de-DE,de;q=0.9"},
-			wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
 		{name: "language cookie fills a missing segment", method: http.MethodGet, target: "/login",
 			headers:    map[string]string{secFetchModeHeader: secFetchModeNavigate, "Cookie": definitions.LanguageCookieName + "=de"},
 			wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
-		{name: "unsupported language tag is replaced", method: http.MethodGet, target: "/login/mfa/xx",
-			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
+		{name: "browser language fills a missing segment", method: http.MethodGet, target: "/login",
+			headers:    map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept-Language": "de-DE,de;q=0.9"},
+			wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
+		{name: "language tag is canonicalized", method: http.MethodGet, target: "/login/DE",
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
+		{name: "tampered cookie on login page", method: http.MethodGet, target: "/login/en",
+			headers: navigate, cookie: lostFlowTamperedCookie,
+			wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
 		{name: "expired session on portal enrollment", method: http.MethodGet, target: "/mfa/totp/register/de",
 			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
-		{name: "live session without a TOTP step", method: http.MethodGet, target: "/login/totp/de",
-			headers: navigate, cookie: lostFlowLiveCookie, wantStatus: http.StatusFound, wantLoginAt: "/login/de",
-			wantMarker: true},
-		{name: "live session without an MFA selection", method: http.MethodGet, target: "/login/mfa/en",
-			headers: navigate, cookie: lostFlowLiveCookie, wantStatus: http.StatusFound, wantLoginAt: "/login/en",
-			wantMarker: true},
 		{name: "live session without a login flow", method: http.MethodGet, target: "/login/de",
 			headers: navigate, cookie: lostFlowLiveCookie, wantStatus: http.StatusFound, wantLoginAt: "/login/de",
 			wantMarker: true},
-		{name: "authenticated session without a TOTP step", method: http.MethodGet, target: "/login/totp/de",
-			headers: navigate, cookie: lostFlowAuthenticatedCookie,
-			wantStatus: http.StatusFound, wantLocation: home + "/de" + testRestartQuery},
-		{name: "form post with expired session", method: http.MethodPost, target: "/login/totp/de",
-			headers: navigate, wantStatus: http.StatusSeeOther, wantLoginAt: "/login/de", wantMarker: true},
+		{name: "signed-out session on a portal page", method: http.MethodGet, target: "/mfa/webauthn/devices/de",
+			headers: navigate, cookie: lostFlowLiveCookie, wantStatus: http.StatusFound, wantLoginAt: "/login/de",
+			wantMarker: true},
+		{name: "site root opens the portal login", method: http.MethodGet, target: "/",
+			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/en", wantMarker: true},
+		{name: "portal home without a cookie marks its login page", method: http.MethodGet,
+			target: frontendSelfServiceHomePath + "/de", headers: navigate,
+			wantStatus: http.StatusFound, wantLoginAt: "/login/de", wantMarker: true},
+		{name: "portal home of a live session opens its login page", method: http.MethodGet,
+			target: frontendSelfServiceHomePath + "/de", headers: navigate, cookie: lostFlowLiveCookie,
+			wantStatus: http.StatusFound, wantLoginAt: "/login/de"},
+		{name: "site root of a signed-in browser opens the portal", method: http.MethodGet, target: "/",
+			headers: navigate, cookie: lostFlowAuthenticatedCookie, wantStatus: http.StatusFound, wantLocation: home + "/en"},
+	}
+}
+
+// lostFlowNavigation and lostFlowScript are the request headers of a page navigation and of a script request.
+var (
+	lostFlowNavigation = map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept": htmlMediaType}
+	lostFlowScript     = map[string]string{secFetchModeHeader: "cors", "Accept": "application/json"}
+)
+
+// lostFlowStaleQuery names a login flow that no session holds.
+const lostFlowStaleQuery = "?flow=" + testStaleFlowTicket
+
+// lostStepCases lists navigations against login steps and pages that name a flow.
+func lostStepCases() []lostFlowRequest {
+	navigate := lostFlowNavigation
+	stale := lostFlowStaleQuery
+
+	return []lostFlowRequest{
+		expiredLogin(lostFlowRequest{name: "expired session on localized TOTP step", method: http.MethodGet,
+			target: "/login/totp/de", headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "tampered cookie on TOTP step", method: http.MethodGet,
+			target: "/login/totp/en", headers: navigate, cookie: lostFlowTamperedCookie}, "en"),
+		expiredLogin(lostFlowRequest{name: "step language tag is canonicalized", method: http.MethodGet,
+			target: "/login/totp/DE", headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "expired session on step without language", method: http.MethodGet,
+			target: "/login/recovery", headers: map[string]string{"Accept": "text/html,application/xhtml+xml"}}, "en"),
+		expiredLogin(lostFlowRequest{name: "browser language fills a missing step segment", method: http.MethodGet,
+			target: "/login/recovery", headers: map[string]string{
+				secFetchModeHeader: secFetchModeNavigate, "Accept-Language": "de-DE,de;q=0.9"}}, "de"),
+		expiredLogin(lostFlowRequest{name: "unsupported language tag is replaced", method: http.MethodGet,
+			target: "/login/mfa/xx", headers: navigate}, "en"),
+		expiredLogin(lostFlowRequest{name: "live session without a TOTP step", method: http.MethodGet,
+			target: "/login/totp/de", headers: navigate, cookie: lostFlowLiveCookie}, "de"),
+		expiredLogin(lostFlowRequest{name: "live session without an MFA selection", method: http.MethodGet,
+			target: "/login/mfa/en", headers: navigate, cookie: lostFlowLiveCookie}, "en"),
+		expiredLogin(lostFlowRequest{name: "authenticated session without a TOTP step", method: http.MethodGet,
+			target: "/login/totp/de", headers: navigate, cookie: lostFlowAuthenticatedCookie}, "de"),
+		expiredLogin(lostFlowRequest{name: "form post with expired session", method: http.MethodPost,
+			target: "/login/totp/de", headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "expired session on recovery post", method: http.MethodPost,
+			target: "/login/recovery/de", headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "stale ticket on the login page", method: http.MethodGet,
+			target: "/login/de" + stale, headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "stale ticket on the login page of a live session", method: http.MethodGet,
+			target: "/login/de" + stale, headers: navigate, cookie: lostFlowLiveCookie}, "de"),
+		expiredLogin(lostFlowRequest{name: "password post of an expired login page", method: http.MethodPost,
+			target: "/login/de?flow=" + testLostFlowTicket, headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "restart marker on a step starts nothing", method: http.MethodGet,
+			target: "/login/totp/de" + testRestartQuery, headers: navigate}, "de"),
+	}
+}
+
+// lostMFAStepCases lists navigations and script requests against the enrollment and continuation steps under /mfa.
+func lostMFAStepCases() []lostFlowRequest {
+	navigate := lostFlowNavigation
+	stale := lostFlowStaleQuery
+
+	return []lostFlowRequest{
+		expiredLogin(lostFlowRequest{name: "expired session on required enrollment", method: http.MethodGet,
+			target: "/mfa/totp/register/de" + stale, headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "expired session on a continuation step", method: http.MethodGet,
+			target: "/mfa/register/continue/de", headers: navigate}, "de"),
+		expiredLogin(lostFlowRequest{name: "signed-out session on a continuation step", method: http.MethodGet,
+			target: "/mfa/register/continue/de", headers: navigate, cookie: lostFlowLiveCookie}, "de"),
+		expiredLogin(lostFlowRequest{name: "signed-out session on required enrollment", method: http.MethodGet,
+			target: "/mfa/totp/register/de" + stale, headers: navigate, cookie: lostFlowLiveCookie}, "de"),
+		expiredLogin(lostFlowRequest{name: "stale ticket on the required-registration continuation", method: http.MethodGet,
+			target: "/mfa/register/continue/de" + stale, headers: navigate, cookie: lostFlowAuthenticatedCookie}, "de"),
+		expiredLogin(lostFlowRequest{name: "stale ticket on the required-registration cancel", method: http.MethodGet,
+			target: "/mfa/register/cancel/de" + stale, headers: navigate, cookie: lostFlowAuthenticatedCookie}, "de"),
+		expiredLogin(lostFlowRequest{name: "stale ticket on the self-service continuation", method: http.MethodGet,
+			target: "/mfa/self-service/continue/de" + stale, headers: navigate, cookie: lostFlowAuthenticatedCookie}, "de"),
+	}
+}
+
+// lostScriptCases lists script requests, which keep a bare status instead of a page.
+func lostScriptCases() []lostFlowRequest {
+	script := lostFlowScript
+
+	return []lostFlowRequest{
+		{name: "script request of a signed-out session", method: http.MethodGet, target: "/mfa/webauthn/devices/de",
+			headers: script, cookie: lostFlowLiveCookie, wantStatus: http.StatusUnauthorized},
 		{name: "script request keeps conflict", method: http.MethodGet, target: "/login/webauthn/begin/de",
 			headers: script, wantStatus: http.StatusConflict},
 		{name: "script request accepting HTML keeps conflict", method: http.MethodGet, target: "/login/totp/de",
@@ -125,10 +221,8 @@ func lostFlowNavigationCases() []lostFlowRequest {
 			headers: script, cookie: lostFlowLiveCookie, wantStatus: http.StatusConflict},
 		{name: "script post keeps conflict", method: http.MethodPost, target: "/login/totp/de",
 			headers: map[string]string{"Accept": htmlMediaType}, wantStatus: http.StatusConflict},
-		{name: "site root opens the portal login", method: http.MethodGet, target: "/",
-			headers: navigate, wantStatus: http.StatusFound, wantLoginAt: "/login/en"},
-		{name: "site root of a signed-in browser opens the portal", method: http.MethodGet, target: "/",
-			headers: navigate, cookie: lostFlowAuthenticatedCookie, wantStatus: http.StatusFound, wantLocation: home + "/en"},
+		{name: "script request on an entry keeps conflict", method: http.MethodGet, target: "/login/de",
+			headers: script, wantStatus: http.StatusConflict},
 	}
 }
 
@@ -199,6 +293,8 @@ func TestIsLostLoginStepClassifiesSelectionErrors(t *testing.T) {
 	for _, lost := range []error{
 		cookie.ErrEnvelopeRejected, sessionstate.ErrBindingMismatch, flowdomain.ErrEmptyFlowID, handleErr,
 		fmt.Errorf("canonical MFA selection: step-up: %w", sessionstate.ErrNotFound),
+		// A concurrent request of the same browser already moved the step on, as a double submit does.
+		sessionstate.ErrRevisionConflict,
 	} {
 		if !isLostLoginStep(lost) {
 			t.Errorf("isLostLoginStep(%v) = false, want true", lost)
@@ -208,6 +304,10 @@ func TestIsLostLoginStepClassifiesSelectionErrors(t *testing.T) {
 	for _, transient := range []error{errors.New("redis: i/o timeout"), flowdomain.ErrAmbiguousLoginFlow} {
 		if isLostLoginStep(transient) {
 			t.Errorf("isLostLoginStep(%v) = true, want false", transient)
+		}
+
+		if status := canonicalStateWriteStatus(transient); status != http.StatusServiceUnavailable {
+			t.Errorf("canonicalStateWriteStatus(%v) = %d, want %d", transient, status, http.StatusServiceUnavailable)
 		}
 	}
 }
@@ -232,6 +332,10 @@ func assertLostFlowResponse(t *testing.T, tc lostFlowRequest, response *httptest
 
 	if !strings.Contains(response.Body.String(), tc.wantBody) {
 		t.Fatalf("body = %q, want it to contain %q", response.Body.String(), tc.wantBody)
+	}
+
+	if tc.wantNoSession && setsSessionCookie(response) {
+		t.Fatal("expiry page opened a new session; only a restart may")
 	}
 }
 
@@ -284,28 +388,27 @@ func lostFlowErrorTemplate() *template.Template {
 	return template.Must(pages.New("idp_login.html").Parse(testLoginPageBody))
 }
 
-// lostFlowRestartCases lists requests that carry the restart marker: a page the restart reached renders at once, and a
-// restart that loses its step again ends on an explanation instead of looping.
+// lostFlowRestartCases lists requests that carry the restart marker of an entry restart: a page the restart reached
+// renders at once, and a restart that loses its login again ends on an explanation instead of looping.
 func lostFlowRestartCases() []lostFlowRequest {
-	navigate := map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept": htmlMediaType}
+	navigate := lostFlowNavigation
 	home := frontendSelfServiceHomePath
 	restarted := "?flow=" + testLostFlowTicket + "&" + testRestartQuery[1:]
+	staleRestart := "?flow=" + testStaleFlowTicket + "&" + testRestartQuery[1:]
 
 	return []lostFlowRequest{
 		{name: "restart without the new cookie explains instead of looping", method: http.MethodGet,
 			target: "/login/de" + restarted, headers: navigate,
 			wantStatus: http.StatusBadRequest, wantBody: sessionNotKeptMessage},
 		{name: "restart rejected again with a cookie explains instead of looping", method: http.MethodGet,
-			target: "/login/totp/DE" + restarted, headers: navigate, cookie: lostFlowTamperedCookie,
+			target: "/login/DE" + restarted, headers: navigate, cookie: lostFlowTamperedCookie,
 			wantStatus: http.StatusBadRequest, wantBody: `href="` + home + `/de"`},
-		{name: "restart whose step is lost in a live session explains", method: http.MethodGet,
-			target: "/login/totp/de" + restarted, headers: navigate, cookie: lostFlowLiveCookie,
+		{name: "restart whose login is lost in a live session explains", method: http.MethodGet,
+			target: "/login/de" + staleRestart, headers: navigate, cookie: lostFlowLiveCookie,
 			wantStatus: http.StatusBadRequest, wantBody: loginRestartFailedMessage},
 		{name: "restart reaching its login page renders it", method: http.MethodGet,
 			target: "/login/de" + restarted, headers: navigate, cookie: lostFlowLiveCookie,
 			wantStatus: http.StatusOK, wantBody: testLoginPageBody},
-		{name: "expired session on recovery post", method: http.MethodPost, target: "/login/recovery/de",
-			headers: navigate, wantStatus: http.StatusSeeOther, wantLoginAt: "/login/de", wantMarker: true},
 	}
 }
 
@@ -450,7 +553,7 @@ func TestNavigationNeverGetsAnEmptyErrorAnswer(t *testing.T) {
 
 // navigationProbes lists the probe requests and the answers they must get.
 func navigationProbes() []navigationProbe {
-	navigate := map[string]string{secFetchModeHeader: secFetchModeNavigate, "Accept": htmlMediaType}
+	navigate := lostFlowNavigation
 	buffered := map[string]string{secFetchModeHeader: secFetchModeNavigate, bufferingTestHeader: "1"}
 
 	return []navigationProbe{
@@ -572,5 +675,43 @@ func TestLogInterruptedLoginStepIgnoresClientCancel(t *testing.T) {
 
 	if !strings.Contains(logs.String(), "Login step could not be resolved") {
 		t.Fatalf("store failure was not logged: %q", logs.String())
+	}
+}
+
+// TestLostLoginFormPostsGetTheExpiryPage pins that a login form posted after its flow expired, while the browser
+// session lives on, gets the expiry page like any lost step: the password form and the passwordless cancel are plain
+// form posts of the login page. The router leaves out the CSRF check, which these posts pass in the browser.
+func TestLostLoginFormPostsGetTheExpiryPage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	runtime, sessionCookie, _ := seedCanonicalIDPFlow(t, canonicalDecisionOIDCState(""))
+
+	handler, err := NewCanonicalFrontendHandler(&deps.Deps{
+		Cfg: &mockFrontendCfg{}, Env: config.NewTestEnvironmentConfig(),
+		LangManager: &mockMultiLangManager{}, Logger: slog.Default(),
+	}, runtime)
+	if err != nil {
+		t.Fatalf("compose canonical frontend registrar: %v", err)
+	}
+
+	router := gin.New()
+	router.SetHTMLTemplate(lostFlowErrorTemplate())
+
+	session := cookie.CanonicalMiddlewareWithRejection(runtime, cookie.CanonicalContinuation, handler.abortLostLoginStep)
+	router.POST("/login/:languageTag", session, handler.PostLogin)
+	router.POST(frontendPasswordlessCancelPath+"/:languageTag", session, handler.PostLoginPasswordlessCancel)
+
+	for _, target := range []string{"/login/de", frontendPasswordlessCancelPath + "/de"} {
+		request := httptest.NewRequest(http.MethodPost, target+"?flow="+testStaleFlowTicket, strings.NewReader("username=u"))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set(secFetchModeHeader, secFetchModeNavigate)
+		request.AddCookie(sessionCookie)
+
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+
+		t.Run(target, func(t *testing.T) {
+			assertLostFlowResponse(t, expiredLogin(lostFlowRequest{}, "de"), response)
+		})
 	}
 }

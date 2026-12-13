@@ -106,7 +106,6 @@
   "Cancel": "Отмена",
   "Invalid Request": "Неверный запрос",
   "Session Expired": "Сеанс истёк",
-  "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.": "Срок действия сеанса самообслуживания истёк. Снова войдите через своё приложение и повторно откройте самообслуживание 2FA.",
   "This login page can only be accessed through a valid OIDC or SAML2 authentication flow. Please use your application to initiate the login process.": "Эта страница входа доступна только через действительный процесс аутентификации OIDC или SAML2. Пожалуйста, используйте ваше приложение для начала процесса входа.",
   "Device Authorization": "Авторизация устройства",
   "Enter the code displayed on your device and sign in to authorize it.": "Введите код, отображённый на вашем устройстве, и войдите для его авторизации.",
@@ -149,6 +148,9 @@
   "Authentication method unavailable": "Метод аутентификации недоступен",
   "No registered authentication method meets this application's requirements. Please contact your administrator.": "Ни один зарегистрированный метод аутентификации не соответствует требованиям этого приложения. Обратитесь к администратору.",
   "The login could not be continued. Please start again.": "Не удалось продолжить вход. Пожалуйста, начните заново.",
+  "Login Expired": "Срок входа истёк",
+  "This login is no longer valid. If you started it from an application, please start the login there again.": "Этот вход больше недействителен. Если вы начали его в приложении, пожалуйста, начните вход там заново.",
+  "Sign in to the portal": "Войти на портал",
   "This request could not be completed.": "Не удалось выполнить этот запрос.",
   "This request could not be completed. Please try again in a moment.": "Не удалось выполнить этот запрос. Пожалуйста, повторите попытку через некоторое время."
 }

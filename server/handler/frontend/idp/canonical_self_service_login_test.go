@@ -144,11 +144,16 @@ func (journey *canonicalSelfServiceLoginJourney) enter(t *testing.T) (*http.Cook
 	}
 
 	loginTarget, err := url.Parse(entry.Header().Get("Location"))
-	if err != nil || loginTarget.Path != "/login/de" || loginTarget.Query().Get(flowdomain.FlowTicketParameter) == "" {
-		t.Fatalf("self-service login target = %q, err = %v", entry.Header().Get("Location"), err)
+	if err != nil || loginTarget.Path != "/login/de" || loginTarget.Query().Get(flowdomain.FlowTicketParameter) == "" ||
+		loginTarget.Query().Get(lostFlowRestartParameter) != lostFlowRestartValue {
+		t.Fatalf("self-service login target = %q, want the login page of a fresh session marked; err = %v",
+			entry.Header().Get("Location"), err)
 	}
 
-	return canonicalResponseCookie(t, entry), entry.Header().Get("Location")
+	// The page script takes the marker off the address bar, so the browser continues on the plain login page.
+	loginTarget.RawQuery = withoutQueryParameter(loginTarget.RawQuery, lostFlowRestartParameter)
+
+	return canonicalResponseCookie(t, entry), loginTarget.String()
 }
 
 // authenticate submits the primary credentials and returns the rotated browser envelope and portal target.

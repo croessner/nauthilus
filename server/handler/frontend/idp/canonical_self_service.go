@@ -4,6 +4,7 @@
 package idp
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -245,47 +246,30 @@ func canonicalSelfServiceCompletionTarget(
 	return target, true, nil
 }
 
-//nolint:gocyclo // Self-service continuation validates operation, assurance, selected backend, and consume together.
+// continueCanonicalSelfServiceStepUp finishes a device rename once its portal step-up completed. A rename that is gone
+// or does not match is a lost step; a store failure gets the retry page.
 func (h *FrontendHandler) continueCanonicalSelfServiceStepUp(ctx *gin.Context) {
 	session := cookie.GetCanonicalSession(ctx)
 
 	identity, authenticated := session.Identity()
 	if !authenticated || !canonicalSessionHasFreshSelfServiceAssurance(session) {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, sessionstate.ErrBindingMismatch)
 
 		return
 	}
 
 	ticket, err := flowdomain.TicketFromRequest(ctx.Request)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
 
-	aggregate := mfastate.NewAggregate(session.Stores, session.Handle, 0)
-
-	loaded, err := aggregate.LoadStepUp(ctx.Request.Context(), ticket)
-	if err != nil || !loaded.Value.Completed || loaded.Value.Flow != "" ||
-		loaded.Value.SelfServiceOperation != mfaSelfServiceActionWebAuthnDeviceName ||
-		loaded.Value.Scope != canonicalSelfServiceAssuranceScope ||
-		strings.TrimSpace(loaded.Value.SelfServiceCredentialID) == "" ||
-		strings.TrimSpace(loaded.Value.SelfServiceDeviceName) == "" {
-		ctx.AbortWithStatus(http.StatusConflict)
-
-		return
-	}
-
-	credentialID, err := base64.RawURLEncoding.DecodeString(loaded.Value.SelfServiceCredentialID)
-	if err != nil || len(credentialID) == 0 ||
-		len([]rune(loaded.Value.SelfServiceDeviceName)) > webAuthnDeviceNameMaxRunes {
-		ctx.AbortWithStatus(http.StatusConflict)
-
-		return
-	}
-
-	if err = aggregate.DeleteStepUp(ctx.Request.Context(), ticket); err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+	pending, err := consumeCanonicalDeviceRename(
+		ctx.Request.Context(), mfastate.NewAggregate(session.Stores, session.Handle, 0), ticket,
+	)
+	if err != nil {
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
@@ -295,13 +279,50 @@ func (h *FrontendHandler) continueCanonicalSelfServiceStepUp(ctx *gin.Context) {
 		rename = h.renameCanonicalSelfServiceDevice
 	}
 
-	if err = rename(ctx, session, identity, credentialID, loaded.Value.SelfServiceDeviceName); err != nil {
+	if err = rename(ctx, session, identity, pending.credentialID, pending.deviceName); err != nil {
 		h.renderPendingWebAuthnDeviceNameError(ctx, "Failed to update credential", err)
 
 		return
 	}
 
 	redirectWebAuthnDevices(ctx)
+}
+
+// pendingDeviceRename is the device rename a completed portal step-up carries.
+type pendingDeviceRename struct {
+	credentialID []byte
+	deviceName   string
+}
+
+// consumeCanonicalDeviceRename loads the completed portal step-up that ticket names, checks that it renames exactly
+// one WebAuthn device, and consumes it, so the rename runs once. A step-up of another kind is a binding mismatch.
+func consumeCanonicalDeviceRename(
+	ctx context.Context,
+	aggregate *mfastate.Aggregate,
+	ticket sessionstate.Handle,
+) (pendingDeviceRename, error) {
+	loaded, err := aggregate.LoadStepUp(ctx, ticket)
+	if err != nil {
+		return pendingDeviceRename{}, err
+	}
+
+	value := loaded.Value
+	if !value.Completed || value.Flow != "" || value.SelfServiceOperation != mfaSelfServiceActionWebAuthnDeviceName ||
+		value.Scope != canonicalSelfServiceAssuranceScope || strings.TrimSpace(value.SelfServiceCredentialID) == "" ||
+		strings.TrimSpace(value.SelfServiceDeviceName) == "" {
+		return pendingDeviceRename{}, sessionstate.ErrBindingMismatch
+	}
+
+	credentialID, err := base64.RawURLEncoding.DecodeString(value.SelfServiceCredentialID)
+	if err != nil || len(credentialID) == 0 || len([]rune(value.SelfServiceDeviceName)) > webAuthnDeviceNameMaxRunes {
+		return pendingDeviceRename{}, sessionstate.ErrBindingMismatch
+	}
+
+	if err = aggregate.DeleteStepUp(ctx, ticket); err != nil {
+		return pendingDeviceRename{}, err
+	}
+
+	return pendingDeviceRename{credentialID: credentialID, deviceName: value.SelfServiceDeviceName}, nil
 }
 
 func (h *FrontendHandler) renameCanonicalSelfServiceDevice(

@@ -191,6 +191,7 @@ async function assertExplicitAccountSelection(page, context) {
 async function runNegativeIDPChecks(browser) {
   await runAuthorizeParameterFailures(browser);
   await runDirectLoginFailure(browser);
+  await runLostLoginStepExpired(browser);
   await runPasswordLoginFailure(browser);
   await runConsentDenied(browser);
   await runCSRFAndSessionAttackFailures(browser);
@@ -332,7 +333,7 @@ async function runAuthorizeParameterFailures(browser) {
   await context.close();
 }
 
-// assertLostFlowRestarted proves that a navigation to a login step without its flow was answered with one restart
+// assertLostFlowRestarted proves that a navigation to a login entry without its flow was answered with one restart
 // redirect straight to the self-service portal login, or to the portal of a signed-in session, and ended on a rendered
 // page, never on an empty conflict or a protocol callback.
 async function assertLostFlowRestarted(page, response, label) {
@@ -368,7 +369,8 @@ async function assertLostFlowRestarted(page, response, label) {
 
   assert.equal(response.status(), 200, `${label} must end on a rendered page, never on an empty conflict`);
 
-  // The page script removes the restart marker from the address bar once the page loaded.
+  // The page script removes the restart marker from the address bar once the page loaded; the server already took it
+  // off the request, so no link on the page carries it.
   await page.waitForFunction(() => !new URL(window.location.href).searchParams.has('restart'));
 
   const landed = new URL(page.url());
@@ -386,6 +388,31 @@ async function assertLostFlowStartsSelfService(page, response, label) {
 
   assert.match(landed.pathname, /^\/login(\/[a-z]{2})?$/, `${label} must land on the self-service login page`);
   assert.ok(landed.searchParams.get('flow'), `${label} must land on a fresh self-service flow`);
+}
+
+// runLostLoginStepExpired proves that a navigation to a login step without its login, such as a URL the browser
+// suggests from its history, ends on the rendered expiry page with a link to the portal login: no redirect, no new
+// session, no login flow and never an empty answer that the browser would offer as a download. The stack configures
+// English only, so the page links to the English portal.
+async function runLostLoginStepExpired(browser) {
+  const context = await newBrowserContext(browser, edgeA);
+  const page = await context.newPage();
+  const response = await page.goto(`${edgeA}/login/totp/en`);
+
+  assert.equal(response.request().redirectedFrom(), null, 'a lost login step must not redirect');
+  assert.equal(response.status(), 409, 'a lost login step must keep its conflict status');
+  assert.match(response.headers()['content-type'] || '', /^text\/html/, 'a lost login step must render a page');
+  assert.equal(new URL(page.url()).pathname, '/login/totp/en', 'a lost login step must stay on its URL');
+
+  const portalLink = page.locator('a.btn[href="/mfa/register/home/en"]');
+  assert.equal(await portalLink.count(), 1, 'the expiry page must link to the portal login');
+
+  const sessions = (await context.cookies()).filter((cookie) => cookie.name === secureDataCookieName && cookie.value);
+  assert.equal(sessions.length, 0, 'the expiry page must not open a session');
+
+  await Promise.all([page.waitForURL(/\/login\/en\?flow=/), portalLink.click()]);
+  console.log('ok idp-lost-login-step-expired');
+  await context.close();
 }
 
 async function runDirectLoginFailure(browser) {
@@ -1372,9 +1399,49 @@ async function runRequiredMFAFlows(browser) {
     reuseOK: 'oidc-master-user-recovery-code-reuse-rejected',
   });
   await runMFASelfServiceStepUpChecks(browser);
+  await runSelfServiceTOTPEnrollment(browser);
   await runMFACodeBudgetExhaustion(browser);
 
   return updatedWebAuthnCredentials;
+}
+
+// runSelfServiceTOTPEnrollment proves that an account without a second factor sets up TOTP from the portal home: its
+// "Register TOTP" button opens a self-service enrollment, and the verified code returns to the portal. The new factor
+// then guards the portal, so a TOTP confirmation opens the portal home, which offers to deactivate TOTP.
+async function runSelfServiceTOTPEnrollment(browser) {
+  const label = 'self-service TOTP enrollment';
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    await withPageState(page, label, async () => {
+      await openSelfServiceLogin(page);
+      await submitPasswordLogin(page, `${username}.portal-totp`, password);
+      await page.waitForURL(/\/mfa\/register\/home\/en$/, {timeout: 15000});
+
+      await page.locator('a[href="/mfa/totp/register/en"]').click();
+      await page.waitForURL(/\/mfa\/totp\/register\/en\?flow=/, {timeout: 15000});
+
+      const secret = (await page.locator('.font-mono').innerText()).trim();
+      // A code computed just before its window ends may arrive in the next one; wait for a fresh window instead.
+      const remaining = 30000 - (Date.now() % 30000);
+      if (remaining < 5000) {
+        await page.waitForTimeout(remaining + 500);
+      }
+
+      await page.fill('input[name="code"]', totp(secret, Math.floor(Date.now() / 30000)));
+      await page.click('button[type="submit"]');
+
+      // The new factor now guards the portal: the password session confirms it before the portal home opens.
+      await completeTOTPStepUp(page, secret, /\/mfa\/register\/home\/en$/);
+
+      assert.equal(await page.locator('button[hx-delete="/mfa/totp/en"]').count(), 1,
+        `${label} must leave TOTP active on the portal home`);
+    });
+    console.log('ok mfa-self-service-totp-enrollment');
+  } finally {
+    await context.close();
+  }
 }
 
 // runMFASelfServiceStepUpChecks proves browser self-service mutations require fresh MFA.

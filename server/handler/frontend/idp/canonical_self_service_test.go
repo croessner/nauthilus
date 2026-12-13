@@ -102,7 +102,7 @@ func TestCanonicalFrontendCompositionProvidesContinuationMiddleware(t *testing.T
 	middlewares.i18n = passthrough
 
 	router := gin.New()
-	router.GET("/protected", middlewares.canonical, handler.CanonicalAuthMiddleware(), func(ctx *gin.Context) {
+	router.GET("/protected", middlewares.canonicalEntry, handler.CanonicalAuthMiddleware(), func(ctx *gin.Context) {
 		ctx.Status(http.StatusNoContent)
 	})
 

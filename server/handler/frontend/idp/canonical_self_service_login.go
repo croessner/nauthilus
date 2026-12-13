@@ -56,8 +56,7 @@ func (h *FrontendHandler) CanonicalSelfServiceLoginMiddleware() gin.HandlerFunc 
 			return
 		}
 
-		ctx.Redirect(http.StatusFound, keepLostFlowRestart(ctx, target))
-		ctx.Abort()
+		redirectNoStore(ctx, http.StatusFound, markUnkeptSession(ctx, session, target))
 	}
 }
 
@@ -135,7 +134,7 @@ func (h *FrontendHandler) requireCanonicalSelfServiceAssurance(
 		return true
 	}
 
-	ctx.Redirect(http.StatusFound, keepLostFlowRestart(ctx, flowdomain.AppendTicket(h.getMFASelectPath(ctx), string(handle))))
+	ctx.Redirect(http.StatusFound, flowdomain.AppendTicket(h.getMFASelectPath(ctx), string(handle)))
 	ctx.Abort()
 
 	return true

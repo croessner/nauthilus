@@ -36,7 +36,7 @@ type canonicalRecoveryEnrollmentSaver func(
 func (h *FrontendHandler) renderCanonicalRecoveryEnrollment(ctx *gin.Context) {
 	selection, err := h.canonicalEnrollmentSelection(ctx, definitions.MFAMethodRecoveryCodes)
 	if err != nil {
-		h.abortLostLoginStep(ctx, err)
+		h.abortLostEntry(ctx, err)
 
 		return
 	}

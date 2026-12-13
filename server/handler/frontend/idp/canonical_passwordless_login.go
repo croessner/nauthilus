@@ -261,15 +261,19 @@ func (h *FrontendHandler) PostLoginPasswordlessCancel(ctx *gin.Context) {
 	session := cookie.GetCanonicalSession(ctx)
 
 	handle, err := flowdomain.TicketFromRequest(ctx.Request)
-	if session == nil || err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+	if session == nil && err == nil {
+		err = sessionstate.ErrBindingMismatch
+	}
+
+	if err != nil {
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
 
 	completion, err := session.AbandonPasswordlessStepUp(ctx.Request.Context(), handle)
 	if err != nil {
-		ctx.AbortWithStatus(canonicalStateWriteStatus(err))
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
@@ -281,7 +285,7 @@ func (h *FrontendHandler) PostLoginPasswordlessCancel(ctx *gin.Context) {
 	}
 
 	if err != nil {
-		ctx.AbortWithStatus(canonicalStateWriteStatus(err))
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}

@@ -26,8 +26,9 @@ const (
 	secFetchModeNavigate = "navigate"
 	// htmlMediaType identifies a request that accepts a rendered page.
 	htmlMediaType = "text/html"
-	// lostFlowRestartParameter marks the portal entry and its login page as reached by a lost-step restart, so a
-	// browser that keeps no session cookie gets an explanation instead of another restart.
+	// lostFlowRestartParameter marks the portal entry and its login page as reached by a lost-entry restart or for a
+	// session the entry just created, so a browser that keeps no session cookie gets an explanation instead of
+	// another restart or the expiry page.
 	lostFlowRestartParameter = "restart"
 	// languageTagParam is the route parameter of the URL language segment.
 	languageTagParam = "languageTag"
@@ -43,18 +44,56 @@ const (
 	loginRestartFailedMessage = "The login could not be continued. Please start again."
 	// loginActionLabel labels the link that starts a fresh login at the self-service portal.
 	loginActionLabel = "Login"
+	// loginExpiredTitle titles the page of a login step whose login is gone.
+	loginExpiredTitle = "Login Expired"
+	// loginExpiredMessage explains a login step whose login is gone: only who started it can start it again.
+	loginExpiredMessage = "This login is no longer valid. If you started it from an application, please start the login there again."
+	// portalLoginActionLabel labels the link from an expired login step to the self-service portal login.
+	portalLoginActionLabel = "Sign in to the portal"
 )
 
-// errCanonicalSessionUnavailable reports a route that reached its handler without the canonical session its
-// middleware should have attached.
-var errCanonicalSessionUnavailable = errors.New("canonical browser session unavailable")
+var (
+	// errCanonicalSessionUnavailable reports a route that reached its handler without the canonical session its
+	// middleware should have attached.
+	errCanonicalSessionUnavailable = errors.New("canonical browser session unavailable")
+	// errCanonicalSessionSignedOut reports a protected route reached by a browser session without a signed-in identity.
+	errCanonicalSessionSignedOut = errors.New("canonical browser session not signed in")
+)
 
-// abortLostLoginStep answers a login step that cannot continue; err says why its session, ticket or bound state
-// could not be resolved. A store or backend failure is answered as temporarily unavailable and never discards the
-// step. Otherwise script requests keep the conflict status their callers handle, and a page navigation starts over at
-// the self-service portal in one hop, unless it already is such a restart: then it gets an explanation instead of
-// another round.
+// abortLostEntry answers an entry whose session or flow cannot be resolved: the site root, the login page, the portal
+// and its protected pages. err says why. A page navigation that names no flow starts over at the self-service portal
+// in one hop, unless it already is such a restart: then it gets an explanation instead of another round. A navigation
+// that names a flow continues one login and is answered like a lost login step.
+func (h *FrontendHandler) abortLostEntry(ctx *gin.Context, err error) {
+	if h.answerUnresolvedRequest(ctx, err) {
+		return
+	}
+
+	switch {
+	case isLostFlowRestart(ctx):
+		h.explainLostRestart(ctx)
+	case namesFlow(ctx.Request):
+		h.explainExpiredLogin(ctx)
+	default:
+		h.restartAtSelfService(ctx)
+	}
+}
+
+// abortLostLoginStep answers a login step that cannot continue; err says why its session, ticket or bound state could
+// not be resolved. A page navigation gets the expiry page and never a new login: the step may belong to a login that
+// an application started, and only that application can start it again.
 func (h *FrontendHandler) abortLostLoginStep(ctx *gin.Context, err error) {
+	if h.answerUnresolvedRequest(ctx, err) {
+		return
+	}
+
+	h.explainExpiredLogin(ctx)
+}
+
+// answerUnresolvedRequest answers what entries and login steps answer alike and reports whether it did: a response
+// that is already written, a store or backend failure, which never discards the login, and a script request, which
+// keeps the conflict status its caller handles. A page navigation whose login is gone is left to the caller.
+func (h *FrontendHandler) answerUnresolvedRequest(ctx *gin.Context, err error) bool {
 	switch {
 	case ctx.Writer.Written():
 		ctx.Abort()
@@ -62,17 +101,27 @@ func (h *FrontendHandler) abortLostLoginStep(ctx *gin.Context, err error) {
 		h.abortLoginUnavailable(ctx, err)
 	case !isPageNavigation(ctx.Request):
 		ctx.AbortWithStatus(http.StatusConflict)
-	case isLostFlowRestart(ctx):
-		h.explainLostRestart(ctx)
 	default:
-		h.restartAtSelfService(ctx)
+		return false
 	}
+
+	return true
 }
 
-// restartAtSelfService redirects a lost step straight to where the portal entry would lead its browser: the portal of
+// explainExpiredLogin answers a page navigation whose login is gone with a page that says so and links to the portal
+// login. It keeps the conflict status a script gets and opens no session.
+func (h *FrontendHandler) explainExpiredLogin(ctx *gin.Context) {
+	h.localizeLostStep(ctx)
+	h.renderLostStepPage(ctx, frontendErrorPage{
+		code: "login_expired", title: loginExpiredTitle, message: loginExpiredMessage,
+		actionURL: h.selfServiceStartPath(ctx), actionLabel: portalLoginActionLabel, status: http.StatusConflict,
+	})
+}
+
+// restartAtSelfService redirects a lost entry straight to where the portal entry would lead its browser: the portal of
 // a signed-in session, otherwise the portal login page with a pending or new flow. A browser without a usable session
-// gets a new one here. The target carries the restart marker, which the portal passes on to the step it opens, so a
-// restart whose next step is lost again, because the browser dropped the new cookie or for any other reason, ends on
+// gets a new one here. The target carries the restart marker, which the portal passes on to the login page it opens,
+// so a restart whose login is lost again, because the browser dropped the new cookie or for any other reason, ends on
 // an explanation instead of another round.
 func (h *FrontendHandler) restartAtSelfService(ctx *gin.Context) {
 	h.localizeLostStep(ctx)
@@ -117,7 +166,7 @@ func (h *FrontendHandler) selfServiceStartTarget(ctx *gin.Context, session *cook
 	return h.startOrResumeCanonicalSelfServiceLogin(ctx, session)
 }
 
-// explainLostRestart answers a restart whose step was lost again with a page and a link to a fresh login. Without a
+// explainLostRestart answers a restart whose login was lost again with a page and a link to a fresh login. Without a
 // session the browser did not keep the cookie the restart set; with one, the restart itself could not continue.
 func (h *FrontendHandler) explainLostRestart(ctx *gin.Context) {
 	h.localizeLostStep(ctx)
@@ -157,7 +206,8 @@ func (h *FrontendHandler) abortLoginUnavailable(ctx *gin.Context, err error) {
 	})
 }
 
-// restartStatus redirects a form post with 303, so the browser loads the portal entry with GET.
+// restartStatus redirects a form post of a protected portal page with 303, so the browser loads the portal entry with
+// GET.
 func restartStatus(request *http.Request) int {
 	if request.Method != http.MethodGet {
 		return http.StatusSeeOther
@@ -204,7 +254,7 @@ func (h *FrontendHandler) openSelfService(ctx *gin.Context) {
 		return
 	}
 
-	redirectNoStore(ctx, http.StatusFound, target)
+	redirectNoStore(ctx, http.StatusFound, markUnkeptSession(ctx, session, target))
 }
 
 // renderLostStepPage renders one frontend error page and ends the request. A rejection by the session middleware
@@ -294,11 +344,19 @@ func (h *FrontendHandler) selfServiceStartPath(ctx *gin.Context) string {
 	return frontendSelfServiceHomePath
 }
 
-// isLostLoginStep reports whether err means the step's browser session, ticket or bound record is gone or does not
-// match, as opposed to a store or backend failure that a retry may resolve.
+// isLostLoginStep reports whether err means the step's browser session, its sign-in, ticket or bound record is gone or
+// does not match, as opposed to a store or backend failure that a retry may resolve. A revision conflict counts as
+// lost: another request of the same browser already moved the step on.
 func isLostLoginStep(err error) bool {
 	return cookie.IsLostBrowserSession(err) || sessionstate.IsUnusable(err) ||
+		errors.Is(err, sessionstate.ErrRevisionConflict) || errors.Is(err, errCanonicalSessionSignedOut) ||
 		errors.Is(err, flowdomain.ErrEmptyFlowID) || errors.Is(err, flowdomain.ErrFlowNotFound)
+}
+
+// namesFlow reports whether the URL of a request names the login flow it continues, even with a malformed ticket. It
+// reads the URL only: a rejected request never has its body parsed.
+func namesFlow(request *http.Request) bool {
+	return request != nil && strings.TrimSpace(request.URL.Query().Get(flowdomain.FlowTicketParameter)) != ""
 }
 
 // isPageNavigation reports whether a request loads a document. For GET, Fetch Metadata decides when the browser
@@ -325,15 +383,17 @@ func isPageNavigation(request *http.Request) bool {
 	}
 }
 
-// isLostFlowRestart reports whether a page navigation carried the restart marker of a lost-step redirect, which
+// isLostFlowRestart reports whether a page navigation carried the restart marker of a lost-entry redirect, which
 // NavigationMiddleware takes off its URL.
 func isLostFlowRestart(ctx *gin.Context) bool {
 	return ctx.GetBool(lostFlowRestartContextKey)
 }
 
-// keepLostFlowRestart passes the restart marker of a request on to the step it redirects to.
-func keepLostFlowRestart(ctx *gin.Context, target string) string {
-	if !isLostFlowRestart(ctx) {
+// markUnkeptSession adds the restart marker to the login page an entry redirects to when the browser has not shown yet
+// that it keeps the session cookie: the entry created the session, or the request already was a restart. A browser
+// that drops the cookie then gets an explanation on its next hop instead of the expiry page.
+func markUnkeptSession(ctx *gin.Context, session *cookie.CanonicalSession, target string) string {
+	if !isLostFlowRestart(ctx) && !session.Created() {
 		return target
 	}
 

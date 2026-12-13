@@ -106,7 +106,6 @@
   "Cancel": "取消",
   "Invalid Request": "无效请求",
   "Session Expired": "会话已过期",
-  "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.": "您的自助服务会话已过期。请通过您的应用程序重新登录，然后重新打开双因素认证自助服务。",
   "This login page can only be accessed through a valid OIDC or SAML2 authentication flow. Please use your application to initiate the login process.": "此登录 页面只能通过有效的 OIDC 或 SAML2 身份验证流程访问。请使用您的应用程序启动登录过 程。",
   "Device Authorization": "设备授权",
   "Enter the code displayed on your device and sign in to authorize it.": "输入设备上显示的代码并登录以授权该设备。",
@@ -149,6 +148,9 @@
   "Authentication method unavailable": "身份验证方式不可用",
   "No registered authentication method meets this application's requirements. Please contact your administrator.": "没有已注册的身份验证方式满足此应用程序的要求。请联系您的管理员。",
   "The login could not be continued. Please start again.": "无法继续登录。请重新开始。",
+  "Login Expired": "登录已过期",
+  "This login is no longer valid. If you started it from an application, please start the login there again.": "此登录已失效。如果您是从某个应用程序开始的，请在该应用程序中重新开始登录。",
+  "Sign in to the portal": "登录门户",
   "This request could not be completed.": "无法完成此请求。",
   "This request could not be completed. Please try again in a moment.": "无法完成此请求。请稍后重试。"
 }

@@ -354,16 +354,6 @@ func (h *FrontendHandler) renderForeignFactorSelfServiceError(ctx *gin.Context) 
 	})
 }
 
-// renderExpiredSelfServiceSessionError explains how to restart self-service safely.
-func (h *FrontendHandler) renderExpiredSelfServiceSessionError(ctx *gin.Context) {
-	h.renderFrontendError(ctx, frontendErrorPage{
-		code:    "self_service_session_expired",
-		title:   sessionExpiredTitle,
-		message: "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.",
-		status:  http.StatusUnauthorized,
-	})
-}
-
 // Register adds frontend routes using only the canonical browser-session boundary. The caller installs
 // NavigationMiddleware on the router group of all IDP routes, so page navigations never get a bare error answer.
 func (h *FrontendHandler) Register(router gin.IRouter) {
@@ -374,20 +364,22 @@ func (h *FrontendHandler) Register(router gin.IRouter) {
 
 	middlewares := h.newFrontendRouteMiddlewares()
 	router.GET("/", middlewares.security, h.redirectSiteRootProbe, middlewares.selfServiceEntry, h.openSelfService)
-	h.registerLoginRoutes(router, middlewares, frontendRouteHandlers)
-	h.registerAuthRoutes(router, middlewares, frontendAuthRouteHandlers, h.CanonicalAuthMiddleware())
+	h.registerLoginRoutes(router, middlewares)
+	h.registerAuthRoutes(router, middlewares)
 	h.registerLoggedOutRoutes(router, middlewares)
 }
 
+// frontendRouteMiddlewares holds the shared middlewares of the frontend routes. The canonical session middlewares
+// differ only in what a browser whose session is gone gets: a login step the expiry page, an entry a restart at the
+// portal login.
 type frontendRouteMiddlewares struct {
 	security         gin.HandlerFunc
 	csrf             gin.HandlerFunc
-	canonical        gin.HandlerFunc
+	canonicalStep    gin.HandlerFunc
+	canonicalEntry   gin.HandlerFunc
 	selfServiceEntry gin.HandlerFunc
 	i18n             gin.HandlerFunc
 }
-
-type frontendRouteChain func(frontendRouteMiddlewares, gin.HandlerFunc) []gin.HandlerFunc
 
 // registerFrontendStaticAssets registers frontend CSS, JavaScript, image, and font assets.
 func registerFrontendStaticAssets(router gin.IRouter, artifacts *core.RouteArtifacts) {
@@ -474,11 +466,14 @@ func (h *FrontendHandler) newFrontendRouteMiddlewares() frontendRouteMiddlewares
 	return frontendRouteMiddlewares{
 		security: securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler(),
 		csrf:     csrfMiddleware,
-		canonical: cookie.CanonicalMiddlewareWithRejection(
+		canonicalStep: cookie.CanonicalMiddlewareWithRejection(
 			h.canonicalRuntime, cookie.CanonicalContinuation, h.abortLostLoginStep,
 		),
+		canonicalEntry: cookie.CanonicalMiddlewareWithRejection(
+			h.canonicalRuntime, cookie.CanonicalContinuation, h.abortLostEntry,
+		),
 		selfServiceEntry: cookie.CanonicalMiddlewareWithRejection(
-			h.canonicalRuntime, cookie.CanonicalSelfServiceEntry, h.abortLostLoginStep,
+			h.canonicalRuntime, cookie.CanonicalSelfServiceEntry, h.abortLostEntry,
 		),
 		i18n: i18n.WithLanguageCookieSecurity(
 			h.deps.Cfg, h.deps.Logger, h.deps.LangManager, !h.deps.Env.GetDevMode(),
@@ -486,14 +481,16 @@ func (h *FrontendHandler) newFrontendRouteMiddlewares() frontendRouteMiddlewares
 	}
 }
 
-// frontendRouteHandlers builds the canonical browser-session chain without legacy cookie middleware.
-func frontendRouteHandlers(middlewares frontendRouteMiddlewares, handler gin.HandlerFunc) []gin.HandlerFunc {
-	return []gin.HandlerFunc{middlewares.security, middlewares.canonical, middlewares.csrf, middlewares.i18n, handler}
+// frontendStepRouteHandlers builds the canonical browser-session chain of a login step: a step whose session is gone
+// gets the expiry page.
+func frontendStepRouteHandlers(middlewares frontendRouteMiddlewares, handler gin.HandlerFunc) []gin.HandlerFunc {
+	return []gin.HandlerFunc{middlewares.security, middlewares.canonicalStep, middlewares.csrf, middlewares.i18n, handler}
 }
 
-// frontendAuthRouteHandlers builds the authenticated canonical self-service chain.
-func frontendAuthRouteHandlers(middlewares frontendRouteMiddlewares, auth gin.HandlerFunc) []gin.HandlerFunc {
-	return []gin.HandlerFunc{middlewares.security, middlewares.canonical, middlewares.csrf, middlewares.i18n, auth}
+// frontendEntryRouteHandlers builds the canonical browser-session chain of a page a browser may open directly, the
+// login page or a protected portal page: one whose session is gone starts over at the portal login.
+func frontendEntryRouteHandlers(middlewares frontendRouteMiddlewares, handler gin.HandlerFunc) []gin.HandlerFunc {
+	return []gin.HandlerFunc{middlewares.security, middlewares.canonicalEntry, middlewares.csrf, middlewares.i18n, handler}
 }
 
 // frontendSelfServiceEntryRouteHandlers builds the bounded fresh-session chain for the MFA portal home.
@@ -515,59 +512,60 @@ func frontendCookieFreeRouteHandlers(middlewares frontendRouteMiddlewares, handl
 	return []gin.HandlerFunc{middlewares.security, middlewares.csrf, middlewares.i18n, handler}
 }
 
-// registerLoginRoutes registers login, MFA challenge, and recovery-code login routes.
-func (h *FrontendHandler) registerLoginRoutes(
-	router gin.IRouter,
-	middlewares frontendRouteMiddlewares,
-	routeHandlers frontendRouteChain,
-) {
-	router.GET(frontendLoginPath, routeHandlers(middlewares, h.Login)...)
-	router.GET("/login/:languageTag", routeHandlers(middlewares, h.Login)...)
-	router.POST(frontendLoginPath, routeHandlers(middlewares, h.PostLogin)...)
-	router.POST("/login/:languageTag", routeHandlers(middlewares, h.PostLogin)...)
-	router.POST(frontendPasswordlessLoginPath, routeHandlers(middlewares, h.PostLoginPasswordless)...)
-	router.POST(frontendPasswordlessLoginPath+"/:languageTag", routeHandlers(middlewares, h.PostLoginPasswordless)...)
-	router.POST(frontendPasswordlessCancelPath, routeHandlers(middlewares, h.PostLoginPasswordlessCancel)...)
+// registerLoginRoutes registers the login page as an entry and the steps of a login: the password and passwordless
+// submissions, the MFA challenges and the recovery-code login.
+func (h *FrontendHandler) registerLoginRoutes(router gin.IRouter, middlewares frontendRouteMiddlewares) {
+	router.GET(frontendLoginPath, frontendEntryRouteHandlers(middlewares, h.Login)...)
+	router.GET("/login/:languageTag", frontendEntryRouteHandlers(middlewares, h.Login)...)
+
+	step := frontendStepRouteHandlers
+
+	router.POST(frontendLoginPath, step(middlewares, h.PostLogin)...)
+	router.POST("/login/:languageTag", step(middlewares, h.PostLogin)...)
+	router.POST(frontendPasswordlessLoginPath, step(middlewares, h.PostLoginPasswordless)...)
+	router.POST(frontendPasswordlessLoginPath+"/:languageTag", step(middlewares, h.PostLoginPasswordless)...)
+	router.POST(frontendPasswordlessCancelPath, step(middlewares, h.PostLoginPasswordlessCancel)...)
 	router.POST(
-		frontendPasswordlessCancelPath+"/:languageTag", routeHandlers(middlewares, h.PostLoginPasswordlessCancel)...,
+		frontendPasswordlessCancelPath+"/:languageTag", step(middlewares, h.PostLoginPasswordlessCancel)...,
 	)
-	router.GET("/login/totp", routeHandlers(middlewares, h.LoginTOTP)...)
-	router.GET("/login/totp/:languageTag", routeHandlers(middlewares, h.LoginTOTP)...)
-	router.POST("/login/totp", routeHandlers(middlewares, h.PostLoginTOTP)...)
-	router.POST("/login/totp/:languageTag", routeHandlers(middlewares, h.PostLoginTOTP)...)
-	router.GET("/login/webauthn", routeHandlers(middlewares, h.LoginWebAuthn)...)
-	router.GET("/login/webauthn/:languageTag", routeHandlers(middlewares, h.LoginWebAuthn)...)
-	router.GET("/login/webauthn/begin", routeHandlers(middlewares, h.LoginWebAuthnBegin)...)
-	router.GET("/login/webauthn/begin/:languageTag", routeHandlers(middlewares, h.LoginWebAuthnBegin)...)
-	router.POST("/login/webauthn/finish", routeHandlers(middlewares, h.PostLoginWebAuthnFinish)...)
-	router.POST("/login/webauthn/finish/:languageTag", routeHandlers(middlewares, h.PostLoginWebAuthnFinish)...)
-	router.GET("/login/mfa", routeHandlers(middlewares, h.LoginMFASelect)...)
-	router.GET("/login/mfa/:languageTag", routeHandlers(middlewares, h.LoginMFASelect)...)
-	router.GET("/login/recovery", routeHandlers(middlewares, h.LoginRecovery)...)
-	router.GET("/login/recovery/:languageTag", routeHandlers(middlewares, h.LoginRecovery)...)
-	router.POST("/login/recovery", routeHandlers(middlewares, h.PostLoginRecovery)...)
-	router.POST("/login/recovery/:languageTag", routeHandlers(middlewares, h.PostLoginRecovery)...)
+	router.GET("/login/totp", step(middlewares, h.LoginTOTP)...)
+	router.GET("/login/totp/:languageTag", step(middlewares, h.LoginTOTP)...)
+	router.POST("/login/totp", step(middlewares, h.PostLoginTOTP)...)
+	router.POST("/login/totp/:languageTag", step(middlewares, h.PostLoginTOTP)...)
+	router.GET("/login/webauthn", step(middlewares, h.LoginWebAuthn)...)
+	router.GET("/login/webauthn/:languageTag", step(middlewares, h.LoginWebAuthn)...)
+	router.GET("/login/webauthn/begin", step(middlewares, h.LoginWebAuthnBegin)...)
+	router.GET("/login/webauthn/begin/:languageTag", step(middlewares, h.LoginWebAuthnBegin)...)
+	router.POST("/login/webauthn/finish", step(middlewares, h.PostLoginWebAuthnFinish)...)
+	router.POST("/login/webauthn/finish/:languageTag", step(middlewares, h.PostLoginWebAuthnFinish)...)
+	router.GET("/login/mfa", step(middlewares, h.LoginMFASelect)...)
+	router.GET("/login/mfa/:languageTag", step(middlewares, h.LoginMFASelect)...)
+	router.GET("/login/recovery", step(middlewares, h.LoginRecovery)...)
+	router.GET("/login/recovery/:languageTag", step(middlewares, h.LoginRecovery)...)
+	router.POST("/login/recovery", step(middlewares, h.PostLoginRecovery)...)
+	router.POST("/login/recovery/:languageTag", step(middlewares, h.PostLoginRecovery)...)
 }
 
-// registerAuthRoutes registers protected MFA self-service routes.
-func (h *FrontendHandler) registerAuthRoutes(
-	router gin.IRouter,
-	middlewares frontendRouteMiddlewares,
-	routeHandlers frontendRouteChain,
-	auth gin.HandlerFunc,
-) {
+// registerAuthRoutes registers protected MFA self-service routes: the portal home and its management pages are
+// entries, the continuation routes are steps of one login.
+func (h *FrontendHandler) registerAuthRoutes(router gin.IRouter, middlewares frontendRouteMiddlewares) {
 	homeGroup := router.Group(
 		definitions.MFARoot,
 		frontendSelfServiceEntryRouteHandlers(middlewares, h.CanonicalSelfServiceLoginMiddleware())...,
 	)
 	h.registerAuthHomeRoutes(homeGroup)
 
-	authGroup := router.Group(definitions.MFARoot, routeHandlers(middlewares, auth)...)
+	pageGroup := router.Group(definitions.MFARoot, frontendEntryRouteHandlers(middlewares, h.CanonicalAuthMiddleware())...)
 
-	h.registerAuthTOTPRoutes(authGroup)
-	h.registerAuthWebAuthnRoutes(authGroup)
-	h.registerAuthRecoveryRoutes(authGroup)
-	h.registerAuthContinuationRoutes(authGroup)
+	h.registerAuthTOTPRoutes(pageGroup)
+	h.registerAuthWebAuthnRoutes(pageGroup)
+	h.registerAuthRecoveryRoutes(pageGroup)
+
+	stepGroup := router.Group(
+		definitions.MFARoot, frontendStepRouteHandlers(middlewares, h.canonicalAuthMiddleware(h.abortLostLoginStep))...,
+	)
+
+	h.registerAuthContinuationRoutes(stepGroup)
 }
 
 // registerAuthHomeRoutes registers the protected MFA home route.
@@ -632,21 +630,33 @@ func (h *FrontendHandler) registerLoggedOutRoutes(router gin.IRouter, middleware
 	router.GET("/logged_out/:languageTag", frontendCookieFreeRouteHandlers(middlewares, h.LoggedOut)...)
 }
 
-// CanonicalAuthMiddleware requires one authenticated typed browser session for protected self-service routes.
+// CanonicalAuthMiddleware requires one authenticated typed browser session for the protected portal pages. A page
+// navigation without one starts the portal login like any entry.
 func (h *FrontendHandler) CanonicalAuthMiddleware() gin.HandlerFunc {
+	return h.canonicalAuthMiddleware(h.abortLostEntry)
+}
+
+// canonicalAuthMiddleware requires one authenticated typed browser session. A script request without one gets a bare
+// 401; a page navigation is answered by reject, the answer of its route to a login that is gone.
+func (h *FrontendHandler) canonicalAuthMiddleware(reject func(*gin.Context, error)) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		session := cookie.GetCanonicalSession(ctx)
-		if session == nil {
-			h.renderExpiredSelfServiceSessionError(ctx)
-			ctx.Abort()
 
-			return
+		var (
+			identity      cookie.SessionIdentity
+			authenticated bool
+		)
+
+		if session != nil {
+			identity, authenticated = session.Identity()
 		}
 
-		identity, authenticated := session.Identity()
 		if !authenticated {
-			h.renderExpiredSelfServiceSessionError(ctx)
-			ctx.Abort()
+			if isPageNavigation(ctx.Request) {
+				reject(ctx, errCanonicalSessionSignedOut)
+			} else {
+				ctx.AbortWithStatus(http.StatusUnauthorized)
+			}
 
 			return
 		}
@@ -883,7 +893,7 @@ func (h *FrontendHandler) Login(ctx *gin.Context) {
 	protocolState, err := h.canonicalLoginFlowState(ctx)
 	if err != nil {
 		if isPageNavigation(ctx.Request) {
-			h.abortLostLoginStep(ctx, err)
+			h.abortLostEntry(ctx, err)
 		} else {
 			h.renderNoFlowError(ctx)
 		}
@@ -1298,9 +1308,9 @@ func availableMFAMethods(haveTOTP, haveWebAuthn, haveRecoveryCodes bool) []strin
 // canonicalPrimaryLoginFlowContext loads the flow of a primary login submission and admits it only while the flow
 // waits for its first factor. It reports false after answering the request.
 func (h *FrontendHandler) canonicalPrimaryLoginFlowContext(ctx *gin.Context) (postLoginFlowContext, bool) {
-	protocolState, valid := h.canonicalLoginFlow(ctx)
-	if !valid {
-		h.renderNoFlowError(ctx)
+	protocolState, err := h.canonicalLoginFlowState(ctx)
+	if err != nil {
+		h.abortLostLoginStep(ctx, err)
 
 		return postLoginFlowContext{}, false
 	}
@@ -2115,7 +2125,7 @@ func (h *FrontendHandler) handleTwoFAHomeError(ctx *gin.Context, data gin.H, err
 
 // RegisterTOTP renders the TOTP registration page.
 func (h *FrontendHandler) RegisterTOTP(ctx *gin.Context) {
-	h.renderCanonicalTOTPEnrollment(ctx)
+	h.openEnrollmentPage(ctx, definitions.MFAMethodTOTP, h.renderCanonicalTOTPEnrollment)
 }
 
 // PostRegisterTOTP handles the TOTP registration submission.
@@ -2357,13 +2367,7 @@ func (h *FrontendHandler) DeleteWebAuthn(ctx *gin.Context) {
 
 // RegisterWebAuthn renders the WebAuthn registration page.
 func (h *FrontendHandler) RegisterWebAuthn(ctx *gin.Context) {
-	if !ctx.Request.URL.Query().Has(flowdomain.FlowTicketParameter) {
-		h.startSelfServiceWebAuthnEnrollment(ctx)
-
-		return
-	}
-
-	h.renderCanonicalWebAuthnEnrollment(ctx)
+	h.openEnrollmentPage(ctx, definitions.MFAMethodWebAuthn, h.renderCanonicalWebAuthnEnrollment)
 }
 
 // LoggedOut renders the logout confirmation page.

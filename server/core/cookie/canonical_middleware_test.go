@@ -38,8 +38,8 @@ func TestCanonicalMiddlewareCreatesEntrySession(t *testing.T) {
 			router.GET(testCase.path, CanonicalMiddleware(runtime, testCase.mode), func(ctx *gin.Context) {
 				called = true
 
-				if GetCanonicalSession(ctx) == nil {
-					t.Fatalf("%s entry did not receive canonical session", testCase.name)
+				if session := GetCanonicalSession(ctx); session == nil || !session.Created() {
+					t.Fatalf("%s entry did not receive a canonical session created by this request", testCase.name)
 				}
 
 				ctx.Status(http.StatusNoContent)
@@ -325,5 +325,33 @@ func TestCanonicalOpenRejectsAuthenticatedAnchorWithoutMFAIdentity(t *testing.T)
 
 	if _, err = runtime.Open(t.Context(), request); !IsLostBrowserSession(err) {
 		t.Fatalf("open inconsistent signed-in anchor: err=%v, want a lost browser session", err)
+	}
+}
+
+// TestCanonicalSessionCreatedOnlyByItsOwnRequest pins that only the request that created a session reports it as
+// created: a request that opens it again proves that the browser kept its cookie.
+func TestCanonicalSessionCreatedOnlyByItsOwnRequest(t *testing.T) {
+	t.Parallel()
+
+	runtime := newCanonicalMiddlewareRuntime(t, miniredis.RunT(t), "canonical-created")
+	created := httptest.NewRecorder()
+
+	session, err := runtime.Create(t.Context(), created, false)
+	if err != nil || !session.Created() {
+		t.Fatalf("create: session created = %v, err = %v", session != nil && session.Created(), err)
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	for _, responseCookie := range created.Result().Cookies() {
+		request.AddCookie(responseCookie)
+	}
+
+	opened, err := runtime.Open(t.Context(), request)
+	if err != nil || opened.Created() {
+		t.Fatalf("open: session created = %v, err = %v", opened != nil && opened.Created(), err)
+	}
+
+	if (*CanonicalSession)(nil).Created() {
+		t.Fatal("nil session reports created")
 	}
 }

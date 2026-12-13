@@ -223,7 +223,7 @@ func serveSelfServiceWithMFAIdentity(
 
 	router := gin.New()
 	router.SetHTMLTemplate(template.Must(template.New("idp_error.html").Parse("{{ .ErrorTitle }}")))
-	router.GET(definitions.MFARoot+"/register/home", handler.newFrontendRouteMiddlewares().canonical, guard,
+	router.GET(definitions.MFARoot+"/register/home", handler.newFrontendRouteMiddlewares().canonicalEntry, guard,
 		func(ctx *gin.Context) { ctx.Status(http.StatusNoContent) })
 
 	request := httptest.NewRequest(http.MethodGet, definitions.MFARoot+"/register/home", nil)

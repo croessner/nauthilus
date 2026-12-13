@@ -41,7 +41,7 @@ type canonicalWebAuthnEnrollmentFinish func(
 func (h *FrontendHandler) renderCanonicalWebAuthnEnrollment(ctx *gin.Context) {
 	selection, err := h.canonicalEnrollmentSelection(ctx, definitions.MFAMethodWebAuthn)
 	if err != nil {
-		h.abortLostLoginStep(ctx, err)
+		h.abortLostEntry(ctx, err)
 
 		return
 	}

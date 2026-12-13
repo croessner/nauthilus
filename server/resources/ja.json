@@ -106,7 +106,6 @@
   "Cancel": "キャンセル",
   "Invalid Request": "無効なリクエスト",
   "Session Expired": "セッションの有効期限が切れました",
-  "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.": "セルフサービスのセッションが期限切れになりました。アプリケーションから再度サインインし、2FAセルフサービスを開き直してください。",
   "This login page can only be accessed through a valid OIDC or SAML2 authentication flow. Please use your application to initiate the login process.": "このロ グインページは、有効なOIDCまたはSAML2認証フローを通じてのみアクセスできます。ア プリケーションを使用してログインプロセスを開始してください。",
   "Device Authorization": "デバイス認可",
   "Enter the code displayed on your device and sign in to authorize it.": "デバイスに表示されたコードを入力し、サインインして認可してください。",
@@ -149,6 +148,9 @@
   "Authentication method unavailable": "認証方法を利用できません",
   "No registered authentication method meets this application's requirements. Please contact your administrator.": "このアプリケーションの要件を満たす登録済みの認証方法がありません。管理者にお問い合わせください。",
   "The login could not be continued. Please start again.": "ログインを続行できませんでした。最初からやり直してください。",
+  "Login Expired": "ログインの有効期限切れ",
+  "This login is no longer valid. If you started it from an application, please start the login there again.": "このログインは無効になりました。アプリケーションから開始した場合は、そのアプリケーションでもう一度ログインを開始してください。",
+  "Sign in to the portal": "ポータルにログイン",
   "This request could not be completed.": "このリクエストを完了できませんでした。",
   "This request could not be completed. Please try again in a moment.": "このリクエストを完了できませんでした。しばらくしてからもう一度お試しください。"
 }

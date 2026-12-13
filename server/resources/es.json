@@ -106,7 +106,6 @@
   "Cancel": "Cancelar",
   "Invalid Request": "Solicitud inválida",
   "Session Expired": "Sesión caducada",
-  "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.": "Su sesión de autoservicio ha caducado. Vuelva a iniciar sesión desde su aplicación y abra de nuevo el autoservicio de 2FA.",
   "This login page can only be accessed through a valid OIDC or SAML2 authentication flow. Please use your application to initiate the login process.": "Esta página de inicio de sesión solo puede accederse a través de un flujo de autenticación OIDC o SAML2 válido. Por favor, utilice su aplicación para iniciar el proceso de inicio de sesión.",
   "Device Authorization": "Autorización del dispositivo",
   "Enter the code displayed on your device and sign in to authorize it.": "Introduzca el código mostrado en su dispositivo e inicie sesión para autorizarlo.",
@@ -149,6 +148,9 @@
   "Authentication method unavailable": "Método de autenticación no disponible",
   "No registered authentication method meets this application's requirements. Please contact your administrator.": "Ningún método de autenticación registrado cumple los requisitos de esta aplicación. Póngase en contacto con su administrador.",
   "The login could not be continued. Please start again.": "No se pudo continuar con el inicio de sesión. Vuelva a empezar.",
+  "Login Expired": "Inicio de sesión caducado",
+  "This login is no longer valid. If you started it from an application, please start the login there again.": "Este inicio de sesión ya no es válido. Si lo empezó desde una aplicación, vuelva a iniciar sesión desde ella.",
+  "Sign in to the portal": "Iniciar sesión en el portal",
   "This request could not be completed.": "No se pudo completar esta solicitud.",
   "This request could not be completed. Please try again in a moment.": "No se pudo completar esta solicitud. Inténtelo de nuevo en un momento."
 }

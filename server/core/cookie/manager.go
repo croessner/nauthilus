@@ -256,9 +256,11 @@ func (m *SecureManager) Save(ctx *gin.Context) error {
 	http.SetCookie(ctx.Writer, responseCookie)
 
 	m.hadCookie = true
+
 	if m.cookieName == definitions.WebAuthnCeremonyCookieName {
 		stats.GetMetrics().GetWebAuthnCeremonyReferenceCookieBytes().Observe(float64(len(responseCookie.String())))
 	}
+
 	m.markSaved()
 
 	return nil

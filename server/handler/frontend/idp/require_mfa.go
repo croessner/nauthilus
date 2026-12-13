@@ -17,7 +17,6 @@ package idp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -472,11 +471,10 @@ func (h *FrontendHandler) startCanonicalMFAAssuranceStepUp(
 	return true
 }
 
-// canonicalStateWriteStatus preserves stale-state conflicts without masking storage failures.
+// canonicalStateWriteStatus preserves stale-state conflicts without masking storage failures. It classifies err as
+// the lost-step pages do, so a script and a page navigation agree on what is lost.
 func canonicalStateWriteStatus(err error) int {
-	if errors.Is(err, sessionstate.ErrRevisionConflict) || errors.Is(err, sessionstate.ErrRevoked) ||
-		errors.Is(err, sessionstate.ErrNotFound) || errors.Is(err, sessionstate.ErrParentMissing) ||
-		errors.Is(err, sessionstate.ErrBindingMismatch) || errors.Is(err, sessionstate.ErrExpired) {
+	if isLostLoginStep(err) {
 		return http.StatusConflict
 	}
 
@@ -503,7 +501,7 @@ func canonicalRequiredMFARegistrationTarget(method string) string {
 func (h *FrontendHandler) ContinueRequiredMFARegistration(ctx *gin.Context) {
 	state, err := h.canonicalEnrollmentContinuation(ctx, true)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}
@@ -525,7 +523,7 @@ func (h *FrontendHandler) ContinueRequiredMFARegistration(ctx *gin.Context) {
 func (h *FrontendHandler) CancelRequiredMFARegistration(ctx *gin.Context) {
 	state, err := h.canonicalEnrollmentContinuation(ctx, false)
 	if err != nil {
-		ctx.AbortWithStatus(http.StatusConflict)
+		h.abortLostLoginStep(ctx, err)
 
 		return
 	}

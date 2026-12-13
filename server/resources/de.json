@@ -108,7 +108,6 @@
   "Cancel": "Abbrechen",
   "Invalid Request": "Ungültige Anfrage",
   "Session Expired": "Sitzung abgelaufen",
-  "Your self-service session has expired. Please sign in again through your application and reopen the 2FA self-service.": "Ihre Selbstverwaltungs-Sitzung ist abgelaufen. Bitte melden Sie sich erneut über Ihre Anwendung an und öffnen Sie anschließend die 2FA-Selbstverwaltung erneut.",
   "This login page can only be accessed through a valid OIDC or SAML2 authentication flow. Please use your application to initiate the login process.": "Diese Anmeldeseite kann nur über einen gültigen OIDC- oder SAML2-Authentifizierungsfluss aufgerufen werden. Bitte verwenden Sie Ihre Anwendung, um den Anmeldevorgang zu starten.",
   "Device Authorization": "Geräteautorisierung",
   "Enter the code displayed on your device and sign in to authorize it.": "Geben Sie den auf Ihrem Gerät angezeigten Code ein und melden Sie sich an, um es zu autorisieren.",
@@ -149,6 +148,9 @@
   "Your browser did not keep the login session. Please allow cookies for this site and try again.": "Ihr Browser hat die Anmeldesitzung nicht gespeichert. Bitte erlauben Sie Cookies für diese Seite und versuchen Sie es erneut.",
   "The login could not be continued. Please try again in a moment.": "Die Anmeldung konnte nicht fortgesetzt werden. Bitte versuchen Sie es gleich noch einmal.",
   "The login could not be continued. Please start again.": "Die Anmeldung konnte nicht fortgesetzt werden. Bitte beginnen Sie erneut.",
+  "Login Expired": "Anmeldung abgelaufen",
+  "This login is no longer valid. If you started it from an application, please start the login there again.": "Dieser Anmeldevorgang ist nicht mehr gültig. Wenn Sie ihn in einer Anwendung begonnen haben, starten Sie die Anmeldung bitte dort erneut.",
+  "Sign in to the portal": "Am Portal anmelden",
   "This request could not be completed.": "Diese Anfrage konnte nicht abgeschlossen werden.",
   "This request could not be completed. Please try again in a moment.": "Diese Anfrage konnte nicht abgeschlossen werden. Bitte versuchen Sie es gleich noch einmal."
 }
