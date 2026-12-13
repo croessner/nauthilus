@@ -190,11 +190,26 @@ func canonicalSelfServiceTargets(loginTarget string, resumeTarget string) bool {
 	return languageSuffix == "" || (localized && canonicalLanguageBase(tag))
 }
 
-// canonicalLanguageBase reports whether tag is a registered ISO 639 base language in its canonical form, such as "de".
+// languageSpecialBases are the ISO 639 codes for multiple, uncoded and non-linguistic content. They survive
+// canonicalization unchanged but never name a user interface language.
+var languageSpecialBases = map[string]struct{}{"mis": {}, "mul": {}, "zxx": {}}
+
+// canonicalLanguageBase reports whether tag is a registered ISO 639 base language in its canonical form, such as "de":
+// not a three-letter alias ("eng", "ger"), a deprecated code ("iw"), "und" or a special code.
 func canonicalLanguageBase(tag string) bool {
 	base, err := language.ParseBase(tag)
+	if err != nil || base.String() != tag {
+		return false
+	}
 
-	return err == nil && base.String() == tag
+	if _, special := languageSpecialBases[tag]; special {
+		return false
+	}
+
+	canonical, err := language.All.Parse(tag)
+	canonicalBase, _ := canonical.Base()
+
+	return err == nil && canonicalBase.String() == tag
 }
 
 // startCanonicalSelfServiceLogin creates one typed internal flow bound to the current canonical session.
