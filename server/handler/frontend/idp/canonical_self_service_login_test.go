@@ -5,6 +5,7 @@ package idp
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -374,5 +375,34 @@ func assertCanonicalSelfServiceLoginState(
 			authenticated,
 			session.Anchor.Value.SelfServiceFlows,
 		)
+	}
+}
+
+// TestCanonicalSelfServiceLoginRendersADelayedFailureAsAnInvalidLogin pins that the portal login, which has no protocol
+// peer and therefore no MFA policy, renders an authenticator's delayed failure as an ordinary invalid login instead
+// of failing with a temporary error.
+func TestCanonicalSelfServiceLoginRendersADelayedFailureAsAnInvalidLogin(t *testing.T) {
+	journey, handler := newCanonicalSelfServiceLoginJourneyWithConfig(t, true, &mockFrontendCfg{})
+	handler.canonicalPasswordAuthenticator = func(
+		*gin.Context, postLoginFlowContext, postLoginCredentials,
+	) (canonicalPasswordAuthentication, error) {
+		return canonicalPasswordAuthentication{
+			user:             backend.NewUser("alice", "Canonical Alice", "identity-42"),
+			availableMethods: []string{definitions.MFAMethodTOTP},
+			delayedResponse:  true,
+		}, errors.New("invalid password")
+	}
+	entryCookie, loginTarget := journey.enter(t)
+
+	form := url.Values{"username": {"alice"}, "password": {"wrong-password"}}
+	request := httptest.NewRequest(http.MethodPost, loginTarget, strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.AddCookie(entryCookie)
+
+	response := httptest.NewRecorder()
+	journey.router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "LOGIN") {
+		t.Fatalf("delayed portal login failure = %d %q, want the login page", response.Code, response.Body.String())
 	}
 }

@@ -1342,10 +1342,12 @@ func (h *FrontendHandler) handleCanonicalPostLoginAuthFailure(
 	stats.GetMetrics().GetIdpLoginsTotal().WithLabelValues("idp", "fail").Inc()
 
 	// The failure check is a defensive guard for injected authenticators; the IdP authenticator
-	// already reports delayedResponse only for eligible failures.
+	// already reports delayedResponse only for eligible failures. The internal self-service flow has no
+	// protocol peer and so no MFA policy for a delayed step-up; it always shows the failure at once.
 	if !idpAuthFailureAllowsDelayedResponse(err) ||
 		!authentication.delayedResponse ||
-		authentication.user == nil {
+		authentication.user == nil ||
+		flowContext.state.Protocol == flowdomain.FlowProtocolInternal {
 		h.renderDetailedPostLoginFailure(ctx, flowContext, err)
 
 		return
