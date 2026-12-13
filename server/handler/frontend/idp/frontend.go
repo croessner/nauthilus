@@ -2175,7 +2175,7 @@ func (h *FrontendHandler) DeleteTOTP(ctx *gin.Context) {
 }
 
 // deleteCanonicalWebAuthnCredentials invalidates caches after each persisted deletion, including partial success.
-func (h *FrontendHandler) deleteCanonicalWebAuthnCredentials(ctx *gin.Context, userData *UserBackendData) error {
+func (h *FrontendHandler) deleteCanonicalWebAuthnCredentials(userData *UserBackendData) error {
 	if userData.WebAuthnUser == nil || len(userData.WebAuthnUser.Credentials) == 0 {
 		return nil
 	}
@@ -2187,7 +2187,7 @@ func (h *FrontendHandler) deleteCanonicalWebAuthnCredentials(ctx *gin.Context, u
 			return err
 		}
 
-		h.finishRemoteWebAuthnAuthorityChange(ctx, userData)
+		h.finishRemoteWebAuthnAuthorityChange(userData)
 	}
 
 	return nil
@@ -2248,7 +2248,7 @@ func (h *FrontendHandler) DeleteWebAuthn(ctx *gin.Context) {
 		return
 	}
 
-	if err := h.deleteCanonicalWebAuthnCredentials(ctx, userData); err != nil {
+	if err := h.deleteCanonicalWebAuthnCredentials(userData); err != nil {
 		sp.RecordError(err)
 		stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("delete", "webauthn", "fail").Inc()
 		h.renderErrorModalWithErr(ctx, "Failed to delete WebAuthn credential", err)
@@ -2426,7 +2426,7 @@ func (h *FrontendHandler) DeleteWebAuthnDevice(ctx *gin.Context) {
 	}
 
 	if userData.UsesRemoteWebAuthnAuthority() {
-		h.finishRemoteWebAuthnAuthorityChange(ctx, userData)
+		h.finishRemoteWebAuthnAuthorityChange(userData)
 		redirectWebAuthnDevices(ctx)
 
 		return
@@ -2456,7 +2456,7 @@ func (h *FrontendHandler) webAuthnDeviceID(ctx *gin.Context) ([]byte, bool) {
 
 // finishLocalWebAuthnDeviceDelete invalidates stale credential versions before refreshing the list.
 func (h *FrontendHandler) finishLocalWebAuthnDeviceDelete(ctx *gin.Context, userData *UserBackendData) {
-	h.finishRemoteWebAuthnAuthorityChange(ctx, userData)
+	h.finishRemoteWebAuthnAuthorityChange(userData)
 	redirectWebAuthnDevices(ctx)
 }
 
@@ -2542,7 +2542,7 @@ func (h *FrontendHandler) applyWebAuthnDeviceNameUpdate(
 	}
 
 	if userData.UsesRemoteWebAuthnAuthority() {
-		h.finishRemoteWebAuthnAuthorityChange(ctx, userData)
+		h.finishRemoteWebAuthnAuthorityChange(userData)
 
 		return nil
 	}
@@ -2627,7 +2627,7 @@ func (h *FrontendHandler) finishLocalWebAuthnDeviceNameUpdate(
 }
 
 // finishRemoteWebAuthnAuthorityChange invalidates local cache after an authority-owned mutation.
-func (h *FrontendHandler) finishRemoteWebAuthnAuthorityChange(ctx *gin.Context, userData *UserBackendData) {
+func (h *FrontendHandler) finishRemoteWebAuthnAuthorityChange(userData *UserBackendData) {
 	if err := userData.AuthState.DropCachedWebAuthnUsers(userData.UniqueUserID); err != nil {
 		level.Error(h.deps.Logger).Log(definitions.LogKeyMsg, "WebAuthn cache invalidation failed", definitions.LogKeyError, err)
 	}
