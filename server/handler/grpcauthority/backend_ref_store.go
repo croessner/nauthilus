@@ -259,12 +259,20 @@ func (p *BackendRefPayload) validateEdgeCluster(validation BackendRefValidation)
 	return nil
 }
 
+// validateUsername refuses a request that names another identity than the one the reference was issued for.
 func (p *BackendRefPayload) validateUsername(validation BackendRefValidation) error {
-	if validation.Username != "" && p.Username != "" && p.Username != validation.Username {
-		return ErrBackendRefUsernameMismatch
+	if validation.Username == "" || p.Username == "" || p.namesIdentity(validation.Username) {
+		return nil
 	}
 
-	return nil
+	return ErrBackendRefUsernameMismatch
+}
+
+// namesIdentity reports whether username names the identity of the reference: the login it was issued for or the
+// account that login resolved to. The edge addresses later identity operations with the resolved account, which
+// differs from the login for a master-user login or a backend whose login attribute is not the account.
+func (p *BackendRefPayload) namesIdentity(username string) bool {
+	return username != "" && (username == p.Username || username == p.Account)
 }
 
 func (p *BackendRefPayload) validateOperation(validation BackendRefValidation) error {

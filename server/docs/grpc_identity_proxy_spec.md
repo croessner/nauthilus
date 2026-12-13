@@ -2059,6 +2059,10 @@ Decision:
 - mutating identity, MFA, and WebAuthn operations require a valid backend-reference handle;
 - the handle is bound to service principal, mTLS identity when present, edge cluster, username, backend selection,
   operation family, and TTL;
+- the username binding accepts the login the handle was issued for and the account that login resolved to: the edge
+  addresses every later identity operation with the resolved account, which differs from the login for a master-user
+  login (`target*master` resolves to `target`) or a backend whose login attribute is not the account. The admitted
+  identity must still resolve to that account, and pending TOTP registrations are keyed by the account;
 - edge instances may store backend references in edge Redis-backed flow or session state for multi-instance continuity;
 - the Edge-to-Authority bearer token is an opaque client-credentials access token stored and validated in
   authority Redis;

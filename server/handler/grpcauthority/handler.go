@@ -596,11 +596,17 @@ func (h *Handler) attachAuthBackendRef(
 	response.BackendRef = ref
 }
 
-// authBackendRefUsername binds successful auth references to the resolved account.
+// authBackendRefUsername binds successful auth references to the resolved account, the username the edge sends with
+// every later identity operation. A master-user login resolves to the target account, so the typed login is only the
+// last fallback; the released attributes may lack the account field.
 func authBackendRefUsername(outcome *core.AuthOutcome, input core.AuthInput) string {
 	fallback := input.Credentials.Username
 	if outcome == nil {
 		return fallback
+	}
+
+	if account := strings.TrimSpace(outcome.Account); account != "" {
+		return account
 	}
 
 	return firstAttributeValue(outcome.Attributes, outcome.AccountField, fallback)

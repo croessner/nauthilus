@@ -233,7 +233,7 @@ func (s *backendManagerIdentityService) resolveMFAStateForSnapshot(
 	result, err := s.GetMFAState(ctx, AuthorityIdentityInput{
 		Operation:                  AuthorityOperationGetMFAState,
 		Context:                    input.Context,
-		Username:                   input.Username,
+		Username:                   resolvedIdentityAccount(input, backend),
 		Backend:                    backend,
 		IncludeWebAuthnCredentials: input.IncludeWebAuthnCredentials,
 	})
@@ -242,6 +242,13 @@ func (s *backendManagerIdentityService) resolveMFAStateForSnapshot(
 	}
 
 	return result.GetMFA(), nil
+}
+
+// resolvedIdentityAccount names the account an identity operation acts on: the account the login of the reference
+// resolved to, as every later identity operation of the edge addresses it. A master-user login names its target, so
+// MFA state and pending registrations belong to the account, whichever of its names the caller sent.
+func resolvedIdentityAccount(input AuthorityIdentityInput, backend BackendRefPayload) string {
+	return nonEmpty(backend.Account, input.Username)
 }
 
 func backendPayloadFromOutcome(ctx context.Context, input AuthorityIdentityInput, outcome *core.AuthOutcome) BackendRefPayload {
@@ -361,7 +368,7 @@ func (s *backendManagerIdentityService) BeginTOTPRegistration(ctx context.Contex
 
 	secret := registration.Secret
 
-	pendingID, expiresAt, err := s.totpPending.create(input.Username, input.Backend, secret)
+	pendingID, expiresAt, err := s.totpPending.create(resolvedIdentityAccount(input, input.Backend), input.Backend, secret)
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +394,7 @@ func (s *backendManagerIdentityService) FinishTOTPRegistration(ctx context.Conte
 
 	secret, ok, validationErr := s.totpPending.consumeValid(
 		input.PendingRegistrationID,
-		input.Username,
+		resolvedIdentityAccount(input, input.Backend),
 		input.Backend,
 		func(secret string) error {
 			return auth.TOTPSettings().Validate(input.Code, secret)
@@ -863,7 +870,7 @@ func validateAuthorityBackendAffinity(input AuthorityIdentityInput, outcome *cor
 	expectedAccount := nonEmpty(input.Backend.Account, input.Backend.Username)
 	expectedRef := remoteBackendRefFromPayload(input.Backend)
 
-	if expectedBackend == definitions.BackendUnknown || input.Backend.Username != input.Username ||
+	if expectedBackend == definitions.BackendUnknown || !input.Backend.namesIdentity(input.Username) ||
 		outcome.Backend != expectedBackend || outcome.BackendName != input.Backend.Name ||
 		outcome.Protocol != input.Backend.Protocol || outcome.Account != expectedAccount ||
 		outcome.RemoteBackendRef != expectedRef {

@@ -287,6 +287,19 @@ func TestBackendManagerIdentityServiceRejectsBackendAffinityMismatchBeforeCreden
 	}
 }
 
+// TestValidateAuthorityBackendAffinityAcceptsTheResolvedAccountOfALogin pins that a reference issued for a
+// master-user login serves the operations the edge addresses with the target account the login resolved to.
+func TestValidateAuthorityBackendAffinityAcceptsTheResolvedAccountOfALogin(t *testing.T) {
+	const target = "target@example.test"
+
+	input := authorityMFATestInput("affinity-master-user", target)
+	input.Backend.Username = target + "*master@example.test"
+
+	if err := validateAuthorityBackendAffinity(input, authorityMFATestOutcome(input)); err != nil {
+		t.Fatalf("validateAuthorityBackendAffinity() error = %v, want nil", err)
+	}
+}
+
 type authorityBackendAffinityMismatchCase struct {
 	mutate func(*AuthorityIdentityInput, *core.AuthOutcome)
 	name   string
@@ -309,6 +322,7 @@ func authorityBackendAffinityMismatchCases() []authorityBackendAffinityMismatchC
 		}},
 		{name: "validated username", mutate: func(input *AuthorityIdentityInput, _ *core.AuthOutcome) {
 			input.Backend.Username = "different-user@example.test"
+			input.Backend.Account = "different-user@example.test"
 		}},
 		{name: "reference type", mutate: func(_ *AuthorityIdentityInput, outcome *core.AuthOutcome) {
 			outcome.RemoteBackendRef.Type = definitions.BackendLDAPName
@@ -614,6 +628,39 @@ func TestBackendManagerIdentityServiceKeepsTOTPRegistrationAfterInvalidCode(t *t
 	}
 
 	assertOperationOK(t, validResult.Status)
+}
+
+// TestBackendManagerIdentityServiceKeysTOTPRegistrationByTheResolvedAccount pins that a pending TOTP registration
+// belongs to the account of the reference, so a finish addressed by the resolved account completes a begin addressed
+// by the login it resolved from.
+func TestBackendManagerIdentityServiceKeysTOTPRegistrationByTheResolvedAccount(t *testing.T) {
+	const target = "totp-target@example.test"
+
+	deps := authorityMFATestAuthDeps()
+	input := authorityMFATestInput("authority-totp-resolved-account", target)
+	input.Backend.Username = target + "*master@example.test"
+	input.Username = input.Backend.Username
+	service := newAuthorityMFATestService(deps, input)
+
+	registration, err := service.BeginTOTPRegistration(context.Background(), input)
+	if err != nil {
+		t.Fatalf("BeginTOTPRegistration() error = %v", err)
+	}
+
+	input.Username = target
+	input.PendingRegistrationID = registration.PendingRegistrationID
+
+	input.Code, err = totp.GenerateCode(registration.TOTPSecret, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("GenerateCode() error = %v", err)
+	}
+
+	result, err := service.FinishTOTPRegistration(context.Background(), input)
+	if err != nil {
+		t.Fatalf("FinishTOTPRegistration() error = %v", err)
+	}
+
+	assertOperationOK(t, result.Status)
 }
 
 // differentTOTPCode changes one digit while preserving the submitted code shape.
@@ -1107,6 +1154,33 @@ func TestBackendManagerIdentityServiceWebAuthnChangesDropEveryTenantCache(t *tes
 				if user, _ := backend.GetWebAuthnFromRedis(context.Background(), deps.Cfg, slog.Default(), deps.Redis, tenant, username); user != nil {
 					t.Fatalf("tenant %s still caches the WebAuthn user after %s", tenant, name)
 				}
+			}
+		})
+	}
+}
+
+// TestResolvedIdentityAccountFollowsTheResolvedAccount pins that the MFA state of a user snapshot belongs to the account
+// the login resolved to: a master-user login reports its target's factors, not those of the typed login.
+func TestResolvedIdentityAccountFollowsTheResolvedAccount(t *testing.T) {
+	cases := []struct {
+		name    string
+		login   string
+		account string
+		want    string
+	}{
+		{name: "master-user login", login: "target@example.test*master@example.test", account: "target@example.test",
+			want: "target@example.test"},
+		{name: "plain login", login: "user@example.test", account: "user@example.test", want: "user@example.test"},
+		{name: "unresolved account", login: "user@example.test", want: "user@example.test"},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			got := resolvedIdentityAccount(
+				AuthorityIdentityInput{Username: testCase.login}, BackendRefPayload{Account: testCase.account},
+			)
+			if got != testCase.want {
+				t.Fatalf("resolvedIdentityAccount() = %q, want %q", got, testCase.want)
 			}
 		})
 	}

@@ -557,6 +557,39 @@ func TestHandlerAuthenticateBackendRefUsesResolvedAccount(t *testing.T) {
 	}
 }
 
+// TestHandlerLookupIdentityBackendRefUsesResolvedAccount pins that the backend reference of a master-user identity
+// lookup is bound to the resolved target account, the username every later identity operation of the edge sends,
+// even when the released attributes do not carry the account field.
+func TestHandlerLookupIdentityBackendRefUsesResolvedAccount(t *testing.T) {
+	refStore := newRecordingBackendRefStore()
+	service := &recordingService{
+		lookupOutcome: &core.AuthOutcome{
+			Attributes:   bktype.AttributeMapping{"displayName": []any{"Target"}},
+			Decision:     core.AuthDecisionOK,
+			Session:      "session-master-lookup",
+			Account:      grpcResolvedTarget,
+			AccountField: "uid",
+			Backend:      definitions.BackendTest,
+			HTTPStatus:   200,
+		},
+	}
+	handler := NewWithServices(service, nil, nil, refStore)
+
+	_, err := handler.LookupIdentity(context.Background(), &authv1.LookupIdentityRequest{
+		Username: grpcResolvedTarget + "*master@example.test",
+		ClientIp: "203.0.113.21",
+		Protocol: "oidc",
+	})
+	if err != nil {
+		t.Fatalf("LookupIdentity returned error: %v", err)
+	}
+
+	if refStore.payload.Username != grpcResolvedTarget || refStore.payload.Account != grpcResolvedTarget {
+		t.Fatalf("backend ref username/account = %q/%q, want %s", refStore.payload.Username, refStore.payload.Account,
+			grpcResolvedTarget)
+	}
+}
+
 func TestHandlerLookupIdentityConsumesApplicationService(t *testing.T) {
 	service := &recordingService{
 		lookupOutcome: &core.AuthOutcome{

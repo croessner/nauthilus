@@ -9,9 +9,11 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/core"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/frontend"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
+	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/croessner/nauthilus/v4/server/stats"
@@ -126,6 +128,14 @@ func (h *FrontendHandler) LoginWebAuthnBegin(ctx *gin.Context) {
 
 	options, ceremony, err := begin(ctx, selection)
 	if err != nil {
+		if h.deps != nil && h.deps.Logger != nil {
+			level.Warn(h.deps.Logger).Log(
+				definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
+				definitions.LogKeyMsg, "WebAuthn login ceremony could not be started",
+				definitions.LogKeyError, err,
+			)
+		}
+
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 
 		return

@@ -135,6 +135,46 @@ func TestRedisBackendRefStoreValidatesAuthorityBindings(t *testing.T) {
 	}
 }
 
+// TestRedisBackendRefStoreBindsLoginAndResolvedAccount pins that a reference issued for a login that resolves to
+// another account, such as a master-user login resolving to its target, serves the operations the edge addresses with
+// the resolved account, while any third name is still refused.
+func TestRedisBackendRefStoreBindsLoginAndResolvedAccount(t *testing.T) {
+	const (
+		resolvedAccount = "target@example.test"
+		typedLogin      = resolvedAccount + "*" + authorityTestUsername
+	)
+
+	ctx := context.Background()
+	store, mock := newRedisBackendRefStoreForTest(t, time.Minute)
+	payload := backendRefPayloadForTest()
+	payload.Username = typedLogin
+	payload.Account = resolvedAccount
+	ref, encoded := encodedBackendRefPayloadForTest(t, store, payload)
+
+	cases := []struct {
+		name     string
+		username string
+		wantErr  error
+	}{
+		{name: "typed login", username: typedLogin},
+		{name: "resolved account", username: resolvedAccount},
+		{name: "another account", username: authorityTestUsername, wantErr: ErrBackendRefUsernameMismatch},
+	}
+
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			mock.ExpectGet(store.key(ref.GetOpaqueToken())).SetVal(encoded)
+
+			validation := backendRefValidationForTest(authorityTestPrincipal, authorityTestEdgeCluster, AuthorityOperationGetMFAState)
+			validation.Username = testCase.username
+
+			if _, err := store.Validate(ctx, ref, validation); !errors.Is(err, testCase.wantErr) {
+				t.Fatalf("Validate error = %v, want %v", err, testCase.wantErr)
+			}
+		})
+	}
+}
+
 func TestRedisBackendRefStoreRejectsExpiredReferences(t *testing.T) {
 	ctx := context.Background()
 	store, mock := newRedisBackendRefStoreForTest(t, time.Second)
