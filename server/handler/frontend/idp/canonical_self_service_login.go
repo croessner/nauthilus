@@ -15,6 +15,7 @@ import (
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/gin-gonic/gin"
+	"golang.org/x/text/language"
 )
 
 const canonicalSelfServiceLoginTTL = 10 * time.Minute
@@ -170,7 +171,8 @@ func canonicalSelfServiceFlowAt(state *flowdomain.State, step flowdomain.Step) b
 }
 
 // canonicalSelfServiceTargets reports whether loginTarget and resumeTarget are the portal login and home routes the
-// flow start wrote: both unlocalized, or both with the same single language segment. Any language is accepted, so a
+// flow start wrote: both unlocalized, or both with the same language segment. The segment must be a canonical ISO 639
+// base subtag, the only form the i18n middleware lets reach the flow start. Any such language is accepted, so a
 // language switch on the login or security-key page keeps the flow usable; the portal then opens in the language of
 // the request that completes the login.
 //
@@ -185,7 +187,14 @@ func canonicalSelfServiceTargets(loginTarget string, resumeTarget string) bool {
 
 	tag, localized := strings.CutPrefix(languageSuffix, "/")
 
-	return languageSuffix == "" || (localized && tag != "" && !strings.ContainsAny(tag, "/?#"))
+	return languageSuffix == "" || (localized && canonicalLanguageBase(tag))
+}
+
+// canonicalLanguageBase reports whether tag is a registered ISO 639 base language in its canonical form, such as "de".
+func canonicalLanguageBase(tag string) bool {
+	base, err := language.ParseBase(tag)
+
+	return err == nil && base.String() == tag
 }
 
 // startCanonicalSelfServiceLogin creates one typed internal flow bound to the current canonical session.

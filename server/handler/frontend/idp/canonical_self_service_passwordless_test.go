@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -408,7 +409,13 @@ func TestCanonicalSelfServiceTargetsAcceptOneSharedLanguageSegment(t *testing.T)
 	}{
 		{login: frontendLoginPath, resume: home, want: true},
 		{login: frontendLoginPath + "/de", resume: home + "/de", want: true},
-		{login: frontendLoginPath + "/pt-BR", resume: home + "/pt-BR", want: true},
+		{login: frontendLoginPath + "/pt", resume: home + "/pt", want: true},
+		{login: frontendLoginPath + "/pt-BR", resume: home + "/pt-BR"},
+		{login: frontendLoginPath + "/totp", resume: home + "/totp"},
+		{login: frontendLoginPath + "/..", resume: home + "/.."},
+		{login: frontendLoginPath + "/xx", resume: home + "/xx"},
+		{login: frontendLoginPath + "/EN", resume: home + "/EN"},
+		{login: frontendLoginPath + "/eng", resume: home + "/eng"},
 		{login: frontendLoginPath + "/de", resume: home + "/en"},
 		{login: frontendLoginPath + "/de", resume: home},
 		{login: frontendLoginPath + "/", resume: home + "/"},
@@ -424,5 +431,21 @@ func TestCanonicalSelfServiceTargetsAcceptOneSharedLanguageSegment(t *testing.T)
 				t.Fatalf("canonicalSelfServiceTargets(%q, %q) = %t, want %t", tc.login, tc.resume, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestCanonicalSelfServiceTargetsAcceptEveryShippedLanguage pins that the portal flow accepts the language segment of
+// every locale the server ships, so a new locale cannot silently break the portal login.
+func TestCanonicalSelfServiceTargetsAcceptEveryShippedLanguage(t *testing.T) {
+	locales, err := filepath.Glob(filepath.Join("..", "..", "..", "resources", "*.json"))
+	if err != nil || len(locales) == 0 {
+		t.Fatalf("locale files not found: %v", err)
+	}
+
+	for _, locale := range locales {
+		tag := strings.TrimSuffix(filepath.Base(locale), ".json")
+		if !canonicalSelfServiceTargets(frontendLoginPath+"/"+tag, frontendSelfServiceHomePath+"/"+tag) {
+			t.Errorf("shipped locale %q is not accepted as a self-service language segment", tag)
+		}
 	}
 }
