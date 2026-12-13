@@ -2120,7 +2120,30 @@ func updateAuthentication(ctx *gin.Context, auth *AuthState, passDBResult *PassD
 	auth.capturePluginPositiveCache(passDBResult)
 	auth.applyPassDBRuntimeFields(passDBResult)
 	auth.applyPassDBAttributes(ctx, passDBResult)
-	auth.syncAccountFromPassDBAttributes(ctx)
+
+	if !auth.failedMasterUserPasswordCheck(passDBResult) {
+		auth.syncAccountFromPassDBAttributes(ctx)
+	}
+}
+
+// failedMasterUserPasswordCheck reports whether passDBResult is a failed password check of a formatted master-user
+// login. The backends then return the master's own record, which must not become the account of the formatted login:
+// the formatted login maps to its target, and a master mapping would make the next successful master-user login
+// resolve the master as its account. Identity lookups without a password and every other record still name the
+// account, also on a failed ordinary login, whose account the brute-force accounting needs.
+func (a *AuthState) failedMasterUserPasswordCheck(passDBResult *PassDBResult) bool {
+	return !passDBResult.Authenticated && !a.Request.NoAuth && a.masterUserIdentity().active
+}
+
+// failedMasterUserAccount returns the account whose password a failed master-user login checked: the master's, read
+// from the master record the backend returned, or the parsed master name when the record names none. Nothing is
+// persisted, so the mapping of the formatted login keeps naming its target.
+func (a *AuthState) failedMasterUserAccount() string {
+	if account, ok := a.accountFromPassDBAttributes(); ok {
+		return account
+	}
+
+	return a.masterUserIdentity().masterUser
 }
 
 // applyFoundPassDBRuntime records backend identity for a found user.
@@ -2246,6 +2269,9 @@ func (a *AuthState) syncUserAccountMapping(account string) {
 	}
 
 	if current != "" && current == account {
+		// Redis already holds the account, but this instance's in-process cache may still hold an older entry.
+		a.cacheUserAccountMapping(account)
+
 		return
 	}
 
@@ -2272,7 +2298,14 @@ func (a *AuthState) currentUserAccountMapping() (string, bool) {
 	return current, true
 }
 
-// setUserAccountMapping writes the user-to-account mapping with a bounded deadline.
+// cacheUserAccountMapping replaces the in-process account cache entry of the request. The account resolution reads
+// that cache before Redis, so a corrected mapping must replace it at once.
+func (a *AuthState) cacheUserAccountMapping(account string) {
+	a.AccountCache().Set(a.Cfg(), a.Request.Username, a.Request.Protocol.Get(), a.accountMappingScope(), account)
+}
+
+// setUserAccountMapping writes the user-to-account mapping with a bounded deadline and refreshes the in-process
+// account cache with it.
 func (a *AuthState) setUserAccountMapping(account string) {
 	defer stats.GetMetrics().GetRedisWriteCounter().Inc()
 
@@ -2290,6 +2323,8 @@ func (a *AuthState) setUserAccountMapping(account string) {
 
 		return
 	}
+
+	a.cacheUserAccountMapping(account)
 
 	util.DebugModuleWithCfg(
 		a.Ctx(),
@@ -3176,6 +3211,17 @@ func (a *AuthState) logDetailedVerifyPasswordError(detailedError *errors.Detaile
 	level.Error(getDefaultLogger()).Log(logs...)
 }
 
+// passwordCheckAccount resolves the account whose password the request checked. A failed master-user login checked
+// the master's password, so its password history belongs to the master and the formatted login's mapping stays
+// untouched; every other request resolves and persists its mapping.
+func (a *AuthState) passwordCheckAccount(passDBResult *PassDBResult) (string, error) {
+	if a.failedMasterUserPasswordCheck(passDBResult) {
+		return a.failedMasterUserAccount(), nil
+	}
+
+	return a.updateUserAccountInRedis()
+}
+
 // processUserFound handles the processing when a user is found in the database, updates user account in Redis, and processes password history.
 // It returns the account name and any error encountered during the process.
 func (a *AuthState) processUserFound(passDBResult *PassDBResult) (accountName string, err error) {
@@ -3187,7 +3233,7 @@ func (a *AuthState) processUserFound(passDBResult *PassDBResult) (accountName st
 	var bm bruteforce.BucketManager
 
 	if a.Runtime.UserFound {
-		accountName, err = a.updateUserAccountInRedis()
+		accountName, err = a.passwordCheckAccount(passDBResult)
 		if err != nil {
 			level.Error(getDefaultLogger()).Log(
 				definitions.LogKeyGUID, a.Runtime.GUID,
