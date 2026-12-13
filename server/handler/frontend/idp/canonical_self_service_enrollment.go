@@ -41,7 +41,7 @@ func (h *FrontendHandler) startSelfServiceWebAuthnEnrollment(ctx *gin.Context) {
 		Record: sessionstate.Record{Handle: handle}, Session: session.Handle, SelfService: true,
 		AccountReference: identity.Account, IdentityReference: identity.Reference,
 		RequiredMethods: []string{definitions.MFAMethodWebAuthn}, CurrentStep: definitions.MFAMethodWebAuthn,
-		Continuation: localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/devices"),
+		Continuation: localizedPath(ctx, frontendWebAuthnDevicesPath),
 	}
 	if err = mfastate.NewAggregate(session.Stores, session.Handle, canonicalEnrollmentTTL).
 		BeginEnrollment(ctx.Request.Context(), record); err != nil {
@@ -51,14 +51,14 @@ func (h *FrontendHandler) startSelfServiceWebAuthnEnrollment(ctx *gin.Context) {
 	}
 
 	redirectCanonicalBrowserMutation(ctx, flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/register"), string(handle),
+		localizedPath(ctx, definitions.MFARoot+"/webauthn/register"), string(handle),
 	))
 }
 
 // validSelfServiceWebAuthnEnrollment restricts optional enrollment to one factor and its device list.
 func validSelfServiceWebAuthnEnrollment(record sessionstate.EnrollmentRecord) bool {
 	target := safeLocalIDPResumeTarget(record.Continuation)
-	root := definitions.MFARoot + "/webauthn/devices"
+	root := frontendWebAuthnDevicesPath
 
 	return record.SelfService && record.Flow == "" && len(record.RequiredMethods) == 1 &&
 		record.RequiredMethods[0] == definitions.MFAMethodWebAuthn &&

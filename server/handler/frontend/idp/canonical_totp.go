@@ -199,14 +199,14 @@ func (h *FrontendHandler) observeCanonicalTOTP(
 func canonicalTOTPBackURL(ctx *gin.Context, selection canonicalMFASelectionState) string {
 	if selection.availability.count > 1 {
 		return flowdomain.AppendTicket(
-			localizedLoginPath(ctx, frontendMFASelectPath),
+			localizedPath(ctx, frontendMFASelectPath),
 			string(selection.stepUp.Value.Handle),
 		)
 	}
 
 	target, ok := canonicalMFASelectionBackURL(ctx, selection)
 	if !ok {
-		return localizedLoginPath(ctx, frontendLoginPath)
+		return localizedPath(ctx, frontendLoginPath)
 	}
 
 	return target

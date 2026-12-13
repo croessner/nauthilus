@@ -75,11 +75,7 @@ func backendDataProtocolContext(
 
 	result.Protocol = flowIdentityProtocol(state)
 
-	result.Request = core.IDPRequestContext{
-		GrantType:       state.GrantType,
-		RedirectURI:     state.Metadata[flowdomain.FlowMetadataRedirectURI],
-		RequestedScopes: strings.Fields(state.Metadata[flowdomain.FlowMetadataScope]),
-	}
+	result.Request = flowIDPRequestContext(state)
 
 	switch state.Protocol {
 	case flowdomain.FlowProtocolOIDC:
@@ -90,6 +86,16 @@ func backendDataProtocolContext(
 	}
 
 	return result
+}
+
+// flowIDPRequestContext returns the protocol request that a flow carries into backend lookups: grant type, redirect
+// URI and requested scopes. It names no flow; login records add the flow reference themselves (idpRequestContext).
+func flowIDPRequestContext(state *flowdomain.State) core.IDPRequestContext {
+	return core.IDPRequestContext{
+		GrantType:       state.GrantType,
+		RedirectURI:     state.Metadata[flowdomain.FlowMetadataRedirectURI],
+		RequestedScopes: strings.Fields(state.Metadata[flowdomain.FlowMetadataScope]),
+	}
 }
 
 func (p selectedBackendWebAuthnProvider) GetWebAuthnCredentials() ([]mfa.PersistentCredential, error) {

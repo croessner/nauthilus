@@ -57,7 +57,7 @@ func (h *FrontendHandler) passwordlessLoginTarget(
 	rotated *cookie.CanonicalSession,
 	parent *flowdomain.State,
 ) string {
-	if parent.Type != flowdomain.FlowTypeSelfServiceLogin {
+	if !canonicalSelfServiceLoginFlow(parent) {
 		return canonicalLoginFlowURL(ctx, parent.FlowID)
 	}
 
@@ -65,7 +65,7 @@ func (h *FrontendHandler) passwordlessLoginTarget(
 		return target
 	}
 
-	return localizedMFARootPath(ctx, definitions.MFARoot+"/register/home")
+	return localizedPath(ctx, frontendSelfServiceHomePath)
 }
 
 // completeCanonicalPasswordlessSession rotates the session to the verified pending identity with the passwordless

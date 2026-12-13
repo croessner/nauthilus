@@ -58,11 +58,11 @@ func (h *FrontendHandler) renderCanonicalWebAuthn(ctx *gin.Context) {
 	data["CSRFToken"] = csrf.Token(ctx)
 	data["WebAuthnBeginEndpoint"] = currentFlowTicketURL(
 		ctx,
-		localizedLoginPath(ctx, "/login/webauthn/begin"),
+		localizedPath(ctx, "/login/webauthn/begin"),
 	)
 	data["WebAuthnFinishEndpoint"] = currentFlowTicketURL(
 		ctx,
-		localizedLoginPath(ctx, "/login/webauthn/finish"),
+		localizedPath(ctx, "/login/webauthn/finish"),
 	)
 	data["BackURL"] = canonicalTOTPBackURL(ctx, selection)
 	data["JSInteractWithKey"] = frontend.GetLocalized(
@@ -99,7 +99,7 @@ func (h *FrontendHandler) applyPasswordlessVerifyData(ctx *gin.Context, data gin
 	data["WebAuthnVerifyMessage"] = frontend.GetLocalized(
 		ctx, h.deps.Cfg, h.deps.Logger, "Confirm with your security key and its PIN",
 	)
-	data["PasswordlessCancelEndpoint"] = localizedLoginPath(ctx, frontendPasswordlessCancelPath)
+	data["PasswordlessCancelEndpoint"] = localizedPath(ctx, frontendPasswordlessCancelPath)
 	data["PasswordlessCancelLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Use password instead")
 }
 

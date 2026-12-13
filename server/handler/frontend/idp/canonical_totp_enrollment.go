@@ -188,7 +188,7 @@ func (h *FrontendHandler) renderCanonicalTOTPEnrollmentPage(
 	data["CSRFToken"] = csrf.Token(ctx)
 
 	postPath := flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/totp/register"),
+		localizedPath(ctx, definitions.MFARoot+"/totp/register"),
 		string(selection.enrollment.Value.Handle),
 	)
 	data["PostTOTPRegisterPath"] = appendCanonicalEnrollmentOperation(postPath, operation)
@@ -201,7 +201,7 @@ func (h *FrontendHandler) renderCanonicalTOTPEnrollmentPage(
 	)
 	data["Cancel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Cancel")
 	data["CancelMFAEndpoint"] = flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/register/cancel"),
+		localizedPath(ctx, definitions.MFARoot+"/register/cancel"),
 		string(selection.enrollment.Value.Handle),
 	)
 

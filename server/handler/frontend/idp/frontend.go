@@ -165,35 +165,20 @@ func NewFrontendHandler(d *deps.Deps) *FrontendHandler {
 	}
 }
 
+// getMFASelectPath returns the MFA selection page in the language of the request route.
 func (h *FrontendHandler) getMFASelectPath(ctx *gin.Context) string {
-	path := frontendMFASelectPath
-	lang := ctx.Param("languageTag")
-
-	if lang != "" {
-		path += "/" + lang
-	}
-
-	return path
+	return localizedPath(ctx, frontendMFASelectPath)
 }
 
 // canonicalLoginFlowURL returns the localized login page of one flow.
 func canonicalLoginFlowURL(ctx *gin.Context, flowID string) string {
-	return flowdomain.AppendTicket(localizedLoginPath(ctx, frontendLoginPath), flowID)
+	return flowdomain.AppendTicket(localizedPath(ctx, frontendLoginPath), flowID)
 }
 
-// localizedLoginPath appends the active language tag to browser login routes.
-func localizedLoginPath(ctx *gin.Context, path string) string {
-	lang := ctx.Param("languageTag")
-	if lang == "" {
-		return path
-	}
-
-	return path + "/" + lang
-}
-
-// localizedMFARootPath appends the active language tag to MFA self-service
-// routes that have localized handler variants.
-func localizedMFARootPath(ctx *gin.Context, path string) string {
+// localizedPath appends the language tag of the request route to a browser route that has localized handler
+// variants, such as the login and MFA self-service routes. The i18n middleware answers unsupported tags with 404
+// before the route handler that calls this runs, so the appended tag is always a supported base language.
+func localizedPath(ctx *gin.Context, path string) string {
 	lang := ctx.Param("languageTag")
 	if lang == "" {
 		return path
@@ -645,7 +630,7 @@ func (h *FrontendHandler) applyLoginFlowData(ctx *gin.Context, data gin.H, flowC
 		return
 	}
 
-	data["PasswordlessLoginEndpoint"] = localizedLoginPath(ctx, frontendPasswordlessLoginPath)
+	data["PasswordlessLoginEndpoint"] = localizedPath(ctx, frontendPasswordlessLoginPath)
 	data["PasswordlessLoginLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, passwordlessLoginLabel)
 	data["PasswordlessLoginDivider"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "or")
 }
@@ -700,7 +685,7 @@ func basePageDataForSession(
 		"Logout":                  frontend.GetLocalized(ctx, cfg, nil, "Logout"),
 		templateDataIDPClientName: idpClientName,
 		templateDataTenant:        cfg.GetIDP().TenantName(),
-		"SelfServiceHomeEndpoint": localizedMFARootPath(ctx, definitions.MFARoot+"/register/home"),
+		"SelfServiceHomeEndpoint": localizedPath(ctx, frontendSelfServiceHomePath),
 	}
 
 	setLegalLinksData(ctx, cfg, data)
@@ -880,7 +865,7 @@ func (h *FrontendHandler) resumeCanonicalExistingLoginSession(
 		return false
 	}
 
-	if state.Type == flowdomain.FlowTypeSelfServiceLogin {
+	if canonicalSelfServiceLoginFlow(state) {
 		return h.resumeCanonicalSelfServiceLogin(ctx, session, state)
 	}
 
@@ -1287,7 +1272,7 @@ func flowIdentityProtocol(state *flowdomain.State) string {
 // canonicalLoginCompletionStep returns the step a completed primary login moves its flow to: the self-service login
 // ends at its callback, where the portal consumes it, and protocol logins resume at the login step.
 func canonicalLoginCompletionStep(state *flowdomain.State) flowdomain.Step {
-	if state.Type == flowdomain.FlowTypeSelfServiceLogin {
+	if canonicalSelfServiceLoginFlow(state) {
 		return flowdomain.FlowStepCallback
 	}
 
@@ -1296,12 +1281,10 @@ func canonicalLoginCompletionStep(state *flowdomain.State) flowdomain.Step {
 
 // idpRequestContext returns the protocol request context that identity lookups of this login flow carry.
 func (context postLoginFlowContext) idpRequestContext() core.IDPRequestContext {
-	return core.IDPRequestContext{
-		GrantType:       context.grantType,
-		RedirectURI:     context.state.Metadata[flowdomain.FlowMetadataRedirectURI],
-		RequestedScopes: strings.Fields(context.state.Metadata[flowdomain.FlowMetadataScope]),
-		FlowRef:         flowdomain.DiagnosticFlowRef(context.state.FlowID),
-	}
+	request := flowIDPRequestContext(context.state)
+	request.FlowRef = flowdomain.DiagnosticFlowRef(context.state.FlowID)
+
+	return request
 }
 
 // isDeviceCodeLoginFlow reports whether login must continue via device verification.
@@ -1670,7 +1653,7 @@ func (h *FrontendHandler) PostLogin(ctx *gin.Context) {
 
 	stats.GetMetrics().GetIdpLoginsTotal().WithLabelValues("idp", "success").Inc()
 
-	if flowContext.state.Type == flowdomain.FlowTypeSelfServiceLogin {
+	if canonicalSelfServiceLoginFlow(flowContext.state) {
 		if !h.completeCanonicalSelfServiceLogin(
 			ctx,
 			cookie.GetCanonicalSession(ctx),
@@ -1775,7 +1758,7 @@ func (h *FrontendHandler) LoginMFASelect(ctx *gin.Context) {
 	}
 
 	if redirectURL, ok := h.getMFARedirectURLFromAvailability(selection.availability); ok {
-		ctx.Redirect(http.StatusFound, currentFlowTicketURL(ctx, localizedLoginPath(ctx, redirectURL)))
+		ctx.Redirect(http.StatusFound, currentFlowTicketURL(ctx, localizedPath(ctx, redirectURL)))
 
 		return
 	}
@@ -1854,9 +1837,9 @@ func (h *FrontendHandler) loginMFASelectPageData(
 	data["HaveTOTP"] = availability.haveTOTP
 	data["HaveWebAuthn"] = availability.haveWebAuthn
 	data["HaveRecoveryCodes"] = availability.haveRecoveryCodes
-	data["TOTPLoginEndpoint"] = currentFlowTicketURL(ctx, localizedLoginPath(ctx, "/login/totp"))
-	data["WebAuthnLoginEndpoint"] = currentFlowTicketURL(ctx, localizedLoginPath(ctx, "/login/webauthn"))
-	data["RecoveryLoginEndpoint"] = currentFlowTicketURL(ctx, localizedLoginPath(ctx, "/login/recovery"))
+	data["TOTPLoginEndpoint"] = currentFlowTicketURL(ctx, localizedPath(ctx, "/login/totp"))
+	data["WebAuthnLoginEndpoint"] = currentFlowTicketURL(ctx, localizedPath(ctx, "/login/webauthn"))
+	data["RecoveryLoginEndpoint"] = currentFlowTicketURL(ctx, localizedPath(ctx, "/login/recovery"))
 
 	lastMFA, recommendedMethod := recommendedMFAMethod(ctx, availability)
 
@@ -1977,11 +1960,11 @@ func (h *FrontendHandler) TwoFAHome(ctx *gin.Context) {
 	data["RecoveryCodesLeft"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "You have %d recovery codes left.")
 	data["GenerateNewRecoveryCodes"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Generate new recovery codes")
 	data["GenerateRecoveryCodesConfirm"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Are you sure you want to generate new recovery codes? Any existing codes will be permanently replaced.")
-	data["TOTPDeleteEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/totp")
-	data["TOTPRegisterEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/totp/register")
-	data["WebAuthnDevicesEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/devices")
-	data["WebAuthnRegisterEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/register")
-	data["RecoveryGenerateEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/recovery/generate")
+	data["TOTPDeleteEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/totp")
+	data["TOTPRegisterEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/totp/register")
+	data["WebAuthnDevicesEndpoint"] = localizedPath(ctx, frontendWebAuthnDevicesPath)
+	data["WebAuthnRegisterEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/webauthn/register")
+	data["RecoveryGenerateEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/recovery/generate")
 	data["Home"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Home")
 
 	_, _, userData, _, err := h.canonicalSelfServiceBackend(ctx)
@@ -2040,12 +2023,12 @@ func (h *FrontendHandler) recoveryCodesRegisterPageData(ctx *gin.Context, codes 
 	data["CopiedToClipboard"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Copied to clipboard")
 	data["Codes"] = codes
 	data["CSRFToken"] = csrf.Token(ctx)
-	data["SaveRecoveryCodesEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/recovery/register/save")
-	data["PostRecoveryRegisterEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/recovery/register")
+	data["SaveRecoveryCodesEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/recovery/register/save")
+	data["PostRecoveryRegisterEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/recovery/register")
 	data["RequireMFAFlow"] = requireFlow
 	data["RequireMFAMessage"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Your application requires this authentication method to be set up before you can continue")
 	data["Cancel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Cancel")
-	data["CancelMFAEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/register/cancel")
+	data["CancelMFAEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/register/cancel")
 
 	return data
 }
@@ -2124,7 +2107,7 @@ func (h *FrontendHandler) PostGenerateRecoveryCodes(ctx *gin.Context) {
 	data["Downloaded"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Downloaded")
 	data["Close"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Close")
 	data["Codes"] = codes
-	data["RecoveryHomeEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/register/home")
+	data["RecoveryHomeEndpoint"] = localizedPath(ctx, frontendSelfServiceHomePath)
 
 	ctx.HTML(http.StatusOK, "idp_recovery_codes_modal.html", data)
 }
@@ -2167,7 +2150,7 @@ func (h *FrontendHandler) DeleteTOTP(ctx *gin.Context) {
 		userData.AuthState.PurgeCacheFor(userData.Username)
 	}
 
-	ctx.Header("HX-Redirect", definitions.MFARoot+"/register/home")
+	ctx.Header("HX-Redirect", frontendSelfServiceHomePath)
 	ctx.Status(http.StatusOK)
 }
 
@@ -2255,7 +2238,7 @@ func (h *FrontendHandler) DeleteWebAuthn(ctx *gin.Context) {
 
 	stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("delete", "webauthn", "success").Inc()
 
-	ctx.Header("HX-Redirect", definitions.MFARoot+"/register/home")
+	ctx.Header("HX-Redirect", frontendSelfServiceHomePath)
 	ctx.Status(http.StatusOK)
 }
 
@@ -2334,8 +2317,8 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 	data["BackTo2FA"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Back to 2FA Overview")
 	data["UnnamedDevice"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Unnamed device")
 	data["RegisteredFor"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Registered for")
-	data["BackTo2FAEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/register/home")
-	data["AddDeviceEndpoint"] = localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/register")
+	data["BackTo2FAEndpoint"] = localizedPath(ctx, frontendSelfServiceHomePath)
+	data["AddDeviceEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/webauthn/register")
 
 	type device struct {
 		Name           string
@@ -2365,8 +2348,8 @@ func (h *FrontendHandler) WebAuthnDevices(ctx *gin.Context) {
 				LastUsed:       lastUsed,
 				RelyingParty:   cred.RPID,
 				Foreign:        !userData.WebAuthnUser.RelyingParty.Owns(&cred),
-				NameEndpoint:   localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID+"/name"),
-				DeleteEndpoint: localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID),
+				NameEndpoint:   localizedPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID+"/name"),
+				DeleteEndpoint: localizedPath(ctx, definitions.MFARoot+"/webauthn/device/"+encodedID),
 			})
 		}
 	}
@@ -2634,7 +2617,7 @@ func (h *FrontendHandler) finishRemoteWebAuthnAuthorityChange(ctx *gin.Context, 
 
 // redirectWebAuthnDevices returns browser and HTMX callers to the localized device list.
 func redirectWebAuthnDevices(ctx *gin.Context) {
-	redirectCanonicalBrowserMutation(ctx, localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/devices"))
+	redirectCanonicalBrowserMutation(ctx, localizedPath(ctx, frontendWebAuthnDevicesPath))
 }
 
 // renderUnavailableMFAError explains an unsatisfied method policy without exposing account or flow data.

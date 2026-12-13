@@ -58,11 +58,11 @@ func (h *FrontendHandler) renderCanonicalWebAuthnEnrollment(ctx *gin.Context) {
 	data["JSAlreadyRegistered"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, webAuthnAlreadyRegisteredMessage)
 	data["CSRFToken"] = csrf.Token(ctx)
 	data["WebAuthnBeginEndpoint"] = flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/register/begin"),
+		localizedPath(ctx, definitions.MFARoot+"/webauthn/register/begin"),
 		string(selection.enrollment.Value.Handle),
 	)
 	data["WebAuthnFinishEndpoint"] = flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/register/finish"),
+		localizedPath(ctx, definitions.MFARoot+"/webauthn/register/finish"),
 		string(selection.enrollment.Value.Handle),
 	)
 	data["WebAuthnNextEndpoint"] = safeLocalIDPResumeTarget(selection.enrollment.Value.Continuation)
@@ -72,7 +72,7 @@ func (h *FrontendHandler) renderCanonicalWebAuthnEnrollment(ctx *gin.Context) {
 	data["BackURL"] = selection.enrollment.Value.Continuation
 	data["Cancel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Cancel")
 	data["CancelMFAEndpoint"] = flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/register/cancel"),
+		localizedPath(ctx, definitions.MFARoot+"/register/cancel"),
 		string(selection.enrollment.Value.Handle),
 	)
 

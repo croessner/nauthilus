@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/gin-gonic/gin"
 )
@@ -33,6 +34,10 @@ const (
 	frontendDeviceConsentPath  = "/oidc/device/consent"
 	frontendSAMLSSOPath        = "/saml/sso"
 	frontendSAMLLogoutPath     = "/saml/slo"
+	// frontendSelfServiceHomePath is the unlocalized home route of the MFA self-service portal.
+	frontendSelfServiceHomePath = definitions.MFARoot + "/register/home"
+	// frontendWebAuthnDevicesPath is the unlocalized security-key overview of the MFA self-service portal.
+	frontendWebAuthnDevicesPath = definitions.MFARoot + "/webauthn/devices"
 
 	templateDataCSPNonce            = "CSPNonce"
 	templateDataChecked             = "Checked"

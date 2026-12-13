@@ -92,17 +92,17 @@ func (h *FrontendHandler) renderCanonicalRecoveryEnrollmentPage(
 ) {
 	data := h.recoveryCodesRegisterPageData(ctx, codes, true)
 	saveTarget := flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/recovery/register/save"),
+		localizedPath(ctx, definitions.MFARoot+"/recovery/register/save"),
 		string(selection.enrollment.Value.Handle),
 	)
 	continueTarget := flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/recovery/register"),
+		localizedPath(ctx, definitions.MFARoot+"/recovery/register"),
 		string(selection.enrollment.Value.Handle),
 	)
 	data["SaveRecoveryCodesEndpoint"] = appendCanonicalEnrollmentOperation(saveTarget, operation)
 	data["PostRecoveryRegisterEndpoint"] = appendCanonicalEnrollmentOperation(continueTarget, operation)
 	data["CancelMFAEndpoint"] = flowdomain.AppendTicket(
-		localizedMFARootPath(ctx, definitions.MFARoot+"/register/cancel"),
+		localizedPath(ctx, definitions.MFARoot+"/register/cancel"),
 		string(selection.enrollment.Value.Handle),
 	)
 

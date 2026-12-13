@@ -99,7 +99,7 @@ func (h *FrontendHandler) PostLoginPasswordless(ctx *gin.Context) {
 	record := h.passkeyPendingStepUp(ctx, flowContext, policy, username)
 	record.RememberTTL = time.Duration(credentials.rememberMeTTL) * time.Second
 
-	h.beginCanonicalPendingIdentityStepUp(ctx, flowContext, record, localizedLoginPath(ctx, frontendWebAuthnLoginPath))
+	h.beginCanonicalPendingIdentityStepUp(ctx, flowContext, record, localizedPath(ctx, frontendWebAuthnLoginPath))
 }
 
 // passwordlessLoginPolicy returns the MFA policy of a flow that allows a passwordless login: the OIDC client or SAML
@@ -138,7 +138,7 @@ func (h *FrontendHandler) passwordlessFlowPolicy(
 ) (canonicalMFAPolicy, bool) {
 	idpInstance := idp.NewNauthilusIDP(h.deps)
 
-	if flowContext.state.Type == flowdomain.FlowTypeSelfServiceLogin {
+	if canonicalSelfServiceLoginFlow(flowContext.state) {
 		if !idpInstance.IsSelfServicePasswordlessLoginEnabled() {
 			return canonicalMFAPolicy{}, false
 		}
@@ -240,7 +240,7 @@ func (h *FrontendHandler) lookupPasskeyIdentityOfFlow(
 ) (idp.PasswordAuthentication, error) {
 	idpInstance := idp.NewNauthilusIDP(h.deps)
 
-	if flowContext.state.Type == flowdomain.FlowTypeSelfServiceLogin {
+	if canonicalSelfServiceLoginFlow(flowContext.state) {
 		return idpInstance.LookupSelfServicePasskeyIdentity(ctx, username, flowContext.idpRequestContext())
 	}
 

@@ -241,27 +241,27 @@ func mfaSelfServiceStepUpTargetForRequest(ctx *gin.Context) (mfaSelfServiceStepU
 	case method == http.MethodPost && isRecoveryGeneratePath(path):
 		return mfaSelfServiceStepUpTarget{
 			action:     mfaSelfServiceActionRecoveryGenerate,
-			returnPath: localizedMFARootPath(ctx, definitions.MFARoot+"/register/home"),
+			returnPath: localizedPath(ctx, frontendSelfServiceHomePath),
 		}, true
 	case method == http.MethodDelete && path == definitions.MFARoot+"/totp":
 		return mfaSelfServiceStepUpTarget{
 			action:     mfaSelfServiceActionTOTPDelete,
-			returnPath: localizedMFARootPath(ctx, definitions.MFARoot+"/register/home"),
+			returnPath: localizedPath(ctx, frontendSelfServiceHomePath),
 		}, true
 	case method == http.MethodDelete && path == definitions.MFARoot+"/webauthn":
 		return mfaSelfServiceStepUpTarget{
 			action:     mfaSelfServiceActionWebAuthnDelete,
-			returnPath: localizedMFARootPath(ctx, definitions.MFARoot+"/register/home"),
+			returnPath: localizedPath(ctx, frontendSelfServiceHomePath),
 		}, true
 	case method == http.MethodDelete && strings.HasPrefix(path, definitions.MFARoot+"/webauthn/device/"):
 		return mfaSelfServiceStepUpTarget{
 			action:     mfaSelfServiceActionWebAuthnDeviceDrop,
-			returnPath: localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/devices"),
+			returnPath: localizedPath(ctx, frontendWebAuthnDevicesPath),
 		}, true
 	case method == http.MethodPost && isWebAuthnDeviceNamePath(path):
 		return mfaSelfServiceStepUpTarget{
 			action:     mfaSelfServiceActionWebAuthnDeviceName,
-			returnPath: localizedMFARootPath(ctx, definitions.MFARoot+"/webauthn/devices"),
+			returnPath: localizedPath(ctx, frontendWebAuthnDevicesPath),
 		}, true
 	default:
 		return mfaSelfServiceStepUpTarget{}, false
@@ -286,9 +286,9 @@ func mfaSelfServiceStepUpReturnForAction(action string) (string, bool) {
 	switch action {
 	case mfaSelfServiceActionPortalEntry, mfaSelfServiceActionRecoveryGenerate, mfaSelfServiceActionTOTPDelete,
 		mfaSelfServiceActionWebAuthnDelete:
-		return definitions.MFARoot + "/register/home", true
+		return frontendSelfServiceHomePath, true
 	case mfaSelfServiceActionWebAuthnDeviceDrop, mfaSelfServiceActionWebAuthnDeviceName:
-		return definitions.MFARoot + "/webauthn/devices", true
+		return frontendWebAuthnDevicesPath, true
 	default:
 		return "", false
 	}

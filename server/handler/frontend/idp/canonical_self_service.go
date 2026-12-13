@@ -196,7 +196,7 @@ func canonicalSelfServiceReturnTarget(ctx *gin.Context, operation string) (strin
 		return "", false
 	}
 
-	return localizedMFARootPath(ctx, path), true
+	return localizedPath(ctx, path), true
 }
 
 // canonicalMFASelectionBackURL returns the page the back link of a step-up leads to: the login page of its parent
@@ -232,7 +232,7 @@ func canonicalSelfServiceCompletionTarget(
 		}
 
 		return flowdomain.AppendTicket(
-			localizedMFARootPath(ctx, definitions.MFARoot+"/self-service/continue"),
+			localizedPath(ctx, definitions.MFARoot+"/self-service/continue"),
 			string(completion.Handle),
 		), true, nil
 	}

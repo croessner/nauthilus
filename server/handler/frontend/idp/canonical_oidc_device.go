@@ -461,13 +461,9 @@ func (h *OIDCHandler) canonicalDeviceVerifyPageData(ctx *gin.Context) gin.H {
 	return data
 }
 
+// deviceVerifyPathFromContext returns the device verification page in the language of the request route.
 func deviceVerifyPathFromContext(ctx *gin.Context) string {
-	lang := ctx.Param("languageTag")
-	if lang != "" {
-		return frontendDeviceVerifyPath + "/" + lang
-	}
-
-	return frontendDeviceVerifyPath
+	return localizedPath(ctx, frontendDeviceVerifyPath)
 }
 
 // DeviceVerifyPageCanonical renders a manager-free protocol entry surface.
@@ -605,13 +601,9 @@ func (h *OIDCHandler) advanceCanonicalOIDCDeviceLoginToConsent(
 	return store, current, selection, nil
 }
 
+// canonicalOIDCDeviceConsentTarget returns the device consent page in the language of the request route.
 func canonicalOIDCDeviceConsentTarget(ctx *gin.Context) string {
-	target := frontendDeviceConsentPath
-	if language := ctx.Param("languageTag"); language != "" {
-		target += "/" + language
-	}
-
-	return target
+	return localizedPath(ctx, frontendDeviceConsentPath)
 }
 
 func (h *OIDCHandler) approveCanonicalOIDCDeviceWithoutConsent(

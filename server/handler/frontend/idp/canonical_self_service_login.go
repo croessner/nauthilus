@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
-	"github.com/croessner/nauthilus/v4/server/definitions"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/gin-gonic/gin"
@@ -108,8 +107,8 @@ func (h *FrontendHandler) startOrResumeCanonicalSelfServiceLogin(
 		return "", fmt.Errorf("canonical self-service login: unavailable")
 	}
 
-	loginTarget := localizedLoginPath(ctx, frontendLoginPath)
-	resumeTarget := localizedMFARootPath(ctx, definitions.MFARoot+"/register/home")
+	loginTarget := localizedPath(ctx, frontendLoginPath)
+	resumeTarget := localizedPath(ctx, frontendSelfServiceHomePath)
 	store := flowdomain.NewTypedStore(
 		session.Stores,
 		session.Handle,
@@ -189,6 +188,12 @@ func startCanonicalSelfServiceLogin(
 	return decision.RedirectURI, nil
 }
 
+// canonicalSelfServiceLoginFlow reports whether state is the primary-login flow of the MFA self-service portal, which
+// completes into the portal instead of resuming a protocol peer.
+func canonicalSelfServiceLoginFlow(state *flowdomain.State) bool {
+	return state != nil && state.Type == flowdomain.FlowTypeSelfServiceLogin
+}
+
 // validCanonicalSelfServiceLoginFlow verifies the internal flow and both localized server-owned targets. A flow that
 // waits for a passwordless login stays valid, so the security-key page and the password form can still use it.
 func validCanonicalSelfServiceLoginFlow(ctx *gin.Context, state *flowdomain.State) bool {
@@ -198,8 +203,8 @@ func validCanonicalSelfServiceLoginFlow(ctx *gin.Context, state *flowdomain.Stat
 
 	return canonicalSelfServiceLoginAt(
 		state,
-		localizedLoginPath(ctx, frontendLoginPath),
-		localizedMFARootPath(ctx, definitions.MFARoot+"/register/home"),
+		localizedPath(ctx, frontendLoginPath),
+		localizedPath(ctx, frontendSelfServiceHomePath),
 	) && (state.AuthOutcome == flowdomain.AuthOutcomeUnknown || state.AuthOutcome == flowdomain.AuthOutcomePasskeyPending)
 }
 
@@ -293,7 +298,7 @@ func completedCanonicalSelfServiceLogin(ctx *gin.Context, state *flowdomain.Stat
 	return state != nil && state.Type == flowdomain.FlowTypeSelfServiceLogin &&
 		state.Protocol == flowdomain.FlowProtocolInternal && state.CurrentStep == flowdomain.FlowStepCallback &&
 		state.AuthOutcome == flowdomain.AuthOutcomeOK &&
-		target == localizedMFARootPath(ctx, definitions.MFARoot+"/register/home")
+		target == localizedPath(ctx, frontendSelfServiceHomePath)
 }
 
 // handleCanonicalSelfServiceConsumeError maps replay races to a handled conflict response.
