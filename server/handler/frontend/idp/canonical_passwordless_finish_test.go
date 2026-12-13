@@ -6,6 +6,7 @@ package idp
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -23,8 +24,10 @@ import (
 	"github.com/croessner/nauthilus/v4/server/middleware/limit"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
+	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/protocol"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 // passwordlessTestCeremony is a well-formed ceremony handle; the injected verifier ignores it.
@@ -361,4 +364,74 @@ func equalDescriptors(left, right []protocol.CredentialDescriptor) bool {
 	}
 
 	return true
+}
+
+// TestCanonicalPasswordlessFinishCountsARejectedKeyOnceAsPasswordless pins that one rejected key of a passwordless
+// login counts one failure with the passwordless method and none with webauthn.
+func TestCanonicalPasswordlessFinishCountsARejectedKeyOnceAsPasswordless(t *testing.T) {
+	fixture := newCanonicalPasswordlessFixture(t, nil)
+	fixture.injectPasswordlessVerifier(t, fmt.Errorf("%w: WebAuthn sign count rollback detected", core.ErrWebAuthnAssertionRejected))
+	ticket := assertPasswordlessRedirect(t, fixture.postPasswordlessStart(t, url.Values{"username": {fixture.username}}))
+
+	assertMFALoginFailureCountedOnce(t, definitions.MFAMethodPasswordless, func() {
+		if response := fixture.postWebAuthnFinish(t, ticket); response.Code != http.StatusBadRequest {
+			t.Fatalf("rejected passwordless finish = %d, want %d", response.Code, http.StatusBadRequest)
+		}
+	})
+}
+
+// TestCanonicalPasswordlessFinishCountsAMissingCeremonyOnceAsPasswordless pins that a finish whose ceremony is gone
+// answers a temporary error and counts one passwordless failure through the real verification path.
+func TestCanonicalPasswordlessFinishCountsAMissingCeremonyOnceAsPasswordless(t *testing.T) {
+	fixture := newCanonicalPasswordlessFixture(t, nil)
+	ticket := assertPasswordlessRedirect(t, fixture.postPasswordlessStart(t, url.Values{"username": {fixture.username}}))
+
+	assertMFALoginFailureCountedOnce(t, definitions.MFAMethodPasswordless, func() {
+		if response := fixture.postWebAuthnFinish(t, ticket); response.Code != http.StatusServiceUnavailable {
+			t.Fatalf("finish without ceremony = %d %q, want %d",
+				response.Code, response.Body.String(), http.StatusServiceUnavailable)
+		}
+	})
+}
+
+// assertMFALoginFailureCountedOnce runs request and fails unless it counted exactly one failed login with method and
+// none with the other WebAuthn method. Callers must not run in parallel, since the counters are process-wide.
+func assertMFALoginFailureCountedOnce(t *testing.T, method string, request func()) {
+	t.Helper()
+
+	other := definitions.MFAMethodWebAuthn
+	if method == definitions.MFAMethodWebAuthn {
+		other = definitions.MFAMethodPasswordless
+	}
+
+	operations := stats.GetMetrics().GetIdpMfaOperationsTotal()
+	count := func(label string) float64 {
+		return testutil.ToFloat64(operations.WithLabelValues("login", label, canonicalMFAStatusFail))
+	}
+	before, otherBefore := count(method), count(other)
+
+	request()
+
+	if got := count(method) - before; got != 1 {
+		t.Fatalf("%s failures counted = %v, want 1", method, got)
+	}
+
+	if got := count(other) - otherBefore; got != 0 {
+		t.Fatalf("%s failures counted for a %s login = %v, want 0", other, method, got)
+	}
+}
+
+// TestCanonicalPasswordlessFinishHidesBackendFailures pins that a credential write the backend refused after a valid
+// key answers a generic temporary error without the backend text.
+func TestCanonicalPasswordlessFinishHidesBackendFailures(t *testing.T) {
+	const backendDetail = "ldap: Result Code 50 insufficientAccessRights cn=admin,dc=example,dc=test"
+
+	fixture := newCanonicalPasswordlessFixture(t, nil)
+	fixture.injectPasswordlessVerifier(t, fmt.Errorf("%w: %s", core.ErrWebAuthnStateUnavailable, backendDetail))
+	ticket := assertPasswordlessRedirect(t, fixture.postPasswordlessStart(t, url.Values{"username": {fixture.username}}))
+
+	response := fixture.postWebAuthnFinish(t, ticket)
+	if response.Code != http.StatusServiceUnavailable || strings.Contains(response.Body.String(), "ldap") {
+		t.Fatalf("backend failure answer = %d %q, want a bare %d", response.Code, response.Body.String(), http.StatusServiceUnavailable)
+	}
 }

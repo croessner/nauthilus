@@ -9,6 +9,7 @@ package core
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -28,13 +29,39 @@ func TestParseRegistrationFinishResponseRejectsOversizedBody(t *testing.T) {
 		ctx.Request = httptest.NewRequest(http.MethodPost, "/webauthn/register/finish", bytes.NewReader(body))
 		ctx.Request.ContentLength = contentLength
 
-		_, parsed, ok := parseRegistrationFinishResponse(ctx, protocol.SessionExtensions{})
-		if ok || parsed != nil {
+		_, parsed, err := parseRegistrationFinishResponse(ctx, protocol.SessionExtensions{})
+		if err == nil || parsed != nil {
 			t.Fatal("oversized WebAuthn registration response was accepted")
 		}
 
 		if response.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("response status = %d, want %d", response.Code, http.StatusRequestEntityTooLarge)
 		}
+	}
+}
+
+// TestParseRegistrationFinishResponseLeavesRejectionsToTheCaller pins that an unparsable registration response is
+// returned as a rejected registration and nothing reaches the browser, so the parser text stays in the log.
+func TestParseRegistrationFinishResponseLeavesRejectionsToTheCaller(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for name, body := range map[string]string{
+		"wrapped credential": `{"name":"key","credential":{"id":"x","type":"public-key"}}`,
+		"bare credential":    `{"id":"x","type":"public-key","response":{}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			response := httptest.NewRecorder()
+			ctx, _ := gin.CreateTestContext(response)
+			ctx.Request = httptest.NewRequest(http.MethodPost, "/webauthn/register/finish", bytes.NewBufferString(body))
+
+			_, parsed, err := parseRegistrationFinishResponse(ctx, protocol.SessionExtensions{})
+			if !errors.Is(err, ErrWebAuthnRegistrationRejected) || parsed != nil {
+				t.Fatalf("parse = %v, %v; want a rejected registration", parsed, err)
+			}
+
+			if ctx.Writer.Written() || response.Body.Len() != 0 {
+				t.Fatalf("browser answer = %d %q, want none", response.Code, response.Body.String())
+			}
+		})
 	}
 }

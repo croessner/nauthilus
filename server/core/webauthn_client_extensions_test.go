@@ -20,11 +20,13 @@ import (
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
+	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/protocol/webauthncbor"
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	"github.com/go-webauthn/webauthn/webauthn"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -137,6 +139,45 @@ func (a *testWebAuthnAuthenticator) assertionWithFlags(
 	return body
 }
 
+// attestation builds a registration response body with a "none" attestation of the authenticator's credential for
+// challenge, wrapped with a device name like the registration page sends it.
+func (a *testWebAuthnAuthenticator) attestation(t *testing.T, challenge string) []byte {
+	t.Helper()
+
+	clientDataJSON, err := json.Marshal(map[string]any{
+		"type": "webauthn.create", "challenge": challenge, "origin": testWebAuthnOrigin, "crossOrigin": false,
+	})
+	requireNoError(t, err)
+
+	rpIDHash := sha256.Sum256([]byte(testWebAuthnRPID))
+	flags := protocol.FlagUserPresent | protocol.FlagUserVerified | protocol.FlagAttestedCredentialData
+	authenticatorData := append(rpIDHash[:], byte(flags))
+	authenticatorData = binary.BigEndian.AppendUint32(authenticatorData, 0)
+	authenticatorData = append(authenticatorData, make([]byte, 16)...)
+	authenticatorData = binary.BigEndian.AppendUint16(authenticatorData, uint16(len(a.credentialID)))
+	authenticatorData = append(append(authenticatorData, a.credentialID...), a.publicKey...)
+
+	attestationObject, err := webauthncbor.Marshal(map[string]any{
+		"fmt": "none", "attStmt": map[string]any{}, "authData": authenticatorData,
+	})
+	requireNoError(t, err)
+
+	encode := base64.RawURLEncoding.EncodeToString
+	credential, err := json.Marshal(map[string]any{
+		"id": encode(a.credentialID), "rawId": encode(a.credentialID), "type": "public-key",
+		"response": map[string]string{
+			"clientDataJSON": encode(clientDataJSON), "attestationObject": encode(attestationObject),
+		},
+		"clientExtensionResults": map[string]any{},
+	})
+	requireNoError(t, err)
+
+	body, err := json.Marshal(map[string]any{"name": "test key", "credential": json.RawMessage(credential)})
+	requireNoError(t, err)
+
+	return body
+}
+
 // useTestWebAuthn installs a relying party for the test origin and restores the previous one afterwards.
 func useTestWebAuthn(t *testing.T) {
 	t.Helper()
@@ -219,9 +260,13 @@ func TestFinishWebAuthnLoginAssertionHidesVerificationDetails(t *testing.T) {
 	ctx, _ := gin.CreateTestContext(recorder)
 	ctx.Request = httptest.NewRequest(http.MethodPost, "/login/webauthn/finish", bytes.NewReader(body))
 
-	_, ok := finishWebAuthnLoginAssertion(ctx, AuthDeps{}, IDPMFAProtocolContext{}, nil, user, sessionData, nil)
+	failures := stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("login", "webauthn", "fail")
+	before := testutil.ToFloat64(failures)
 
-	assert.False(t, ok)
+	_, rejection := finishWebAuthnLoginAssertion(ctx, nil, user, sessionData, nil)
+
+	assert.ErrorIs(t, rejection, ErrWebAuthnAssertionRejected)
+	assert.Equal(t, before, testutil.ToFloat64(failures), "the caller counts the attempt once, with its method")
 	assert.False(t, ctx.Writer.Written(), "the rejection answer belongs to the caller")
 
 	AnswerRejectedWebAuthnLogin(ctx, AuthDeps{})

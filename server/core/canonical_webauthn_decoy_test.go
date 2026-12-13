@@ -60,7 +60,7 @@ func TestCompleteCanonicalWebAuthnDecoyLoginRejectsEveryKey(t *testing.T) {
 				ctx, _ := gin.CreateTestContext(recorder)
 				ctx.Request = httptest.NewRequest(http.MethodPost, "/login/webauthn/finish", bytes.NewReader(body))
 
-				err = CompleteCanonicalWebAuthnDecoyLogin(ctx, AuthDeps{}, CanonicalWebAuthnLoginBinding{
+				err = CompleteCanonicalWebAuthnDecoyLogin(ctx, CanonicalWebAuthnLoginBinding{
 					Session: session, User: decoy, Ceremony: ceremony, Flow: flow, Identity: "decoy-subject",
 					Protocol: "oidc",
 				})

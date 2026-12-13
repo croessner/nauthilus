@@ -33,7 +33,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/frontend"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
-	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/protocol"
@@ -175,22 +174,22 @@ func decodeWebAuthnCredentialRecords(records []string) []mfa.PersistentCredentia
 }
 
 // parseRegistrationFinishResponse parses the registration finish payload and optional device name. AppID outputs the
-// ceremony did not request are dropped before parsing; see dropUnsolicitedAppIDOutputs.
+// ceremony did not request are dropped before parsing; see dropUnsolicitedAppIDOutputs. An oversized body is answered
+// with 413 here; every other failure is returned as a rejected registration and leaves the answer to the caller, so
+// library and parser text stay in the log.
 func parseRegistrationFinishResponse(
 	ctx *gin.Context,
 	requested protocol.SessionExtensions,
-) (string, *protocol.ParsedCredentialCreationData, bool) {
+) (string, *protocol.ParsedCredentialCreationData, error) {
 	requestBody, err := util.ReadBoundedRequestBody(ctx.Request.Body, util.DefaultHTTPRequestBodyLimit)
 	if errors.Is(err, util.ErrRequestBodyTooLarge) {
 		ctx.AbortWithStatus(http.StatusRequestEntityTooLarge)
 
-		return "", nil, false
+		return "", nil, err
 	}
 
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, err.Error())
-
-		return "", nil, false
+		return "", nil, rejectedWebAuthnRegistration(err)
 	}
 
 	var finishRequest struct {
@@ -198,45 +197,33 @@ func parseRegistrationFinishResponse(
 		Credential json.RawMessage `json:"credential"`
 	}
 
-	var response *protocol.ParsedCredentialCreationData
 	if err = json.Unmarshal(requestBody, &finishRequest); err == nil && len(finishRequest.Credential) > 0 {
-		response, err = protocol.ParseCredentialCreationResponseBytes(
+		response, parseErr := protocol.ParseCredentialCreationResponseBytes(
 			dropUnsolicitedAppIDOutputs(finishRequest.Credential, requested),
 		)
 
-		return strings.TrimSpace(finishRequest.Name), response, registrationParseOK(ctx, err)
+		return strings.TrimSpace(finishRequest.Name), response, rejectedWebAuthnRegistration(parseErr)
 	}
 
-	response, err = protocol.ParseCredentialCreationResponseBytes(dropUnsolicitedAppIDOutputs(requestBody, requested))
+	response, err := protocol.ParseCredentialCreationResponseBytes(dropUnsolicitedAppIDOutputs(requestBody, requested))
 
-	return "", response, registrationParseOK(ctx, err)
+	return "", response, rejectedWebAuthnRegistration(err)
 }
 
-// registrationParseOK writes the protocol parse error response when parsing failed.
-func registrationParseOK(ctx *gin.Context, err error) bool {
+// rejectedWebAuthnRegistration wraps a parse or verification failure of a registration response with
+// ErrWebAuthnRegistrationRejected and its loggable cause (see webAuthnErrorDetail); nil stays nil.
+func rejectedWebAuthnRegistration(err error) error {
 	if err == nil {
-		return true
+		return nil
 	}
 
-	ctx.JSON(http.StatusBadRequest, fmt.Sprintf("%+v", util.ProtoErrToFields(err)))
-
-	return false
+	return fmt.Errorf("%w: %s", ErrWebAuthnRegistrationRejected, webAuthnErrorDetail(err))
 }
 
-// persistRegistrationCredential stores the new credential in the configured backend.
-func persistRegistrationCredential(ctx *gin.Context, deps AuthDeps, authState *AuthState, persistentCredential *mfa.PersistentCredential) bool {
-	if err := authState.SaveWebAuthnCredential(persistentCredential); err != nil {
-		level.Error(deps.Logger).Log(
-			definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
-			definitions.LogKeyMsg, "Failed to persist WebAuthn credential to backend",
-			definitions.LogKeyError, err,
-		)
-		ctx.JSON(http.StatusInternalServerError, err.Error())
-
-		return false
-	}
-
-	return true
+// persistRegistrationCredential stores the new credential in the configured backend. It never answers the browser:
+// the caller logs the backend error and answers with a generic temporary error, so backend details stay internal.
+func persistRegistrationCredential(authState *AuthState, persistentCredential *mfa.PersistentCredential) error {
+	return authState.SaveWebAuthnCredential(persistentCredential)
 }
 
 // updateRegistrationUserCache refreshes the Redis WebAuthn user cache when needed.
@@ -254,21 +241,18 @@ func updateRegistrationUserCache(ctx *gin.Context, deps AuthDeps, authState *Aut
 	}
 }
 
-// finishWebAuthnLoginAssertion validates the assertion and rejects sign-count rollbacks.
+// finishWebAuthnLoginAssertion validates the assertion and rejects sign-count rollbacks. A rejection returns the
+// verification reason inside an ErrWebAuthnAssertionRejected error, so the caller logs and counts it once.
 func finishWebAuthnLoginAssertion(
 	ctx *gin.Context,
-	deps AuthDeps,
-	protocolContext IDPMFAProtocolContext,
 	authState *AuthState,
 	user *backend.User,
 	sessionData *webauthn.SessionData,
 	sp webAuthnTraceSpan,
-) (webAuthnLoginAssertion, bool) {
+) (webAuthnLoginAssertion, error) {
 	credential, err := verifyWebAuthnLoginResponse(ctx.Request.Context(), user, sessionData, ctx.Request.Body)
 	if err != nil {
-		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, webAuthnErrorDetail(err))
-
-		return webAuthnLoginAssertion{}, false
+		return webAuthnLoginAssertion{}, rejectedWebAuthnAssertion(webAuthnErrorDetail(err))
 	}
 
 	assertion := webAuthnLoginAssertion{
@@ -279,31 +263,35 @@ func finishWebAuthnLoginAssertion(
 	recordWebAuthnSignCountAudit(sp, authState, credential, audit)
 
 	if audit.oldSignCount != nil && !audit.signCountMonotonic {
-		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, "WebAuthn sign count rollback detected")
-
-		return webAuthnLoginAssertion{}, false
+		return webAuthnLoginAssertion{}, rejectedWebAuthnAssertion("WebAuthn sign count rollback detected")
 	}
 
-	return assertion, true
+	return assertion, nil
 }
 
-// rejectWebAuthnLoginAssertion logs and counts a login assertion that did not verify. The reason goes to the log only;
-// the caller answers the browser, usually with AnswerRejectedWebAuthnLogin.
-func rejectWebAuthnLoginAssertion(
-	ctx *gin.Context,
-	deps AuthDeps,
-	protocolContext IDPMFAProtocolContext,
-	username string,
-	reason string,
-) {
-	LogIDPMFAuthResult(ctx, deps, protocolContext, username, definitions.MFAMethodWebAuthn, reason, false)
-	stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("login", "webauthn", "fail").Inc()
+// rejectedWebAuthnAssertion returns the error of a login assertion that did not verify. It matches
+// ErrWebAuthnAssertionRejected and carries the reason for the caller, which logs and counts the attempt once with the
+// method of its ceremony (webauthn or passwordless) and answers the browser without the reason.
+func rejectedWebAuthnAssertion(reason string) error {
+	return fmt.Errorf("%w: %s", ErrWebAuthnAssertionRejected, reason)
 }
 
 // AnswerRejectedWebAuthnLogin answers a browser whose login assertion was rejected with the generic localized
 // message; the verification detail stays in the log. Callers decide the answer, because some rejections end the login.
 func AnswerRejectedWebAuthnLogin(ctx *gin.Context, deps AuthDeps) {
-	ctx.String(http.StatusBadRequest, frontend.GetLocalized(ctx, deps.Cfg, deps.Logger, webAuthnLoginRejectedMessage))
+	answerRejectedWebAuthnCeremony(ctx, deps, webAuthnLoginRejectedMessage)
+}
+
+// AnswerRejectedWebAuthnRegistration answers a registration response that did not parse or verify with one generic
+// localized message. The reason stays in the log.
+func AnswerRejectedWebAuthnRegistration(ctx *gin.Context, deps AuthDeps) {
+	answerRejectedWebAuthnCeremony(ctx, deps, webAuthnRegistrationRejectedMessage)
+}
+
+// answerRejectedWebAuthnCeremony writes the localized message as a 400 answer and stops the handler chain.
+func answerRejectedWebAuthnCeremony(ctx *gin.Context, deps AuthDeps, message string) {
+	ctx.String(http.StatusBadRequest, frontend.GetLocalized(ctx, deps.Cfg, deps.Logger, message))
+	ctx.Abort()
 }
 
 // newWebAuthnSignCountAudit derives observability fields from a completed assertion.
@@ -415,15 +403,14 @@ func webAuthnSignCountLogFields(authState *AuthState, credential *webauthn.Crede
 	return keyvals
 }
 
-// persistWebAuthnLoginCredentialUpdate stores last-used and counter changes after login.
+// persistWebAuthnLoginCredentialUpdate stores last-used and counter changes after login. A backend failure is logged
+// and returned as ErrWebAuthnStateUnavailable; it never answers the browser, so backend details stay internal and the
+// caller counts the failed attempt once.
 func persistWebAuthnLoginCredentialUpdate(
-	ctx *gin.Context,
-	deps AuthDeps,
-	protocolContext IDPMFAProtocolContext,
 	authState *AuthState,
 	user *backend.User,
 	assertion webAuthnLoginAssertion,
-) bool {
+) error {
 	oldCredential, newPersistentCredential := updateWebAuthnCredentialAfterLogin(
 		assertion.existingCredentials,
 		assertion.credential,
@@ -431,26 +418,22 @@ func persistWebAuthnLoginCredentialUpdate(
 		time.Now(),
 	)
 	if oldCredential == nil {
-		return true
+		return nil
 	}
 
 	if err := persistWebAuthnLoginUpdate(authState, user, oldCredential, newPersistentCredential); err != nil {
-		LogIDPMFAuthResult(ctx, deps, protocolContext, user.Name, definitions.MFAMethodWebAuthn, err.Error(), false)
-		stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("login", "webauthn", "fail").Inc()
-
 		_ = level.Error(authState.Logger()).Log(
 			definitions.LogKeyGUID, authState.Runtime.GUID,
 			definitions.LogKeyMsg, "Failed to persist WebAuthn login credential update",
 			definitions.LogKeyError, err,
 		)
-		ctx.JSON(http.StatusInternalServerError, err.Error())
 
-		return false
+		return fmt.Errorf("%w: %w", ErrWebAuthnStateUnavailable, err)
 	}
 
 	invalidateWebAuthnCachesAfterLogin(authState)
 
-	return true
+	return nil
 }
 
 // invalidateWebAuthnCachesAfterLogin drops the cached WebAuthn users of every tenant after a login stored the updated

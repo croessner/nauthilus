@@ -7,6 +7,7 @@ package idp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
+	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
@@ -316,4 +318,42 @@ func assertCanonicalWebAuthnCompleted(
 		assurance.Scope != "oidc:client-a" {
 		t.Fatalf("successful WebAuthn assurance = %#v, ok = %t", assurance, ok)
 	}
+}
+
+// TestCanonicalWebAuthnSecondFactorCountsARejectedKeyOnceAsWebAuthn pins that a rejected security key of an ordinary
+// second-factor step-up answers the generic message and counts one webauthn failure and no passwordless one.
+func TestCanonicalWebAuthnSecondFactorCountsARejectedKeyOnceAsWebAuthn(t *testing.T) {
+	runtime, browserCookie, flowID := seedCanonicalIDPFlow(t, canonicalDecisionOIDCState(""))
+	authenticateCanonicalFixture(t, runtime, browserCookie)
+	stepUpHandle := seedCanonicalWebAuthnStepUp(t, runtime, browserCookie, flowID)
+
+	handler := newLoginMFAViewHandler(t)
+	handler.canonicalMFAAvailabilityResolver = canonicalWebAuthnAvailability
+	handler.canonicalWebAuthnFinish = func(
+		*gin.Context, canonicalMFASelectionState, sessionstate.Handle,
+	) (*backend.User, error) {
+		return nil, fmt.Errorf("%w: signature mismatch", core.ErrWebAuthnAssertionRejected)
+	}
+
+	router := gin.New()
+	router.POST(
+		"/login/webauthn/finish",
+		cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation),
+		handler.PostLoginWebAuthnFinish,
+	)
+
+	request := httptest.NewRequest(http.MethodPost, "/login/webauthn/finish?flow="+string(stepUpHandle)+
+		"&ceremony=ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ", strings.NewReader(`{"id":"opaque-credential"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.AddCookie(browserCookie)
+
+	assertMFALoginFailureCountedOnce(t, definitions.MFAMethodWebAuthn, func() {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+
+		if response.Code != http.StatusBadRequest || strings.Contains(response.Body.String(), "signature mismatch") {
+			t.Fatalf("rejected second-factor finish = %d %q, want the generic %d",
+				response.Code, response.Body.String(), http.StatusBadRequest)
+		}
+	})
 }

@@ -5,10 +5,13 @@
 package idp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,11 +20,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/idp/mfastate"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
+	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 )
 
@@ -727,5 +732,79 @@ func assertCanonicalTOTPPendingOperation(
 		loaded.Value.AccountReference != "alice" || !loaded.Value.Generated || loaded.Value.Saved != wantSaved ||
 		len(loaded.Value.PendingMaterial) == 0 {
 		t.Fatalf("canonical TOTP pending operation = %#v, err = %v", loaded.Value, err)
+	}
+}
+
+// TestCanonicalWebAuthnEnrollmentFinishHidesFailureDetails pins that a failed security-key registration answers the
+// browser without library or backend text: a rejected response gets the generic localized message, any other failure
+// a bare temporary error.
+func TestCanonicalWebAuthnEnrollmentFinishHidesFailureDetails(t *testing.T) {
+	t.Parallel()
+
+	const detail = "secret-backend-or-library-detail"
+
+	cases := map[string]struct {
+		err      error
+		wantCode int
+		wantBody string
+	}{
+		"rejected response": {
+			err:      fmt.Errorf("%w: %s", core.ErrWebAuthnRegistrationRejected, detail),
+			wantCode: http.StatusBadRequest, wantBody: "The security key could not be registered. Please try again.",
+		},
+		"backend failure": {err: errors.New(detail), wantCode: http.StatusServiceUnavailable},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			runtime, browserCookie, flowID := seedCanonicalIDPFlow(t, canonicalDecisionOIDCState(""))
+			authenticateCanonicalFixture(t, runtime, browserCookie)
+			enrollment := seedCanonicalEnrollmentForMethods(t, runtime, browserCookie, flowID,
+				[]string{definitions.MFAMethodWebAuthn})
+
+			handler := newLoginMFAViewHandler(t)
+			handler.canonicalWebAuthnEnrollmentFinish = func(
+				*gin.Context, canonicalEnrollmentSelectionState, sessionstate.Handle,
+			) error {
+				return tc.err
+			}
+
+			finish := postCanonicalWebAuthnEnrollment(canonicalWebAuthnEnrollmentRouter(runtime, handler), browserCookie,
+				enrollment, sessionstate.Handle("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"))
+			if finish.Code != tc.wantCode || finish.Body.String() != tc.wantBody {
+				t.Fatalf("failed registration answer = %d %q, want %d %q",
+					finish.Code, finish.Body.String(), tc.wantCode, tc.wantBody)
+			}
+		})
+	}
+}
+
+// TestCanonicalWebAuthnEnrollmentFailureLoggerSeparatesClientFailures pins that failures the browser or the user
+// caused are logged at info level and outages at error level.
+func TestCanonicalWebAuthnEnrollmentFailureLoggerSeparatesClientFailures(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want slog.Level
+	}{
+		"rejected response":  {err: fmt.Errorf("%w: bad attestation", core.ErrWebAuthnRegistrationRejected), want: slog.LevelInfo},
+		"oversized body":     {err: util.ErrRequestBodyTooLarge, want: slog.LevelInfo},
+		"missing ceremony":   {err: sessionstate.ErrNotFound, want: slog.LevelInfo},
+		"foreign ceremony":   {err: sessionstate.ErrBindingMismatch, want: slog.LevelInfo},
+		"credential backend": {err: errors.New("ldap: server down"), want: slog.LevelError},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var output bytes.Buffer
+
+			logger := slog.New(slog.NewJSONHandler(&output, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			canonicalWebAuthnEnrollmentFailureLogger(logger, tc.err).Log(definitions.LogKeyMsg, "enrollment failed")
+
+			if want := `"level":"` + tc.want.String() + `"`; !strings.Contains(output.String(), want) {
+				t.Fatalf("log line = %q, want %s", output.String(), want)
+			}
+		})
 	}
 }

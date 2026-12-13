@@ -8,15 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
-	"github.com/croessner/nauthilus/v4/server/definitions"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
-	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -164,18 +161,19 @@ var (
 	ErrWebAuthnAssertionRejected = errors.New("canonical WebAuthn assertion rejected")
 	// ErrWebAuthnStateUnavailable reports a technical failure of ceremony or credential state.
 	ErrWebAuthnStateUnavailable = errors.New("canonical WebAuthn state unavailable")
+	// ErrWebAuthnRegistrationRejected reports a registration response that did not parse or verify.
+	ErrWebAuthnRegistrationRejected = errors.New("canonical WebAuthn registration rejected")
 )
 
 // CanonicalWebAuthnLoginBinding names one stored login ceremony, the flow, identity and protocol it is bound to, and
 // the WebAuthn user whose credentials verify its assertion.
 type CanonicalWebAuthnLoginBinding struct {
-	Session         *cookie.CanonicalSession
-	User            *backend.User
-	ProtocolContext IDPMFAProtocolContext
-	Ceremony        sessionstate.Handle
-	Flow            sessionstate.Handle
-	Identity        string
-	Protocol        string
+	Session  *cookie.CanonicalSession
+	User     *backend.User
+	Ceremony sessionstate.Handle
+	Flow     sessionstate.Handle
+	Identity string
+	Protocol string
 }
 
 // usable reports whether the binding names a ceremony of a session with typed state and a user to verify it.
@@ -184,17 +182,13 @@ func (b CanonicalWebAuthnLoginBinding) usable() bool {
 		b.User != nil
 }
 
-// take consumes the bound login ceremony and logs a missing one.
-func (b CanonicalWebAuthnLoginBinding) take(ctx *gin.Context, deps AuthDeps) (*webauthn.SessionData, error) {
+// take consumes the bound login ceremony. A missing ceremony is returned to the caller, which logs and counts the
+// failed attempt once with the method of its ceremony.
+func (b CanonicalWebAuthnLoginBinding) take(ctx *gin.Context) (*webauthn.SessionData, error) {
 	data, err := newCanonicalWebAuthnCeremonyStore(b.Session.Stores, nil, b.Session.Handle).Take(
 		ctx.Request.Context(), b.Ceremony, b.Flow, b.Identity, b.Protocol, webAuthnCeremonyLogin,
 	)
 	if err != nil {
-		LogIDPMFAuthResult(
-			ctx, deps, b.ProtocolContext, b.User.Name, definitions.MFAMethodWebAuthn, "WebAuthn session data is missing",
-			false,
-		)
-
 		return nil, canonicalWebAuthnCeremonyError(err)
 	}
 
@@ -205,7 +199,6 @@ func (b CanonicalWebAuthnLoginBinding) take(ctx *gin.Context, deps AuthDeps) (*w
 // ceremony must have asked for user verification and the assertion must report it.
 func CompleteCanonicalWebAuthnLogin(
 	ctx *gin.Context,
-	deps AuthDeps,
 	binding CanonicalWebAuthnLoginBinding,
 	authState *AuthState,
 	requireUserVerification bool,
@@ -214,13 +207,12 @@ func CompleteCanonicalWebAuthnLogin(
 		return nil, ErrWebAuthnStateUnavailable
 	}
 
-	data, err := binding.take(ctx, deps)
+	data, err := binding.take(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 	user := binding.User
-	protocolContext := binding.ProtocolContext
 
 	_, span := monittrace.New("nauthilus/core/webauthn").Start(
 		ctx.Request.Context(),
@@ -228,21 +220,17 @@ func CompleteCanonicalWebAuthnLogin(
 	)
 	defer span.End()
 
-	assertion, ok := finishWebAuthnLoginAssertion(
-		ctx, deps, protocolContext, authState, user, data, span,
-	)
-	if !ok {
-		return nil, ErrWebAuthnAssertionRejected
+	assertion, err := finishWebAuthnLoginAssertion(ctx, authState, user, data, span)
+	if err != nil {
+		return nil, err
 	}
 
 	if !webAuthnUserVerificationSatisfied(data, requireUserVerification) {
-		rejectWebAuthnLoginAssertion(ctx, deps, protocolContext, user.Name, "WebAuthn user verification missing")
-
-		return nil, ErrWebAuthnAssertionRejected
+		return nil, rejectedWebAuthnAssertion("WebAuthn user verification missing")
 	}
 
-	if !persistWebAuthnLoginCredentialUpdate(ctx, deps, protocolContext, authState, user, assertion) {
-		return nil, ErrWebAuthnStateUnavailable
+	if err = persistWebAuthnLoginCredentialUpdate(authState, user, assertion); err != nil {
+		return nil, err
 	}
 
 	return user, nil
@@ -251,12 +239,12 @@ func CompleteCanonicalWebAuthnLogin(
 // CompleteCanonicalWebAuthnDecoyLogin consumes one login ceremony of a decoy step-up and rejects its assertion. The
 // decoy user holds only filler credentials, so the assertion runs the same verification as a real one and always
 // fails it; a decoy never completes, even if verification passed.
-func CompleteCanonicalWebAuthnDecoyLogin(ctx *gin.Context, deps AuthDeps, binding CanonicalWebAuthnLoginBinding) error {
+func CompleteCanonicalWebAuthnDecoyLogin(ctx *gin.Context, binding CanonicalWebAuthnLoginBinding) error {
 	if ctx == nil || !binding.usable() {
 		return ErrWebAuthnStateUnavailable
 	}
 
-	data, err := binding.take(ctx, deps)
+	data, err := binding.take(ctx)
 	if err != nil {
 		return err
 	}
@@ -268,9 +256,7 @@ func CompleteCanonicalWebAuthnDecoyLogin(ctx *gin.Context, deps AuthDeps, bindin
 		reason = webAuthnErrorDetail(verifyErr)
 	}
 
-	rejectWebAuthnLoginAssertion(ctx, deps, binding.ProtocolContext, binding.User.Name, reason)
-
-	return ErrWebAuthnAssertionRejected
+	return rejectedWebAuthnAssertion(reason)
 }
 
 // canonicalWebAuthnCeremonyError separates an unusable ceremony from a technical store failure.
@@ -342,9 +328,9 @@ func CompleteCanonicalWebAuthnRegistration(
 		return err
 	}
 
-	deviceName, response, ok := parseRegistrationFinishResponse(ctx, data.Extensions)
-	if !ok {
-		return fmt.Errorf("canonical webauthn registration: invalid response")
+	deviceName, response, err := parseRegistrationFinishResponse(ctx, data.Extensions)
+	if err != nil {
+		return err
 	}
 
 	party, err := webAuthnPartyForUser(ctx.Request.Context(), user)
@@ -354,16 +340,14 @@ func CompleteCanonicalWebAuthnRegistration(
 
 	credential, err := party.CreateCredential(user, *data, response)
 	if err != nil {
-		ctx.JSON(http.StatusBadRequest, fmt.Sprintf("%+v", util.ProtoErrToFields(err)))
-
-		return err
+		return rejectedWebAuthnRegistration(err)
 	}
 
 	registered := newRegisteredCredential(party, credential, deviceName)
 	user.AddCredential(*registered)
 
-	if !persistRegistrationCredential(ctx, deps, authState, registered) {
-		return fmt.Errorf("canonical webauthn registration: persist credential")
+	if err = persistRegistrationCredential(authState, registered); err != nil {
+		return fmt.Errorf("canonical webauthn registration: persist credential: %w", err)
 	}
 
 	authState.PurgeCacheFor(user.Name)

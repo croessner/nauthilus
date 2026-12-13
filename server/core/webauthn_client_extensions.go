@@ -24,6 +24,9 @@ const webAuthnClientExtensionResultsMember = "clientExtensionResults"
 // The verification detail is logged only, so library internals never reach the user.
 const webAuthnLoginRejectedMessage = "The security key could not be verified. Please try again."
 
+// webAuthnRegistrationRejectedMessage is the generic answer to a registration response that did not parse or verify.
+const webAuthnRegistrationRejectedMessage = "The security key could not be registered. Please try again."
+
 // webAuthnLegacyAppIDOutputs names the FIDO AppID extension outputs that browsers may return without a request.
 var webAuthnLegacyAppIDOutputs = []string{protocol.ExtensionAppID, protocol.ExtensionAppIDExclude}
 

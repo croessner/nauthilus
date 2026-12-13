@@ -37,6 +37,7 @@
   "Completing registration...": "Completamento della registrazione...",
   "An unknown error occurred": "Si è verificato un errore sconosciuto",
   "The security key could not be verified. Please try again.": "Impossibile verificare la chiave di sicurezza. Riprovare.",
+  "The security key could not be registered. Please try again.": "Non è stato possibile registrare la chiave di sicurezza. Riprova.",
   "Please connect your security key and follow the instructions": "Collegare la chiave di sicurezza e seguire le istruzioni",
   "e.g. Office YubiKey": "es. YubiKey dell’ufficio",
   "Please enter a device name": "Inserisci un nome per il dispositivo",

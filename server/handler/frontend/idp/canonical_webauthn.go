@@ -249,21 +249,22 @@ func (h *FrontendHandler) canonicalWebAuthnSelection(ctx *gin.Context) (canonica
 	return selection, nil
 }
 
-// answerCanonicalWebAuthnFailure answers a failed WebAuthn completion that has not answered yet: a rejected
-// assertion gets the generic message, every other failure a temporary error.
+// answerCanonicalWebAuthnFailure answers a failed WebAuthn completion that has not answered yet: a rejected login
+// assertion or registration response gets its generic message, every other failure a temporary error. Library and
+// backend text never reach the browser.
 func (h *FrontendHandler) answerCanonicalWebAuthnFailure(ctx *gin.Context, err error) {
 	if ctx.Writer.Written() {
 		return
 	}
 
-	if errors.Is(err, core.ErrWebAuthnAssertionRejected) {
+	switch {
+	case errors.Is(err, core.ErrWebAuthnAssertionRejected):
 		core.AnswerRejectedWebAuthnLogin(ctx, h.deps.Auth())
-		ctx.Abort()
-
-		return
+	case errors.Is(err, core.ErrWebAuthnRegistrationRejected):
+		core.AnswerRejectedWebAuthnRegistration(ctx, h.deps.Auth())
+	default:
+		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 	}
-
-	ctx.AbortWithStatus(http.StatusServiceUnavailable)
 }
 
 // beginCanonicalWebAuthn resolves the typed identity and stores one bound ceremony. A passwordless login pads the
@@ -344,9 +345,7 @@ func (h *FrontendHandler) finishCanonicalWebAuthn(
 			return nil, err
 		}
 
-		return nil, core.CompleteCanonicalWebAuthnDecoyLogin(
-			ctx, h.deps.Auth(), canonicalWebAuthnLoginBinding(selection, ceremony, user),
-		)
+		return nil, core.CompleteCanonicalWebAuthnDecoyLogin(ctx, canonicalWebAuthnLoginBinding(selection, ceremony, user))
 	}
 
 	data, err := h.canonicalWebAuthnBackendData(ctx, selection)
@@ -355,7 +354,7 @@ func (h *FrontendHandler) finishCanonicalWebAuthn(
 	}
 
 	return core.CompleteCanonicalWebAuthnLogin(
-		ctx, h.deps.Auth(), canonicalWebAuthnLoginBinding(selection, ceremony, data.WebAuthnUser), data.AuthState,
+		ctx, canonicalWebAuthnLoginBinding(selection, ceremony, data.WebAuthnUser), data.AuthState,
 		selection.availability.webAuthnUserVerification,
 	)
 }
@@ -367,9 +366,7 @@ func canonicalWebAuthnLoginBinding(
 	user *backend.User,
 ) core.CanonicalWebAuthnLoginBinding {
 	return core.CanonicalWebAuthnLoginBinding{
-		Session: selection.session, User: user,
-		ProtocolContext: canonicalMFAProtocolContext(selection, selection.availability.webAuthnProofMethod(), false),
-		Ceremony:        ceremony, Flow: canonicalMFABoundFlow(selection),
+		Session: selection.session, User: user, Ceremony: ceremony, Flow: canonicalMFABoundFlow(selection),
 		Identity: selection.identity.Reference, Protocol: canonicalMFAProtocol(selection),
 	}
 }

@@ -4,6 +4,8 @@
 package idp
 
 import (
+	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
@@ -16,6 +18,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/croessner/nauthilus/v4/server/stats"
+	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 )
 
@@ -130,15 +133,13 @@ func (h *FrontendHandler) FinishWebAuthnRegistration(ctx *gin.Context) {
 
 	if err = finish(ctx, selection, ceremony); err != nil {
 		stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("register", "webauthn", "fail").Inc()
-		level.Error(h.deps.Logger).Log(
+		canonicalWebAuthnEnrollmentFailureLogger(h.deps.Logger, err).Log(
 			definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 			definitions.LogKeyMsg, "Canonical WebAuthn enrollment completion failed",
 			definitions.LogKeyError, err,
 		)
 
-		if !ctx.Writer.Written() {
-			ctx.AbortWithStatus(http.StatusServiceUnavailable)
-		}
+		h.answerCanonicalWebAuthnFailure(ctx, err)
 
 		return
 	}
@@ -226,4 +227,20 @@ func canonicalWebAuthnEnrollmentUser(data *UserBackendData) *backend.User {
 	}
 
 	return backend.NewUser(data.Username, data.DisplayName, data.UniqueUserID)
+}
+
+// canonicalWebAuthnEnrollmentFailureLogger logs failures the browser or the user caused at info level: a rejected
+// registration response, an oversized body, and a missing, replayed or foreign ceremony. Every other enrollment
+// failure, such as a store or backend outage, is logged at error level.
+func canonicalWebAuthnEnrollmentFailureLogger(logger *slog.Logger, err error) level.Logger {
+	for _, clientCaused := range []error{
+		core.ErrWebAuthnRegistrationRejected, util.ErrRequestBodyTooLarge,
+		sessionstate.ErrNotFound, sessionstate.ErrBindingMismatch,
+	} {
+		if errors.Is(err, clientCaused) {
+			return level.Info(logger)
+		}
+	}
+
+	return level.Error(logger)
 }
