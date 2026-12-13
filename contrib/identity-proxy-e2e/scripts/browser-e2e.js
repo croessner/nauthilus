@@ -52,6 +52,11 @@ const masterUsername = `${username}.master`;
 const masterWithoutMFAUsername = `${username}.master-no-mfa`;
 const masterUserLogin = `${mfaUsername}*${masterUsername}`;
 const masterUserWithoutMFALogin = `${mfaUsername}*${masterWithoutMFAUsername}`;
+// masterOwnSecretUsername is a master account with a password of its own, so formatted logins can prove that the
+// master's password, and not the target's, unlocks the target account.
+const masterOwnSecretUsername = `${username}.master-own-secret`;
+const masterOwnSecretPassword = `${password}-master-own-secret`;
+const masterOwnSecretLogin = `${mfaUsername}*${masterOwnSecretUsername}`;
 const defaultSAMLLoginURL = 'https://localhost:39095/saml/login';
 const samlLoginURL = Object.prototype.hasOwnProperty.call(process.env, 'NAUTHILUS_E2E_SAML_URL')
   ? process.env.NAUTHILUS_E2E_SAML_URL
@@ -337,20 +342,30 @@ async function runDirectLoginFailure(browser) {
   await context.close();
 }
 
-async function runPasswordLoginFailure(browser) {
+// runPasswordLoginFailure proves that a rejected password login stays on the login page with the generic invalid-login
+// message and issues no authorization code. The defaults cover a wrong password of the plain smoke user.
+async function runPasswordLoginFailure(browser, options = {}) {
+  const label = options.label || 'invalid password login check';
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
 
-  await withPageState(page, 'invalid password login check', async () =>
-    withCallbackServer('invalid password login check', async (redirectURI) => {
+  await withPageState(page, label, async () =>
+    withCallbackServer(label, async (redirectURI) => {
       await page.goto(buildAuthorizeURL(edgeA, browserClient.id, redirectURI, 'openid profile email'));
-      await submitPasswordLogin(page, username, `${password}-wrong`);
-      assert.match(page.url(), /\/login/, 'invalid password must keep the user on the login flow');
-      await expectPageText(page, /Invalid login or password/);
+      await submitPasswordLogin(page, options.user || username, options.secret || `${password}-wrong`);
+      await assertInvalidLoginShown(page, label);
     }));
 
-  console.log('ok oidc-login-invalid-password');
+  console.log(`ok ${options.okName || 'oidc-login-invalid-password'}`);
   await context.close();
+}
+
+// assertInvalidLoginShown requires page to show the generic invalid-login answer on the login page, the same answer a
+// wrong password gets, so a refused login tells the browser nothing more than a failed one.
+async function assertInvalidLoginShown(page, label) {
+  assert.match(page.url(), /\/login/, `${label} must keep the user on the login page`);
+  assert.doesNotMatch(page.url(), /callback/, `${label} must not publish an authorization code`);
+  await expectPageText(page, /Invalid login or password/);
 }
 
 async function runConsentDenied(browser) {
@@ -826,7 +841,21 @@ async function runDeviceEndpointFailures(browser) {
   await context.close();
 }
 
+// runDeviceCodeFlow proves the device authorization flow for the plain smoke user and that its device code is single-use.
 async function runDeviceCodeFlow(browser) {
+  const {device} = await completeDeviceCodeLogin(browser, username, password);
+  console.log('ok oidc-device-code-login');
+  await expectFormError(`${edgeAAPI}/oidc/token`, {
+    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+    client_id: browserClient.id,
+    client_secret: browserClient.secret,
+    device_code: device.device_code,
+  }, 400, 'expired_token', 'oidc-device-token-reuse-rejected');
+}
+
+// completeDeviceCodeLogin authorizes a fresh device code of browserClient with the password login of user and returns
+// the device authorization together with the polled token response.
+async function completeDeviceCodeLogin(browser, user, secret) {
   const device = await postForm(`${edgeAAPI}/oidc/device`, {
     client_id: browserClient.id,
     client_secret: browserClient.secret,
@@ -836,25 +865,23 @@ async function runDeviceCodeFlow(browser) {
   assert.ok(device.user_code, 'device flow returned user_code');
 
   const context = await newBrowserContext(browser, edgeA);
-  const page = await context.newPage();
-  await page.goto(device.verification_uri || `${edgeA}/oidc/device/verify`);
-  await page.fill('input[name="user_code"]', device.user_code);
-  await page.click('button[type="submit"]');
-  await page.waitForURL(/\/login/, {timeout: 15000});
-  await submitPasswordLogin(page, username, password);
-  await page.waitForLoadState('networkidle');
-  await expectPageText(page, /successfully authorized/);
+  try {
+    const page = await context.newPage();
+    await page.goto(device.verification_uri || `${edgeA}/oidc/device/verify`);
+    await page.fill('input[name="user_code"]', device.user_code);
+    await page.click('button[type="submit"]');
+    await page.waitForURL(/\/login/, {timeout: 15000});
+    await submitPasswordLogin(page, user, secret);
+    await page.waitForLoadState('networkidle');
+    await expectPageText(page, /successfully authorized/);
+  } finally {
+    await context.close();
+  }
 
   const token = await pollDeviceToken(edgeAAPI, browserClient, device.device_code);
   assert.ok(token.access_token, 'device-code flow returned an access token');
-  console.log('ok oidc-device-code-login');
-  await expectFormError(`${edgeAAPI}/oidc/token`, {
-    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-    client_id: browserClient.id,
-    client_secret: browserClient.secret,
-    device_code: device.device_code,
-  }, 400, 'expired_token', 'oidc-device-token-reuse-rejected');
-  await context.close();
+
+  return {device, token};
 }
 
 async function withPageState(page, label, run) {
@@ -1254,6 +1281,13 @@ async function runRequiredMFAFlows(browser) {
     updatedWebAuthnCredentials,
     'oidc-delayed-response-master-user-webauthn-login',
   );
+  await runMasterUserBoundaryChecks(browser, {
+    targetTOTPSecret: totpSecret,
+    targetRecoveryCodes: recoveryCodes,
+    targetWebAuthnCredentials: registration.webAuthnCredentials,
+    masterTOTPSecret: masterMFA.totpSecret,
+    webAuthnCredentials: updatedWebAuthnCredentials,
+  });
   updatedWebAuthnCredentials = await runWebAuthnAssertionReplay(browser, updatedWebAuthnCredentials);
   await runWebAuthnSignCountRollback(browser, webAuthnCredentials);
 
@@ -1460,8 +1494,7 @@ async function runMFASelfServiceDirectLogin(browser, webAuthnCredentials) {
   await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
 
   await withPageState(page, 'direct self-service login', async () => {
-    await page.goto(`${edgeA}/mfa/register/home/en`);
-    await page.waitForURL(/\/login\/en\?flow=/, {timeout: 15000});
+    await openSelfServiceLogin(page);
     await submitPasswordLogin(page, selfServiceUsername, password);
     await completeWebAuthnStepUp(page, edgeA, /\/mfa\/register\/home\/en$/);
     await expectPageText(page, /2FA Self-Service/);
@@ -1478,7 +1511,8 @@ async function runMFASelfServiceDirectLogin(browser, webAuthnCredentials) {
 
 // runMFASelfServicePasswordlessLogin proves the portal login with only the username and a user-verified security key:
 // the key is the fresh self-service confirmation, so the portal opens after exactly one key prompt. It spends one
-// passwordless start of the per-IP budget, which refills long before runPasswordlessLoginFlows spends all five.
+// passwordless start of the per-IP budget of five; with the two starts of runMasterUserRefusedSurfaces before it, the
+// budget refills at 0.2/s long before runPasswordlessLoginFlows spends all five.
 async function runMFASelfServicePasswordlessLogin(browser, webAuthnCredentials) {
   const context = await newBrowserContext(browser, edgeA);
 
@@ -1488,13 +1522,10 @@ async function runMFASelfServicePasswordlessLogin(browser, webAuthnCredentials) 
     await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
 
     // One finish POST and no MFA selection: the security key of the login is the only prompt.
-    const finishRequests = [];
+    const finishRequests = recordWebAuthnFinishRequests(page);
     const secondPrompts = [];
     page.on('request', (request) => {
       const path = new URL(request.url()).pathname;
-      if (request.method() === 'POST' && path.startsWith('/login/webauthn/finish')) {
-        finishRequests.push(path);
-      }
       if (request.isNavigationRequest() && /^\/login\/(?:mfa|totp|recovery)/.test(path)) {
         secondPrompts.push(path);
       }
@@ -1502,8 +1533,7 @@ async function runMFASelfServicePasswordlessLogin(browser, webAuthnCredentials) 
 
     const before = await totalVirtualSignCount(authenticator);
     await withPageState(page, 'self-service passwordless login', async () => {
-      await page.goto(`${edgeA}/mfa/register/home/en`);
-      await page.waitForURL(/\/login\/en\?flow=/, {timeout: 15000});
+      await openSelfServiceLogin(page);
       await startPasswordlessLogin(page, selfServiceUsername);
       await completeWebAuthnStepUp(page, edgeA, /\/mfa\/register\/home\/en$/);
       await expectPageText(page, /2FA Self-Service/);
@@ -1783,6 +1813,8 @@ async function runTOTPLogin(browser, client, user, secret, label, okName) {
   return callback;
 }
 
+// runMasterUserTOTPLogin completes a formatted login with the master's TOTP code and requires the ID token to name the
+// target.
 async function runMasterUserTOTPLogin(browser, client, secret, okName) {
   const callback = await runTOTPLogin(
     browser,
@@ -1793,12 +1825,7 @@ async function runMasterUserTOTPLogin(browser, client, secret, okName) {
     okName,
   );
 
-  const token = await exchangeCode(edgeAAPI, client, callback.code, callback.redirectURI);
-  assert.ok(token.id_token, 'Master-User TOTP login returned an ID token');
-
-  const claims = decodeJWTClaims(token.id_token);
-  assert.equal(claims.preferred_username, mfaUsername, 'Master-User TOTP login must issue the target username');
-  assert.notEqual(claims.preferred_username, masterUserLogin, 'Master-User TOTP login must not leak the formatted login');
+  await assertIssuedUsername(client, callback, 'Master-User TOTP login', mfaUsername, masterUserLogin);
 }
 
 async function runDelayedResponseTOTPFailure(browser, user, secret, label, okName) {
@@ -1818,30 +1845,78 @@ async function runDelayedResponseTOTPFailure(browser, user, secret, label, okNam
   await context.close();
 }
 
+// runMasterUserWithoutMFAAllowed proves that a master without factors opens the target account on a client that does not
+// require MFA, and that the ID token names the target.
 async function runMasterUserWithoutMFAAllowed(browser, client, okName) {
+  await runPasswordOnlyLogin(browser, {
+    client,
+    user: masterUserWithoutMFALogin,
+    label: 'Master-User without MFA login',
+    okName,
+    expectedUsername: mfaUsername,
+    forbiddenUsername: masterUserWithoutMFALogin,
+  });
+}
+
+// runPasswordOnlyLogin completes an OIDC flow with the password alone, so the account proving the login has no second
+// factor, and requires the ID token to name options.expectedUsername. It returns the token response.
+async function runPasswordOnlyLogin(browser, options) {
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
 
-  const callback = await withPageState(page, 'Master-User without MFA login', async () =>
-    withCallbackServer('Master-User without MFA login', async (redirectURI, callbackPromise) => {
-      await page.goto(buildAuthorizeURL(edgeA, client.id, redirectURI, 'openid profile email'));
-      await submitPasswordLogin(page, masterUserWithoutMFALogin, password);
+  try {
+    const callback = await withPageState(page, options.label, async () =>
+      withCallbackServer(options.label, async (redirectURI, callbackPromise) => {
+        await page.goto(buildAuthorizeURL(edgeA, options.client.id, redirectURI, 'openid profile email'));
+        await submitPasswordLogin(page, options.user, options.secret || password);
 
-      return callbackPromise;
-    }));
-  assert.ok(callback.code, 'Master-User without MFA completed the OIDC flow');
+        return callbackPromise;
+      }));
+    assert.ok(callback.code, `${options.label} completed the OIDC flow`);
 
+    const token = await assertIssuedUsername(
+      options.client,
+      callback,
+      options.label,
+      options.expectedUsername,
+      options.forbiddenUsername,
+    );
+    console.log(`ok ${options.okName}`);
+
+    return token;
+  } finally {
+    await context.close();
+  }
+}
+
+// assertIssuedUsername exchanges the authorization code of callback and requires the ID token to name expected and,
+// when forbidden is given, never the formatted login. It returns the token response for further checks.
+async function assertIssuedUsername(client, callback, label, expected, forbidden) {
   const token = await exchangeCode(edgeAAPI, client, callback.code, callback.redirectURI);
-  assert.ok(token.id_token, 'Master-User without MFA returned an ID token');
+  assert.ok(token.id_token, `${label} returned an ID token`);
 
   const claims = decodeJWTClaims(token.id_token);
-  assert.equal(claims.preferred_username, mfaUsername, 'Master-User without MFA must issue the target username');
-  assert.notEqual(claims.preferred_username, masterUserWithoutMFALogin, 'Master-User without MFA must not leak the formatted login');
-  console.log(`ok ${okName}`);
-  await context.close();
+  assert.equal(claims.preferred_username, expected, `${label} must issue the username ${expected}`);
+  if (forbidden) {
+    assert.notEqual(claims.preferred_username, forbidden, `${label} must not leak the formatted login`);
+  }
+
+  return token;
+}
+
+// assertUserInfoUsername requires the userinfo answer for accessToken to name expected, so a resource server reading
+// the token sees the same account as the ID token.
+async function assertUserInfoUsername(accessToken, expected, label) {
+  const claims = await fetchJSON(`${edgeAAPI}/oidc/userinfo`, {
+    headers: {authorization: `Bearer ${accessToken}`},
+  });
+  assert.equal(claims.preferred_username, expected, `${label} userinfo must name ${expected}`);
 }
 
 // runMasterUserWithoutMFARejected proves require_mfa clients block master accounts without assurance.
+// runMasterUserWithoutMFARejected proves that a master without factors cannot finish a login on a client that requires
+// MFA: the required factors are checked on the master, a master-user session cannot enroll one, so the login ends
+// with the unavailable-method page, never reaches the callback, and offers no enrollment of the target.
 async function runMasterUserWithoutMFARejected(browser, client, okName) {
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
@@ -1850,11 +1925,270 @@ async function runMasterUserWithoutMFARejected(browser, client, okName) {
     withCallbackServer('Master-User without MFA require_mfa rejection', async (redirectURI) => {
       await page.goto(buildAuthorizeURL(edgeA, client.id, redirectURI, 'openid profile email'));
       await submitPasswordLogin(page, masterUserWithoutMFALogin, password);
-      await page.waitForURL(/\/login\/(mfa|totp|webauthn|recovery)/, {timeout: 15000});
+      await expectPageText(page, /Authentication method unavailable/);
+      await page.waitForLoadState('networkidle');
+      assert.doesNotMatch(page.url(), /\/callback/, 'a master without MFA must not finish a require_mfa login');
+      assert.equal(await page.locator('a[href*="/register"], form[action*="/register"]').count(), 0,
+        'a master-user session must not be offered an enrollment of the target');
     }));
 
   console.log(`ok ${okName}`);
   await context.close();
+}
+
+// runMasterUserBoundaryChecks covers the master-user rules beyond the MFA logins: the master proves the login with its
+// own password and its own second factor, the issued tokens name the target on every OIDC surface, and the login
+// surfaces that must not impersonate (passwordless and the self-service portal) refuse a formatted name the same way
+// they refuse a wrong password. profile carries the target's own factors to prove that they never satisfy a master
+// login, the master's TOTP secret, and the security keys of both accounts.
+async function runMasterUserBoundaryChecks(browser, profile) {
+  await runMasterUserPasswordChecks(browser);
+  await runMasterUserForeignFactorChecks(browser, profile);
+  await runMasterUserRefusedSurfaces(browser, profile);
+}
+
+// runMasterUserPasswordChecks proves that only the master's own password opens a formatted login and that every OIDC
+// surface then names the target. The master's own login must stay the first touch of masterOwnSecretUsername: the
+// in-memory test backend keeps the first password it sees, so a formatted login first would create the master with
+// the target's password.
+async function runMasterUserPasswordChecks(browser) {
+  await runPasswordLoginFailure(browser, {
+    user: masterUserWithoutMFALogin,
+    label: 'Master-User wrong password',
+    okName: 'oidc-master-user-wrong-password-rejected',
+  });
+  await runPasswordOnlyLogin(browser, {
+    client: browserClient,
+    user: masterOwnSecretUsername,
+    secret: masterOwnSecretPassword,
+    label: 'Master-User own account login',
+    okName: 'oidc-master-user-own-account-login',
+    expectedUsername: masterOwnSecretUsername,
+  });
+  await runPasswordLoginFailure(browser, {
+    user: masterOwnSecretLogin,
+    secret: password,
+    label: 'Master-User login with the target password',
+    okName: 'oidc-master-user-target-password-rejected',
+  });
+  await runPasswordLoginFailure(browser, {
+    user: mfaUsername,
+    secret: masterOwnSecretPassword,
+    label: 'target login with the master password',
+    okName: 'oidc-master-user-password-on-target-rejected',
+  });
+  const token = await runPasswordOnlyLogin(browser, {
+    client: browserClient,
+    user: masterOwnSecretLogin,
+    secret: masterOwnSecretPassword,
+    label: 'Master-User login with the master password',
+    okName: 'oidc-master-user-master-password-login',
+    expectedUsername: mfaUsername,
+    forbiddenUsername: masterOwnSecretLogin,
+  });
+  await assertUserInfoUsername(token.access_token, mfaUsername, 'Master-User login');
+  console.log('ok oidc-master-user-userinfo-target');
+
+  const device = await completeDeviceCodeLogin(browser, masterOwnSecretLogin, masterOwnSecretPassword);
+  assert.equal(decodeJWTClaims(device.token.id_token).preferred_username, mfaUsername,
+    'Master-User device-code ID token must name the target');
+  await assertUserInfoUsername(device.token.access_token, mfaUsername, 'Master-User device-code login');
+  console.log('ok oidc-device-code-master-user-login');
+}
+
+// runMasterUserForeignFactorChecks proves that the target's own second factors never satisfy the challenge of a
+// formatted login, which belongs to the master. The target's first recovery code is the one runRecoveryCodeMatrix
+// logs in with right after, which proves that the code was real and stayed unused.
+async function runMasterUserForeignFactorChecks(browser, profile) {
+  resetFixtureCodeBudgets();
+  await runInvalidTOTPCode(browser, {
+    user: masterUserLogin,
+    code: totp(profile.targetTOTPSecret, Math.floor(Date.now() / 30000)),
+    label: 'Master-User login with the target TOTP code',
+    okName: 'oidc-master-user-target-totp-rejected',
+  });
+  await runInvalidRecoveryCode(browser, {
+    user: masterUserLogin,
+    code: profile.targetRecoveryCodes[0],
+    label: 'Master-User login with a target recovery code',
+    okName: 'oidc-master-user-target-recovery-code-rejected',
+  });
+  await runWebAuthnMissingCredential(browser, {
+    user: masterUserLogin,
+    credentials: profile.targetWebAuthnCredentials,
+    label: 'Master-User login with the target security key',
+    okName: 'oidc-master-user-target-webauthn-not-offered',
+  });
+  resetFixtureCodeBudgets();
+}
+
+// runMasterUserRefusedSurfaces proves that passwordless and the self-service portal refuse impersonation, and that
+// the master still manages its own factors on the portal. The two passwordless starts spend two of the five per-IP
+// starts; see runMFASelfServicePasswordlessLogin for the refill.
+async function runMasterUserRefusedSurfaces(browser, profile) {
+  await runPasswordlessMasterUserRefused(browser, profile.webAuthnCredentials, {
+    start: (redirectURI) => buildAuthorizeURL(edgeA, passwordlessClient.id, redirectURI, 'openid profile email'),
+    label: 'Master-User passwordless login',
+    okName: 'oidc-passwordless-master-user-refused',
+  });
+  for (const login of [masterUserLogin, masterUserWithoutMFALogin]) {
+    await runSelfServiceMasterUserLoginRefused(browser, login);
+  }
+  console.log('ok mfa-self-service-master-user-login-refused');
+  await runSelfServiceMasterUserSessionRefused(browser);
+  await runPasswordlessMasterUserRefused(browser, profile.webAuthnCredentials, {
+    start: () => `${edgeA}/mfa/register/home/en`,
+    label: 'self-service Master-User passwordless login',
+    okName: 'mfa-self-service-master-user-passwordless-refused',
+  });
+  await runSelfServiceMasterUserOwnAccount(browser, profile.masterTOTPSecret);
+}
+
+// runPasswordlessMasterUserRefused proves that a formatted master-user name gets no passwordless login. The start runs
+// as a decoy: the offered credentials match none of the keys of the master or the target, the key never answers the
+// ceremony, and no session or code follows. options.start returns the URL that opens the login page.
+async function runPasswordlessMasterUserRefused(browser, webAuthnCredentials, options) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    const authenticator = await installVirtualAuthenticator(page);
+    await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
+    const ownedIDs = new Set((await readVirtualAuthenticatorCredentials(authenticator))
+      .map((credential) => normalizeCredentialID(credential.credentialId)));
+    const finishRequests = recordWebAuthnFinishRequests(page);
+
+    await withPageState(page, options.label, async () =>
+      withPassiveCallbackServer(async (redirectURI) => {
+        await page.goto(options.start(redirectURI));
+        await page.waitForURL(/\/login/, {timeout: 15000});
+        await startPasswordlessLogin(page, masterUserLogin);
+
+        const begin = await expectPasswordlessCeremonyUnanswered(page, finishRequests, options.label);
+        const offered = (begin.options.publicKey.allowCredentials || [])
+          .map((entry) => normalizeCredentialID(entry.id));
+        assert.ok(offered.length > 0, `${options.label} must offer decoy credentials`);
+        assert.ok(offered.every((id) => !ownedIDs.has(id)), `${options.label} must not offer a real credential`);
+      }));
+    console.log(`ok ${options.okName}`);
+  } finally {
+    await context.close();
+  }
+}
+
+// recordWebAuthnFinishRequests collects the URLs of every WebAuthn login finish POST the page sends.
+function recordWebAuthnFinishRequests(page) {
+  const finishRequests = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/login/webauthn/finish')) {
+      finishRequests.push(request.url());
+    }
+  });
+
+  return finishRequests;
+}
+
+// expectPasswordlessCeremonyUnanswered starts the security-key ceremony of a passwordless login page, requires a
+// regular begin answer, and proves that the key never answers: the page shows its error, stays on the security-key
+// page, and no finish request leaves it. It returns the begin answer.
+async function expectPasswordlessCeremonyUnanswered(page, finishRequests, label) {
+  const [begin] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname.startsWith('/login/webauthn/begin'),
+      {timeout: 15000}),
+    page.click('#login-button'),
+  ]);
+  assert.equal(begin.status(), 200, `${label} begin must look like any other passwordless begin`);
+  const options = await begin.json();
+
+  await page.waitForSelector('#webauthn-error:not(.hidden)', {timeout: 15000});
+  assert.match(page.url(), /\/login\/webauthn/, `${label} stays on the security-key page`);
+  assert.deepStrictEqual(finishRequests, [], `${label} must not answer the ceremony`);
+
+  return options;
+}
+
+// normalizeCredentialID maps a standard or URL-safe base64 credential ID to unpadded base64url for comparisons.
+function normalizeCredentialID(id) {
+  return String(id).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// openSelfServiceLogin opens the English portal without a portal session and waits for its login page.
+async function openSelfServiceLogin(page) {
+  await page.goto(`${edgeA}/mfa/register/home/en`);
+  await page.waitForURL(/\/login\/en\?flow=/, {timeout: 15000});
+}
+
+// runSelfServiceMasterUserLoginRefused proves that the self-service portal refuses the formatted login with the
+// correct master password like a wrong password, and that no portal session follows. For a master without factors
+// the refusal is the only barrier, so the closed portal afterwards proves it.
+async function runSelfServiceMasterUserLoginRefused(browser, login) {
+  const label = `self-service Master-User login ${login}`;
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    await withPageState(page, label, async () => {
+      await openSelfServiceLogin(page);
+      await submitPasswordLogin(page, login, password);
+      await assertInvalidLoginShown(page, label);
+
+      await openSelfServiceLogin(page);
+      assert.doesNotMatch(await visiblePageText(page), /2FA Self-Service/, `${label} must not open the portal`);
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+// runSelfServiceMasterUserSessionRefused proves that an OIDC session of a formatted login cannot reach the portal of
+// the target: the session names the target, but the master proved it, so the portal and its protected routes answer
+// with the foreign-account page instead of the target's factors.
+async function runSelfServiceMasterUserSessionRefused(browser) {
+  const label = 'self-service with a Master-User OIDC session';
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    await withPageState(page, label, async () =>
+      withCallbackServer(label, async (redirectURI, callbackPromise) => {
+        await page.goto(buildAuthorizeURL(edgeA, browserClient.id, redirectURI, 'openid profile email'));
+        await submitPasswordLogin(page, masterOwnSecretLogin, masterOwnSecretPassword);
+        await callbackPromise;
+
+        for (const pathName of ['/mfa/register/home/en', '/mfa/webauthn/devices/en']) {
+          const response = await page.goto(`${edgeA}${pathName}`);
+          assert.equal(response.status(), 403, `${label} ${pathName} must be refused`);
+          await expectPageText(page, /Self-Service Not Available/);
+          assert.equal(await page.locator('a[href*="/register"], [hx-delete], [hx-post]').count(), 0,
+            `${label} ${pathName} must not render any factor control`);
+        }
+
+        return {};
+      }));
+    console.log('ok mfa-self-service-master-user-session-refused');
+  } finally {
+    await context.close();
+  }
+}
+
+// runSelfServiceMasterUserOwnAccount proves that a master account manages its own second factors on the portal: its
+// plain login with its own TOTP code opens the portal.
+async function runSelfServiceMasterUserOwnAccount(browser, masterTOTPSecret) {
+  const label = 'self-service Master-User own account';
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    await withPageState(page, label, async () => {
+      await openSelfServiceLogin(page);
+      await submitPasswordLogin(page, masterUsername, password);
+      await completeTOTPStepUp(page, masterTOTPSecret, /\/mfa\/register\/home\/en$/);
+      await expectPageText(page, /2FA Self-Service/);
+    });
+    console.log('ok mfa-self-service-master-user-own-account');
+  } finally {
+    await context.close();
+  }
 }
 
 async function runWebAuthnLogin(browser, client, user, webAuthnCredentials, label, okName) {
@@ -1883,15 +2217,12 @@ async function runWebAuthnLogin(browser, client, user, webAuthnCredentials, labe
   };
 }
 
+// runMasterUserWebAuthnLogin completes a formatted login with the master's security key, requires the ID token to name
+// the target, and returns the exported keys with their advanced sign counters.
 async function runMasterUserWebAuthnLogin(browser, client, webAuthnCredentials, okName) {
   const login = await runWebAuthnLogin(browser, client, masterUserLogin, webAuthnCredentials, 'Master-User WebAuthn login', okName);
 
-  const token = await exchangeCode(edgeAAPI, client, login.callback.code, login.callback.redirectURI);
-  assert.ok(token.id_token, 'Master-User WebAuthn login returned an ID token');
-
-  const claims = decodeJWTClaims(token.id_token);
-  assert.equal(claims.preferred_username, mfaUsername, 'Master-User login must issue the target username');
-  assert.notEqual(claims.preferred_username, masterUserLogin, 'Master-User login must not leak the formatted login');
+  await assertIssuedUsername(client, login.callback, 'Master-User WebAuthn login', mfaUsername, masterUserLogin);
 
   return login.webAuthnCredentials;
 }
@@ -1905,14 +2236,20 @@ async function runNegativeMFAChecks(browser, webAuthnCredentials) {
   await runInvalidTOTPCode(browser);
 }
 
-async function runWebAuthnMissingCredential(browser) {
+// runWebAuthnMissingCredential proves that a security key holding none of the offered credentials cannot finish the
+// WebAuthn challenge. By default the key is empty; options.credentials loads keys of another account into it.
+async function runWebAuthnMissingCredential(browser, options = {}) {
+  const label = options.label || 'missing WebAuthn credential check';
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
-  await installVirtualAuthenticator(page);
+  const authenticator = await installVirtualAuthenticator(page);
+  if (options.credentials) {
+    await importVirtualAuthenticatorCredentials(authenticator, options.credentials);
+  }
 
-  await withPageState(page, 'missing WebAuthn credential check', async () =>
-    withCallbackServer('missing WebAuthn credential check', async (redirectURI) => {
-      await startMFAChallenge(page, redirectURI);
+  await withPageState(page, label, async () =>
+    withCallbackServer(label, async (redirectURI) => {
+      await startMFAChallenge(page, redirectURI, {user: options.user});
       if (!/\/login\/webauthn/.test(page.url())) {
         await selectMFAChallenge(page, 'webauthn');
       }
@@ -1920,9 +2257,10 @@ async function runWebAuthnMissingCredential(browser) {
       await page.click('#login-button');
       await page.waitForSelector('#webauthn-error:not(.hidden)', {timeout: 15000});
       await expectWebAuthnError(page, /credential|not allowed|timed out|unknown/i);
+      assert.doesNotMatch(page.url(), /callback/, `${label} must not publish an authorization code`);
     }));
 
-  console.log('ok oidc-webauthn-missing-credential');
+  console.log(`ok ${options.okName || 'oidc-webauthn-missing-credential'}`);
   await context.close();
 }
 
@@ -2102,13 +2440,16 @@ async function runWebAuthnSignCountRollback(browser, webAuthnCredentials) {
   await context.close();
 }
 
-async function runInvalidTOTPCode(browser) {
+// runInvalidTOTPCode proves that a TOTP code the challenged account does not own renders the TOTP page again. The
+// default code is malformed; options.code submits a well-formed code of another account.
+async function runInvalidTOTPCode(browser, options = {}) {
+  const label = options.label || 'invalid TOTP code check';
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
 
-  await withPageState(page, 'invalid TOTP code check', async () =>
-    withCallbackServer('invalid TOTP code check', async (redirectURI) => {
-      await startMFAChallenge(page, redirectURI);
+  await withPageState(page, label, async () =>
+    withCallbackServer(label, async (redirectURI) => {
+      await startMFAChallenge(page, redirectURI, {user: options.user});
       if (!/\/login\/totp/.test(page.url())) {
         await selectMFAChallenge(page, 'totp');
       }
@@ -2116,7 +2457,7 @@ async function runInvalidTOTPCode(browser) {
       const responsePromise = page.waitForResponse((response) =>
         response.url().includes('/login/totp') && response.request().method() === 'POST',
       {timeout: 15000});
-      await page.fill('input[name="code"]', '0000000000000000');
+      await page.fill('input[name="code"]', options.code || '0000000000000000');
       await page.click('button[type="submit"]');
       const response = await responsePromise;
 
@@ -2124,11 +2465,12 @@ async function runInvalidTOTPCode(browser) {
       await expectPageText(page, /Invalid OTP code/);
     }));
 
-  console.log('ok oidc-totp-invalid-code');
+  console.log(`ok ${options.okName || 'oidc-totp-invalid-code'}`);
   await context.close();
 }
 
-// runInvalidRecoveryCode verifies that a malformed recovery code never advances the active MFA flow.
+// runInvalidRecoveryCode verifies that a recovery code the challenged account does not own never advances the active
+// MFA flow. The default code is malformed; options.code submits a real code of another account.
 async function runInvalidRecoveryCode(browser, options = {}) {
   const client = options.client || mfaClient;
   const user = options.user || mfaUsername;
@@ -2147,7 +2489,7 @@ async function runInvalidRecoveryCode(browser, options = {}) {
       const responsePromise = page.waitForResponse((response) =>
         response.url().includes('/login/recovery') && response.request().method() === 'POST',
       {timeout: 15000});
-      await page.fill('input[name="code"]', 'not-a-valid-recovery-code');
+      await page.fill('input[name="code"]', options.code || 'not-a-valid-recovery-code');
       await page.click('button[type="submit"]');
       const response = await responsePromise;
 
@@ -2266,12 +2608,13 @@ async function runRecoveryCodeLogin(browser, options) {
   assert.ok(callback.code, `${label} completed the OIDC flow`);
 
   if (options.expectedPreferredUsername) {
-    const token = await exchangeCode(edgeAAPI, client, callback.code, callback.redirectURI);
-    assert.ok(token.id_token, `${label} returned an ID token`);
-
-    const claims = decodeJWTClaims(token.id_token);
-    assert.equal(claims.preferred_username, options.expectedPreferredUsername, `${label} must issue the target username`);
-    assert.notEqual(claims.preferred_username, options.forbiddenPreferredUsername, `${label} must not leak the formatted login`);
+    await assertIssuedUsername(
+      client,
+      callback,
+      label,
+      options.expectedPreferredUsername,
+      options.forbiddenPreferredUsername,
+    );
   }
 
   console.log(`ok ${options.okName}`);
@@ -2595,9 +2938,9 @@ async function expectStatus(url, status, message) {
   assert.equal(response.status, status, `${message}: ${url} returned ${response.status}: ${text.slice(0, 200)}`);
 }
 
-// fetchJSON requests url, requires HTTP 200 and returns the parsed body.
-async function fetchJSON(url) {
-  const response = await hostAwareFetch(url);
+// fetchJSON requests url with the optional fetch init, requires HTTP 200 and returns the parsed body.
+async function fetchJSON(url, init = {}) {
+  const response = await hostAwareFetch(url, init);
   const text = await response.text();
 
   assert.equal(response.status, 200, `${url} returned ${response.status}: ${text.slice(0, 200)}`);
@@ -2778,29 +3121,18 @@ async function runPasswordlessWithoutUserVerification(browser, webAuthnCredentia
       isUserVerified: false,
     });
 
-    const finishRequests = [];
-    page.on('request', (request) => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/login/webauthn/finish')) {
-        finishRequests.push(request.url());
-      }
-    });
+    const finishRequests = recordWebAuthnFinishRequests(page);
 
     await withPageState(page, 'Passwordless login without user verification', async () => {
       await page.goto(buildAuthorizeURL(edgeA, passwordlessClient.id, defaultRedirectURI(), 'openid profile email'));
       await startPasswordlessLogin(page, mfaUsername);
 
-      const [begin] = await Promise.all([
-        page.waitForResponse((response) => new URL(response.url()).pathname.startsWith('/login/webauthn/begin'),
-          {timeout: 15000}),
-        page.click('#login-button'),
-      ]);
-      assert.equal(begin.status(), 200, 'passwordless begin without user verification');
-      const options = await begin.json();
+      const options = await expectPasswordlessCeremonyUnanswered(
+        page,
+        finishRequests,
+        'a passwordless login with a key without user verification',
+      );
       assert.equal(options.options.publicKey.userVerification, 'required', 'passwordless begin must require user verification');
-
-      await page.waitForSelector('#webauthn-error:not(.hidden)', {timeout: 15000});
-      assert.match(page.url(), /\/login\/webauthn/, 'a key without user verification stays on the security-key page');
-      assert.deepStrictEqual(finishRequests, [], 'a key without user verification must not answer the ceremony');
     });
     console.log('ok passwordless-requests-user-verification');
 
@@ -2876,6 +3208,7 @@ function newBrowserContext(browser, baseURL) {
   return browser.newContext({baseURL, ignoreHTTPSErrors: true});
 }
 
+// maybeRunSAMLFlow runs the SAML SSO, SLO, master-user and attack checks unless the SAML login URL is set empty.
 async function maybeRunSAMLFlow(browser) {
   if (samlLoginURL === '') {
     return;
@@ -2902,7 +3235,53 @@ async function maybeRunSAMLFlow(browser) {
     await context.close();
   }
 
+  await runSAMLMasterUserLogin(browser);
+  await runSAMLMasterUserWrongPassword(browser);
   await runSAMLAttackFailures();
+}
+
+// runSAMLMasterUserLogin proves that a formatted master-user login completes SAML SSO and that the assertion carries the
+// target account, not the master or the formatted login.
+async function runSAMLMasterUserLogin(browser) {
+  await withSAMLLoginPage(browser, 'SAML Master-User login', async (page) => {
+    await submitPasswordLogin(page, masterUserWithoutMFALogin, password);
+    await page.waitForURL(/localhost:39095/i, {timeout: callbackTimeoutMS});
+    await expectPageText(page, /SAML2 Authentication Successful/i);
+
+    const attributes = JSON.parse(await page.locator('pre').first().innerText());
+    // The assertion names the account twice: the library's own uid (OID name) and the released backend uid. Both must
+    // be the target, never the master or the formatted login.
+    assert.deepStrictEqual([...new Set(attributes.uid)], [mfaUsername], 'SAML Master-User login must assert the target account');
+  });
+  console.log('ok saml-master-user-login');
+}
+
+// runSAMLMasterUserWrongPassword proves that a formatted master-user login with a wrong password stays on the IdP login
+// page with the generic invalid-login answer and never reaches the service provider.
+async function runSAMLMasterUserWrongPassword(browser) {
+  const label = 'SAML Master-User wrong password';
+  await withSAMLLoginPage(browser, label, async (page) => {
+    await submitPasswordLogin(page, masterUserWithoutMFALogin, `${password}-wrong`);
+    await assertInvalidLoginShown(page, label);
+    assert.doesNotMatch(page.url(), /localhost:39095/i, `${label} must not reach the service provider`);
+  });
+  console.log('ok saml-master-user-wrong-password-rejected');
+}
+
+// withSAMLLoginPage opens the IdP login page of a fresh SAML SP login in its own browser context, runs run on it, and
+// closes the context afterwards.
+async function withSAMLLoginPage(browser, label, run) {
+  const context = await browser.newContext({ignoreHTTPSErrors: true});
+
+  try {
+    const page = await context.newPage();
+    await withPageState(page, label, async () => {
+      await page.goto(samlLoginURL);
+      await run(page);
+    });
+  } finally {
+    await context.close();
+  }
 }
 
 async function runSAMLSPInitiatedSLO(page) {

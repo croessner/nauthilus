@@ -373,6 +373,7 @@ func requiredSmokePlanScenarios() []string {
 		oidcTokenSmokePlanScenarios(),
 		oidcDeviceSmokePlanScenarios(),
 		mfaSmokePlanScenarios(),
+		masterUserSmokePlanScenarios(),
 		samlSmokePlanScenarios(),
 		continuitySmokePlanScenarios(),
 		failureSmokePlanScenarios(),
@@ -474,6 +475,36 @@ func oidcDeviceSmokePlanScenarios() []string {
 		"oidc-device-token-consent-denied",
 		"oidc-device-consent-denied",
 		"oidc-device-token-reuse-rejected",
+	}
+}
+
+// masterUserSmokePlanScenarios returns the master-user checks beyond the MFA logins: the backchannel, the password and
+// factor ownership rules, the issued identity on every OIDC surface, and the surfaces that refuse impersonation.
+func masterUserSmokePlanScenarios() []string {
+	return []string{
+		"grpc-authenticate-master-user-own-account",
+		"grpc-authenticate-master-user",
+		"grpc-authenticate-master-user-target-password-rejected",
+		"grpc-authenticate-master-user-wrong-password-rejected",
+		"grpc-authenticate-master-password-on-target-rejected",
+		"grpc-authenticate-master-user-after-failures",
+		"oidc-master-user-wrong-password-rejected",
+		"oidc-master-user-own-account-login",
+		"oidc-master-user-target-password-rejected",
+		"oidc-master-user-password-on-target-rejected",
+		"oidc-master-user-master-password-login",
+		"oidc-master-user-userinfo-target",
+		"oidc-device-code-master-user-login",
+		"oidc-master-user-target-totp-rejected",
+		"oidc-master-user-target-recovery-code-rejected",
+		"oidc-master-user-target-webauthn-not-offered",
+		"oidc-passwordless-master-user-refused",
+		"mfa-self-service-master-user-login-refused",
+		"mfa-self-service-master-user-session-refused",
+		"mfa-self-service-master-user-passwordless-refused",
+		"mfa-self-service-master-user-own-account",
+		"saml-master-user-login",
+		"saml-master-user-wrong-password-rejected",
 	}
 }
 

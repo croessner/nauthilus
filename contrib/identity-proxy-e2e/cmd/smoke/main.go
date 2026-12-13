@@ -285,6 +285,8 @@ func (r *runner) runPreBrowser(parent context.Context) error {
 	return r.runPreBrowserNegativeChecks(parent, token, lookupResp.GetBackendRef())
 }
 
+// runPreBrowserIdentityChecks runs the identity RPC baseline for the smoke user and the master-user checks, and returns
+// the authenticate and lookup answers for the later checks.
 func (r *runner) runPreBrowserIdentityChecks(parent context.Context, token string) (*authv1.AuthResponse, *authv1.AuthResponse, error) {
 	authResp, err := r.authenticate(parent, token, r.opts.username, r.opts.password)
 	if err != nil {
@@ -311,6 +313,10 @@ func (r *runner) runPreBrowserIdentityChecks(parent context.Context, token strin
 	}
 
 	ok("grpc-resolve-user")
+
+	if err := r.runMasterUserChecks(parent, token); err != nil {
+		return nil, nil, err
+	}
 
 	return authResp, lookupResp, nil
 }
@@ -489,35 +495,55 @@ func (r *runner) expectEmptyCredentialsDenied(parent context.Context, token stri
 	}
 
 	for _, test := range cases {
-		ctx, cancel := r.rpcContext(parent, token)
-		response, err := r.auth.Authenticate(ctx, &authv1.AuthRequest{
-			Username: test.username,
-			Password: test.password,
-			ClientIp: smokeClientIP,
-			Protocol: smokeProtocol,
-			Method:   smokeMethod,
-		})
-
-		cancel()
-
-		if err != nil {
-			return fmt.Errorf("%s authenticate RPC failed instead of denying: %w", test.name, err)
-		}
-
-		if response.GetOk() || response.GetStatusMessage() != definitions.PasswordFail {
-			return fmt.Errorf("%s authenticate returned ok=%v status=%q, want a %q denial", test.name,
-				response.GetOk(), response.GetStatusMessage(), definitions.PasswordFail)
+		if err := r.expectAuthenticateDenied(parent, token, test.name, test.username, test.password); err != nil {
+			return err
 		}
 	}
 
 	return nil
 }
 
+// expectAuthenticateDenied requires the authority to answer one Authenticate call with a plain password denial: the
+// RPC itself succeeds, but the response is not ok and carries the generic password failure.
+func (r *runner) expectAuthenticateDenied(parent context.Context, token string, name string, username string, password string) error {
+	response, err := r.authenticateResponse(parent, token, username, password)
+	if err != nil {
+		return fmt.Errorf("%s authenticate RPC failed instead of denying: %w", name, err)
+	}
+
+	if response.GetOk() || response.GetStatusMessage() != definitions.PasswordFail {
+		return fmt.Errorf("%s authenticate returned ok=%v status=%q, want a %q denial", name,
+			response.GetOk(), response.GetStatusMessage(), definitions.PasswordFail)
+	}
+
+	return nil
+}
+
+// authenticate requires the authority to accept one Authenticate call and to answer with a complete backend reference.
 func (r *runner) authenticate(parent context.Context, token string, username string, password string) (*authv1.AuthResponse, error) {
+	response, err := r.authenticateResponse(parent, token, username, password)
+	if err != nil {
+		return nil, fmt.Errorf("authenticate RPC failed: %w", err)
+	}
+
+	if !response.GetOk() {
+		return nil, fmt.Errorf("authenticate returned ok=%v", response.GetOk())
+	}
+
+	if err = validateBackendRef(response.GetBackendRef()); err != nil {
+		return nil, fmt.Errorf("authenticate backend reference: %w", err)
+	}
+
+	return response, nil
+}
+
+// authenticateResponse sends one Authenticate call with the fixed smoke client context and returns the authority's
+// answer unchecked, so callers decide whether they expect an accepted or a denied login.
+func (r *runner) authenticateResponse(parent context.Context, token string, username string, password string) (*authv1.AuthResponse, error) {
 	ctx, cancel := r.rpcContext(parent, token)
 	defer cancel()
 
-	response, err := r.auth.Authenticate(ctx, &authv1.AuthRequest{
+	return r.auth.Authenticate(ctx, &authv1.AuthRequest{
 		Username:          username,
 		Password:          password,
 		ClientIp:          smokeClientIP,
@@ -533,19 +559,6 @@ func (r *runner) authenticate(parent context.Context, token string, username str
 		Ssl:               "off",
 		AuthLoginAttempt:  1,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("authenticate RPC failed: %w", err)
-	}
-
-	if !response.GetOk() {
-		return nil, fmt.Errorf("authenticate returned ok=%v", response.GetOk())
-	}
-
-	if err = validateBackendRef(response.GetBackendRef()); err != nil {
-		return nil, fmt.Errorf("authenticate backend reference: %w", err)
-	}
-
-	return response, nil
 }
 
 func (r *runner) lookupIdentity(parent context.Context, token string, username string) (*authv1.AuthResponse, error) {

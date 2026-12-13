@@ -128,6 +128,29 @@ scenarios:
   - oidc-delayed-response-master-user-without-mfa-require-mfa-rejected
   - oidc-master-user-webauthn-login
   - oidc-delayed-response-master-user-webauthn-login
+  - grpc-authenticate-master-user-own-account
+  - grpc-authenticate-master-user
+  - grpc-authenticate-master-user-target-password-rejected
+  - grpc-authenticate-master-user-wrong-password-rejected
+  - grpc-authenticate-master-password-on-target-rejected
+  - grpc-authenticate-master-user-after-failures
+  - oidc-master-user-wrong-password-rejected
+  - oidc-master-user-own-account-login
+  - oidc-master-user-target-password-rejected
+  - oidc-master-user-password-on-target-rejected
+  - oidc-master-user-master-password-login
+  - oidc-master-user-userinfo-target
+  - oidc-device-code-master-user-login
+  - oidc-master-user-target-totp-rejected
+  - oidc-master-user-target-recovery-code-rejected
+  - oidc-master-user-target-webauthn-not-offered
+  - oidc-passwordless-master-user-refused
+  - mfa-self-service-master-user-login-refused
+  - mfa-self-service-master-user-session-refused
+  - mfa-self-service-master-user-passwordless-refused
+  - mfa-self-service-master-user-own-account
+  - saml-master-user-login
+  - saml-master-user-wrong-password-rejected
   - authority-webauthn-sign-count
   - multi-edge-oidc-continuity
   - multi-edge-webauthn-continuity
