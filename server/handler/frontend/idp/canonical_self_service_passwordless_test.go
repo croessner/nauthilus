@@ -270,6 +270,64 @@ func TestCanonicalSelfServicePasswordlessLoginAnswersUnknownAccountsWithADecoy(t
 	}
 }
 
+// TestCanonicalSelfServicePasswordlessFinishNeverCompletesADecoy pins that a portal decoy fails even when its key
+// verified, and that the session stays anonymous.
+func TestCanonicalSelfServicePasswordlessFinishNeverCompletesADecoy(t *testing.T) {
+	journey := newCanonicalSelfServicePasswordlessJourney(t, false)
+	journey.handler.canonicalPasskeyIdentityLookup = unknownPasskeyAccount
+	entryCookie, loginTarget := journey.enter(t)
+
+	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
+		url.Values{"username": {"mallory"}})
+	ticket := assertPasswordlessRedirect(t, start)
+	startCookie := canonicalResponseCookieOr(start, entryCookie)
+
+	finish := journey.serve(t, http.MethodPost,
+		"/login/webauthn/finish/de?flow="+ticket+"&ceremony="+passwordlessTestCeremony, startCookie, nil)
+	if finish.Code != http.StatusBadRequest {
+		t.Fatalf("verified portal decoy finish = %d %q, want %d", finish.Code, finish.Body.String(), http.StatusBadRequest)
+	}
+
+	if _, authenticated := journey.openSession(t, canonicalResponseCookieOr(finish, startCookie)).Identity(); authenticated {
+		t.Fatal("a portal decoy authenticated the session")
+	}
+}
+
+// TestCanonicalSelfServicePasswordlessFinishCapsRejectedKeys pins that the last tolerated rejected key on the portal
+// returns the browser to the password form of the same flow, which then completes the login as usual.
+func TestCanonicalSelfServicePasswordlessFinishCapsRejectedKeys(t *testing.T) {
+	journey := newCanonicalSelfServicePasswordlessJourney(t, false)
+	journey.handler.canonicalWebAuthnFinish = func(
+		*gin.Context, canonicalMFASelectionState, sessionstate.Handle,
+	) (*backend.User, error) {
+		return nil, core.ErrWebAuthnAssertionRejected
+	}
+	entryCookie, loginTarget := journey.enter(t)
+
+	start := journey.serve(t, http.MethodPost, journey.passwordlessTarget(t, loginTarget), entryCookie,
+		url.Values{"username": {"alice"}})
+	ticket := assertPasswordlessRedirect(t, start)
+	cookie := canonicalResponseCookieOr(start, entryCookie)
+	finishTarget := "/login/webauthn/finish/de?flow=" + ticket + "&ceremony=" + passwordlessTestCeremony
+
+	for attempt := 1; attempt < passwordlessFailureLimit; attempt++ {
+		response := journey.serve(t, http.MethodPost, finishTarget, cookie, nil)
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("portal attempt %d = %d, want %d", attempt, response.Code, http.StatusBadRequest)
+		}
+
+		cookie = canonicalResponseCookieOr(response, cookie)
+	}
+
+	last := journey.serve(t, http.MethodPost, finishTarget, cookie, nil)
+	if last.Code != http.StatusUnauthorized || decodeFinishRedirect(t, last) != loginTarget {
+		t.Fatalf("last portal rejection = %d %q, want the password form %q", last.Code, last.Body.String(), loginTarget)
+	}
+
+	rotatedCookie, portalTarget := journey.authenticate(t, canonicalResponseCookieOr(last, cookie), loginTarget)
+	journey.assertPortal(t, rotatedCookie, portalTarget)
+}
+
 // TestValidCanonicalStepUpParentAdmitsTheSelfServiceFlowOnlyForPasswordless pins that the internal self-service flow
 // parents no step-up but the passwordless login of the portal.
 func TestValidCanonicalStepUpParentAdmitsTheSelfServiceFlowOnlyForPasswordless(t *testing.T) {
