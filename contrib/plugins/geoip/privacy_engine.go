@@ -350,20 +350,26 @@ func (p *Plugin) runPrivacyRefreshLoop(ctx context.Context, engine *privacyEngin
 			return nil
 		case <-timer.C:
 			err := engine.Refresh(ctx, coordinator)
+
+			// A refresh that ended because Stop or Reconfigure cancelled the worker is neither a success nor a source
+			// failure, so it is neither counted nor logged.
+			if err != nil && ctx.Err() != nil {
+				continue
+			}
+
 			p.recordPrivacyRefresh(ctx, coordinator.config.ID, err)
 
 			if err != nil {
-				p.logPrivacyRefreshFailure(ctx, coordinator.config.ID)
+				p.logPrivacyRefreshFailure(ctx, coordinator.config.ID, err)
 			}
 		}
 	}
 }
 
-// logPrivacyRefreshFailure reports only the validated source ID, never URL or transport details.
-func (p *Plugin) logPrivacyRefreshFailure(ctx context.Context, source string) {
-	if logger := p.currentLogger(); logger != nil {
-		logger.Error(ctx, "geoip privacy source refresh failed", pluginapi.LogField{Key: metricLabelSource, Value: source})
-	}
+// logPrivacyRefreshFailure reports the validated source ID and the bounded failure class, never URL or transport
+// details.
+func (p *Plugin) logPrivacyRefreshFailure(ctx context.Context, source string, err error) {
+	p.logRefreshFailure(ctx, "geoip privacy source refresh failed", err, pluginapi.LogField{Key: metricLabelSource, Value: source})
 }
 
 // recordPrivacyRefresh records bounded source and result labels after lifecycle refresh work.

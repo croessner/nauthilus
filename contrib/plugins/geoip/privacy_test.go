@@ -642,7 +642,8 @@ func TestPrivacyRefreshFailureLogDoesNotExposeSourceURLOrRawError(t *testing.T) 
 	logger := &recordingPrivacyLogger{}
 	plugin := &Plugin{logger: logger}
 
-	plugin.logPrivacyRefreshFailure(context.Background(), "tor_exit")
+	_, transportErr := privacyHTTPErrorClient{}.Do(context.Background(), pluginapi.HTTPRequest{})
+	plugin.logPrivacyRefreshFailure(context.Background(), "tor_exit", transportErr)
 
 	serialized := strings.Join(logger.values, " ")
 	for _, secret := range []string{"https://", "token=", "transport secret"} {
@@ -651,8 +652,8 @@ func TestPrivacyRefreshFailureLogDoesNotExposeSourceURLOrRawError(t *testing.T) 
 		}
 	}
 
-	if !strings.Contains(serialized, "tor_exit") {
-		t.Fatalf("privacy refresh log lacks bounded source ID: %s", serialized)
+	if !strings.Contains(serialized, "tor_exit") || !strings.Contains(serialized, logFieldErrorClass+" "+lookupStateUnavailable) {
+		t.Fatalf("privacy refresh log lacks bounded source ID or failure class: %s", serialized)
 	}
 }
 

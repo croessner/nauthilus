@@ -21,6 +21,10 @@ const (
 	// lookupFailureMessage is the log message of a failed request-time lookup.
 	lookupFailureMessage = "geoip lookup failed"
 
+	// asnRoutingFailureMessage and asnRegistryFailureMessage name failed ASN refreshes in log records.
+	asnRoutingFailureMessage  = "geoip ASN routing refresh failed"
+	asnRegistryFailureMessage = "geoip ASN registry refresh failed"
+
 	// logFieldErrorClass names the bounded failure class in plugin log records.
 	logFieldErrorClass = "error_class"
 )

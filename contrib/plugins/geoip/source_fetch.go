@@ -38,30 +38,31 @@ func fetchHTTPSource(ctx context.Context, client *http.Client, sourceURL string,
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, sourceURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("create %s request: %w", subject, err)
+		return nil, newSourceFailure(refreshFailureRequest, 0, fmt.Errorf("create %s request: %w", subject, err))
 	}
 
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("fetch %s data: %w", subject, err)
+		return nil, newSourceFailure(refreshFailureTransport, 0, fmt.Errorf("fetch %s data: %w", subject, err))
 	}
 	defer func() {
 		_ = response.Body.Close()
 	}()
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return nil, fmt.Errorf("fetch %s data: unexpected HTTP status %d", subject, response.StatusCode)
+		return nil, newSourceFailure(refreshFailureHTTPStatus, response.StatusCode,
+			fmt.Errorf("fetch %s data: unexpected HTTP status %d", subject, response.StatusCode))
 	}
 
 	limited := io.LimitReader(response.Body, int64(maxBytes)+1)
 
 	raw, err := io.ReadAll(limited)
 	if err != nil {
-		return nil, fmt.Errorf("read %s data: %w", subject, err)
+		return nil, newSourceFailure(refreshFailureRead, 0, fmt.Errorf("read %s data: %w", subject, err))
 	}
 
 	if len(raw) > maxBytes {
-		return nil, fmt.Errorf("%s data exceeds %d bytes", subject, maxBytes)
+		return nil, newSourceFailure(refreshFailureSizeLimit, 0, fmt.Errorf("%s data exceeds %d bytes", subject, maxBytes))
 	}
 
 	return raw, nil
@@ -81,10 +82,10 @@ func fetchSourceContents(
 	}
 
 	contents := make([][]byte, 0, len(sourceURLs))
-	for _, sourceURL := range sourceURLs {
+	for index, sourceURL := range sourceURLs {
 		raw, err := fetchSource(ctx, fetcher, sourceURL, timeout)
 		if err != nil {
-			return nil, err
+			return nil, locateSourceFailure(err, index, sourceURL)
 		}
 
 		contents = append(contents, raw)

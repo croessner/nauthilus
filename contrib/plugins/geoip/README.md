@@ -339,3 +339,30 @@ refresh interval also caps the retry delay. Retries continue until recovery or
 worker shutdown; a successful refresh resets backoff and resumes the configured
 regular interval. A pod with no successful initial snapshot has no ASN enrichment
 for that source until a retry succeeds; the primary GeoIP database remains usable.
+
+A failed download is logged as `geoip ASN routing refresh failed` or
+`geoip ASN registry refresh failed` with `consecutive_failures` and `retry_in`.
+The first two consecutive failures are WARN records, because a transient
+failure, for example while several replicas start at once, usually recovers on
+its retry; from the third consecutive failure on, the record is an ERROR.
+`geoip ASN registry loaded` or `geoip ASN routing loaded` marks the recovery.
+
+Refresh failure records carry only bounded fields. Every record (ASN
+downloads, the database refresh and privacy sources) has `error_class`:
+`timeout` (including network timeouts such as a TLS handshake timeout),
+`canceled`, or `unavailable`. ASN download failures name the failure more
+precisely and the source:
+
+- `error_class`: also `request`, `transport`, `http_status`, `read`,
+  `size_limit` or `parse`;
+- `source_index`: the zero-based position of the failed URL in `source_urls`;
+- `source_host`: the host of that URL only, left out when the URL carries user
+  info or the host exceeds 253 characters;
+- `source_followed`: `true` when the snapshot a CAIDA creation log points to
+  failed; `source_host` then names the host of that snapshot URL;
+- `http_status`: the response status of an `http_status` failure.
+
+Privacy source failures name their configured source ID in `source`. Neither
+the URL path, query and user info nor raw error text are logged, because
+source URLs may embed license keys or tokens. A refresh that ends because the
+plugin stops or reconfigures is not logged as a failure.

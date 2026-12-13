@@ -133,7 +133,9 @@ func fetchASNLookupSnapshot(
 		return nil, err
 	}
 
-	return buildASNLookupSnapshot(contents)
+	snapshot, err := buildASNLookupSnapshot(contents)
+
+	return snapshot, locateParseFailure(err, sourceURLs)
 }
 
 // fetchASNLookupSource applies a per-source timeout and follows creation logs.
@@ -150,14 +152,19 @@ func fetchASNLookupSource(
 
 	latestURL, ok, err := latestASNLookupSnapshotURL(sourceURL, raw)
 	if err != nil {
-		return nil, err
+		return nil, newSourceFailure(refreshFailureParse, 0, err)
 	}
 
 	if !ok {
 		return raw, nil
 	}
 
-	return fetchSourceWithTimeout(ctx, fetcher, latestURL, timeout)
+	latest, err := fetchSourceWithTimeout(ctx, fetcher, latestURL, timeout)
+	if err != nil {
+		return nil, followedSourceFailure(err, latestURL)
+	}
+
+	return latest, nil
 }
 
 // buildASNLookupSnapshot merges route source files into a trie lookup snapshot.
@@ -167,12 +174,12 @@ func buildASNLookupSnapshot(contents [][]byte) (*asnLookupSnapshot, error) {
 	for index, raw := range contents {
 		decoded, err := decodeASNLookupContent(raw)
 		if err != nil {
-			return nil, fmt.Errorf("decode ASN routing source %d: %w", index, err)
+			return nil, parseFailureAt(index, fmt.Errorf("decode ASN routing source %d: %w", index, err))
 		}
 
 		routes, err := parseASNLookupRoutes(decoded)
 		if err != nil {
-			return nil, fmt.Errorf("parse ASN routing source %d: %w", index, err)
+			return nil, parseFailureAt(index, fmt.Errorf("parse ASN routing source %d: %w", index, err))
 		}
 
 		for _, route := range routes {
@@ -182,7 +189,7 @@ func buildASNLookupSnapshot(contents [][]byte) (*asnLookupSnapshot, error) {
 	}
 
 	if snapshot.records == 0 {
-		return nil, fmt.Errorf("ASN routing data contains no prefixes")
+		return nil, newSourceFailure(refreshFailureParse, 0, fmt.Errorf("ASN routing data contains no prefixes"))
 	}
 
 	return snapshot, nil

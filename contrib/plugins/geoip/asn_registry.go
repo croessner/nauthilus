@@ -74,7 +74,9 @@ func fetchASNRegistrySnapshot(
 		return nil, err
 	}
 
-	return buildASNRegistrySnapshot(contents)
+	snapshot, err := buildASNRegistrySnapshot(contents)
+
+	return snapshot, locateParseFailure(err, sourceURLs)
 }
 
 // buildASNRegistrySnapshot merges parsed delegated stats documents into a lookup snapshot.
@@ -84,14 +86,14 @@ func buildASNRegistrySnapshot(contents [][]byte) (*asnRegistrySnapshot, error) {
 	for index, raw := range contents {
 		parsed, err := parseASNRegistryDelegatedStats(raw)
 		if err != nil {
-			return nil, fmt.Errorf("parse ASN registry source %d: %w", index, err)
+			return nil, parseFailureAt(index, fmt.Errorf("parse ASN registry source %d: %w", index, err))
 		}
 
 		ranges = append(ranges, parsed...)
 	}
 
 	if len(ranges) == 0 {
-		return nil, fmt.Errorf("ASN registry data contains no ASN allocations")
+		return nil, newSourceFailure(refreshFailureParse, 0, fmt.Errorf("ASN registry data contains no ASN allocations"))
 	}
 
 	sort.Slice(ranges, func(i int, j int) bool {

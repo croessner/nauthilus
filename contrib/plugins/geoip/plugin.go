@@ -656,14 +656,14 @@ func (p *Plugin) refreshLoop(ctx context.Context, interval time.Duration) error 
 func (p *Plugin) asnLookupLoop(ctx context.Context, config asnLookupConfig) error {
 	return runASNRefresh(ctx, config.RefreshInterval, func(ctx context.Context) error {
 		return p.refreshASNLookupOnce(ctx, config)
-	})
+	}, p.asnRefreshReporter(asnRoutingFailureMessage))
 }
 
 // asnRegistryLoop refreshes registry metadata with the same recovery schedule as routing prefixes.
 func (p *Plugin) asnRegistryLoop(ctx context.Context, config asnRegistryConfig) error {
 	return runASNRefresh(ctx, config.RefreshInterval, func(ctx context.Context) error {
 		return p.refreshASNRegistryOnce(ctx, config)
-	})
+	}, p.asnRefreshReporter(asnRegistryFailureMessage))
 }
 
 // refreshOnce reloads the current database path without replacing state on failure.
@@ -687,7 +687,7 @@ func (p *Plugin) refreshOnce(ctx context.Context) {
 		}
 
 		p.recordLookup(ctx, resultError, 0)
-		p.logError(ctx, "geoip database refresh failed", err)
+		p.logRefreshFailure(ctx, "geoip database refresh failed", err)
 
 		return
 	}
@@ -701,8 +701,6 @@ func (p *Plugin) refreshOnce(ctx context.Context) {
 func (p *Plugin) refreshASNLookupOnce(ctx context.Context, config asnLookupConfig) error {
 	snapshot, err := fetchASNLookupSnapshot(ctx, p.asnLookupFetcher(), config.SourceURLs, config.Timeout)
 	if err != nil {
-		p.logError(ctx, "geoip ASN routing refresh failed", err)
-
 		return err
 	}
 
@@ -744,8 +742,6 @@ func (p *Plugin) refreshASNLookupOnce(ctx context.Context, config asnLookupConfi
 func (p *Plugin) refreshASNRegistryOnce(ctx context.Context, config asnRegistryConfig) error {
 	snapshot, err := fetchASNRegistrySnapshot(ctx, p.asnRegistryFetcher(), config.SourceURLs, config.Timeout)
 	if err != nil {
-		p.logError(ctx, "geoip ASN registry refresh failed", err)
-
 		return err
 	}
 
@@ -861,10 +857,13 @@ func (p *Plugin) recordLookup(ctx context.Context, result string, duration time.
 	}
 }
 
-// logError reports a fixed failure class without exporting database or transport error details.
-func (p *Plugin) logError(ctx context.Context, message string, _ error) {
-	if logger := p.currentLogger(); logger != nil {
-		logger.Error(ctx, message, pluginapi.LogField{Key: logFieldErrorClass, Value: lookupStateUnavailable})
+// asnRefreshReporter logs a failed ASN refresh with its bounded failure fields, the consecutive failure count and
+// the retry delay. Failures below asnRefreshErrorAfter are warnings; a persisting failure is an error.
+func (p *Plugin) asnRefreshReporter(message string) asnRefreshReport {
+	return func(ctx context.Context, err error, failures int, retryIn time.Duration) {
+		p.writeRefreshFailure(ctx, failures < asnRefreshErrorAfter, message, err,
+			pluginapi.LogField{Key: logFieldConsecutiveFailures, Value: failures},
+			pluginapi.LogField{Key: logFieldRetryIn, Value: formatRetryDelay(retryIn)})
 	}
 }
 

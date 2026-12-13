@@ -60,7 +60,7 @@ func TestGeoIPTelemetryRedactsRawLookupErrors(t *testing.T) {
 	}
 
 	logger := &recordingPrivacyLogger{}
-	(&Plugin{logger: logger}).logError(context.Background(), "geoip database refresh failed", raw)
+	(&Plugin{logger: logger}).logRefreshFailure(context.Background(), "geoip database refresh failed", raw)
 
 	text := strings.Join(append(tracer.errors, logger.values...), " ")
 	for _, secret := range []string{"192.0.2.8", "example.test", "token=secret"} {
