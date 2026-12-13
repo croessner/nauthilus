@@ -44,6 +44,16 @@ type canonicalMFASelectionState struct {
 	passkeyPending bool
 }
 
+// webAuthnMethod returns the assurance method a security-key ceremony of this selection proves: passwordless for the
+// passwordless login, otherwise what the bound availability allows. Metrics, logs and MFA events all take it from here.
+func (selection canonicalMFASelectionState) webAuthnMethod() string {
+	if selection.passkeyPending {
+		return definitions.MFAMethodPasswordless
+	}
+
+	return selection.availability.webAuthnProofMethod()
+}
+
 // canonicalGlobalMFAMethodLevels returns the effective global policy or the built-in compatibility baseline.
 func (h *FrontendHandler) canonicalGlobalMFAMethodLevels() map[string]int {
 	if h == nil || h.deps == nil || h.deps.Cfg == nil || h.deps.Cfg.GetIDP() == nil {
@@ -238,7 +248,7 @@ func canonicalPendingIdentitySelection(
 // validCanonicalStepUpParent reports whether parent may carry stepUp: a protocol login flow, or the self-service
 // login flow when the step-up is the passwordless login of the portal.
 func validCanonicalStepUpParent(parent *flowdomain.State, stepUp sessionstate.StepUpRecord) bool {
-	if parent.Protocol == flowdomain.FlowProtocolInternal {
+	if canonicalInternalFlow(parent) {
 		return stepUp.AuthOutcome == sessionstate.StepUpOutcomePasskeyPending &&
 			stepUp.Scope == canonicalSelfServiceAssuranceScope && validCanonicalSelfServiceLoginFlow(parent)
 	}

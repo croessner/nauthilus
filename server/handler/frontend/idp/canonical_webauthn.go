@@ -162,9 +162,9 @@ func (h *FrontendHandler) completeCanonicalWebAuthn(ctx *gin.Context) {
 	}
 
 	// The proof method follows the bound availability: a ceremony that had to verify the user earns passwordless.
-	method := selection.availability.webAuthnProofMethod()
+	method := selection.webAuthnMethod()
 
-	if err = h.verifyCanonicalWebAuthn(ctx, selection, ceremony, method); err != nil {
+	if err = h.verifyCanonicalWebAuthn(ctx, selection, ceremony); err != nil {
 		h.answerCanonicalWebAuthnFailure(ctx, err)
 
 		return
@@ -215,7 +215,6 @@ func (h *FrontendHandler) verifyCanonicalWebAuthn(
 	ctx *gin.Context,
 	selection canonicalMFASelectionState,
 	ceremony sessionstate.Handle,
-	method string,
 ) error {
 	finish := h.canonicalWebAuthnFinish
 	if finish == nil {
@@ -229,7 +228,7 @@ func (h *FrontendHandler) verifyCanonicalWebAuthn(
 
 	if err != nil {
 		h.observeCanonicalWebAuthn(ctx, selection, false, err)
-		h.emitCanonicalMFAEvent(ctx, selection, method, canonicalWebAuthnFailureOutcome(err))
+		h.emitCanonicalMFAEvent(ctx, selection, selection.webAuthnMethod(), canonicalWebAuthnFailureOutcome(err))
 	}
 
 	return err
@@ -430,6 +429,6 @@ func (h *FrontendHandler) observeCanonicalWebAuthn(
 	err error,
 ) {
 	h.observeCanonicalMFA(
-		ctx, selection, selection.availability.webAuthnProofMethod(), "WebAuthn verification failed", success, err,
+		ctx, selection, selection.webAuthnMethod(), "WebAuthn verification failed", success, err,
 	)
 }

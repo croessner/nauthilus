@@ -9,7 +9,6 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
-	"github.com/croessner/nauthilus/v4/server/definitions"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/croessner/nauthilus/v4/server/stats"
@@ -24,9 +23,9 @@ func (h *FrontendHandler) completeCanonicalPasswordlessLogin(
 	selection canonicalMFASelectionState,
 	ceremony sessionstate.Handle,
 ) {
-	method := definitions.MFAMethodPasswordless
+	method := selection.webAuthnMethod()
 
-	if err := h.verifyCanonicalWebAuthn(ctx, selection, ceremony, method); err != nil {
+	if err := h.verifyCanonicalWebAuthn(ctx, selection, ceremony); err != nil {
 		h.answerCanonicalPasswordlessFailure(ctx, selection, err)
 
 		return

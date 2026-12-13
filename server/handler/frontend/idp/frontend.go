@@ -214,7 +214,7 @@ func (h *FrontendHandler) appendQueryString(path string, query string) string {
 // canonicalIDPFlow resolves and validates exactly one typed flow selected by the canonical request ticket.
 func (h *FrontendHandler) canonicalIDPFlow(ctx *gin.Context) (*flowdomain.State, bool) {
 	state, valid := h.canonicalLoginFlow(ctx)
-	if !valid || state.Protocol == flowdomain.FlowProtocolInternal {
+	if !valid || canonicalInternalFlow(state) {
 		return nil, false
 	}
 
@@ -1262,7 +1262,7 @@ func postLoginFlowContextFromState(state *flowdomain.State) postLoginFlowContext
 // flowIdentityProtocol returns the identity protocol of a login flow: its own protocol, where the internal
 // self-service flow stands for the identity provider itself.
 func flowIdentityProtocol(state *flowdomain.State) string {
-	if state.Protocol == flowdomain.FlowProtocolInternal {
+	if canonicalInternalFlow(state) {
 		return definitions.ProtoIDP
 	}
 
@@ -1291,11 +1291,18 @@ func (context postLoginFlowContext) idpRequestContext() core.IDPRequestContext {
 // internal self-service flow gets none: its account events carry no reference either, so a login record of it would
 // name a flow no event shares.
 func canonicalProtocolFlowRef(state *flowdomain.State) string {
-	if state == nil || state.Protocol == flowdomain.FlowProtocolInternal {
+	if state == nil || canonicalInternalFlow(state) {
 		return ""
 	}
 
 	return flowdomain.DiagnosticFlowRef(state.FlowID)
+}
+
+// canonicalInternalFlow reports whether state is an internal flow of the identity provider itself, such as the
+// self-service portal login: it has no protocol peer, client or MFA policy. Every handler check for such flows goes
+// through here.
+func canonicalInternalFlow(state *flowdomain.State) bool {
+	return state != nil && state.Protocol == flowdomain.FlowProtocolInternal
 }
 
 // isDeviceCodeLoginFlow reports whether login must continue via device verification.
@@ -1358,7 +1365,7 @@ func (h *FrontendHandler) handleCanonicalPostLoginAuthFailure(
 	if !idpAuthFailureAllowsDelayedResponse(err) ||
 		!authentication.delayedResponse ||
 		authentication.user == nil ||
-		flowContext.state.Protocol == flowdomain.FlowProtocolInternal {
+		canonicalInternalFlow(flowContext.state) {
 		h.renderDetailedPostLoginFailure(ctx, flowContext, err)
 
 		return

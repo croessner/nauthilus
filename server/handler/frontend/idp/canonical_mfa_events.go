@@ -100,7 +100,7 @@ func (h *FrontendHandler) emitCanonicalMFAEvent(
 
 	// The passwordless portal login keeps the self-service label and, like every account event, no flow reference;
 	// only protocol flows name their protocol and flow.
-	if parent := selection.parent; parent != nil && parent.Protocol != flowdomain.FlowProtocolInternal {
+	if parent := selection.parent; parent != nil && !canonicalInternalFlow(parent) {
 		event.FlowRef = canonicalProtocolFlowRef(parent)
 		event.Protocol = string(parent.Protocol)
 		event.ClientID = parent.Metadata[flowdomain.FlowMetadataClientID]

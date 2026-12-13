@@ -166,7 +166,7 @@ func canonicalSelfServiceLoginFlow(state *flowdomain.State) bool {
 // portal targets; see canonicalSelfServiceTargets.
 func canonicalSelfServiceFlowAt(state *flowdomain.State, step flowdomain.Step) bool {
 	return canonicalSelfServiceLoginFlow(state) &&
-		state.Protocol == flowdomain.FlowProtocolInternal && state.CurrentStep == step &&
+		canonicalInternalFlow(state) && state.CurrentStep == step &&
 		canonicalSelfServiceTargets(state.ReturnTarget, state.Metadata[flowdomain.FlowMetadataResumeTarget])
 }
 
