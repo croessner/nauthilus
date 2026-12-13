@@ -242,10 +242,12 @@ func (h *OIDCHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRunt
 	router.GET("/.well-known/openid-configuration", h.Discovery)
 	router.GET(authorizationServerMetadataPath, h.AuthorizationServerMetadata)
 	router.GET(authorizationServerMetadataPath+"/*"+authorizationServerMetadataIssuerPathParam, h.AuthorizationServerMetadata)
+
 	if h.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration.Enabled {
 		if engine, ok := router.(*gin.Engine); ok {
 			engine.HandleMethodNotAllowed = true
 		}
+
 		router.Use(registrationNoStoreMiddleware())
 		router.POST(oidcRegistrationEndpointPath, h.RegisterDynamicClient)
 	}
@@ -253,9 +255,11 @@ func (h *OIDCHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRunt
 	router.GET("/oidc/authorize", securityMW, protocolEntryMW, i18nMW, h.AuthorizeCanonical)
 	router.GET("/oidc/authorize/:languageTag", securityMW, protocolEntryMW, i18nMW, h.AuthorizeCanonical)
 	router.POST("/oidc/token", h.Token)
+
 	if h.deps.Cfg.GetIDP().OIDC.IsTokenEndpointGETAllowed() {
 		router.GET("/oidc/token", h.Token)
 	}
+
 	router.GET("/oidc/userinfo", h.UserInfo)
 	router.POST("/oidc/introspect", h.Introspect)
 	router.GET("/oidc/jwks", h.JWKS)
@@ -1764,6 +1768,7 @@ func (h *OIDCHandler) applyCanonicalOIDCLogoutIDTokenHint(
 	if client == nil {
 		return nil, fmt.Errorf("canonical logout token hint client is missing")
 	}
+
 	if session.userID == "" {
 		session.userID = subject
 	}
@@ -1892,6 +1897,7 @@ func (h *OIDCHandler) oidcLogoutPageData(ctx *gin.Context, tasks []frontChannelL
 //nolint:funlen // Logout keeps hint binding, token flush, fanout, revocation, and final response in strict order.
 func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 	spanCtx, span := h.tracer.Start(ctx.Request.Context(), "oidc.logout.canonical")
+
 	requestScope := util.NewHTTPRequestContextScope(spanCtx, &ctx.Request)
 	defer requestScope.Restore()
 	defer span.End()

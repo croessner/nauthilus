@@ -77,6 +77,7 @@ func (f *canonicalMFACacheFixture) serve(pool string, done chan<- struct{}) {
 		f.mu.Lock()
 
 		reply := &bktype.LDAPReply{}
+
 		switch {
 		case req.Command == definitions.LDAPSearch:
 			reply.Result = maps.Clone(f.stored)

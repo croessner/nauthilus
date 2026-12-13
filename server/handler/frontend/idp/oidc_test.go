@@ -1168,6 +1168,7 @@ func newOIDCIntrospectionTest(t *testing.T) *oidcIntrospectionTest {
 	h := NewOIDCHandler(d, idpInstance, nil)
 
 	mock.ExpectGet(testUserTokenEpochKey("user123")).RedisNil()
+
 	idToken, accessToken, _, _, _ := idpInstance.IssueTokens(context.Background(), &idp.OIDCSession{
 		ClientID: "test-client",
 		UserID:   "user123",
@@ -1176,6 +1177,7 @@ func newOIDCIntrospectionTest(t *testing.T) *oidcIntrospectionTest {
 	})
 
 	mock.ExpectGet(testUserTokenEpochKey("jwt-user")).RedisNil()
+
 	_, privateKeyJWTAccessToken, _, _, _ := idpInstance.IssueTokens(context.Background(), &idp.OIDCSession{
 		ClientID: privateKeyJWTClient.ClientID,
 		UserID:   "jwt-user",

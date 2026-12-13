@@ -1633,7 +1633,6 @@ func TestSAMLHandler_SLOPayloadValidationAndDispatch(t *testing.T) {
 	t.Run("rejects unsigned logout request with 400", func(t *testing.T) {
 		assertSLODispatchBadRequest(t, "/saml/slo?SAMLRequest=req-1", "Invalid SAML LogoutRequest signature")
 	})
-
 }
 
 type signedRedirectSLOFixture struct {

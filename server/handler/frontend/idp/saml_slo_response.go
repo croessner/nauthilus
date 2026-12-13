@@ -81,6 +81,7 @@ func samlLogoutResponseStatusFromCleanup(cleanupResult sloLocalCleanupResult) sa
 	statusCode := saml.StatusCode{
 		Value: saml.StatusResponder,
 	}
+
 	statusMessage := "local logout cleanup failed"
 	if cleanupResult.SessionRevocationErr != nil {
 		statusMessage = "local browser session revocation failed"

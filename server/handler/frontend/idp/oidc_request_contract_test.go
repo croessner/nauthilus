@@ -222,6 +222,7 @@ func runLoginFormResponseContract(t *testing.T, validator *requesttest.Validator
 
 	request := httptest.NewRequest(http.MethodGet, flowdomain.AppendTicket("/login", flowID), nil)
 	request.AddCookie(browserCookie)
+
 	recorder := httptest.NewRecorder()
 
 	router.ServeHTTP(recorder, request)
@@ -246,6 +247,7 @@ func runLoggedInLoginRedirectContract(t *testing.T, validator *requesttest.Valid
 
 	request := httptest.NewRequest(http.MethodGet, flowdomain.AppendTicket("/login", flowID), nil)
 	request.AddCookie(browserCookie)
+
 	recorder := httptest.NewRecorder()
 
 	router.ServeHTTP(recorder, request)

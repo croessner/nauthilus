@@ -69,6 +69,7 @@ func consentScopeDescriptions(
 
 		if desc, ok := consentScopeDescription(ctx, cfg, logger, customScopes, lang, scope); ok {
 			shown[key] = struct{}{}
+
 			descriptions = append(descriptions, desc)
 		}
 	}
