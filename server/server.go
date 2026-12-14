@@ -677,6 +677,8 @@ func buildTenantIDPRoutes(runtime httpServerRuntime, tenant *config.Tenant) (fun
 
 // frontendHandlerDeps returns the IdP handler dependencies bound to one tenant configuration view. The config
 // provider stays global: the authentication pipeline reads the global configuration plus the request tenant.
+// The view is the configuration the process serves until it restarts, so the dependencies derive their
+// file-client views from it once.
 func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerdeps.Deps {
 	deps := &handlerdeps.Deps{
 		Cfg:            view,
@@ -695,6 +697,7 @@ func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerde
 	}
 	deps.AuthApplication = runtime.authApplication
 	deps.Svc = handlerdeps.NewDefaultServices(deps)
+	deps.BindFileViews()
 
 	return deps
 }

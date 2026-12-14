@@ -478,7 +478,7 @@ func resolveSAMLIDPEndpoints(samlCfg config.SAML2Config, issuer string) (url.URL
 func (h *SAMLHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRuntime) {
 	registerIDPContextMiddleware(router)
 
-	securityMW := securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler()
+	securityMW := securityHeadersMiddleware(h.deps)
 	protocolEntryMW := cookie.CanonicalMiddleware(runtime, cookie.CanonicalProtocolEntry)
 	sloAdmissionMW := h.sloAdmissionMiddleware()
 	sloCheckpointMW := h.canonicalSAMLSLOMiddleware(runtime)

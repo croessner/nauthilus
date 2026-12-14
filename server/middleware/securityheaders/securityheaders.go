@@ -56,12 +56,17 @@ func (g DefaultNonceGenerator) Generate() (string, error) {
 type MiddlewareConfig struct {
 	Config         config.File
 	NonceGenerator NonceGenerator
+	// FormActionSources supplies the extra CSP form-action sources. Its owner decides whether they are computed
+	// once or per request; nil makes the middleware derive them from Config on every request.
+	FormActionSources func() []string
 }
 
 // Middleware applies configurable security headers and CSP nonce handling.
 type Middleware struct {
 	cfg            config.File
 	nonceGenerator NonceGenerator
+	// formActionSources supplies the extra CSP form-action sources; nil derives them from cfg per request.
+	formActionSources func() []string
 }
 
 // New creates a new security header middleware.
@@ -72,9 +77,19 @@ func New(cfg MiddlewareConfig) *Middleware {
 	}
 
 	return &Middleware{
-		cfg:            cfg.Config,
-		nonceGenerator: generator,
+		cfg:               cfg.Config,
+		nonceGenerator:    generator,
+		formActionSources: cfg.FormActionSources,
 	}
+}
+
+// extraFormActionSources returns the CSP form-action sources beyond the configured policy.
+func (m *Middleware) extraFormActionSources() []string {
+	if m.formActionSources != nil {
+		return m.formActionSources()
+	}
+
+	return m.cfg.GetIDP().NativeLoopbackFormActionSources()
 }
 
 // Handler returns the gin middleware function.
@@ -107,7 +122,7 @@ func (m *Middleware) Handler() gin.HandlerFunc {
 			setHeader(ctx, "Strict-Transport-Security", headers.GetStrictTransportSecurity())
 		}
 
-		policy := strings.TrimSpace(headers.GetContentSecurityPolicyWithFormActionSources(m.cfg.GetIDP().NativeLoopbackFormActionSources()))
+		policy := strings.TrimSpace(headers.GetContentSecurityPolicyWithFormActionSources(m.extraFormActionSources()))
 		if policy != "" {
 			nonce, err := m.nonceGenerator.Generate()
 			if err != nil {

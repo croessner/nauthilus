@@ -30,6 +30,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core/language"
 	"github.com/croessner/nauthilus/v4/server/core/localization"
 	"github.com/croessner/nauthilus/v4/server/handler/policyhttp"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
@@ -55,6 +56,45 @@ type DefaultServices struct {
 // that delegates handler functions to the core package.
 func NewDefaultServices(deps *Deps) *DefaultServices {
 	return &DefaultServices{deps: deps}
+}
+
+// BindFileViews declares Cfg an immutable configuration snapshot and derives the file-client views from it
+// once. The composition root calls it for the configuration a process serves; dependencies whose configuration
+// may still change, as in tests that assemble it step by step, stay unbound and read Cfg on every call.
+// The views belong to the Cfg they were derived from: bound dependencies must not get another Cfg, and a copy
+// of them must not either.
+func (d *Deps) BindFileViews() {
+	if d.Cfg == nil {
+		return
+	}
+
+	d.fileViews = clientregistry.NewFileViews(d.Cfg.GetIDP())
+}
+
+// FileViewsBound reports whether Cfg was declared an immutable configuration snapshot, so that values derived
+// from its file-owned parts may be computed once and kept.
+func (d *Deps) FileViewsBound() bool {
+	return d.fileViews != nil
+}
+
+// FindFileClient returns the file-owned OIDC client with the given ID from Cfg. Bound dependencies answer from
+// their index, unbound ones scan the configured list; both give the same answer.
+func (d *Deps) FindFileClient(clientID string) (*config.OIDCClient, bool) {
+	if d.fileViews != nil {
+		return d.fileViews.Clients().Lookup(clientID)
+	}
+
+	return clientregistry.Find(d.Cfg.GetIDP().OIDC.Clients, clientID)
+}
+
+// FormActionSources returns the extra CSP form-action sources of Cfg: computed once for bound dependencies and
+// on every call for unbound ones.
+func (d *Deps) FormActionSources() []string {
+	if d.fileViews != nil {
+		return d.fileViews.FormActionSources()
+	}
+
+	return d.Cfg.GetIDP().NativeLoopbackFormActionSources()
 }
 
 // Auth provides the exported Auth method.
@@ -137,4 +177,7 @@ type Deps struct {
 	SupportSegments *supportapi.SegmentStore
 	// ConfigControl is the process-owned reload manager behind the configuration routes; nil when not wired.
 	ConfigControl *reloadfx.Manager
+
+	// fileViews holds the views derived from the file clients of Cfg; BindFileViews sets it.
+	fileViews *clientregistry.FileViews
 }

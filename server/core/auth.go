@@ -41,6 +41,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/errors"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
@@ -2568,15 +2569,9 @@ func (a *AuthState) findOIDCClient(clientID string) *config.OIDCClient {
 		return nil
 	}
 
-	clients := a.tenant().IDP().OIDC.Clients
+	client, _ := clientregistry.Find(a.tenant().IDP().OIDC.Clients, clientID)
 
-	for i := range clients {
-		if clients[i].ClientID == clientID {
-			return &clients[i]
-		}
-	}
-
-	return nil
+	return client
 }
 
 // fillIDPFields enriches the CommonRequest with explicit typed protocol data and

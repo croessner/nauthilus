@@ -36,6 +36,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/frontend"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/idp/mfastate"
 	"github.com/croessner/nauthilus/v4/server/log/level"
@@ -457,6 +458,14 @@ func idpRequestContextMiddleware() gin.HandlerFunc {
 	}
 }
 
+// securityHeadersMiddleware returns the security-header middleware of the IdP routes of one tenant. The CSP
+// form-action sources come from the dependencies, which compute them once for a bound configuration.
+func securityHeadersMiddleware(d *deps.Deps) gin.HandlerFunc {
+	return securityheaders.New(securityheaders.MiddlewareConfig{
+		Config: d.Cfg, FormActionSources: d.FormActionSources,
+	}).Handler()
+}
+
 // newFrontendRouteMiddlewares builds the shared middleware chain for frontend pages.
 func (h *FrontendHandler) newFrontendRouteMiddlewares() frontendRouteMiddlewares {
 	csrfMiddleware := csrf.NewHandler(csrf.WithBaseCookie(http.Cookie{
@@ -465,7 +474,7 @@ func (h *FrontendHandler) newFrontendRouteMiddlewares() frontendRouteMiddlewares
 	})).Middleware()
 
 	return frontendRouteMiddlewares{
-		security: securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler(),
+		security: securityHeadersMiddleware(h.deps),
 		csrf:     csrfMiddleware,
 		canonicalStep: cookie.CanonicalMiddlewareWithRejection(
 			h.canonicalRuntime, cookie.CanonicalContinuation, h.abortLostLoginStep,
@@ -864,13 +873,12 @@ func setLegalLinksData(ctx *gin.Context, cfg config.File, data gin.H) {
 	data["PasswordForgottenLabel"] = frontend.GetLocalized(ctx, cfg, nil, "Forgot password?")
 }
 
+// resolveIDPClientName returns the display name of the relying party of a flow: the name of the file-owned
+// OIDC client or of the SAML service provider, and nothing for a party the file does not name.
 func resolveIDPClientName(cfg config.File, flowType string, oidcClientID string, samlEntityID string) string {
 	if flowType == definitions.ProtoOIDC && oidcClientID != "" {
-		clients := cfg.GetIDP().OIDC.Clients
-		for i := range clients {
-			if clients[i].ClientID == oidcClientID {
-				return clients[i].Name
-			}
+		if client, ok := clientregistry.Find(cfg.GetIDP().OIDC.Clients, oidcClientID); ok {
+			return client.Name
 		}
 	}
 

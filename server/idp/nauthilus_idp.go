@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
@@ -50,6 +51,13 @@ type NauthilusIDP struct {
 	tokenGen        TokenGenerator
 	dynamicClients  *dcr.Repository
 	authApplication *idpAuthApplicationBridge
+	// resources is the resource registry kept for dependencies bound to a configuration snapshot; see
+	// ResourceRegistry.
+	resources *ResourceRegistry
+	// resourcesOnce guards the one build of resources. It makes the provider a value that must not be copied.
+	resourcesOnce sync.Once
+	// keepResources says that the configuration is a bound snapshot, so the registry is built once and kept.
+	keepResources bool
 }
 
 var (
@@ -76,6 +84,7 @@ func NewNauthilusIDP(d *deps.Deps) *NauthilusIDP {
 		tokenGen:        NewDefaultTokenGenerator(),
 		dynamicClients:  dcr.NewRepository(d.Redis, prefix, dynamicPolicy.GetLifecycle(), dcr.NewSlogAuditor(d.Logger)),
 		authApplication: newIDPAuthApplicationBridge(d),
+		keepResources:   d.FileViewsBound(),
 	}
 }
 
@@ -181,16 +190,9 @@ func oidcClientID(client *config.OIDCClient) string {
 	return client.ClientID
 }
 
-// FindClient returns an OIDC client by its ID.
+// FindClient returns the file-owned OIDC client with the given ID. It never sees a client of another source.
 func (n *NauthilusIDP) FindClient(clientID string) (*config.OIDCClient, bool) {
-	clients := n.deps.Cfg.GetIDP().OIDC.Clients
-	for index := range clients {
-		if clients[index].ClientID == clientID {
-			return &clients[index], true
-		}
-	}
-
-	return nil, false
+	return n.deps.FindFileClient(clientID)
 }
 
 // ResolveClient returns a static client or authoritatively resolves a dynamic client.

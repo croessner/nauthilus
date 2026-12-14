@@ -44,7 +44,6 @@ import (
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
 	"github.com/croessner/nauthilus/v4/server/middleware/i18n"
-	"github.com/croessner/nauthilus/v4/server/middleware/securityheaders"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/croessner/nauthilus/v4/server/util"
@@ -233,7 +232,7 @@ func (h *OIDCHandler) ConfigureEngine(engine *gin.Engine) {
 func (h *OIDCHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRuntime) {
 	registerIDPContextMiddleware(router)
 
-	securityMW := securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler()
+	securityMW := securityHeadersMiddleware(h.deps)
 	csrfMW := csrf.NewHandler(csrf.WithBaseCookie(http.Cookie{
 		MaxAge: csrf.MaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: !h.deps.Env.GetDevMode(), Path: "/",

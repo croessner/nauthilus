@@ -180,10 +180,13 @@ func assertCSPMiddlewareResponseWithIDP(t *testing.T, policy string, idp *config
 		IDP: idp,
 	}
 
-	mw := New(MiddlewareConfig{
-		Config:         cfg,
-		NonceGenerator: fixedNonceGenerator{nonce: "testnonce123"},
-	})
+	assert.Equal(t, expectedPolicy, servedCSP(t, cspTestEngine(MiddlewareConfig{Config: cfg})))
+}
+
+// cspTestEngine returns an engine with one security middleware of the given configuration and a fixed nonce.
+func cspTestEngine(middleware MiddlewareConfig) *gin.Engine {
+	middleware.NonceGenerator = fixedNonceGenerator{nonce: "testnonce123"}
+	mw := New(middleware)
 
 	r := gin.New()
 	r.Use(mw.Handler())
@@ -191,11 +194,19 @@ func assertCSPMiddlewareResponseWithIDP(t *testing.T, policy string, idp *config
 		ctx.String(http.StatusOK, "ok")
 	})
 
+	return r
+}
+
+// servedCSP requests the test route and returns the policy header of the answer.
+func servedCSP(t *testing.T, engine *gin.Engine) string {
+	t.Helper()
+
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	engine.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	assert.Equal(t, expectedPolicy, w.Header().Get("Content-Security-Policy"))
+
+	return w.Header().Get("Content-Security-Policy")
 }
 
 func TestMiddleware_StyleSrcUnsafeInlineDropsNonce(t *testing.T) {
@@ -230,6 +241,42 @@ func TestMiddleware_FormActionAllowsNativeLoopbackPorts(t *testing.T) {
 		idp,
 		"default-src 'self'; form-action 'self' http://127.0.0.1 http://127.0.0.1:*; script-src 'self' 'nonce-testnonce123'",
 	)
+}
+
+// TestMiddleware_FormActionSourcesComeFromTheirOwnerOrTheConfiguration covers both suppliers of the extra
+// form-action sources: without one the middleware derives them from its configuration on every request and so
+// follows it, and a supplied function replaces that derivation.
+func TestMiddleware_FormActionSourcesComeFromTheirOwnerOrTheConfiguration(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const (
+		policy   = "default-src 'self'; form-action 'self'; script-src 'self' 'nonce-{{nonce}}'"
+		strict   = "default-src 'self'; form-action 'self'; script-src 'self' 'nonce-testnonce123'"
+		loopback = "default-src 'self'; form-action 'self' http://127.0.0.1:*; script-src 'self' 'nonce-testnonce123'"
+	)
+
+	enabled := true
+	cfg := &config.FileSettings{
+		Server: &config.ServerSection{Frontend: config.Frontend{SecurityHeaders: config.FrontendSecurityHeaders{
+			Enabled: &enabled, ContentSecurityPolicy: config.NewContentSecurityPolicyValueFromString(policy),
+		}}},
+		IDP: &config.IDPSection{OIDC: config.OIDCConfig{Enabled: true}},
+	}
+	derived := cspTestEngine(MiddlewareConfig{Config: cfg})
+	supplied := cspTestEngine(MiddlewareConfig{
+		Config: cfg, FormActionSources: func() []string { return []string{"http://127.0.0.1:*"} },
+	})
+
+	assert.Equal(t, strict, servedCSP(t, derived))
+	assert.Equal(t, loopback, servedCSP(t, supplied))
+
+	cfg.IDP.OIDC.Clients = []config.OIDCClient{{ClientID: "native", RedirectURIs: []string{"http://127.0.0.1/callback"}}}
+
+	assert.Equal(t, loopback, servedCSP(t, derived), "the derived sources follow the configuration")
+
+	cfg.IDP.OIDC.Clients = nil
+
+	assert.Equal(t, loopback, servedCSP(t, supplied), "the supplied sources replace the derivation")
 }
 
 func TestNonceFromTemplateData(t *testing.T) {
