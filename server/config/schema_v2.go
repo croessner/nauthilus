@@ -665,6 +665,7 @@ type ObservabilityMetrics struct {
 type StorageSection struct {
 	Redis   Redis          `mapstructure:"redis" validate:"omitempty"`
 	History HistorySection `mapstructure:"history" validate:"omitempty"`
+	Etcd    EtcdSection    `mapstructure:"etcd" validate:"omitempty"`
 }
 
 // AuthSection groups the authentication request model, controls, services, and backend order.

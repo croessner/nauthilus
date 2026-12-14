@@ -2524,6 +2524,7 @@ func (f *FileSettings) validate() (err error) {
 		f.validateMetricsEndpointAuth,
 		f.validateBackchannelBasicAuth,
 		f.validateHistory,
+		f.validateEtcd,
 		f.validateOperationsDiagnostics,
 		f.validateOpenAPIValidation,
 		f.validateBackendHealthCheckTLSModes,

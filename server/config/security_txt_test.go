@@ -60,18 +60,7 @@ func TestValidateSecurityTxt_RejectsIncompleteConfig(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			settings := &FileSettings{Server: &ServerSection{SecurityTxt: tt.cfg}}
 
-			err := settings.validateSecurityTxt()
-			if tt.wantErr == "" {
-				if err != nil {
-					t.Fatalf("validateSecurityTxt() error = %v, want nil", err)
-				}
-
-				return
-			}
-
-			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Fatalf("validateSecurityTxt() error = %v, want substring %q", err, tt.wantErr)
-			}
+			assertValidationOutcome(t, settings.validateSecurityTxt(), tt.wantErr)
 		})
 	}
 }

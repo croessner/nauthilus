@@ -29,6 +29,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
@@ -1164,6 +1165,10 @@ func configDumpRedisDefaults() map[string]configDumpValueProvider {
 		"storage.redis.max_retries":                          func() any { return 1 },
 		"storage.redis.protocol":                             func() any { return 2 },
 		"storage.redis.prefix":                               func() any { return defaultRedisKeyPrefix },
+		"storage.etcd.root":                                  func() any { return managedstore.DefaultRoot },
+		"storage.etcd.dial_timeout":                          func() any { return managedstore.DefaultDialTimeout },
+		"storage.etcd.request_timeout":                       func() any { return managedstore.DefaultRequestTimeout },
+		"storage.etcd.start_timeout":                         func() any { return defaultEtcdStartTimeout },
 		"storage.redis.batching.max_batch_size":              func() any { return 16 },
 		"storage.redis.batching.max_wait":                    func() any { return 2 * time.Millisecond },
 		"storage.redis.batching.queue_capacity":              func() any { return 8192 },

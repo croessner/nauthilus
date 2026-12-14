@@ -17,13 +17,16 @@ package policyfx
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
+	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
 // candidateCheckFixture is a coordinator with one committed generation built from the restart baseline fixtures.
@@ -88,6 +91,63 @@ func TestRestartBaselineNamesEveryDifferingClass(t *testing.T) {
 
 	if got := restart.RestartClasses(); !slices.Equal(got, want) {
 		t.Fatalf("RestartClasses() after caller mutation = %q, want %q", got, want)
+	}
+}
+
+// TestRestartBaselineNamesTheManagedStore verifies that a changed connection to the managed resource store is
+// reported under its own class, so that an operator reads what has to be restarted for.
+func TestRestartBaselineNamesTheManagedStore(t *testing.T) {
+	mutations := map[string]func(*config.FileSettings){
+		"endpoints": func(candidate *config.FileSettings) {
+			candidate.Storage.Etcd.Endpoints = []string{"https://other:2379"}
+		},
+		"root":          func(candidate *config.FileSettings) { candidate.Storage.Etcd.Root = "/changed" },
+		"password":      func(candidate *config.FileSettings) { candidate.Storage.Etcd.Password = secret.New("changed") },
+		"start timeout": func(candidate *config.FileSettings) { candidate.Storage.Etcd.StartTimeout = time.Minute },
+		"disabled":      func(candidate *config.FileSettings) { candidate.Storage.Etcd = config.EtcdSection{} },
+	}
+
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			fixture := newCandidateCheckFixture(t)
+			candidate := fixture.candidate(t)
+			mutate(candidate)
+
+			var restart *RestartRequiredError
+			if err := fixture.coordinator.restart.Validate(candidate); !errors.As(err, &restart) {
+				t.Fatalf("Validate() error = %v, want a RestartRequiredError", err)
+			}
+
+			if got := restart.RestartClasses(); !slices.Contains(got, restartClassManagedStore) {
+				t.Fatalf("RestartClasses() = %q, want %q among them", got, restartClassManagedStore)
+			}
+		})
+	}
+}
+
+// TestRestartBaselineTakesWrittenOutEtcdDefaultsAsNoChange verifies that a managed store section with its
+// defaults written out compares equal to one that leaves them out: no restart is asked for nothing.
+func TestRestartBaselineTakesWrittenOutEtcdDefaultsAsNoChange(t *testing.T) {
+	short := &config.FileSettings{Storage: &config.StorageSection{Etcd: config.EtcdSection{
+		Endpoints: []string{"etcd-0:2379"},
+	}}}
+	written := &config.FileSettings{Storage: &config.StorageSection{Etcd: config.EtcdSection{
+		Endpoints: []string{"etcd-0:2379"}, Root: "/nauthilus", DialTimeout: 5 * time.Second,
+		RequestTimeout: 5 * time.Second, StartTimeout: 2 * time.Minute,
+	}}}
+
+	if !reflect.DeepEqual(restartManagedStore(short), restartManagedStore(written)) {
+		t.Fatalf("restartManagedStore() = %+v and %+v, want the same projection", restartManagedStore(short), restartManagedStore(written))
+	}
+
+	written.Storage.Etcd.Root = "/other"
+
+	if reflect.DeepEqual(restartManagedStore(short), restartManagedStore(written)) {
+		t.Fatal("restartManagedStore() ignores a changed root")
+	}
+
+	if off := restartManagedStore(&config.FileSettings{}); !reflect.DeepEqual(off, config.EtcdSection{}) {
+		t.Fatalf("restartManagedStore() without the section = %+v, want the empty section", off)
 	}
 }
 

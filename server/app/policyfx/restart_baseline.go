@@ -34,6 +34,7 @@ import (
 
 const (
 	restartClassStorage         = "Redis, account cache, and timeouts"
+	restartClassManagedStore    = "managed resource store"
 	restartClassBackendOrder    = "backend order"
 	restartClassLDAP            = "LDAP workers, queues, pools, and resources"
 	restartClassLua             = "Lua workers, queues, pools, scripts, and HTTP client"
@@ -492,6 +493,10 @@ func projectRestartClassInputs(
 			},
 			artifacts: append([]string(nil), manifest.RedisTLS...),
 		},
+		{
+			name: restartClassManagedStore, value: restartManagedStore(configured),
+			artifacts: append([]string(nil), manifest.ManagedStoreTLS...),
+		},
 		{name: restartClassBackendOrder, value: restartBackendOrder(server.GetBackends())},
 		{name: restartClassLDAP, value: ldap, artifacts: append([]string(nil), manifest.LDAP...)},
 		{
@@ -531,6 +536,23 @@ func projectRestartClassInputs(
 		},
 		{name: restartClassPluginVisible, value: restartPluginVisibleConfig(configured, plugins)},
 	}
+}
+
+// restartManagedStore projects the connection to the managed resource store. The process opens it once at
+// start, so every setting of it is restart-bound. A configured section is projected with its defaults in
+// place, so that writing a default out is no change.
+func restartManagedStore(configured config.File) config.EtcdSection {
+	section := *config.EtcdSectionOf(configured)
+	if !section.IsEnabled() {
+		return section
+	}
+
+	section.Root = section.GetRoot()
+	section.DialTimeout = section.GetDialTimeout()
+	section.RequestTimeout = section.GetRequestTimeout()
+	section.StartTimeout = section.GetStartTimeout()
+
+	return section
 }
 
 // restartTimeouts projects only timeouts consumed by process-owned auth dependencies.
