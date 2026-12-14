@@ -19,11 +19,11 @@ class ToolchainContractTest(unittest.TestCase):
         """Run the same gate against good input and independent contract drift."""
         cases = (
             (None, None, None, True),
-            ("go.mod", "toolchain go1.27.4", "toolchain go1.27.1", False),
-            ("go.mod", "toolchain go1.27.4", "toolchain go1.27.5", False),
-            ("Dockerfile", "golang:1.27.4", "golang:1.27.5", False),
-            (".github/workflows/unit_tests.yaml", "go-version: 1.27.4", "go-version: 1.27.5", False),
-            ("README.md", "Go 1.27.4", "Go 1.26.6", False),
+            ("go.mod", "toolchain go1.27.5", "toolchain go1.27.1", False),
+            ("go.mod", "toolchain go1.27.5", "toolchain go1.27.6", False),
+            ("Dockerfile", "golang:1.27.5", "golang:1.27.6", False),
+            (".github/workflows/unit_tests.yaml", "go-version: 1.27.5", "go-version: 1.27.6", False),
+            ("README.md", "Go 1.27.5", "Go 1.26.6", False),
             ("Makefile", "export GOEXPERIMENT := runtimesecret", "export GOEXPERIMENT :=", False),
             ("scripts/run-go-fuzz.sh", "GOEXPERIMENT=runtimesecret go test", "go test", False),
         )
@@ -39,9 +39,10 @@ class ToolchainContractTest(unittest.TestCase):
                     original = target.read_text()
                     self.assertIn(old, original)
                     target.write_text(original.replace(old, new))
+                # Without this, a fixture that declares a later toolchain makes the Go command fetch it.
                 result = subprocess.run(
                     ["sh", str(ROOT / "scripts/check-go-toolchain-contract.sh"), str(fixture)],
-                    text=True, capture_output=True,
+                    env=dict(os.environ, GOTOOLCHAIN="local"), text=True, capture_output=True,
                 )
                 self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
 
@@ -49,7 +50,7 @@ class ToolchainContractTest(unittest.TestCase):
         """Reject a later resolved patch even when module declarations are correct."""
         with tempfile.TemporaryDirectory() as directory:
             fake = Path(directory) / "go"
-            fake.write_text('#!/bin/sh\necho "go version go1.27.5 darwin/amd64"\n')
+            fake.write_text('#!/bin/sh\necho "go version go1.27.6 darwin/amd64"\n')
             fake.chmod(0o755)
             result = subprocess.run(
                 ["sh", str(ROOT / "scripts/check-go-toolchain-contract.sh")],
