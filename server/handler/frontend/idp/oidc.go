@@ -650,7 +650,6 @@ func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, clientID str
 	)
 }
 
-// writeOIDCInvalidClientResponse writes the standard invalid_client response.
 // writeOIDCClientOwnerFailure answers a failed client resolution that is the server's fault and reports whether
 // it did. Only a missing client is the caller's mistake, which the caller answers in the form of its endpoint;
 // an owner that could not say whether the client exists yields 503.
@@ -664,6 +663,7 @@ func writeOIDCClientOwnerFailure(ctx *gin.Context, err error) bool {
 	return true
 }
 
+// writeOIDCInvalidClientResponse writes the standard invalid_client response.
 func writeOIDCInvalidClientResponse(ctx *gin.Context) {
 	ctx.JSON(http.StatusUnauthorized, gin.H{definitions.LogKeyError: oidcErrorInvalidClient})
 }

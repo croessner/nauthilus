@@ -114,8 +114,9 @@ func NewClientResolver(d *deps.Deps) clientregistry.ClientResolver {
 }
 
 // newClientResolver builds the resolver over the file clients of the dependencies and a repository of
-// dynamically registered clients. Both owners read the configuration of the dependencies on every resolution,
-// so they agree on it when unbound dependencies are handed another one.
+// dynamically registered clients. The file lookup and the registration policy are read from the configuration
+// of the dependencies on every resolution, so they agree when unbound dependencies are handed another one; the
+// repository keeps the key prefix and the lifecycle of its construction.
 func newClientResolver(d *deps.Deps, dynamicClients *dcr.Repository) clientregistry.ClientResolver {
 	return clientregistry.NewResolver(
 		clientregistry.LookupFunc(d.FindFileClient),

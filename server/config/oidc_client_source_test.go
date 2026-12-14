@@ -92,7 +92,14 @@ func TestOnlyFileClientsMatchAnIntrospectionClientsList(t *testing.T) {
 // TestOnlyFileClientsHoldIntrospectionAuthority pins that the authority to inspect tokens is one the file grants:
 // a client of another owner does not hold it, whatever credentials and switches it carries.
 func TestOnlyFileClientsHoldIntrospectionAuthority(t *testing.T) {
-	for _, source := range []OIDCClientSource{"", OIDCClientSourceFile, OIDCClientSourceManaged, OIDCClientSourceDCR} {
+	wants := map[OIDCClientSource]bool{
+		"":                      true,
+		OIDCClientSourceFile:    true,
+		OIDCClientSourceManaged: false,
+		OIDCClientSourceDCR:     false,
+	}
+
+	for source, want := range wants {
 		client := &OIDCClient{
 			ClientID:                      "inspector",
 			ClientSecret:                  secret.New("inspector-secret"),
@@ -100,7 +107,6 @@ func TestOnlyFileClientsHoldIntrospectionAuthority(t *testing.T) {
 			AllowBackchannelIntrospection: true,
 			TokenIntrospection:            OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}},
 		}
-		want := client.IsFileOwned()
 
 		if got := client.AllowsBackchannelIntrospection(); got != want {
 			t.Fatalf("AllowsBackchannelIntrospection() = %v for source %q, want %v", got, source, want)

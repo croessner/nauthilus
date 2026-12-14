@@ -140,20 +140,11 @@ func (f *oidcIntrospectionTest) resolveAtAuthorizationEndpoint(test clientResolu
 	return recorder.Code
 }
 
-// fixedOwner is a client resolver with one answer for every client ID.
-type fixedOwner struct {
-	client *config.OIDCClient
-	err    error
-}
-
-// Resolve returns the answer of the owner.
-func (o fixedOwner) Resolve(context.Context, string) (*config.OIDCClient, error) {
-	return o.client, o.err
-}
-
-// withClientResolver makes the handler of the fixture resolve its clients through the given resolver.
-func (f *oidcIntrospectionTest) withClientResolver(resolver clientregistry.ClientResolver) {
-	f.handler.deps.ClientResolver = resolver
+// withClientAnswer makes the handler of the fixture resolve every client ID to one answer.
+func (f *oidcIntrospectionTest) withClientAnswer(client *config.OIDCClient, err error) {
+	f.handler.deps.ClientResolver = clientregistry.ResolverFunc(
+		func(context.Context, string) (*config.OIDCClient, error) { return client, err },
+	)
 	f.handler.idp = coreidp.NewNauthilusIDP(f.handler.deps)
 }
 
@@ -177,7 +168,7 @@ func TestClientResolutionTreatsEveryOwnerFailureAsTheServersFault(t *testing.T) 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f := newOIDCIntrospectionTest(t)
-			f.withClientResolver(fixedOwner{err: test.ownerErr})
+			f.withClientAnswer(nil, test.ownerErr)
 
 			if status, found := f.resolveAtTokenEndpoint(test); found || status != test.tokenStatus {
 				t.Fatalf("token endpoint: found = %v, status = %d; want status %d", found, status, test.tokenStatus)
@@ -203,7 +194,8 @@ func TestIntrospectionRefusesCallersTheFileDoesNotOwn(t *testing.T) {
 		source     config.OIDCClientSource
 		wantStatus int
 	}{
-		{name: "file client", source: config.OIDCClientSourceFile, wantStatus: http.StatusOK},
+		{name: "client loaded from the file", wantStatus: http.StatusOK},
+		{name: "explicit file client", source: config.OIDCClientSourceFile, wantStatus: http.StatusOK},
 		{name: "managed client", source: config.OIDCClientSourceManaged, wantStatus: http.StatusUnauthorized},
 		{name: "dynamically registered client", source: config.OIDCClientSourceDCR, wantStatus: http.StatusUnauthorized},
 	}
@@ -211,11 +203,11 @@ func TestIntrospectionRefusesCallersTheFileDoesNotOwn(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f := newOIDCIntrospectionTest(t)
-			f.withClientResolver(fixedOwner{client: &config.OIDCClient{
+			f.withClientAnswer(&config.OIDCClient{
 				ClientID:     "caller",
 				ClientSecret: secret.New(callerSecret),
 				Source:       test.source,
-			}})
+			}, nil)
 
 			// The ID token of the fixture is answered as inactive without a store access.
 			recorder := f.postIntrospection(t, url.Values{"token": {f.idToken}}, "caller", callerSecret)

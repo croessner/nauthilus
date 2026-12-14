@@ -33,6 +33,14 @@ type ClientResolver interface {
 	Resolve(ctx context.Context, clientID string) (*config.OIDCClient, error)
 }
 
+// ResolverFunc adapts a function to ClientResolver.
+type ResolverFunc func(ctx context.Context, clientID string) (*config.OIDCClient, error)
+
+// Resolve returns the answer of the function.
+func (f ResolverFunc) Resolve(ctx context.Context, clientID string) (*config.OIDCClient, error) {
+	return f(ctx, clientID)
+}
+
 // LookupFunc adapts a lookup function to StaticClients.
 type LookupFunc func(clientID string) (*config.OIDCClient, bool)
 

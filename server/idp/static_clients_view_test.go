@@ -119,35 +119,28 @@ func TestResourceRegistryFollowsAnUnboundConfiguration(t *testing.T) {
 	}
 }
 
-// resolverStub answers every client ID with one client and counts the questions.
-type resolverStub struct {
-	client *config.OIDCClient
-	asked  int
-}
-
-// Resolve returns the fixed client.
-func (r *resolverStub) Resolve(context.Context, string) (*config.OIDCClient, error) {
-	r.asked++
-
-	return r.client, nil
-}
-
 // TestResolveClientUsesTheResolverOfItsDependencies pins the seam of the client registry: providers over
 // dependencies that carry a resolver share it, and a provider without one resolves the file clients itself.
 func TestResolveClientUsesTheResolverOfItsDependencies(t *testing.T) {
 	settings := staticViewTestSettings()
-	shared := &resolverStub{client: &config.OIDCClient{ClientID: "managed", Source: config.OIDCClientSourceManaged}}
+	managed := &config.OIDCClient{ClientID: "managed", Source: config.OIDCClientSourceManaged}
+	asked := 0
+	shared := clientregistry.ResolverFunc(func(context.Context, string) (*config.OIDCClient, error) {
+		asked++
+
+		return managed, nil
+	})
 	withResolver := &deps.Deps{Cfg: settings, ClientResolver: shared}
 
 	for range 2 {
 		client, err := NewNauthilusIDP(withResolver).ResolveClient(context.Background(), "managed")
-		if err != nil || client != shared.client {
+		if err != nil || client != managed {
 			t.Fatalf("ResolveClient() = %+v, %v; want the client of the shared resolver", client, err)
 		}
 	}
 
-	if shared.asked != 2 {
-		t.Fatalf("the shared resolver was asked %d times by two providers, want 2", shared.asked)
+	if asked != 2 {
+		t.Fatalf("the shared resolver was asked %d times by two providers, want 2", asked)
 	}
 
 	own := NewNauthilusIDP(&deps.Deps{Cfg: settings})

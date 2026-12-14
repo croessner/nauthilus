@@ -31,11 +31,13 @@ type ownerStub struct {
 	asked  int
 }
 
-// Resolve returns the fixed answer.
-func (o *ownerStub) Resolve(context.Context, string) (*config.OIDCClient, error) {
-	o.asked++
+// resolver returns the stub as an owner.
+func (o *ownerStub) resolver() ClientResolver {
+	return ResolverFunc(func(context.Context, string) (*config.OIDCClient, error) {
+		o.asked++
 
-	return o.client, o.err
+		return o.client, o.err
+	})
 }
 
 // errOwnerDown stands for an owner whose store cannot answer.
@@ -89,7 +91,7 @@ func TestResolverAsksTheFileFirstAndTheOwnersInOrder(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			client, err := NewResolver(NewStaticClients(file), &test.first, &test.second).
+			client, err := NewResolver(NewStaticClients(file), test.first.resolver(), test.second.resolver()).
 				Resolve(context.Background(), test.clientID)
 
 			if client != test.want || !errors.Is(err, test.wantErr) || (test.wantErr == nil && err != nil) {
