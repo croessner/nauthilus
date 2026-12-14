@@ -338,7 +338,9 @@ class NauthilusClient:
         method = self.config.client_auth_method
 
         if method == "basic":
-            raw = f"{self.config.client_id}:{self.config.client_secret}".encode("utf-8")
+            # RFC 6749 section 2.3.1: both values are form-encoded first, because the server form-decodes them.
+            raw = ":".join(urllib.parse.quote_plus(value)
+                           for value in (self.config.client_id, self.config.client_secret)).encode("ascii")
             headers["Authorization"] = "Basic " + base64.b64encode(raw).decode("ascii")
         elif method == "post":
             form["client_id"] = self.config.client_id

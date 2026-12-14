@@ -900,6 +900,31 @@ class ConfigCommandTest(unittest.TestCase):
                     self.assertIn(line, text)
 
 
+class ManagementCredentialTest(unittest.TestCase):
+    """Keep the management credentials intact on the wire."""
+
+    def test_client_credentials_are_form_encoded_for_the_token_endpoint(self):
+        # RFC 6749 section 2.3.1: the server form-decodes both Basic values, so ":", "+" and "%" travel encoded.
+        client_id, secret = "ops:client +", "kq3+Zb/8x0Y%41 =\u00e4"
+        token = json_response(200, b'{"access_token":"issued","expires_in":60}')
+        cases = [("basic", "ops%3Aclient+%2B:kq3%2BZb%2F8x0Y%2541+%3D%C3%A4", "grant_type=client_credentials"),
+                 ("post", None, "client_id=ops%3Aclient+%2B&client_secret=kq3%2BZb%2F8x0Y%2541+%3D%C3%A4")]
+        for method, basic, body in cases:
+            with self.subTest(method=method), hermetic_main(return_value=token) as (_, _, send):
+                config = ADMIN.build_config(ADMIN.build_parser().parse_args(
+                    ["--client-id", client_id, "--client-secret", secret, "--client-auth-method", method,
+                     "--token-cache", "off", "token", "status"]))
+                ADMIN.NauthilusClient(config)._fetch_access_token()
+
+                authorization = send.call_args.kwargs["headers"].get("Authorization")
+                if basic is None:
+                    self.assertIsNone(authorization)
+                else:
+                    scheme, value = authorization.split(" ")
+                    self.assertEqual((scheme, ADMIN.base64.b64decode(value).decode("ascii")), ("Basic", basic))
+                self.assertIn(body, send.call_args.kwargs["body"].decode("ascii"))
+
+
 # The secret and its digest are the vector of the server tests (server/config/oidc_client_secret_test.go), so the
 # command and the verifier are pinned to the same value.
 DIGEST_SECRET = "correct horse battery staple"
