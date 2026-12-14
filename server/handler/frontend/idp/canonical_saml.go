@@ -115,8 +115,20 @@ func (h *SAMLHandler) SSOCanonical(ctx *gin.Context) {
 	ctx.Redirect(http.StatusFound, target)
 }
 
+// canonicalSAMLRequestFromContext parses and validates the AuthnRequest of one /saml/sso request. A request that
+// carries a flow ticket resumes a bound flow.
 func (h *SAMLHandler) canonicalSAMLRequestFromContext(
 	ctx *gin.Context,
+) (canonicalSAMLRequestBinding, *saml.IdpAuthnRequest, error) {
+	resuming := strings.TrimSpace(ctx.Query(flowdomain.FlowTicketParameter)) != ""
+
+	return h.canonicalSAMLRequest(ctx.Request, resuming)
+}
+
+// canonicalSAMLRequest parses, validates and binds the AuthnRequest of httpRequest.
+func (h *SAMLHandler) canonicalSAMLRequest(
+	httpRequest *http.Request,
+	resuming bool,
 ) (canonicalSAMLRequestBinding, *saml.IdpAuthnRequest, error) {
 	var binding canonicalSAMLRequestBinding
 
@@ -125,17 +137,17 @@ func (h *SAMLHandler) canonicalSAMLRequestFromContext(
 		return binding, nil, err
 	}
 
-	request, err := saml.NewIdpAuthnRequest(provider, ctx.Request)
+	request, err := saml.NewIdpAuthnRequest(provider, httpRequest)
 	if err != nil {
 		return binding, nil, err
 	}
 
-	if err = request.Validate(); err != nil {
+	if err = validateCanonicalSAMLRequest(request, resuming); err != nil {
 		return binding, nil, err
 	}
 
 	issuer := samlAuthnRequestIssuer(request)
-	if err = h.enforceSAMLAuthnRequestSignature(ctx.Request, request, issuer); err != nil {
+	if err = h.enforceSAMLAuthnRequestSignature(httpRequest, request, issuer); err != nil {
 		return binding, nil, err
 	}
 
@@ -145,13 +157,33 @@ func (h *SAMLHandler) canonicalSAMLRequestFromContext(
 		EntityID: issuer, RequestID: request.Request.ID,
 		RequestDigest: "sha256:" + hex.EncodeToString(digest[:]),
 		RelayState:    request.RelayState, Destination: request.Request.Destination,
-		OriginalURL: canonicalSAMLOriginalURL(ctx.Request.URL),
+		OriginalURL: canonicalSAMLOriginalURL(httpRequest.URL),
 	}
 	if !binding.valid() {
 		return canonicalSAMLRequestBinding{}, nil, sessionstate.ErrBindingMismatch
 	}
 
 	return binding, request, nil
+}
+
+// validateCanonicalSAMLRequest validates request at the handler's time. A request that resumes a bound flow was
+// fresh when that flow started, and the flow binding checked afterwards proves it is that very request, so its age is
+// then measured at its own issue instant: a login that takes longer than the issue delay still completes within the
+// flow's lifetime. The retry also judges the service provider's signing certificate at that instant, which the same
+// binding covers. The request keeps the handler's time afterwards.
+func validateCanonicalSAMLRequest(request *saml.IdpAuthnRequest, resuming bool) error {
+	err := request.Validate()
+	if !resuming || !errors.Is(err, saml.ErrExpired) {
+		return err
+	}
+
+	now := request.Now
+	request.Now = request.Request.IssueInstant
+	request.Request = saml.AuthnRequest{}
+	err = request.Validate()
+	request.Now = now
+
+	return err
 }
 
 //nolint:gocyclo,funlen // Assertion completion keeps policy, claims, signing, consume, SLO publication, and rendering ordered.

@@ -13,7 +13,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/crewjam/saml"
 	"github.com/croessner/nauthilus/v4/server/backend"
@@ -24,6 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/mfastate"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/gin-gonic/gin"
+	dsig "github.com/russellhaering/goxmldsig"
 )
 
 func TestCanonicalSAMLPolicyStartsBoundStepUpBeforeAssertion(t *testing.T) {
@@ -619,5 +622,51 @@ func assertCanonicalSAMLRequestBinding(
 		state.Metadata[flow.FlowMetadataOriginalURL] != binding.OriginalURL ||
 		state.Metadata[flow.FlowMetadataResumeTarget] != binding.OriginalURL {
 		t.Fatalf("canonical SAML request binding = %#v, want %#v", state, binding)
+	}
+}
+
+// TestCanonicalSAMLCompletesLoginsLongerThanTheIssueDelay verifies that a SAML login whose password, factor proof or
+// registration takes longer than the AuthnRequest issue delay still answers the service provider: the request was
+// validated fresh when the flow started, and the flow binding, not the request age, carries it to completion. An
+// expired request that starts a flow, or that names a flow it is not bound to, is still refused.
+func TestCanonicalSAMLCompletesLoginsLongerThanTheIssueDelay(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for name, tc := range map[string]struct {
+		target     func(bound string) string
+		wantStatus int
+	}{
+		"bound flow":   {target: func(bound string) string { return bound }, wantStatus: http.StatusOK},
+		"flow entry":   {target: canonicalSAMLTargetWithTicket(""), wantStatus: http.StatusBadRequest},
+		"foreign flow": {target: canonicalSAMLTargetWithTicket(strings.Repeat("Z", 43)), wantStatus: http.StatusConflict},
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, router, browserCookie, target, _, _ := canonicalSAMLTerminalFixture(t)
+			handler.clock = dsig.NewFakeClockAt(time.Now().UTC().Add(saml.MaxIssueDelay + 2*time.Minute))
+
+			response := performCanonicalSAMLRequest(router, browserCookie, tc.target(target))
+			if response.Code != tc.wantStatus {
+				t.Fatalf("late canonical SAML request = %d %q, want %d",
+					response.Code, response.Body.String(), tc.wantStatus)
+			}
+		})
+	}
+}
+
+// canonicalSAMLTargetWithTicket returns a rewrite of a bound /saml/sso target that carries ticket instead of its own
+// flow ticket, or none when ticket is empty.
+func canonicalSAMLTargetWithTicket(ticket string) func(string) string {
+	return func(bound string) string {
+		parsed, _ := url.Parse(bound)
+		query := parsed.Query()
+		query.Del(flow.FlowTicketParameter)
+
+		if ticket != "" {
+			query.Set(flow.FlowTicketParameter, ticket)
+		}
+
+		parsed.RawQuery = query.Encode()
+
+		return parsed.String()
 	}
 }
