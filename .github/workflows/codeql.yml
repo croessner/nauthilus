@@ -5,11 +5,13 @@ on:
     branches:
       - main
       - features
+      - feature/**
       - release/**
   pull_request:
     branches:
       - main
       - features
+      - feature/**
       - release/**
   schedule:
     - cron: "23 2 * * 0"

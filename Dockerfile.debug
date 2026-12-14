@@ -13,6 +13,8 @@ ARG TARGETARCH
 ARG NAUTHILUS_CONF_DIR=/etc/nauthilus
 ARG NAUTHILUS_PLUGINS_DIR=/usr/app/lua-plugins.d
 ARG BUNDLED_NATIVE_PLUGINS="geoip clickhouse haveibeenpwnd reputation"
+# The version the server reports; the development workflow sets it to the image tag of the pushed branch.
+ARG NAUTHILUS_VERSION=dev-dbg
 
 WORKDIR /usr/app
 
@@ -25,7 +27,7 @@ RUN apk add --no-cache build-base git
 
 RUN NATIVE_ARTIFACT_LDFLAGS="$(go run -mod=vendor ./scripts/native_artifact_fingerprint -tags="netgo ${BUILD_TAGS}")" && \
     NATIVE_PGO_FLAG="$(sh ./scripts/native-pgo-flag.sh)" && \
-    cd server && go build -mod=vendor -tags="netgo ${BUILD_TAGS}" -trimpath "${NATIVE_PGO_FLAG}" -ldflags="${NATIVE_ARTIFACT_LDFLAGS} -X main.buildTime=$(date -u +'%Y-%m-%dT%H:%M:%SZ') -X main.version=dev-dbg -X github.com/croessner/nauthilus/v4/server/config.nauthilusConfDir=${NAUTHILUS_CONF_DIR} -X github.com/croessner/nauthilus/v4/server/config.nauthilusPluginsDir=${NAUTHILUS_PLUGINS_DIR}" -o nauthilus .
+    cd server && go build -mod=vendor -tags="netgo ${BUILD_TAGS}" -trimpath "${NATIVE_PGO_FLAG}" -ldflags="${NATIVE_ARTIFACT_LDFLAGS} -X main.buildTime=$(date -u +'%Y-%m-%dT%H:%M:%SZ') -X main.version=${NAUTHILUS_VERSION} -X github.com/croessner/nauthilus/v4/server/config.nauthilusConfDir=${NAUTHILUS_CONF_DIR} -X github.com/croessner/nauthilus/v4/server/config.nauthilusPluginsDir=${NAUTHILUS_PLUGINS_DIR}" -o nauthilus .
 RUN NATIVE_ARTIFACT_LDFLAGS="$(go run -mod=vendor ./scripts/native_artifact_fingerprint -tags="netgo ${BUILD_TAGS}")" && \
     NATIVE_PGO_FLAG="$(sh ./scripts/native-pgo-flag.sh)" && \
     mkdir -p /usr/local/lib/nauthilus/plugins && \

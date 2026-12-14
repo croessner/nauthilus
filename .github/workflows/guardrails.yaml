@@ -5,11 +5,13 @@ on:
     branches:
       - main
       - features
+      - feature/**
       - release/**
   pull_request:
     branches:
       - main
       - features
+      - feature/**
       - release/**
 
 permissions:
@@ -77,11 +79,16 @@ jobs:
       - name: Validate policy documents
         run: make policy-check
 
+      - name: Verify the development image tag of each branch
+        run: make branch-image-tag-check
+
       - name: Enforce repro-test policy for changed code
         if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          ./scripts/check-repro-tests.sh "origin/${{ github.base_ref }}"
+          git fetch --no-tags --depth=1 origin "${BASE_REF}"
+          ./scripts/check-repro-tests.sh "origin/${BASE_REF}"
 
       - name: Run golangci-lint
         if: github.event_name == 'pull_request'

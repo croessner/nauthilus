@@ -2,9 +2,9 @@ name: Reputation journal integration
 
 on:
   push:
-    branches: [features, main]
+    branches: [features, "feature/**", main]
   pull_request:
-    branches: [features, main]
+    branches: [features, "feature/**", main]
 
 permissions:
   contents: read

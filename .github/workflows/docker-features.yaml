@@ -5,22 +5,51 @@ name: Development Docker Build
   push:
     branches:
       - features
+      - feature/**
 
 permissions:
   contents: read
 
+# A newer push to the same branch replaces a build that is still running, so a tag never ends on the older commit.
+concurrency:
+  group: development-docker-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  tag:
+    name: resolve image tag
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.resolve.outputs.name }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      # features publishes dev; feature/<name> publishes <name>. Reserved and nested names fail here, before any build.
+      - name: Resolve the image tag of the pushed branch
+        id: resolve
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          name="$(python3 scripts/branch_image_tag.py "${BRANCH}")"
+          echo "name=${name}" >> "${GITHUB_OUTPUT}"
+
   build:
+    needs: tag
     uses: ./.github/workflows/docker-build-push.yaml
     with:
       source_ref: ${{ github.sha }}
       fetch_depth: 0
       dockerfile_path: Dockerfile.debug
       tags: |
-        ghcr.io/${{ github.repository_owner }}/nauthilus:dev
-        ghcr.io/${{ github.repository_owner }}/nauthilus:dev-dbg
+        ghcr.io/${{ github.repository_owner }}/nauthilus:${{ needs.tag.outputs.name }}
+        ghcr.io/${{ github.repository_owner }}/nauthilus:${{ needs.tag.outputs.name }}-dbg
       build_args: |
         REQUIRE_PLUGIN_SIGNATURE=true
+        NAUTHILUS_VERSION=${{ needs.tag.outputs.name }}-dbg
+      labels: |
+        org.opencontainers.image.revision=${{ github.sha }}
+        org.opencontainers.image.ref.name=${{ github.ref_name }}
       annotations: >-
         index,manifest:org.opencontainers.image.description=Authentication
         and identity platform with OIDC, SAML, MFA, LDAP, Lua, and mail
