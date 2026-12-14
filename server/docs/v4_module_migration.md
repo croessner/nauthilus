@@ -136,6 +136,14 @@ and signature, and immutable plugin directory as one compatible release.
   never holds up an OIDC authorization of the same session.
 - The two messages of the "Authentication method unavailable" page are now
   translated in every shipped locale; ten locales showed them in English.
+- The toolchain moves to Go 1.27.5, and `golang.org/x/net` to v0.64.0 with
+  `golang.org/x/crypto` v0.60.0. Go 1.27.4 and `golang.org/x/net` v0.62.0
+  carry vulnerabilities that `govulncheck` reports for the server
+  (GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051,
+  GO-2026-7052).
+- `pluginapi/v1` is unchanged. Rebuild every private native plugin against
+  the exact release source and Go 1.27.5; a plugin built with another
+  toolchain does not load.
 
 ## v4.2.4: A Ban Resets The Bucket That Triggered It
 
