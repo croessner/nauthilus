@@ -25,6 +25,11 @@ A task is incomplete if any mandatory rule is not satisfied.
   names an exception. Use `main` only for release integration after the intended
   changes have been committed and validated on `features`; do not edit code
   there.
+    - Named exception: a project branch below `feature/` that the user has
+      named for one project. `feature/dynconfig` carries the
+      dynamic-configuration project (managed resources, secret references);
+      work for that project happens there and reaches `features` only through a
+      merge the user asks for.
 - MUST: Write commit messages as `Prefix: Concise headline`, using only the
   approved prefixes `Add`, `Change`, `Fix`, `Remove`, `Refactor`, `Test`,
   `Docs`, `Build`, `Ci`, `Vendor`, `Security`, and `Chore`.
@@ -47,8 +52,9 @@ A task is incomplete if any mandatory rule is not satisfied.
 - [ ] DRY check completed; duplicate logic removed or intentionally shared.
 - [ ] OOP structure verified; responsibilities are small and cohesive.
 - [ ] Comments/docs introduced in this change are English-only.
-- [ ] Development and editing were performed on `features`; `main` was used
-      only for release integration, if applicable.
+- [ ] Development and editing were performed on `features`, or on the project
+      branch the user named; `main` was used only for release integration, if
+      applicable.
 - [ ] `make guardrails` passes locally and in CI.
 - [ ] `golangci-lint` findings are fixed or intentionally documented.
 - [ ] Commit messages use the approved prefix, headline, and bullet-list body
