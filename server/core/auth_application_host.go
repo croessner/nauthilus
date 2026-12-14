@@ -118,6 +118,7 @@ func applyAuthIDPContext(auth *AuthState, idpContext AuthIDPContext) {
 		auth.Runtime.IDPContext = idpContext.Request.toIDPRequestContext()
 	}
 
+	auth.Runtime.OIDCClient = idpContext.Client.Clone()
 	auth.Runtime.IdentityAttributeRequest = idpContext.IdentityAttributeRequest.Clone()
 	auth.Runtime.RemoteBackendRef = idpContext.ExistingBackendRef
 }

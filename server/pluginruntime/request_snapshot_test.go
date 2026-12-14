@@ -18,6 +18,7 @@ package pluginruntime
 import (
 	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -332,5 +333,27 @@ func TestRequestSnapshotCarriesIDPFlowRef(t *testing.T) {
 
 	if got := NewRequestSnapshotFromAuthState(auth).IDP.FlowRef; got != auth.Runtime.IDPContext.FlowRef {
 		t.Fatalf("snapshot IDP.FlowRef = %q, want %q", got, auth.Runtime.IDPContext.FlowRef)
+	}
+}
+
+// TestIDPInfoCarriesTheClientFacts covers what a plugin learns about the OIDC client of a request: the facts the
+// protocol path handed to the auth state, including the owner of the client.
+func TestIDPInfoCarriesTheClientFacts(t *testing.T) {
+	auth := newBackendTestAuth(t)
+	auth.Request.OIDCCID = "oidc-client-1"
+	auth.Runtime.OIDCClient = &core.OIDCClientFacts{
+		ClientID: auth.Request.OIDCCID, Name: requestSnapshotOIDCClientName, Source: "dcr",
+		AllowedScopes: []string{requestSnapshotScopeOpenID}, AllowedGrantTypes: []string{requestSnapshotGrantTypeAuthCode},
+	}
+
+	info := idPInfoFromAuthState(auth)
+	got := []any{info.ClientID, info.ClientName, info.ClientSource, info.AllowedClientScopes, info.AllowedClientGrantTypes}
+	want := []any{
+		auth.Request.OIDCCID, requestSnapshotOIDCClientName, "dcr",
+		[]string{requestSnapshotScopeOpenID}, []string{requestSnapshotGrantTypeAuthCode},
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("idp info = %v, want %v", got, want)
 	}
 }

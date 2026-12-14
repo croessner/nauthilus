@@ -112,6 +112,8 @@ flows (Authorization Code Grant, Device Code, Client Credentials).
 - `request.grant_type` — OIDC grant type (e.g. `authorization_code`, `urn:ietf:params:oauth:grant-type:device_code`)
 - `request.oidc_cid` — OIDC Client ID
 - `request.oidc_client_name` — Human-readable OIDC client name
+- `request.oidc_client_source` — Owner of the OIDC client: `file` (configuration file), `managed` (managed store),
+  or `dcr` (dynamic client registration); empty when the client is unknown
 - `request.redirect_uri` — Requested redirect URI
 - `request.mfa_completed` — Whether MFA was successfully completed (boolean)
 - `request.mfa_method` — MFA method used: `totp`, `webauthn`, or `recovery`

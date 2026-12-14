@@ -92,7 +92,7 @@ func NewNauthilusIDP(d *deps.Deps) *NauthilusIDP {
 		keyMgr:          oidckeys.NewManager(d),
 		tokenGen:        NewDefaultTokenGenerator(),
 		dynamicClients:  dynamicClients,
-		authApplication: newIDPAuthApplicationBridge(d),
+		authApplication: newIDPAuthApplicationBridge(d, clients),
 		clients:         clients,
 		keepResources:   d.FileViewsBound(),
 	}
@@ -1267,7 +1267,14 @@ func (n *NauthilusIDP) AuthenticateWithBackend(
 		return PasswordAuthentication{}, refusal
 	}
 
+	if ctx == nil || ctx.Request == nil {
+		return PasswordAuthentication{}, errIDPAuthApplicationNeedsRequest
+	}
+
+	binding := n.newPasswordProtocolBinding(ctx.Request.Context(), oidcCID, samlEntityID)
+
 	outcome, _, err := n.authApplication.authenticate(ctx, idpAuthApplicationRequest{
+		clients:         binding,
 		protocolContext: typedContext,
 		username:        username,
 		password:        password,
@@ -1284,7 +1291,6 @@ func (n *NauthilusIDP) AuthenticateWithBackend(
 		err = authFailureFromOutcome(outcome)
 	}
 
-	binding := n.newPasswordProtocolBinding(ctx.Request.Context(), oidcCID, samlEntityID)
 	delayed := err != nil && delayedPasswordFailureEligible(err) && binding.delayedResponse()
 
 	if delayed {
@@ -1412,6 +1418,7 @@ func (n *NauthilusIDP) lookupPasswordIdentity(
 
 	outcome, _, err := n.authApplication.lookupIdentity(ctx, idpAuthApplicationRequest{
 		attributeRequest: attributeRequest,
+		clients:          binding,
 		protocolContext:  typedContext,
 		username:         username,
 		oidcClientID:     binding.oidcClientID,
@@ -1536,6 +1543,7 @@ func (n *NauthilusIDP) GetUserByUsernameForOIDCClaimsCanonical(
 
 	outcome, _, err := n.authApplication.lookupIdentity(ctx, idpAuthApplicationRequest{
 		attributeRequest: attributeRequest,
+		clients:          resolvedClient(client),
 		protocolContext:  typedContext,
 		backendRef:       backendRef,
 		username:         username,

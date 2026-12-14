@@ -25,6 +25,7 @@
 --                                                  "client_credentials"
 --   request.oidc_cid                   (string)  - OIDC Client ID
 --   request.oidc_client_name           (string)  - Human-readable OIDC client name
+--   request.oidc_client_source         (string)  - Owner of the OIDC client: "file", "managed" or "dcr"
 --   request.redirect_uri               (string)  - Requested redirect URI
 --   request.mfa_completed              (bool)    - Whether MFA was successfully completed
 --   request.mfa_method                 (string)  - MFA method used: "totp", "webauthn", "passwordless", "recovery"

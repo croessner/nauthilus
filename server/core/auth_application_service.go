@@ -120,8 +120,10 @@ func (c AuthIDPRequestContext) toIDPRequestContext() *IDPRequestContext {
 // AuthIDPContext carries only bounded IdP values needed by authentication and identity lookup.
 type AuthIDPContext struct {
 	IdentityAttributeRequest *IdentityAttributeRequest
-	Request                  AuthIDPRequestContext
-	ExistingBackendRef       RemoteBackendRef
+	// Client holds the facts of the OIDC client that the caller resolved, for policy scripts and plugins.
+	Client             *OIDCClientFacts
+	Request            AuthIDPRequestContext
+	ExistingBackendRef RemoteBackendRef
 }
 
 // NewAuthIDPContext constructs a detached IdP application context.
@@ -137,10 +139,18 @@ func NewAuthIDPContext(
 	}
 }
 
+// WithOIDCClient returns the context with a detached copy of the facts of the resolved OIDC client.
+func (c AuthIDPContext) WithOIDCClient(client *OIDCClientFacts) AuthIDPContext {
+	c.Client = client.Clone()
+
+	return c
+}
+
 // Clone returns a detached copy of the IdP application context.
 func (c AuthIDPContext) Clone() AuthIDPContext {
 	return AuthIDPContext{
 		IdentityAttributeRequest: c.IdentityAttributeRequest.Clone(),
+		Client:                   c.Client.Clone(),
 		Request:                  c.Request.clone(),
 		ExistingBackendRef:       c.ExistingBackendRef,
 	}

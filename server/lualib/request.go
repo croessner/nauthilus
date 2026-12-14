@@ -151,6 +151,9 @@ type CommonRequest struct {
 	// OIDCClientName represents the human-readable OIDC client name.
 	OIDCClientName string
 
+	// OIDCClientSource names the owner of the OIDC client: "file", "managed" or "dcr".
+	OIDCClientSource string
+
 	// RedirectURI represents the requested redirect URI for OIDC flows.
 	RedirectURI string
 
@@ -432,6 +435,7 @@ func (c *CommonRequest) setRequestAuthFields(L *lua.LState, request *lua.LTable)
 func (c *CommonRequest) setRequestIDPFields(_ *lua.LState, request *lua.LTable) {
 	request.RawSetString(definitions.LuaRequestGrantType, lua.LString(c.GrantType))
 	request.RawSetString(definitions.LuaRequestOIDCClientName, lua.LString(c.OIDCClientName))
+	request.RawSetString(definitions.LuaRequestOIDCClientSource, lua.LString(c.OIDCClientSource))
 	request.RawSetString(definitions.LuaRequestRedirectURI, lua.LString(c.RedirectURI))
 	request.RawSetString(definitions.LuaRequestMFAMethod, lua.LString(c.MFAMethod))
 	request.RawSet(lua.LString(definitions.LuaRequestMFACompleted), lua.LBool(c.MFACompleted))

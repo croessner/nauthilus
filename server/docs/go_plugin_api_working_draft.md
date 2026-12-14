@@ -681,6 +681,7 @@ type IDPInfo struct {
     GrantType               string
     ClientID                string
     ClientName              string
+    ClientSource            string
     RedirectURI             string
     MFAMethod               string
     MFACompleted            bool

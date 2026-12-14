@@ -13,6 +13,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
@@ -24,24 +25,32 @@ const (
 	idpAuthApplicationUnsupported     = "unsupported"
 )
 
+// errIDPAuthApplicationNeedsRequest refuses an operation whose context carries no HTTP request.
+var errIDPAuthApplicationNeedsRequest = errors.New("idp auth application requires an HTTP request")
+
 // idpAuthApplicationRequest contains one host-selected authentication or identity operation.
 type idpAuthApplicationRequest struct {
 	attributeRequest *core.IdentityAttributeRequest
-	protocolContext  core.IDPRequestContext
-	backendRef       core.RemoteBackendRef
-	username         string
-	password         string
-	oidcClientID     string
-	samlEntityID     string
-	protocol         string
-	tenant           string
-	entryPoint       core.AuthnEntryPoint
+	// clients answers for the OIDC client of this request in place of the resolver of the bridge. A caller that
+	// holds or memoizes the client sets it, so that the owner of the client is not read a second time.
+	clients         clientregistry.ClientResolver
+	protocolContext core.IDPRequestContext
+	backendRef      core.RemoteBackendRef
+	username        string
+	password        string
+	oidcClientID    string
+	samlEntityID    string
+	protocol        string
+	tenant          string
+	entryPoint      core.AuthnEntryPoint
 }
 
 // idpAuthApplicationBridge adapts IdP operations to the shared authentication application boundary.
 type idpAuthApplicationBridge struct {
 	application core.AuthApplicationService
-	deps        *deps.Deps
+	// clients resolves the OIDC client of a request, whose facts the bridge hands to the application.
+	clients clientregistry.ClientResolver
+	deps    *deps.Deps
 }
 
 // MFAIdentityLookupRequest contains bounded host-owned input for a specialized factor-backend lookup.
@@ -62,9 +71,10 @@ type MFAIdentityLookup struct {
 	AuthState *core.AuthState
 }
 
-// newIDPAuthApplicationBridge binds one IdP instance to its injected shared application service.
-func newIDPAuthApplicationBridge(d *deps.Deps) *idpAuthApplicationBridge {
-	bridge := &idpAuthApplicationBridge{deps: d}
+// newIDPAuthApplicationBridge binds one IdP instance to its injected shared application service and to the
+// resolver of its clients.
+func newIDPAuthApplicationBridge(d *deps.Deps, clients clientregistry.ClientResolver) *idpAuthApplicationBridge {
+	bridge := &idpAuthApplicationBridge{deps: d, clients: clients}
 	if d != nil {
 		bridge.application = d.AuthApplication
 	}
@@ -123,6 +133,11 @@ func (b *idpAuthApplicationBridge) input(
 		return core.AuthInput{}, err
 	}
 
+	client, err := b.oidcClientFacts(ctx, request)
+	if err != nil {
+		return core.AuthInput{}, err
+	}
+
 	credentials := core.NewCredentials(core.WithUsername(request.username))
 	method := ""
 
@@ -135,9 +150,10 @@ func (b *idpAuthApplicationBridge) input(
 	}
 
 	return core.AuthInput{
-		Credentials:   credentials,
-		Context:       b.authContext(ctx, request, method),
-		IDP:           core.NewAuthIDPContext(request.protocolContext, request.attributeRequest, request.backendRef),
+		Credentials: credentials,
+		Context:     b.authContext(ctx, request, method),
+		IDP: core.NewAuthIDPContext(request.protocolContext, request.attributeRequest, request.backendRef).
+			WithOIDCClient(client),
 		CorrelationID: ctx.GetString(definitions.CtxGUIDKey),
 		Mode:          mode,
 		EntryPoint:    request.entryPoint,
@@ -160,7 +176,7 @@ func (b *idpAuthApplicationBridge) validate(
 	}
 
 	if ctx == nil || ctx.Request == nil {
-		return fmt.Errorf("idp auth application requires an HTTP request")
+		return errIDPAuthApplicationNeedsRequest
 	}
 
 	if strings.TrimSpace(request.username) == "" {
@@ -235,6 +251,46 @@ func (b *idpAuthApplicationBridge) blockedHeaderNames() []string {
 		b.deps.Cfg.GetPasswordEncoded(),
 		b.deps.Cfg.GetServer().GetDefaultHTTPRequestHeader().GetTenant(),
 	}
+}
+
+// oidcClientFacts resolves the OIDC client of a request and describes it for policy scripts and plugins, which
+// otherwise see only the clients of the file. An unknown client has no facts. An owner that cannot answer fails
+// the operation, so that no decision runs on half the facts; the failure is logged here, because the browser
+// only gets the generic failure page. A request that names its tenant gets none either: the resolver holds the
+// clients of the serving configuration, not those of the named tenant, and the auth pipeline then reads the file
+// of that tenant itself. The caller has validated the HTTP request.
+func (b *idpAuthApplicationBridge) oidcClientFacts(
+	ctx *gin.Context,
+	request idpAuthApplicationRequest,
+) (*core.OIDCClientFacts, error) {
+	clients := request.clients
+	if clients == nil {
+		clients = b.clients
+	}
+
+	if request.oidcClientID == "" || request.tenant != "" || clients == nil {
+		return nil, nil
+	}
+
+	client, err := clients.Resolve(ctx.Request.Context(), request.oidcClientID)
+	if errors.Is(err, clientregistry.ErrNotFound) {
+		return nil, nil
+	}
+
+	if err != nil {
+		if b.deps.Logger != nil {
+			b.deps.Logger.Error(
+				"Resolving the OIDC client of an authentication request failed",
+				definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
+				definitions.LogKeyOIDCCID, request.oidcClientID,
+				definitions.LogKeyError, err,
+			)
+		}
+
+		return nil, fmt.Errorf("resolve the OIDC client of the request: %w", err)
+	}
+
+	return core.NewOIDCClientFacts(client), nil
 }
 
 // requestTenant returns the tenant an operation named, else the tenant of the serving configuration view.

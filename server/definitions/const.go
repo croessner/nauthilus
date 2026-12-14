@@ -2378,6 +2378,9 @@ const (
 	// LuaRequestOIDCClientName represents the human-readable OIDC client name.
 	LuaRequestOIDCClientName = "oidc_client_name"
 
+	// LuaRequestOIDCClientSource names the owner of the OIDC client: "file", "managed" or "dcr".
+	LuaRequestOIDCClientSource = "oidc_client_source"
+
 	// LuaRequestRedirectURI represents the requested redirect URI for OIDC flows.
 	LuaRequestRedirectURI = "redirect_uri"
 
