@@ -224,6 +224,13 @@ func tenantValidationCases() []tenantValidationCase {
 				"          - {client_id: x, redirect_uris: [https://x.test/cb]}\n",
 			want: "duplicate client_id",
 		},
+		{
+			name: "duplicate client before the missing issuer",
+			tenants: "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n" +
+				"        clients:\n          - {client_id: x, redirect_uris: [https://x.test/cb]}\n" +
+				"          - {client_id: x, redirect_uris: [https://x.test/cb]}\n",
+			want: `tenants.acme: configuration errors: field 'identity.oidc.clients[1].client_id' duplicate client_id "x"`,
+		},
 	}
 }
 

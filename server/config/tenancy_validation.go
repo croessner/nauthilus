@@ -26,6 +26,7 @@ import (
 // or tenant. Keeping one list guarantees that tenant sections are validated exactly like the global one.
 func (f *FileSettings) identityProtocolValidators() []func() error {
 	return []func() error{
+		f.validateIDPOIDCClientIDs,
 		f.validateIDPMFASettings,
 		f.validateIDPOIDCCustomScopes,
 		f.validateIDPOIDCGrantAuthSettings,
@@ -60,10 +61,6 @@ func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error
 
 	if identity.OIDC.Enabled {
 		if err := f.validateTenantIssuer(path+".identity.oidc.issuer", identity.OIDC.Issuer, tenant.domains); err != nil {
-			return err
-		}
-
-		if err := validateTenantClientIDs(path+".identity.oidc.clients", identity.OIDC.Clients); err != nil {
 			return err
 		}
 	}
@@ -133,8 +130,19 @@ func (f *FileSettings) validateTenantIssuer(path string, issuer string, domains 
 	return nil
 }
 
-// validateTenantClientIDs requires unique client IDs inside one tenant.
-func validateTenantClientIDs(path string, clients []OIDCClient) error {
+// validateIDPOIDCClientIDs requires every file client of an enabled OIDC section to carry its own client ID. A
+// lookup by ID returns one client, so a second client with the same ID could never be reached.
+func (f *FileSettings) validateIDPOIDCClientIDs() error {
+	oidc := &f.GetIDP().OIDC
+	if !oidc.Enabled {
+		return nil
+	}
+
+	return validateOIDCClientIDs("identity.oidc.clients", oidc.Clients)
+}
+
+// validateOIDCClientIDs requires unique, non-empty client IDs inside one identity section.
+func validateOIDCClientIDs(path string, clients []OIDCClient) error {
 	seen := make(map[string]struct{}, len(clients))
 
 	for index := range clients {

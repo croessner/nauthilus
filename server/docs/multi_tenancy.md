@@ -96,7 +96,9 @@ tenants:
 - A domain belongs to one tenant only and must not be a host of the default tenant (see Host dispatch), such as the
   host of the global OIDC issuer or of the global SAML `entity_id`. The issuer must be an
   absolute `https` URL on a tenant domain (`http` is accepted in developer mode only). Issuers and SAML entity IDs
-  are unique across all tenants.
+  are unique across all tenants. Inside one identity section with OIDC enabled, global or tenant, every
+  `client_id` is unique and not empty; a configuration that breaks the rule does not load. Two tenants, or a
+  tenant and the global section, may use the same `client_id`, because each resolves only its own clients.
 - The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one. A tenant
   `webauthn` block overrides only the fields it sets; the authenticator settings come from the global block and the
   origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. The issuer yields a relying party
