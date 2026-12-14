@@ -1888,6 +1888,11 @@ The client sends its `client_id` and `client_secret` either via HTTP Basic Authe
 The examples below use `client_credentials`, but the same authentication envelope is valid for other token endpoint
 grants supported by the configured client.
 
+With Basic, RFC 6749 (section 2.3.1) has the client form-encode both values before it builds the header, and the
+server decodes them that way: a `+` in an unencoded secret arrives as a space, and `%41` as `A`. `curl -u` does not
+encode, and neither does `curl -d` for the POST form, where `--data-urlencode` does. A secret of letters and digits,
+such as a hexadecimal one, is the same in both forms.
+
 ```bash
 # Basic Auth
 curl -X POST https://issuer.example.com/oidc/token \
@@ -1907,6 +1912,15 @@ curl -X POST https://issuer.example.com/oidc/token \
 compared with what the client presents. A client may therefore carry `client_secret_digest` instead of
 `client_secret`: the string `sha256:` followed by the 64 hexadecimal digits of the SHA-256 digest of the secret.
 Nothing changes for the client, which keeps sending the secret itself.
+
+The admin client prints the value for the key. It asks for the secret twice without echo, or reads it from a file
+or standard input, and computes the digest locally:
+
+```bash
+contrib/client/nauthilus-admin.py oidc clients digest
+```
+
+Without the client, a shell does the same:
 
 ```bash
 # Read the secret without echo and without leaving it in the shell history, then print the value for the key.
@@ -1930,7 +1944,7 @@ oidc:
   `client_credentials` grant, and it may hold introspection authority.
 - A plain SHA-256 digest protects copies of the configuration, such as backups or a repository, only if the secret
   is long and random; a secret that can be guessed can be found from its digest offline. Generate the secret, for
-  example with `openssl rand -base64 32`.
+  example with `openssl rand -hex 32`.
 - The digest is redacted in configuration dumps and logs like a secret.
 - Environment expansion works for the key as for every other value (`client_secret_digest: "${M2M_SECRET_DIGEST}"`).
 

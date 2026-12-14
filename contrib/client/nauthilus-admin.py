@@ -6,12 +6,14 @@ from __future__ import annotations
 import argparse
 import base64
 import getpass
+import hashlib
 import http.client
 import ipaddress
 import json
 import math
 import os
 import re
+import signal
 import socket
 import ssl
 import stat
@@ -46,8 +48,17 @@ REPUTATION_IMPORT_MAX_BYTES = 4 * 1024 * 1024
 REPUTATION_IMPORT_MAX_EXPIRES_AT = 100_000_000_000
 REPUTATION_BEARER_REQUIRED = "reputation administration requires a backchannel bearer token with nauthilus:admin"
 
+# The form of the configuration key client_secret_digest: this prefix and the hexadecimal SHA-256 digest.
+CLIENT_SECRET_DIGEST_PREFIX = "sha256:"
+LINE_BREAK_NOTE = "note: the line break at the end of the input is not part of the secret and was left out"
+SECRET_SHAPE_NOTE = ("note: the secret contains a line break or control character, starts with a byte order mark, "
+                     "or has white space at its edge; a client that reads or trims its secret differently presents "
+                     "another value")
+UTF8_BYTE_ORDER_MARK = b"\xef\xbb\xbf"
+
 EXIT_OK = 0
 EXIT_FAILURE = 1
+EXIT_INTERRUPTED = 130
 EXIT_HISTORY_PARTIAL = 3
 EXIT_HISTORY_UNAVAILABLE = 4
 EXIT_QUERY_TOO_BROAD = 5
@@ -1114,6 +1125,115 @@ def read_password(args: argparse.Namespace) -> str:
         return getpass.getpass("Password: ")
 
     return args.password or ""
+
+
+def prompt_new_secret() -> bytes:
+    """Ask for a secret twice without echo, so that a typing mistake does not end up in a configuration.
+
+    Without a terminal on standard input the operator most likely meant to pipe the secret, and without any
+    terminal the prompt would read standard input and may echo it.
+    """
+
+    if not sys.stdin.isatty():
+        raise ClientError("no terminal to ask for the secret; pass --secret-file FILE, or --secret-file - for "
+                          "standard input")
+
+    try:
+        secret = getpass.getpass("Client secret: ")
+        repeated = getpass.getpass("Repeat client secret: ") if secret else secret
+    except EOFError:
+        raise ClientError("no secret entered") from None
+
+    if repeated != secret:
+        raise ClientError("the two entries do not match")
+
+    return secret.encode("utf-8")
+
+
+def read_new_secret(source: str | None) -> tuple[bytes, tuple[str, ...]]:
+    """Read a secret an operator supplies from a prompt, a file, or standard input ("-"), with notes for stderr.
+
+    A secret is never taken from an argument, which would leave it in the shell history and the process list.
+    The bytes of a file are used as they are, except for one line break at the end, which editors and echo add.
+    """
+
+    if source is None:
+        return prompt_new_secret(), ()
+
+    data = read_secret_source(source)
+    for ending in (b"\r\n", b"\n"):
+        if data.endswith(ending):
+            return data[:-len(ending)], (LINE_BREAK_NOTE,)
+
+    return data, ()
+
+
+def read_secret_source(source: str) -> bytes:
+    """Read the bytes of a file, or of standard input ("-"); a terminal is refused in both cases, because it
+    shows what is typed."""
+
+    name, handle = ("standard input", sys.stdin.buffer) if source == "-" else (source, open(source, "rb"))
+    try:
+        if sys.stdin.isatty() if source == "-" else handle.isatty():
+            raise ClientError(f"{name} is a terminal, which would show the secret; leave out --secret-file to be "
+                              "asked without echo")
+
+        return handle.read()
+    finally:
+        if source != "-":
+            handle.close()
+
+
+def has_edge_whitespace(secret: bytes) -> bool:
+    """Report white space at either end, as Unicode defines it where the bytes are text."""
+
+    try:
+        text = secret.decode("utf-8")
+    except UnicodeDecodeError:
+        return secret != secret.strip()
+
+    return text != text.strip()
+
+
+def secret_shape_notes(secret: bytes) -> tuple[str, ...]:
+    """Warn about bytes a client is likely to drop or change, after which it presents another secret.
+
+    The server compares the bytes it receives, so a digest of such a secret matches only a client that sends them
+    unchanged. A secret of printable ASCII without a space at its edge is never reported.
+    """
+
+    suspicious = (has_edge_whitespace(secret) or secret.startswith(UTF8_BYTE_ORDER_MARK)
+                  or any(byte < 0x20 or byte == 0x7F for byte in secret))
+
+    return (SECRET_SHAPE_NOTE,) if suspicious else ()
+
+
+def oidc_client_secret_digest(_client: NauthilusClient | None, args: argparse.Namespace) -> CommandOutcome:
+    """Print the digest of a client secret as the value of client_secret_digest; nothing is sent to a server."""
+
+    secret, notes = read_new_secret(args.secret_file)
+    if not secret:
+        raise ClientError("the secret is empty; an empty secret has no digest")
+
+    return CommandOutcome(None, notes=(*notes, *secret_shape_notes(secret)),
+                          text=CLIENT_SECRET_DIGEST_PREFIX + hashlib.sha256(secret).hexdigest())
+
+
+def add_oidc_client_commands(oidc_commands: Any) -> None:
+    """Register the OIDC client commands."""
+
+    clients = oidc_commands.add_parser("clients", help="OIDC client helpers")
+    commands = clients.add_subparsers(dest="clients_command", required=True)
+    description = ("Print the SHA-256 digest of a client secret as the value of the configuration key "
+                   "client_secret_digest. The digest is computed locally; nothing is sent to a server. The secret "
+                   "is asked for twice, or read from a file or standard input, and is never an argument.")
+    # Without abbreviations "--secret VALUE" is an error instead of a file name taken from a secret.
+    digest = commands.add_parser("digest", help="print the digest of a client secret for client_secret_digest",
+                                 description=description, allow_abbrev=False)
+    digest.add_argument("--secret-file", metavar="FILE",
+                        help="read the secret from FILE, or from standard input with '-', instead of asking for "
+                             "it; one line break at the end is not part of the secret")
+    digest.set_defaults(func=oidc_client_secret_digest, offline=True)
 
 
 def tenant_query(args: argparse.Namespace) -> dict[str, str] | None:
@@ -2243,8 +2363,9 @@ def build_parser() -> argparse.ArgumentParser:
     add_wait_args(async_wait, include_switch=False)
     async_wait.set_defaults(func=lambda client, args: wait_for_result(client, args.job_id, args))
 
-    oidc = subcommands.add_parser("oidc", help="OIDC session management")
+    oidc = subcommands.add_parser("oidc", help="OIDC sessions and client helpers")
     oidc_sub = oidc.add_subparsers(dest="oidc_command", required=True)
+    add_oidc_client_commands(oidc_sub)
     sessions = oidc_sub.add_parser("sessions", help="OIDC sessions")
     sessions_sub = sessions.add_subparsers(dest="sessions_command", required=True)
     sessions_list = sessions_sub.add_parser("list", help="list sessions for a user")
@@ -2296,7 +2417,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        client = NauthilusClient(build_config(args))
+        # An offline command neither reads the management configuration nor gets a client.
+        client = None if getattr(args, "offline", False) else NauthilusClient(build_config(args))
         outcome = args.func(client, args)
         if not isinstance(outcome, CommandOutcome):
             outcome = CommandOutcome(outcome)
@@ -2317,7 +2439,21 @@ def main(argv: list[str] | None = None) -> int:
     except (ClientError, OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return exc.exit_code if isinstance(exc, ClientError) else EXIT_FAILURE
+    except KeyboardInterrupt:
+        print("error: interrupted", file=sys.stderr)
+        return EXIT_INTERRUPTED
+
+
+def exit_process(status: int) -> None:
+    """End the process with the status of main. After an interrupt the process dies by the signal instead, as an
+    interrupted program does, so that a shell loop around the client stops with it."""
+
+    if status == EXIT_INTERRUPTED:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
+        os.kill(os.getpid(), signal.SIGINT)
+
+    raise SystemExit(status)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    exit_process(main())

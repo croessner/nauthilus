@@ -105,6 +105,37 @@ environment values remain supported.
 The `raw` subcommand is deliberately included so operators can reach future
 backchannel routes before the convenience layer grows first-class subcommands.
 
+## Client secret digest
+
+`oidc clients digest` prints the value of the configuration key
+`client_secret_digest` for a client secret, so that a configuration can carry
+the digest instead of the secret (`sha256:` and the hexadecimal SHA-256
+digest). The digest is computed locally: no server is contacted, and the
+management configuration and its credentials are not read.
+
+The secret is never an argument, which would leave it in the shell history
+and the process list. Without options the command asks for it twice without
+echo. `--secret-file FILE` reads it from a file and `--secret-file -` from
+standard input, which must not be a terminal. The bytes are hashed as they
+are, except for one line break at the end, which the command leaves out and
+reports on stderr. An empty secret has no digest.
+
+The server compares the secret byte for byte and trims nothing. The command
+therefore warns on stderr when the secret still contains a line break or
+control character, starts with a byte order mark, or has white space at its
+edge: a client that reads or trims its secret differently would present
+another value. Pipe only the line that holds the secret.
+
+```sh
+./nauthilus-admin.py oidc clients digest
+./nauthilus-admin.py oidc clients digest --secret-file /run/secrets/m2m-client
+pass show nauthilus/m2m-client | head -n 1 | ./nauthilus-admin.py oidc clients digest --secret-file -
+```
+
+A plain digest is only as strong as the secret behind it: use a long random
+secret, for example `openssl rand -hex 32`. A secret of letters and digits also
+needs no encoding when a client sends it with HTTP Basic.
+
 ## Reputation administration
 
 The existing client also supports the optional native reputation Management

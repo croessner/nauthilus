@@ -1,6 +1,7 @@
 """Hermetic command-to-HTTP contracts for the standalone admin client."""
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -24,6 +25,25 @@ CONVERTER_SPEC.loader.exec_module(CONVERTER)
 NOW = 1_800_000_000
 
 
+@contextlib.contextmanager
+def hermetic_main(environment=None, **send):
+    """Give main an environment without NAUTHILUS_* values except the given ones, a mocked HTTP boundary configured
+    by the keyword arguments, and captured output streams; yields stdout, stderr and the HTTP mock."""
+    scrubbed = {key: value for key, value in ADMIN.os.environ.items() if not key.startswith("NAUTHILUS_")}
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with patch.dict(ADMIN.os.environ, {**scrubbed, **(environment or {})}, clear=True), \
+            patch.object(ADMIN.NauthilusClient, "_send", **send) as http, \
+            contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        yield stdout, stderr, http
+
+
+def help_output(test: unittest.TestCase, argv) -> str:
+    """Return the help text of a command, which must exit with status 0."""
+    stdout = io.StringIO()
+    with test.assertRaises(SystemExit) as raised, contextlib.redirect_stdout(stdout):
+        ADMIN.main(argv)
+    test.assertEqual(raised.exception.code, 0)
+    return stdout.getvalue()
 
 
 class ManagementClientTest(unittest.TestCase):
@@ -440,12 +460,8 @@ class SupportHistoryClientTest(unittest.TestCase):
 
     def run_support(self, *argv, responses=(), base=("--bearer-token", "synthetic"), output="json"):
         """Run one support command through main with a mocked HTTP boundary and a fixed clock."""
-        environment = {key: value for key, value in ADMIN.os.environ.items() if not key.startswith("NAUTHILUS_")}
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with patch.dict(ADMIN.os.environ, environment, clear=True), \
-                patch.object(ADMIN.NauthilusClient, "_send", side_effect=list(responses)) as send, \
-                patch.object(ADMIN.time, "time", return_value=NOW), \
-                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with hermetic_main(side_effect=list(responses)) as (stdout, stderr, send), \
+                patch.object(ADMIN.time, "time", return_value=NOW):
             code = ADMIN.main([*base, "--token-cache", "off", "--output", output, "support", *argv])
         return code, stdout.getvalue(), stderr.getvalue(), send
 
@@ -801,13 +817,10 @@ class SupportHistoryClientTest(unittest.TestCase):
     def test_help_documents_the_exit_codes(self):
         for argv in (["support", "--help"], ["support", "attempts", "search", "--help"]):
             with self.subTest(argv=argv):
-                stdout = io.StringIO()
-                with self.assertRaises(SystemExit) as raised, contextlib.redirect_stdout(stdout):
-                    ADMIN.main(argv)
-                self.assertEqual(raised.exception.code, 0)
+                text = help_output(self, argv)
                 for line in ("3  processed, but history is partial", "4  history unavailable or busy (HTTP 503 or 429)",
                              "5  query too broad (HTTP 422)", "2  command-line usage error"):
-                    self.assertIn(line, stdout.getvalue())
+                    self.assertIn(line, text)
 
 
 def config_report(outcome, *, status=200, restart_classes=(), errors=()):
@@ -822,11 +835,7 @@ class ConfigCommandTest(unittest.TestCase):
 
     def run_config(self, command, *, responses):
         """Run one config command through main with a mocked HTTP boundary."""
-        environment = {key: value for key, value in ADMIN.os.environ.items() if not key.startswith("NAUTHILUS_")}
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with patch.dict(ADMIN.os.environ, environment, clear=True), \
-                patch.object(ADMIN.NauthilusClient, "_send", side_effect=list(responses)) as send, \
-                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with hermetic_main(side_effect=list(responses)) as (stdout, stderr, send):
             code = ADMIN.main(["--bearer-token", "synthetic", "--token-cache", "off", "--output", "json", "config",
                                command])
         return code, stdout.getvalue(), stderr.getvalue(), send
@@ -886,12 +895,188 @@ class ConfigCommandTest(unittest.TestCase):
     def test_help_documents_the_exit_codes(self):
         for argv in (["config", "--help"], ["config", "reload", "--help"]):
             with self.subTest(argv=argv):
-                stdout = io.StringIO()
-                with self.assertRaises(SystemExit) as raised, contextlib.redirect_stdout(stdout):
-                    ADMIN.main(argv)
-                self.assertEqual(raised.exception.code, 0)
+                text = help_output(self, argv)
                 for line in ("6  restart required", "7  rejected", "8  applied with errors"):
-                    self.assertIn(line, stdout.getvalue())
+                    self.assertIn(line, text)
+
+
+# The secret and its digest are the vector of the server tests (server/config/oidc_client_secret_test.go), so the
+# command and the verifier are pinned to the same value.
+DIGEST_SECRET = "correct horse battery staple"
+DIGEST_VALUE = "sha256:c4bbcb1fbec99d65bf59d85c8cb62ee2db963f0fe106f483d9afa73bd4e39a8a"
+
+
+def digest_of(data: bytes) -> str:
+    """Return the value the digest command must print for the given secret bytes."""
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+class ClientSecretDigestCommandTest(unittest.TestCase):
+    """Keep the digest helper local, exact about the bytes it hashes, and away from the argument list."""
+
+    LINE_BREAK, SHAPE = "line break at the end", "presents another value"
+
+    def run_digest(self, *arguments, stdin=b"", prompts=None, terminal=None, environment=None):
+        """Run the digest command through main; any HTTP request or unexpected prompt fails the test. Standard
+        input is a terminal when the test says so, and otherwise exactly when it supplies prompt answers."""
+        standard_input = io.TextIOWrapper(io.BytesIO(stdin), encoding="utf-8")
+        standard_input.isatty = lambda: (prompts is not None) if terminal is None else terminal
+        with hermetic_main(environment, side_effect=AssertionError("request sent")) as (stdout, stderr, _), \
+                patch.object(ADMIN.getpass, "getpass", side_effect=prompts or ()) as prompt, \
+                patch.object(ADMIN.sys, "stdin", standard_input):
+            code = ADMIN.main(["oidc", "clients", "digest", *arguments])
+        return code, stdout.getvalue(), stderr.getvalue(), prompt
+
+    def run_digest_of_file(self, content: bytes):
+        """Run the digest command on a file with the given content."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "secret"
+            path.write_bytes(content)
+            return self.run_digest("--secret-file", str(path))
+
+    def assert_notes(self, stderr: str, expected: tuple):
+        """Require exactly the expected notes on stderr."""
+        for note in (self.LINE_BREAK, self.SHAPE):
+            self.assertEqual(note in stderr, note in expected, stderr)
+
+    def test_a_prompted_secret_is_asked_twice_and_hashed_as_typed(self):
+        cases = [(DIGEST_SECRET, DIGEST_VALUE, ()),
+                 ("p\u00e4ssw\u00f6rt \u2713", digest_of("p\u00e4ssw\u00f6rt \u2713".encode("utf-8")), ()),
+                 (" a b ", digest_of(b" a b "), (self.SHAPE,)),
+                 ("a b\u00a0", digest_of("a b\u00a0".encode("utf-8")), (self.SHAPE,))]
+        for secret, expected, notes in cases:
+            with self.subTest(secret=secret):
+                code, stdout, stderr, prompt = self.run_digest(prompts=[secret, secret])
+                self.assertEqual((code, stdout), (0, expected + "\n"))
+                self.assert_notes(stderr, notes)
+                self.assertEqual(prompt.call_count, 2)
+
+    def test_prompts_that_differ_print_no_digest(self):
+        for repeated in (DIGEST_SECRET + "x", DIGEST_SECRET.upper(), DIGEST_SECRET + " "):
+            with self.subTest(repeated=repeated):
+                code, stdout, stderr, _ = self.run_digest(prompts=[DIGEST_SECRET, repeated])
+                self.assertEqual((code, stdout, stderr), (1, "", "error: the two entries do not match\n"))
+
+    def test_a_prompt_that_ends_without_an_answer_prints_no_traceback(self):
+        for answers, expected in ((EOFError(), (1, "", "error: no secret entered\n")),
+                                  ([DIGEST_SECRET, EOFError()], (1, "", "error: no secret entered\n")),
+                                  (KeyboardInterrupt(), (130, "", "error: interrupted\n"))):
+            with self.subTest(answers=answers):
+                code, stdout, stderr, _ = self.run_digest(prompts=answers)
+                self.assertEqual((code, stdout, stderr), expected)
+
+    def test_a_file_and_standard_input_are_hashed_without_their_final_line_break(self):
+        secret = DIGEST_SECRET.encode()
+        cases = [
+            (secret, DIGEST_VALUE, ()),
+            (secret + b"\n", DIGEST_VALUE, (self.LINE_BREAK,)),
+            (secret + b"\r\n", DIGEST_VALUE, (self.LINE_BREAK,)),
+            (b"secret\n\n", digest_of(b"secret\n"), (self.LINE_BREAK, self.SHAPE)),
+            (b"first\nsecond\n", digest_of(b"first\nsecond"), (self.LINE_BREAK, self.SHAPE)),
+            (b"secret\r", digest_of(b"secret\r"), (self.SHAPE,)),
+            (b" secret", digest_of(b" secret"), (self.SHAPE,)),
+            (b"secret \n", digest_of(b"secret "), (self.LINE_BREAK, self.SHAPE)),
+            (b" ", digest_of(b" "), (self.SHAPE,)),
+            (b"\xef\xbb\xbfsecret", digest_of(b"\xef\xbb\xbfsecret"), (self.SHAPE,)),
+            (b"s\x00e\x00", digest_of(b"s\x00e\x00"), (self.SHAPE,)),
+            (b"secret\x7f", digest_of(b"secret\x7f"), (self.SHAPE,)),
+            (b"a b~!\xff\xfe", digest_of(b"a b~!\xff\xfe"), ()),
+            (b"a\xc2\xa0b\xc3\xa4", digest_of(b"a\xc2\xa0b\xc3\xa4"), ()),
+            (b"\xe3\x80\x80secret", digest_of(b"\xe3\x80\x80secret"), (self.SHAPE,)),
+            (b"secret\xc2\x85", digest_of(b"secret\xc2\x85"), (self.SHAPE,)),
+            (b"\xff secret \xff", digest_of(b"\xff secret \xff"), ()),
+            (b"secret\xff ", digest_of(b"secret\xff "), (self.SHAPE,)),
+        ]
+        for content, expected, notes in cases:
+            for source in ("file", "stdin"):
+                with self.subTest(content=content, source=source):
+                    if source == "file":
+                        code, stdout, stderr, prompt = self.run_digest_of_file(content)
+                    else:
+                        code, stdout, stderr, prompt = self.run_digest("--secret-file", "-", stdin=content)
+                    self.assertEqual((code, stdout), (0, expected + "\n"))
+                    self.assert_notes(stderr, notes)
+                    self.assertEqual(prompt.call_count, 0)
+
+    def test_without_a_terminal_the_command_does_not_prompt(self):
+        code, stdout, stderr, prompt = self.run_digest(stdin=DIGEST_SECRET.encode() + b"\n")
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("--secret-file -", stderr)
+        self.assertEqual(prompt.call_count, 0)
+
+    def test_standard_input_on_a_terminal_is_refused_because_it_would_show_the_secret(self):
+        code, stdout, stderr, prompt = self.run_digest("--secret-file", "-", stdin=DIGEST_SECRET.encode(),
+                                                       terminal=True)
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("standard input is a terminal", stderr)
+        self.assertEqual(prompt.call_count, 0)
+
+    def test_a_file_that_is_a_terminal_is_refused_unread(self):
+        class Terminal(io.BytesIO):
+            """A device such as /dev/tty: a terminal, which must not be read."""
+
+            def isatty(self):
+                return True
+
+            def read(self, *_):
+                raise AssertionError("terminal read")
+
+        device = Terminal(DIGEST_SECRET.encode())
+        with patch.object(ADMIN, "open", create=True, return_value=device):
+            code, stdout, stderr, _ = self.run_digest("--secret-file", "/dev/tty")
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("/dev/tty is a terminal", stderr)
+        self.assertTrue(device.closed)
+
+    def test_an_empty_secret_has_no_digest(self):
+        for content in (b"", b"\n", b"\r\n"):
+            with self.subTest(content=content):
+                code, stdout, stderr, _ = self.run_digest_of_file(content)
+                self.assertEqual((code, stdout), (1, ""))
+                self.assertIn("empty", stderr)
+
+        code, stdout, stderr, prompt = self.run_digest(prompts=[""])
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("empty", stderr)
+        self.assertEqual(prompt.call_count, 1)
+
+    def test_a_file_that_cannot_be_read_is_a_plain_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for path in (Path(directory) / "missing", Path(directory)):
+                with self.subTest(path=path):
+                    code, stdout, stderr, _ = self.run_digest("--secret-file", str(path))
+                    self.assertEqual((code, stdout), (1, ""))
+                    self.assertTrue(stderr.startswith("error: "), stderr)
+                    self.assertEqual(stderr.count("\n"), 1, stderr)
+
+    def test_the_command_does_not_read_the_management_configuration(self):
+        environment = {"NAUTHILUS_ENV_FILE": "/nonexistent/env", "NAUTHILUS_CLIENT_SECRET_FILE": "/nonexistent/secret",
+                       "NAUTHILUS_TIMEOUT": "not-a-number"}
+        code, stdout, stderr, _ = self.run_digest(prompts=[DIGEST_SECRET, DIGEST_SECRET], environment=environment)
+        self.assertEqual((code, stdout, stderr), (0, DIGEST_VALUE + "\n", ""))
+
+    def test_an_interrupted_process_dies_by_the_signal_so_that_a_shell_loop_stops(self):
+        for status, signalled in ((ADMIN.EXIT_INTERRUPTED, True), (ADMIN.EXIT_FAILURE, False), (ADMIN.EXIT_OK, False)):
+            with self.subTest(status=status), patch.object(ADMIN.signal, "signal") as handler, \
+                    patch.object(ADMIN.os, "kill") as kill, self.assertRaises(SystemExit) as raised:
+                ADMIN.exit_process(status)
+            self.assertEqual(raised.exception.code, status)
+            self.assertEqual(kill.called, signalled)
+            if signalled:
+                handler.assert_called_once_with(ADMIN.signal.SIGINT, ADMIN.signal.SIG_DFL)
+                kill.assert_called_once_with(ADMIN.os.getpid(), ADMIN.signal.SIGINT)
+
+    def test_the_secret_is_never_an_argument(self):
+        for arguments in ((DIGEST_SECRET,), ("--secret", DIGEST_SECRET), ("--secret=" + DIGEST_SECRET,),
+                          ("--secret-f", DIGEST_SECRET)):
+            with self.subTest(arguments=arguments), self.assertRaises(SystemExit) as raised:
+                self.run_digest(*arguments)
+            self.assertEqual(raised.exception.code, 2)
+
+    def test_help_names_the_key_and_the_sources(self):
+        text = " ".join(help_output(self, ["oidc", "clients", "digest", "--help"]).split())
+        for expected in ("client_secret_digest", "--secret-file", "standard input"):
+            self.assertIn(expected, text)
 
 
 if __name__ == "__main__":
