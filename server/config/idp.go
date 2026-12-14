@@ -1188,7 +1188,7 @@ func (c *OIDCClient) IsPublicClient() bool {
 		return false
 	}
 
-	return c.ClientSecret.IsZero() || c.TokenEndpointAuthMethod == oidcAuthMethodNone
+	return !c.HasClientSecret() || c.TokenEndpointAuthMethod == oidcAuthMethodNone
 }
 
 // RequiresPKCE reports whether authorization-code requests must use PKCE.
@@ -1220,7 +1220,7 @@ func (c *OIDCClient) hasConfidentialStaticAuth() bool {
 	case AuthorityPrivateKeyJWTAuth:
 		return c.ClientPublicKey != "" || c.ClientPublicKeyFile != ""
 	case "", AuthorityClientSecretBasicAuth, AuthorityClientSecretPostAuth:
-		return !c.ClientSecret.IsZero()
+		return c.HasClientSecret()
 	default:
 		return false
 	}

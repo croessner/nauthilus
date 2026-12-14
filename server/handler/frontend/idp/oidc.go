@@ -16,10 +16,8 @@
 package idp
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -593,45 +591,30 @@ func oidcClientAuthMethodAllowed(expected string, actual string) bool {
 	}
 }
 
-// verifyOIDCClientSecret checks the provided secret in constant time. A client that holds no secret matches
-// nothing, not even an empty one.
+// verifyOIDCClientSecret lets the client verify the presented secret and answers a mismatch.
 func (h *OIDCHandler) verifyOIDCClientSecret(ctx *gin.Context, client *config.OIDCClient, credentials oidcClientCredentials) bool {
-	expectedSecret := oidcClientSecretBytes(client)
-
-	receivedSecret := []byte(credentials.clientSecret)
-	if len(expectedSecret) > 0 && subtle.ConstantTimeCompare(expectedSecret, receivedSecret) == 1 {
+	if client.VerifyClientSecret(credentials.clientSecret) {
 		return true
 	}
 
-	h.logOIDCClientSecretMismatch(ctx, credentials.clientID, credentials.clientSecret, len(expectedSecret), len(receivedSecret))
+	h.logOIDCClientSecretMismatch(ctx, client, credentials.clientID, credentials.clientSecret)
 	writeOIDCInvalidClientResponse(ctx)
 
 	return false
 }
 
-// oidcClientSecretBytes clones the configured client secret for comparison.
-func oidcClientSecretBytes(client *config.OIDCClient) []byte {
-	var expectedSecret []byte
-
-	client.ClientSecret.WithBytes(func(value []byte) {
-		if len(value) == 0 {
-			return
-		}
-
-		expectedSecret = bytes.Clone(value)
-	})
-
-	return expectedSecret
-}
-
-// logOIDCClientSecretMismatch records safe diagnostics for secret mismatches.
-func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, clientID string, clientSecret string, expectedLength int, receivedLength int) {
+// logOIDCClientSecretMismatch records safe diagnostics for secret mismatches. The expected length is reported
+// only where the client knows it.
+func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, client *config.OIDCClient, clientID string, clientSecret string) {
 	keyvals := []any{
 		definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 		definitions.LogKeyMsg, "OIDC client secret mismatch",
 		definitions.LogKeyClientID, clientID,
-		"expected_len", expectedLength,
-		"received_len", receivedLength,
+		"received_len", len(clientSecret),
+	}
+
+	if expectedLength, known := client.ClientSecretLength(); known {
+		keyvals = append(keyvals, "expected_len", expectedLength)
 	}
 
 	if clientSecret == "secret" {
