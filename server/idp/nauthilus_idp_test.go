@@ -1640,7 +1640,7 @@ func TestValidateTokenJWTResolvesDynamicIssuerFromAuthorizedParty(t *testing.T) 
 func TestInvalidateOldAccessTokenDeniesDynamicJWTWithResolvedLifetime(t *testing.T) {
 	idp, mock, _ := newTestIDPWithMock(t, config.OIDCConfig{Issuer: testIssuer})
 	oldToken := "header.payload.signature"
-	client := &config.OIDCClient{ClientID: dcr.ClientIDPrefix + "refresh-client", Dynamic: true, AccessTokenLifetime: 5 * time.Minute}
+	client := &config.OIDCClient{ClientID: dcr.ClientIDPrefix + "refresh-client", Source: config.OIDCClientSourceDCR, AccessTokenLifetime: 5 * time.Minute}
 
 	// The dynamic client is not part of the static client list, so the resolved client must be used.
 	expectDeniedAccessTokenWrite(mock, oldToken, 5*time.Minute)

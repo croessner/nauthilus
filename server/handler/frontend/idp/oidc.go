@@ -1209,7 +1209,7 @@ func (h *OIDCHandler) logOIDCTokenRequest(ctx *gin.Context, grantType string, cl
 
 // dispatchOIDCTokenGrant routes a token request by grant type.
 func (h *OIDCHandler) dispatchOIDCTokenGrant(ctx *gin.Context, client *config.OIDCClient, grantType string) {
-	if client.Dynamic && !client.SupportsGrantType(grantType) {
+	if client.IsDynamic() && !client.SupportsGrantType(grantType) {
 		ctx.JSON(http.StatusBadRequest, gin.H{definitions.LogKeyError: oidcErrorUnauthorizedClient})
 
 		return
@@ -1415,7 +1415,8 @@ func (h *OIDCHandler) authenticateIntrospectionClient(ctx *gin.Context) (*config
 		return nil, false
 	}
 
-	if client.Dynamic {
+	// A caller of introspection is a service client, and only the file grants that.
+	if !client.IsFileOwned() {
 		writeOIDCInvalidClientResponse(ctx)
 
 		return nil, false

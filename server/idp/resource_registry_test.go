@@ -64,9 +64,10 @@ func TestResourceRegistryOwnerAndRequest(t *testing.T) {
 		want     bool
 	}{
 		{name: "allowlisted static", issuing: &clients[1], resource: registryTestMailResource, want: true},
-		{name: "allowlisted profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Dynamic: true, DynamicProfile: "mail-client-v1"}, resource: registryTestMailResource, want: true},
-		{name: "dynamic without profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Dynamic: true}, resource: registryTestMailResource},
-		{name: "dynamic id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Dynamic: true}, resource: registryTestMailResource},
+		{name: "allowlisted profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR, DynamicProfile: "mail-client-v1"}, resource: registryTestMailResource, want: true},
+		{name: "dynamic without profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR}, resource: registryTestMailResource},
+		{name: "dynamic id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Source: config.OIDCClientSourceDCR}, resource: registryTestMailResource},
+		{name: "managed id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Source: config.OIDCClientSourceManaged}, resource: registryTestMailResource},
 		{name: "not allowlisted", issuing: &clients[2], resource: registryTestMailResource},
 		{name: "owner itself", issuing: &clients[0], resource: registryTestMailResource},
 		{name: "unregistered", issuing: &clients[1], resource: "https://unknown.example.org"},
@@ -83,7 +84,7 @@ func TestResourceRegistryOwnerAndRequest(t *testing.T) {
 func TestResourceRegistryMayIntrospect(t *testing.T) {
 	clients := registryTestClients()
 	registry := NewResourceRegistry(clients)
-	dynamic := &config.OIDCClient{ClientID: "dcr_native", Dynamic: true, DynamicProfile: "mail-client-v1"}
+	dynamic := &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR, DynamicProfile: "mail-client-v1"}
 
 	cases := []struct {
 		name   string

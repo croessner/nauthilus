@@ -116,7 +116,7 @@ func TestRejectOIDCAuthorizeMetadataUsesExplicitErrorAndPreservesQuery(t *testin
 	}
 
 	response := oidcAuthorizationResponse{issuer: "https://login.example.test"}
-	_, accepted := rejectOIDCAuthorizeMetadata(ctx, response, &config.OIDCClient{Dynamic: true}, request, oidcErrorUnsupportedResponseType, "unsupported")
+	_, accepted := rejectOIDCAuthorizeMetadata(ctx, response, &config.OIDCClient{Source: config.OIDCClientSourceDCR}, request, oidcErrorUnsupportedResponseType, "unsupported")
 
 	assert.False(t, accepted)
 	assert.Equal(t, "http://127.0.0.1/callback?error=unsupported_response_type&existing=value&iss=https%3A%2F%2Flogin.example.test&state=state+value", recorder.Header().Get("Location"))

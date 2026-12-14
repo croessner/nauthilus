@@ -56,7 +56,7 @@ func newAuthority() *fakeAuthority {
 	pair := []any{staticClient, testResource}
 	authority := mcptest.NewAuthority(definitions.ScopeHistoryRead, definitions.ScopeHistoryDetail, definitions.ScopeOperationsRead)
 	authority.Clients["other-static"] = &config.OIDCClient{ClientID: "other-static"}
-	authority.Clients["dcr_abc"] = &config.OIDCClient{ClientID: "dcr_abc", Dynamic: true}
+	authority.Clients["dcr_abc"] = &config.OIDCClient{ClientID: "dcr_abc", Source: config.OIDCClientSourceDCR}
 	authority.Tokens = map[string]idp.UserAccessToken{
 		"good":           userToken(staticClient, pair, definitions.ScopeHistoryRead, definitions.ScopeOperationsRead),
 		"history-only":   userToken(staticClient, pair, definitions.ScopeHistoryRead),

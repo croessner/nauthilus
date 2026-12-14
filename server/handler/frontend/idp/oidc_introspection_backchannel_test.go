@@ -70,7 +70,7 @@ func TestCanIntrospectAccessToken(t *testing.T) {
 		clientID  any
 		tokenType string
 		allowed   bool
-		dynamic   bool
+		source    config.OIDCClientSource
 		want      bool
 	}{
 		{name: "default denied", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeAccessToken},
@@ -84,14 +84,16 @@ func TestCanIntrospectAccessToken(t *testing.T) {
 		{name: "malformed audience", audience: []any{definitions.AudienceBackchannelAPI, 42}, clientID: "caller", tokenType: definitions.TokenTypeAccessToken, allowed: true},
 		{name: "missing service identity", audience: definitions.AudienceBackchannelAPI, tokenType: definitions.TokenTypeAccessToken, allowed: true},
 		{name: "id token", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeIDToken, allowed: true},
-		{name: "dynamic denied", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeAccessToken, allowed: true, dynamic: true},
+		{name: "dynamic denied", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeAccessToken, allowed: true, source: config.OIDCClientSourceDCR},
+		{name: "managed denied", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeAccessToken, allowed: true, source: config.OIDCClientSourceManaged},
+		{name: "managed denied for its own audience", audience: "inspector", source: config.OIDCClientSourceManaged},
 		{name: "own audience unchanged", audience: "inspector", want: true},
 		{name: "own audience array", audience: []string{"inspector"}, want: true},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &config.OIDCClient{ClientID: "inspector", ClientSecret: secret.New("test-secret"), AllowBackchannelIntrospection: tc.allowed, Dynamic: tc.dynamic}
+			client := &config.OIDCClient{ClientID: "inspector", ClientSecret: secret.New("test-secret"), AllowBackchannelIntrospection: tc.allowed, Source: tc.source}
 			claims := jwt.MapClaims{"aud": tc.audience, definitions.ClaimClientID: tc.clientID, definitions.ClaimTokenType: tc.tokenType}
 			assert.Equal(t, tc.want, accessTokenIntrospectionPolicy{}.allows(context.Background(), client, claims))
 		})

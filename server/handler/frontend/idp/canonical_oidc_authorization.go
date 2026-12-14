@@ -495,7 +495,7 @@ func consentRequirementWithoutGrant(client *config.OIDCClient, prompt string) (r
 	switch {
 	case hasOIDCPrompt(prompt, "consent"):
 		return true, true
-	case client.Dynamic:
+	case client.IsDynamic():
 		return !client.SkipConsent, true
 	case client.SkipConsent:
 		return false, true

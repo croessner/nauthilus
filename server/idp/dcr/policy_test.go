@@ -48,7 +48,7 @@ func TestRuntimePolicyNarrowsStoredDynamicClient(t *testing.T) {
 		t.Fatalf("Resolve() did not apply current MFA and token ceilings: %+v", client)
 	}
 
-	if !client.Dynamic || client.DynamicProfile != ProfileMailClientV1 {
+	if !client.IsDynamic() || client.DynamicProfile != ProfileMailClientV1 {
 		t.Fatalf("Resolve() did not carry the registration profile: %+v", client)
 	}
 }

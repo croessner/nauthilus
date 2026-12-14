@@ -62,11 +62,12 @@ func (t OIDCTokenIntrospection) AllowsIssuingClient(issuing *OIDCClient) bool {
 		return false
 	}
 
-	if issuing.Dynamic {
+	if issuing.IsDynamic() {
 		return issuing.DynamicProfile != "" && slices.Contains(t.DynamicClientProfiles, issuing.DynamicProfile)
 	}
 
-	return issuing.ClientID != "" && slices.Contains(t.Clients, issuing.ClientID)
+	// The clients list names file clients; a client of another owner under such an ID is not meant by it.
+	return issuing.IsFileOwned() && issuing.ClientID != "" && slices.Contains(t.Clients, issuing.ClientID)
 }
 
 // AllowsTokenIntrospection reports whether a static confidential client holds token introspection authority.

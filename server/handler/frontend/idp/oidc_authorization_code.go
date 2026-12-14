@@ -117,7 +117,7 @@ func (h *OIDCHandler) validateOIDCAuthorizeRequest(ctx *gin.Context, request *oi
 
 // rejectOIDCAuthorizeMetadata redirects dynamic-client errors only after validating the redirect URI.
 func rejectOIDCAuthorizeMetadata(ctx *gin.Context, response oidcAuthorizationResponse, client *config.OIDCClient, request oidcAuthorizeRequest, errorCode string, message string) (*config.OIDCClient, bool) {
-	if client.Dynamic {
+	if client.IsDynamic() {
 		response.redirectError(ctx, request.redirectURI, request.state, errorCode)
 
 		return nil, false
@@ -219,7 +219,7 @@ func (h *OIDCHandler) handleAuthorizationCodeTokenExchange(ctx *gin.Context, cli
 
 	if err := h.idp.TouchDynamicClient(ctx.Request.Context(), client, "authorization_code_exchange"); err != nil {
 		_ = h.storage.DeleteAccessToken(ctx.Request.Context(), accessToken)
-		if refreshToken != "" && client.Dynamic {
+		if refreshToken != "" && client.IsDynamic() {
 			_ = h.storage.DeleteDynamicRefreshToken(ctx.Request.Context(), refreshToken)
 		}
 

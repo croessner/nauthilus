@@ -1082,11 +1082,48 @@ type OIDCClient struct {
 	RevokeRefreshToken                  *bool         `mapstructure:"revoke_refresh_token"`
 	PasswordlessLogin                   *bool         `mapstructure:"passwordless_login"`
 	FrontChannelLogoutSessionRequired   bool          `mapstructure:"frontchannel_logout_session_required"`
-	Dynamic                             bool          `mapstructure:"-" validate:"-"`
 	// TokenIntrospection lets a confidential resource server introspect user tokens issued to other clients.
 	TokenIntrospection OIDCTokenIntrospection `mapstructure:"token_introspection"`
 	// DynamicProfile names the registration profile of a materialized dynamic client.
 	DynamicProfile string `mapstructure:"-" validate:"-"`
+	// Source names the owner of the client. The configuration file cannot set it; a client loaded from the file
+	// carries the zero value, which GetSource reports as the file.
+	Source OIDCClientSource `mapstructure:"-" validate:"-"`
+}
+
+// OIDCClientSource names the owner of an OIDC client: the one place that may create, change, and remove it.
+type OIDCClientSource string
+
+const (
+	// OIDCClientSourceFile owns the clients of the configuration file.
+	OIDCClientSourceFile OIDCClientSource = "file"
+
+	// OIDCClientSourceManaged owns the clients kept as managed resources.
+	OIDCClientSourceManaged OIDCClientSource = "managed"
+
+	// OIDCClientSourceDCR owns the clients created through dynamic client registration.
+	OIDCClientSourceDCR OIDCClientSource = "dcr"
+)
+
+// GetSource returns the owner of the client. A client without an explicit owner belongs to the file.
+func (c *OIDCClient) GetSource() OIDCClientSource {
+	if c == nil || c.Source == "" {
+		return OIDCClientSourceFile
+	}
+
+	return c.Source
+}
+
+// IsFileOwned reports whether the configuration file owns the client. Privileges only the file can grant,
+// such as service tokens, introspection authority, and admission to a hosted resource, depend on it.
+func (c *OIDCClient) IsFileOwned() bool {
+	return c != nil && c.GetSource() == OIDCClientSourceFile
+}
+
+// IsDynamic reports whether the client was created through dynamic client registration and so follows the
+// registration profile instead of its own configuration.
+func (c *OIDCClient) IsDynamic() bool {
+	return c != nil && c.Source == OIDCClientSourceDCR
 }
 
 // GetEffectiveCustomScopes returns the merged custom scopes for a client.
@@ -1173,7 +1210,7 @@ func (c *OIDCClient) AllowsBackchannelIntrospection() bool {
 
 // hasConfidentialStaticAuth reports whether a static client authenticates with a secret or a registered key.
 func (c *OIDCClient) hasConfidentialStaticAuth() bool {
-	if c == nil || c.Dynamic {
+	if c == nil || c.IsDynamic() {
 		return false
 	}
 

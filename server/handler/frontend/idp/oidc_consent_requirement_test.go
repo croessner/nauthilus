@@ -31,9 +31,9 @@ func TestConsentRequirementWithoutGrant(t *testing.T) {
 		wantRequired bool
 		wantDecided  bool
 	}{
-		{name: "dynamic client requires consent by default", client: &config.OIDCClient{Dynamic: true}, wantRequired: true, wantDecided: true},
-		{name: "dynamic client with profile skip_consent", client: &config.OIDCClient{Dynamic: true, SkipConsent: true}, wantDecided: true},
-		{name: "prompt consent overrides dynamic skip_consent", client: &config.OIDCClient{Dynamic: true, SkipConsent: true}, prompt: "consent", wantRequired: true, wantDecided: true},
+		{name: "dynamic client requires consent by default", client: &config.OIDCClient{Source: config.OIDCClientSourceDCR}, wantRequired: true, wantDecided: true},
+		{name: "dynamic client with profile skip_consent", client: &config.OIDCClient{Source: config.OIDCClientSourceDCR, SkipConsent: true}, wantDecided: true},
+		{name: "prompt consent overrides dynamic skip_consent", client: &config.OIDCClient{Source: config.OIDCClientSourceDCR, SkipConsent: true}, prompt: "consent", wantRequired: true, wantDecided: true},
 		{name: "combined consent prompt", client: &config.OIDCClient{SkipConsent: true}, prompt: "select_account consent", wantRequired: true, wantDecided: true},
 		{name: "static skip_consent", client: &config.OIDCClient{SkipConsent: true}, wantDecided: true},
 		{name: "static client consults remembered grants", client: &config.OIDCClient{}},
@@ -61,9 +61,9 @@ func TestCanonicalAuthorizeConsentDecisionForDynamicClients(t *testing.T) {
 		prompt string
 		want   bool
 	}{
-		{name: "profile skip_consent authorizes without consent page", client: &config.OIDCClient{ClientID: "dcr_skip", Dynamic: true, SkipConsent: true}},
-		{name: "default dynamic profile shows consent page", client: &config.OIDCClient{ClientID: "dcr_consent", Dynamic: true}, want: true},
-		{name: "prompt consent wins over skip_consent", client: &config.OIDCClient{ClientID: "dcr_skip", Dynamic: true, SkipConsent: true}, prompt: "consent", want: true},
+		{name: "profile skip_consent authorizes without consent page", client: &config.OIDCClient{ClientID: "dcr_skip", Source: config.OIDCClientSourceDCR, SkipConsent: true}},
+		{name: "default dynamic profile shows consent page", client: &config.OIDCClient{ClientID: "dcr_consent", Source: config.OIDCClientSourceDCR}, want: true},
+		{name: "prompt consent wins over skip_consent", client: &config.OIDCClient{ClientID: "dcr_skip", Source: config.OIDCClientSourceDCR, SkipConsent: true}, prompt: "consent", want: true},
 	}
 
 	for _, test := range tests {

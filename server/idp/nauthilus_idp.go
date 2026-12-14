@@ -216,7 +216,7 @@ func (n *NauthilusIDP) ResolveClient(ctx context.Context, clientID string) (*con
 
 // TouchDynamicClient records activity after successful protocol validation.
 func (n *NauthilusIDP) TouchDynamicClient(ctx context.Context, client *config.OIDCClient, operation string) error {
-	if client == nil || !client.Dynamic {
+	if client == nil || !client.IsDynamic() {
 		return nil
 	}
 
@@ -268,7 +268,7 @@ func (n *NauthilusIDP) ValidateRedirectURI(client *config.OIDCClient, redirectUR
 		return false
 	}
 
-	if client.Dynamic {
+	if client.IsDynamic() {
 		return dcr.MatchRedirectURI(client.RedirectURIs, redirectURI)
 	}
 
@@ -308,7 +308,7 @@ func (n *NauthilusIDP) IssueTokensWithOptions(
 		return "", "", "", 0, err
 	}
 
-	if client.Dynamic {
+	if client.IsDynamic() {
 		if err := n.validateDynamicSessionPolicy(client, session); err != nil {
 			return "", "", "", 0, err
 		}
@@ -326,7 +326,7 @@ func (n *NauthilusIDP) IssueTokensWithOptions(
 
 // validateDynamicSessionPolicy rejects stale sessions after operator-policy narrowing.
 func (n *NauthilusIDP) validateDynamicSessionPolicy(client *config.OIDCClient, session *OIDCSession) error {
-	if client == nil || session == nil || !client.Dynamic {
+	if client == nil || session == nil || !client.IsDynamic() {
 		return nil
 	}
 
@@ -367,7 +367,7 @@ func (n *NauthilusIDP) issueTokensForClient(
 	hasOfflineAccess := slices.Contains(session.Scopes, definitions.ScopeOfflineAccess)
 
 	if hasOfflineAccess {
-		if client.Dynamic {
+		if client.IsDynamic() {
 			refreshTokenString, err = n.storeInitialDynamicRefreshToken(ctx, client, session, accessTokenString)
 			if err != nil {
 				_ = n.storage.DeleteAccessToken(ctx, accessTokenString)
@@ -738,7 +738,7 @@ func (n *NauthilusIDP) loadDynamicRefreshGrant(ctx context.Context, refreshToken
 	}
 
 	client, err := n.ResolveClient(ctx, clientID)
-	if err != nil || !client.Dynamic || !client.SupportsGrantType(dcr.GrantRefreshToken) || session.RefreshFamilyID == "" {
+	if err != nil || !client.IsDynamic() || !client.SupportsGrantType(dcr.GrantRefreshToken) || session.RefreshFamilyID == "" {
 		return nil, nil, fmt.Errorf("client not found")
 	}
 

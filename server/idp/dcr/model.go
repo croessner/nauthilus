@@ -214,7 +214,7 @@ func (r *DynamicClientRecord) OIDCClient() *config.OIDCClient {
 		ConsentMode:             config.OIDCConsentModeAllOrNothing,
 		RequirePKCE:             true,
 		RevokeRefreshToken:      &revokeRefreshToken,
-		Dynamic:                 true,
+		Source:                  config.OIDCClientSourceDCR,
 		DynamicProfile:          r.Profile,
 	}
 }

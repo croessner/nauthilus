@@ -38,7 +38,7 @@ func TestValidateIDPOIDCIntrospectionSettings(t *testing.T) {
 		{name: "public", client: OIDCClient{AllowBackchannelIntrospection: true}, wantError: true},
 		{name: "none with secret", client: OIDCClient{AllowBackchannelIntrospection: true, ClientSecret: secret.New("test-secret"), TokenEndpointAuthMethod: oidcAuthMethodNone}, wantError: true},
 		{name: "missing key", client: OIDCClient{AllowBackchannelIntrospection: true, TokenEndpointAuthMethod: AuthorityPrivateKeyJWTAuth}, wantError: true},
-		{name: "dynamic", client: OIDCClient{AllowBackchannelIntrospection: true, ClientSecret: secret.New("test-secret"), Dynamic: true}, wantError: true},
+		{name: "dynamic", client: OIDCClient{AllowBackchannelIntrospection: true, ClientSecret: secret.New("test-secret"), Source: OIDCClientSourceDCR}, wantError: true},
 		{name: "unknown method", client: OIDCClient{AllowBackchannelIntrospection: true, ClientSecret: secret.New("test-secret"), TokenEndpointAuthMethod: "unknown"}, wantError: true},
 	}
 
