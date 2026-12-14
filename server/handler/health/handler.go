@@ -20,6 +20,7 @@ import (
 	"log/slog"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/gin-gonic/gin"
 
@@ -28,9 +29,10 @@ import (
 
 // Handler registers the health endpoints.
 type Handler struct {
-	cfg    config.File
-	logger *slog.Logger
-	redis  rediscli.Client
+	cfg          config.File
+	logger       *slog.Logger
+	redis        rediscli.Client
+	managedStore managedstore.StatusSource
 }
 
 // New provides the exported New function.
@@ -38,9 +40,16 @@ func New(cfg config.File, logger *slog.Logger, redis rediscli.Client) *Handler {
 	return &Handler{cfg: cfg, logger: logger, redis: redis}
 }
 
+// WithManagedStore makes the readiness probe report the state of the managed resource store.
+func (h *Handler) WithManagedStore(status managedstore.StatusSource) *Handler {
+	h.managedStore = status
+
+	return h
+}
+
 // Register registers /ping, the dependency-free liveness probe /livez and the readiness probe /healthz.
 func (h *Handler) Register(router gin.IRouter) {
-	deps := HealthzDeps{Cfg: h.cfg, Logger: h.logger, Redis: h.redis}
+	deps := HealthzDeps{Cfg: h.cfg, Logger: h.logger, Redis: h.redis, ManagedStore: h.managedStore}
 
 	router.GET("/ping", approuter.HealthCheck)
 	router.GET(LivenessPath, func(ctx *gin.Context) {

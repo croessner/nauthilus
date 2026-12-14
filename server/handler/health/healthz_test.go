@@ -31,6 +31,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
@@ -209,4 +210,55 @@ func TestReadinessCheckFailsWhileLDAPWorkersStopTakingRequests(t *testing.T) {
 	}
 
 	assertHealthzCheckStatus(t, result, "ldap_queue", healthzStatusDown)
+}
+
+// TestManagedStoreCheckDegradesAndNeverFails verifies the readiness view of the managed resource store: absent
+// while the store is off, up while it answers, and degraded, not down, while it does not, because the process
+// keeps serving from its last index.
+func TestManagedStoreCheckDegradesAndNeverFails(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	answering := managedstore.Status{LastContact: now.Add(-2 * time.Second), AppliedRevision: 42, Synchronized: true, Connected: true}
+	away := managedstore.Status{
+		LastContact: now.Add(-5 * time.Minute), AppliedRevision: 42, Synchronized: true,
+		SkippedRecords: 1,
+	}
+
+	tests := map[string]struct {
+		source      managedstore.StatusSource
+		before      string
+		wantCheck   string
+		wantOverall string
+		wantAge     int64
+	}{
+		"no source":           {before: healthzStatusUp, wantOverall: healthzStatusUp},
+		"store off":           {source: func() (managedstore.Status, bool) { return managedstore.Status{}, false }, before: healthzStatusUp, wantOverall: healthzStatusUp},
+		"store answers":       {source: func() (managedstore.Status, bool) { return answering, true }, before: healthzStatusUp, wantCheck: healthzStatusUp, wantOverall: healthzStatusUp, wantAge: 2},
+		"store away":          {source: func() (managedstore.Status, bool) { return away, true }, before: healthzStatusUp, wantCheck: healthzStatusDegraded, wantOverall: healthzStatusDegraded, wantAge: 300},
+		"store away and down": {source: func() (managedstore.Status, bool) { return away, true }, before: healthzStatusDown, wantCheck: healthzStatusDegraded, wantOverall: healthzStatusDown, wantAge: 300},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			result := &HealthzResult{Status: test.before, Checks: map[string]*HealthzCheck{}}
+			checkManagedStore(HealthzDeps{ManagedStore: test.source}, now, result)
+
+			if result.Status != test.wantOverall {
+				t.Fatalf("overall status = %q, want %q", result.Status, test.wantOverall)
+			}
+
+			check := result.Checks["managed_store"]
+			if test.wantCheck == "" {
+				if check != nil {
+					t.Fatalf("check = %+v, want none", check)
+				}
+
+				return
+			}
+
+			if check == nil || check.Status != test.wantCheck || check.Meta[healthzMetaAgeSeconds] != test.wantAge ||
+				check.Meta[healthzMetaAppliedRevision] != int64(42) || (check.Status == healthzStatusUp) != (check.Error == "") {
+				t.Fatalf("check = %+v, want status %q with age %d", check, test.wantCheck, test.wantAge)
+			}
+		})
+	}
 }

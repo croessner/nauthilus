@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
+	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
 	"github.com/croessner/nauthilus/v4/server/app/redifx"
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/backend"
@@ -113,6 +114,8 @@ type contextStore struct {
 	// configControl is the process-owned reload manager behind the configuration routes. The runtime lifecycle
 	// sets it before the HTTP server starts, because the manager itself depends on components built from this store.
 	configControl *reloadfx.Manager
+	// managedStore is the process-owned copy of the managed resource store; it is off without etcd settings.
+	managedStore *managedstorefx.Service
 
 	// bruteForceTolerate is the explicitly constructed boot-lifetime tolerance owner.
 	bruteForceTolerate tolerate.Tolerate
@@ -575,7 +578,8 @@ func buildHTTPRouteSetups(runtime httpServerRuntime, options httpServerStartOpti
 
 func buildHealthSetupCallback(runtime httpServerRuntime) func(*gin.Engine) {
 	return func(e *gin.Engine) {
-		handlerhealth.New(runtime.cfg, runtime.logger, runtime.store.redisClient).Register(e)
+		handlerhealth.New(runtime.cfg, runtime.logger, runtime.store.redisClient).
+			WithManagedStore(runtime.store.managedStore.Status).Register(e)
 	}
 }
 
@@ -740,6 +744,7 @@ func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) 
 			SupportOperations: runtime.store.supportOperations,
 			SupportSegments:   runtime.store.supportSegments,
 			ConfigControl:     runtime.store.configControl,
+			ManagedStore:      runtime.store.managedStore,
 		}
 
 		if runtime.rateLimit != nil {

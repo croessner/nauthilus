@@ -1950,6 +1950,9 @@ type ConfigStatus struct {
 
 	// LastReload Result of one reload or validation. In the configuration status it is the most recent reload of the process and is absent until the process has reloaded once.
 	LastReload *ConfigReport `json:"last_reload,omitempty"`
+
+	// ManagedStore State of the answering process's copy of the managed resource store. Absent when managed resources are off, which is the case without storage.etcd.endpoints. The process answers from this copy; while the store does not answer, the copy stays as it was and age_seconds rises.
+	ManagedStore *ManagedStoreStatus `json:"managed_store,omitempty"`
 }
 
 // ErrorResponse defines model for ErrorResponse.
@@ -1966,6 +1969,57 @@ type FieldError struct {
 // FieldErrorResponse defines model for FieldErrorResponse.
 type FieldErrorResponse struct {
 	Errors []FieldError `json:"errors"`
+}
+
+// ManagedStoreSkippedRecord defines model for ManagedStoreSkippedRecord.
+type ManagedStoreSkippedRecord struct {
+	// Location Location of the record below the root of the store, for example tenants/default/oidc/clients/app, cut to 256 bytes.
+	Location string `json:"location"`
+
+	// Reason Why this process refused the record.
+	Reason string `json:"reason"`
+
+	// Revision Revision of the refused record.
+	Revision int64 `json:"revision"`
+}
+
+// ManagedStoreStatus State of the answering process's copy of the managed resource store. Absent when managed resources are off, which is the case without storage.etcd.endpoints. The process answers from this copy; while the store does not answer, the copy stays as it was and age_seconds rises.
+type ManagedStoreStatus struct {
+	// AgeSeconds Seconds since last_contact. Absent before the first answer.
+	AgeSeconds *float64 `json:"age_seconds,omitempty"`
+
+	// AppliedRevision Store revision up to which the copy is complete. Two processes with the same value answer alike.
+	AppliedRevision int64 `json:"applied_revision"`
+
+	// Connected Whether the latest attempt to reach the store succeeded.
+	Connected bool `json:"connected"`
+
+	// Divergences Full reads that found the copy to lack or differ in a record it should have held. A lower bound: a lost delete shows only in a read at exactly the applied revision.
+	Divergences uint64 `json:"divergences"`
+
+	// Failures Attempts that ended because the store could not be read or followed.
+	Failures uint64 `json:"failures"`
+
+	// FullReads Completed full reads of the store since the process started.
+	FullReads uint64 `json:"full_reads"`
+
+	// LastContact Time of the last answer of the store. Absent before the first one.
+	LastContact *time.Time `json:"last_contact,omitempty"`
+
+	// LastError Reason of the latest failed attempt; empty when the latest attempt succeeded. Absent for a caller that holds only nauthilus:config_read.
+	LastError *string `json:"last_error,omitempty"`
+
+	// Records Number of valid managed resources in the copy.
+	Records int `json:"records"`
+
+	// Skipped The refused records with the reason for each, ordered by location; at most 100 of them, while skipped_records counts all. Absent for a caller that holds only nauthilus:config_read.
+	Skipped *[]ManagedStoreSkippedRecord `json:"skipped,omitempty"`
+
+	// SkippedRecords Number of records in the store that this process refused and does not serve: a record at a location that is no resource key, of a kind or schema version it does not understand, or one that fails validation.
+	SkippedRecords int `json:"skipped_records"`
+
+	// Synchronized Whether the first complete read of the store has completed. A process opens its listeners only after it.
+	Synchronized bool `json:"synchronized"`
 }
 
 // OIDCSessionSummary defines model for OIDCSessionSummary.
@@ -4362,9 +4416,9 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
 	ReloadConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetConfigStatus Read the active configuration generation and the result of the last reload.
+	// GetConfigStatus Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
 	//
-	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
 	//
 	// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
 	GetConfigStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4799,9 +4853,9 @@ func (c *Client) ReloadConfig(ctx context.Context, reqEditors ...RequestEditorFn
 	return c.Client.Do(req)
 }
 
-// GetConfigStatus Read the active configuration generation and the result of the last reload.
+// GetConfigStatus Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
 //
-// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
 //
 // Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
 func (c *Client) GetConfigStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6489,9 +6543,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
 	ReloadConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReloadConfigResponse, error)
 
-	// GetConfigStatusWithResponse Read the active configuration generation and the result of the last reload.
+	// GetConfigStatusWithResponse Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
 	//
-	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -8843,9 +8897,9 @@ func (c *ClientWithResponses) ReloadConfigWithResponse(ctx context.Context, reqE
 	return ParseReloadConfigResponse(rsp)
 }
 
-// GetConfigStatusWithResponse Read the active configuration generation and the result of the last reload.
+// GetConfigStatusWithResponse Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
 //
-// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
 //
 // Returns a wrapper object for the known response body format(s).
 //

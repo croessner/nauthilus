@@ -20,6 +20,7 @@ import (
 	"log/slog"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
+	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
@@ -177,6 +178,9 @@ type Deps struct {
 	SupportSegments *supportapi.SegmentStore
 	// ConfigControl is the process-owned reload manager behind the configuration routes; nil when not wired.
 	ConfigControl *reloadfx.Manager
+	// ManagedStore is the process-owned copy of the managed resource store; it reports no state when managed
+	// resources are off.
+	ManagedStore *managedstorefx.Service
 
 	// ClientResolver resolves the OIDC clients of Cfg from every owner. The composition root sets it, so all
 	// identity providers over these dependencies share one; nil makes each provider build its own.

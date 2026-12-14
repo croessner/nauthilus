@@ -24,6 +24,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/tenancy"
@@ -41,8 +42,9 @@ type ConfigController interface {
 // ConfigAPI handles backchannel API requests for the configuration state of this process. It returns no
 // configuration content.
 type ConfigAPI struct {
-	controller ConfigController
-	logger     *slog.Logger
+	controller   ConfigController
+	managedStore managedstore.StatusSource
+	logger       *slog.Logger
 }
 
 // NewConfigAPI creates a ConfigAPI. A nil controller keeps the routes registered and answers them as unavailable.
@@ -52,6 +54,13 @@ func NewConfigAPI(controller ConfigController, logger *slog.Logger) *ConfigAPI {
 	}
 
 	return &ConfigAPI{controller: controller, logger: logger}
+}
+
+// WithManagedStore makes the status report the state of the managed resource store.
+func (a *ConfigAPI) WithManagedStore(source managedstore.StatusSource) *ConfigAPI {
+	a.managedStore = source
+
+	return a
 }
 
 // Register registers the API routes. Reading the status needs a configuration read or write scope; validating
@@ -89,19 +98,28 @@ func (a *ConfigAPI) requireProcessControl(ctx *gin.Context) {
 	ctx.Next()
 }
 
-// Status returns the active configuration generation and the result of the last reload of this process. The
-// reasons of that result are error text that names the document, its keys, and what plugins and components
-// said; only a caller that may reload, and would get them from a reload anyway, reads them here.
+// Status returns the active configuration generation, the result of the last reload of this process, and the
+// state of its copy of the managed resource store. The reasons of the reload result are error text that names
+// the document, its keys, and what plugins and components said; only a caller that may reload, and would get
+// them from a reload anyway, reads them here. The same holds for what the store and its records were refused
+// for.
 func (a *ConfigAPI) Status(ctx *gin.Context) {
 	response := configStatusResponse{Generation: a.controller.Generation()}
+	reasons := mdauth.CallerFromContext(ctx).Grants(definitions.ConfigWriteScopes()...)
 
 	if report, ok := a.controller.LastReload(); ok {
 		last := newConfigReportResponse(report)
-		if !mdauth.CallerFromContext(ctx).Grants(definitions.ConfigWriteScopes()...) {
+		if !reasons {
 			last.Errors = nil
 		}
 
 		response.LastReload = &last
+	}
+
+	if a.managedStore != nil {
+		if status, ok := a.managedStore(); ok {
+			response.ManagedStore = newManagedStoreStatusResponse(status, time.Now(), reasons)
+		}
 	}
 
 	ctx.JSON(http.StatusOK, response)
@@ -129,8 +147,63 @@ func (a *ConfigAPI) logRequest(ctx *gin.Context, message string) {
 }
 
 type configStatusResponse struct {
-	LastReload *configReportResponse `json:"last_reload,omitempty"`
-	Generation uint64                `json:"generation"`
+	LastReload   *configReportResponse       `json:"last_reload,omitempty"`
+	ManagedStore *managedStoreStatusResponse `json:"managed_store,omitempty"`
+	Generation   uint64                      `json:"generation"`
+}
+
+// managedStoreStatusResponse is the state of this process's copy of the managed resource store. LastError and
+// Skipped are absent where the caller may not read reasons. Skipped is a bounded list; SkippedRecords counts
+// all of them.
+type managedStoreStatusResponse struct {
+	LastContact     *time.Time                   `json:"last_contact,omitempty"`
+	AgeSeconds      *float64                     `json:"age_seconds,omitempty"`
+	LastError       *string                      `json:"last_error,omitempty"`
+	Skipped         *[]managedStoreSkippedRecord `json:"skipped,omitempty"`
+	AppliedRevision int64                        `json:"applied_revision"`
+	Records         int                          `json:"records"`
+	SkippedRecords  int                          `json:"skipped_records"`
+	FullReads       uint64                       `json:"full_reads"`
+	Divergences     uint64                       `json:"divergences"`
+	Failures        uint64                       `json:"failures"`
+	Synchronized    bool                         `json:"synchronized"`
+	Connected       bool                         `json:"connected"`
+}
+
+// managedStoreSkippedRecord names one record of the store that this process refused, and why.
+type managedStoreSkippedRecord struct {
+	Location string `json:"location"`
+	Reason   string `json:"reason"`
+	Revision int64  `json:"revision"`
+}
+
+// newManagedStoreStatusResponse renders the state of the store. The age counts from the last answer of the
+// store and is absent before the first one.
+func newManagedStoreStatusResponse(status managedstore.Status, now time.Time, reasons bool) *managedStoreStatusResponse {
+	response := &managedStoreStatusResponse{
+		AppliedRevision: status.AppliedRevision, Records: status.Records, SkippedRecords: status.SkippedRecords,
+		FullReads: status.FullReads, Divergences: status.Divergences, Failures: status.Failures,
+		Synchronized: status.Synchronized, Connected: status.Connected,
+	}
+
+	if !status.LastContact.IsZero() {
+		contact := status.LastContact.UTC()
+		age := max(now.Sub(contact).Seconds(), 0)
+		response.LastContact, response.AgeSeconds = &contact, &age
+	}
+
+	if !reasons {
+		return response
+	}
+
+	skipped := make([]managedStoreSkippedRecord, 0, len(status.Skipped))
+	for _, record := range status.Skipped {
+		skipped = append(skipped, managedStoreSkippedRecord{Location: record.Location, Reason: record.Reason, Revision: record.Revision})
+	}
+
+	response.LastError, response.Skipped = &status.LastError, &skipped
+
+	return response
 }
 
 // configReportResponse is one reload or validation report. Errors is absent only where the caller may not read

@@ -18,30 +18,21 @@ package main
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/croessner/nauthilus/v4/server/app/bootfx"
-	"github.com/croessner/nauthilus/v4/server/app/envfx"
-	"github.com/croessner/nauthilus/v4/server/app/languagefx"
-	"github.com/croessner/nauthilus/v4/server/app/logfx"
-	"github.com/croessner/nauthilus/v4/server/app/loopsfx"
-	"github.com/croessner/nauthilus/v4/server/app/opsfx"
-	"github.com/croessner/nauthilus/v4/server/app/policyfx"
-	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
-	"github.com/croessner/nauthilus/v4/server/app/restartfx"
 	"github.com/croessner/nauthilus/v4/server/app/signalsfx"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 
 	"github.com/spf13/viper"
 	"go.uber.org/fx"
-	"go.uber.org/fx/fxevent"
 )
 
 func TestHookOnlyConfigurationStartsAndStopsWithoutBackends(t *testing.T) {
@@ -110,45 +101,18 @@ func prepareHookOnlyConfiguration(t *testing.T, configPath string) config.File {
 	return prepared
 }
 
+// newHookOnlyTestApp builds the application of the process without its remote backend hook.
 func newHookOnlyTestApp(ctx context.Context, cancel context.CancelFunc, prepared config.File, extra ...fx.Option) *fx.App {
 	return fx.New(
-		fx.WithLogger(func(logger *slog.Logger) fxevent.Logger {
-			if logger.Enabled(context.Background(), slog.LevelDebug) {
-				return logfx.NewFxEventLogger(logger)
-			}
-
-			return fxevent.NopLogger
-		}),
-		rootContextOption(ctx, cancel),
-		bootstrapOption(prepared),
-		fx.Provide(newPolicyGenerationStore),
-		fx.Provide(newConfigDeps),
-		fx.Provide(newLogger),
-		fx.Provide(newDbgModuleMapping),
-		fx.Provide(newRedisDeps),
-		fx.Provide(newPluginState),
-		fx.Provide(newRouteArtifacts),
-		fx.Provide(newAccountCache),
-		fx.Provide(newBackendChannel),
-		fx.Provide(newBruteForceTolerate),
-		policyFactoryModule(),
-		envfx.Module(),
-		languagefx.Module(),
-		loopsfx.Module(),
-		opsfx.Module(),
-		policyfx.Module(),
-		reloadfx.Module(),
-		restartfx.Module(),
-		fx.Provide(newContextStoreForRuntime),
-		fx.Provide(newReloadOrchestrator),
-		fx.Provide(newRestartOrchestrator),
-		fx.Invoke(registerRuntimeLifecycle),
+		runtimeGraphOption(ctx, cancel, prepared),
 		signalsfx.Module(),
 		fx.Options(extra...),
 	)
 }
 
-func writeHookOnlyConfig(t *testing.T, redisAddress string, listenAddress string) string {
+// writeHookOnlyConfig writes a configuration with one Lua hook and no backend. storageSections are further
+// sections below "storage", each indented by two spaces.
+func writeHookOnlyConfig(t *testing.T, redisAddress string, listenAddress string, storageSections ...string) string {
 	t.Helper()
 
 	projectRoot, err := os.Getwd()
@@ -171,7 +135,7 @@ storage:
       address: "%s"
     password_nonce: "nonce-secret-1234"
     encryption_secret: "redis-secret-1234"
-
+%s
 identity:
   frontend:
     assets:
@@ -184,7 +148,7 @@ auth:
         - http_location: "/demo"
           http_method: "POST"
           script_path: "%s"
-`, listenAddress, redisAddress, languageResourcesPath, hookScriptPath)
+`, listenAddress, redisAddress, strings.Join(storageSections, ""), languageResourcesPath, hookScriptPath)
 
 	if err := os.WriteFile(configPath, []byte(configBody), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)

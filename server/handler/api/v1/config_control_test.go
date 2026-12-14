@@ -26,6 +26,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	"github.com/croessner/nauthilus/v4/server/tenancy"
@@ -83,6 +84,27 @@ func (s *configControllerSpy) Generation() uint64 {
 // setupConfigRouter builds the protected management route shape for the configuration routes. The caller holds
 // the given scopes; a nil spy registers the routes without a controller.
 func setupConfigRouter(spy *configControllerSpy, scopes []string, middlewares ...gin.HandlerFunc) *gin.Engine {
+	return setupConfigRouterWithStore(spy, nil, scopes, middlewares...)
+}
+
+// managedStoreStatusStub reports a fixed state of the managed resource store; a nil state means it is off.
+type managedStoreStatusStub struct {
+	status *managedstore.Status
+}
+
+// Status returns the fixed state.
+func (s managedStoreStatusStub) Status() (managedstore.Status, bool) {
+	if s.status == nil {
+		return managedstore.Status{}, false
+	}
+
+	return *s.status, true
+}
+
+// setupConfigRouterWithStore builds the configuration routes over a controller and a managed store source.
+func setupConfigRouterWithStore(
+	spy *configControllerSpy, store managedstore.StatusSource, scopes []string, middlewares ...gin.HandlerFunc,
+) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 
 	d := newOIDCSessionsTestDeps(nil)
@@ -98,7 +120,7 @@ func setupConfigRouter(spy *configControllerSpy, scopes []string, middlewares ..
 		controller = spy
 	}
 
-	NewConfigAPI(controller, d.Logger).Register(group)
+	NewConfigAPI(controller, d.Logger).WithManagedStore(store).Register(group)
 
 	return router
 }
@@ -218,6 +240,80 @@ func TestConfigAPIStatusReportsGenerationAndLastReload(t *testing.T) {
 			"restart_classes": ["backend order"]
 		}
 	}`, response.Body.String())
+}
+
+// TestConfigAPIStatusReportsTheManagedStore verifies what the status says about the managed resource store:
+// nothing while it is off, its numbers to every reader, and what it refused only to a caller that may read
+// reasons.
+func TestConfigAPIStatusReportsTheManagedStore(t *testing.T) {
+	spy := &configControllerSpy{generation: 4}
+
+	off := setupConfigRouterWithStore(spy, managedStoreStatusStub{}.Status, []string{definitions.ScopeConfigWrite})
+	assert.JSONEq(t, `{"generation":4}`, serveConfigRequest(off, http.MethodGet, configTestStatusPath).Body.String())
+
+	never := setupConfigRouterWithStore(spy, managedStoreStatusStub{status: &managedstore.Status{}}.Status, []string{definitions.ScopeConfigRead})
+	assert.JSONEq(t, `{"generation":4,"managed_store":{"applied_revision":0,"records":0,"skipped_records":0,
+		"full_reads":0,"divergences":0,"failures":0,"synchronized":false,"connected":false}}`,
+		serveConfigRequest(never, http.MethodGet, configTestStatusPath).Body.String())
+
+	contact := time.Now().Add(-90 * time.Second)
+	store := managedStoreStatusStub{status: &managedstore.Status{
+		LastContact: contact, LastError: "store unavailable: connection refused",
+		Skipped:         []managedstore.Skipped{{Location: "tenants/default/oidc/clients/broken", Reason: "malformed record", Revision: 17}},
+		AppliedRevision: 42, Records: 7, SkippedRecords: 1, FullReads: 3, Divergences: 1, Failures: 2, Synchronized: true,
+	}}
+
+	type storeStatus struct {
+		ManagedStore map[string]any `json:"managed_store"`
+	}
+
+	for name, tc := range map[string]struct {
+		scope   string
+		reasons bool
+	}{
+		"read scope":  {scope: definitions.ScopeConfigRead},
+		"write scope": {scope: definitions.ScopeConfigWrite, reasons: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			router := setupConfigRouterWithStore(spy, store.Status, []string{tc.scope})
+			response := serveConfigRequest(router, http.MethodGet, configTestStatusPath)
+			assert.Equal(t, http.StatusOK, response.Code)
+
+			var body storeStatus
+
+			assert.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+
+			assertManagedStoreNumbers(t, body.ManagedStore, contact)
+
+			if !tc.reasons {
+				assert.NotContains(t, body.ManagedStore, "last_error")
+				assert.NotContains(t, body.ManagedStore, "skipped")
+
+				return
+			}
+
+			assert.Equal(t, "store unavailable: connection refused", body.ManagedStore["last_error"])
+			assert.Equal(t, []any{map[string]any{
+				"location": "tenants/default/oidc/clients/broken", "reason": "malformed record", "revision": 17.0,
+			}}, body.ManagedStore["skipped"])
+		})
+	}
+}
+
+// assertManagedStoreNumbers checks the part of the store state that every reader gets.
+func assertManagedStoreNumbers(t *testing.T, store map[string]any, contact time.Time) {
+	t.Helper()
+
+	age, _ := store["age_seconds"].(float64)
+	assert.InDelta(t, 90, age, 30)
+	assert.Equal(t, contact.UTC().Format(time.RFC3339Nano), store["last_contact"])
+
+	for key, want := range map[string]any{
+		"applied_revision": 42.0, "records": 7.0, "skipped_records": 1.0, "full_reads": 3.0, "divergences": 1.0,
+		"failures": 2.0, "synchronized": true, "connected": false,
+	} {
+		assert.Equal(t, want, store[key], key)
+	}
 }
 
 func TestConfigAPIMapsOutcomeToStatus(t *testing.T) {

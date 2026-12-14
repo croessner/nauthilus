@@ -33,6 +33,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/app/envfx"
 	"github.com/croessner/nauthilus/v4/server/app/logfx"
 	"github.com/croessner/nauthilus/v4/server/app/loopsfx"
+	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
 	"github.com/croessner/nauthilus/v4/server/app/policyfx"
 	"github.com/croessner/nauthilus/v4/server/app/redifx"
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
@@ -555,8 +556,10 @@ func newContextStoreForRuntime(
 	policyStore *policyruntime.GenerationStore,
 	policyDecision *decisionservice.DecisionService,
 	routeArtifacts *core.RouteArtifacts,
+	managedStore *managedstorefx.Service,
 ) *contextStore {
 	store := &contextStore{
+		managedStore:       managedStore,
 		cfgProvider:        cfgProvider,
 		env:                env,
 		logger:             logger,

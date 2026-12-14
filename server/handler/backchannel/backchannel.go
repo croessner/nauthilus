@@ -435,7 +435,7 @@ func registerConfigControl(authenticatedGroup *gin.RouterGroup, deps *handlerdep
 		controller = deps.ConfigControl
 	}
 
-	handlerapiv1.NewConfigAPI(controller, deps.Logger).Register(authenticatedGroup)
+	handlerapiv1.NewConfigAPI(controller, deps.Logger).WithManagedStore(deps.ManagedStore.Status).Register(authenticatedGroup)
 }
 
 // oidcSessionStoreFromDeps resolves the Redis-backed OIDC token storage for management routes.
