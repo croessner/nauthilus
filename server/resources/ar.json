@@ -30,7 +30,6 @@
   "Allow": "سماح",
   "Deny": "رفض",
   "Are you sure you want to deactivate TOTP?": "هل أنت متأكد أنك تريد إلغاء تنشيط TOTP؟",
-  "Are you sure you want to deactivate WebAuthn?": "هل أنت متأكد أنك تريد إلغاء تنشيط WebAuthn؟",
   "Deactivate": "إلغاء التنشيط",
   "OTP Code": "رمز OTP",
   "Please interact with your security key...": "يرجى التفاعل مع مفتاح الأمان الخاص بك...",

@@ -30,7 +30,6 @@
   "Allow": "Разрешить",
   "Deny": "Отклонить",
   "Are you sure you want to deactivate TOTP?": "Вы уверены, что хотите деактивировать TOTP?",
-  "Are you sure you want to deactivate WebAuthn?": "Вы уверены, что хотите деактивировать WebAuthn?",
   "Deactivate": "Деактивировать",
   "OTP Code": "Код OTP",
   "Please interact with your security key...": "Пожалуйста, воспользуйтесь вашим ключом безопасности...",

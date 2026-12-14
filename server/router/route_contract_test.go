@@ -400,7 +400,6 @@ func browserOnlyMFARouteReasons() map[routeOperation]string {
 		routeOperation{method: contractMethodGet, path: "/mfa/webauthn/register"},
 		routeOperation{method: contractMethodGet, path: "/mfa/webauthn/register/begin"},
 		routeOperation{method: contractMethodPost, path: "/mfa/webauthn/register/finish"},
-		routeOperation{method: contractMethodDelete, path: "/mfa/webauthn"},
 		routeOperation{method: contractMethodGet, path: "/mfa/webauthn/devices"},
 		routeOperation{method: contractMethodDelete, path: "/mfa/webauthn/device/{id}"},
 		routeOperation{method: contractMethodPost, path: "/mfa/webauthn/device/{id}/name"},

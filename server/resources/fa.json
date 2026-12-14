@@ -30,7 +30,6 @@
   "Allow": "اجازه دادن",
   "Deny": "رد کردن",
   "Are you sure you want to deactivate TOTP?": "آیا مطمئن هستید که می‌خواهید TOTP را غیرفعال کنید؟",
-  "Are you sure you want to deactivate WebAuthn?": "آیا مطمئن هستید که می‌خواهید WebAuthn را غیرفعال کنید؟",
   "Deactivate": "غیرفعال کردن",
   "OTP Code": "کد OTP",
   "Please interact with your security key...": "لطفاً با کلید امنیتی خود تعامل کنید...",

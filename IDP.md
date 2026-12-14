@@ -708,19 +708,21 @@ keeps the same refresh token valid across refresh requests; in that mode refresh
 
 ### Frontend & MFA
 
-| Endpoint                 | Method   | Description                        |
-|:-------------------------|:---------|:-----------------------------------|
-| `/login`                 | GET/POST | Central Login Page                 |
-| `/login/totp`            | GET/POST | TOTP Verification during login     |
-| `/login/webauthn`        | GET      | WebAuthn Verification during login |
-| `/login/mfa`             | GET      | MFA Method Selection page          |
-| `/login/recovery`        | GET/POST | Recovery Code login                |
-| `/mfa/register/home`     | GET      | MFA Management Overview            |
-| `/mfa/totp/register`     | GET/POST | TOTP Registration                  |
-| `/mfa/webauthn/register` | GET      | WebAuthn Registration              |
-| `/mfa/totp`              | DELETE   | Deactivate TOTP                    |
-| `/mfa/webauthn`          | DELETE   | Deactivate WebAuthn                |
-| `/mfa/recovery/generate` | POST     | Generate new recovery codes        |
+| Endpoint                         | Method   | Description                        |
+|:---------------------------------|:---------|:-----------------------------------|
+| `/login`                         | GET/POST | Central Login Page                 |
+| `/login/totp`                    | GET/POST | TOTP Verification during login     |
+| `/login/webauthn`                | GET      | WebAuthn Verification during login |
+| `/login/mfa`                     | GET      | MFA Method Selection page          |
+| `/login/recovery`                | GET/POST | Recovery Code login                |
+| `/mfa/register/home`             | GET      | MFA Management Overview            |
+| `/mfa/totp/register`             | GET/POST | TOTP Registration                  |
+| `/mfa/webauthn/register`         | GET      | WebAuthn Registration              |
+| `/mfa/totp`                      | DELETE   | Deactivate TOTP                    |
+| `/mfa/webauthn/devices`          | GET      | Security key management            |
+| `/mfa/webauthn/device/{id}`      | DELETE   | Delete one security key            |
+| `/mfa/webauthn/device/{id}/name` | POST     | Rename one security key            |
+| `/mfa/recovery/generate`         | POST     | Generate new recovery codes        |
 
 ---
 

@@ -30,7 +30,6 @@
   "Allow": "允许",
   "Deny": "拒绝",
   "Are you sure you want to deactivate TOTP?": "您确定要停用 TOTP 吗？",
-  "Are you sure you want to deactivate WebAuthn?": "您确定要停用 WebAuthn 吗？",
   "Deactivate": "停用",
   "OTP Code": "OTP 验证码",
   "Please interact with your security key...": "请与您的安全密钥交互...",

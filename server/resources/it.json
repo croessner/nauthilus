@@ -30,7 +30,6 @@
   "Allow": "Consenti",
   "Deny": "Nega",
   "Are you sure you want to deactivate TOTP?": "È sicuro di voler disattivare il TOTP?",
-  "Are you sure you want to deactivate WebAuthn?": "È sicuro di voler disattivare il WebAuthn?",
   "Deactivate": "Disattiva",
   "OTP Code": "Codice OTP",
   "Please interact with your security key...": "Interagire con la chiave di sicurezza...",

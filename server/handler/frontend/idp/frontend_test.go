@@ -795,7 +795,6 @@ func twoFAHomeTemplateData() map[string]any {
 		"RegisterWebAuthn":             "Register WebAuthn",
 		"Deactivate":                   "Deactivate",
 		"DeactivateTOTPConfirm":        "Deactivate TOTP?",
-		"DeactivateWebAuthnConfirm":    "Deactivate WebAuthn?",
 		"RecoveryCodes":                "Recovery Codes",
 		"RecoveryCodesDescription":     "Backup codes.",
 		"RecoveryCodesLeft":            "You have %d recovery codes left.",

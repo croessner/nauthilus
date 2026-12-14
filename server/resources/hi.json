@@ -30,7 +30,6 @@
   "Allow": "अनुमति दें",
   "Deny": "अस्वीकार करें",
   "Are you sure you want to deactivate TOTP?": "क्या आप वाकई TOTP को निष्क्रिय करना चाहते हैं?",
-  "Are you sure you want to deactivate WebAuthn?": "क्या आप वाकई WebAuthn को निष्क्रिय करना चाहते हैं?",
   "Deactivate": "निष्क्रिय करें",
   "OTP Code": "OTP कोड",
   "Please interact with your security key...": "कृपया अपनी सुरक्षा कुंजी के साथ इंटरैक्ट करें...",

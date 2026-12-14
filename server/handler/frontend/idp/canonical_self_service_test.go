@@ -259,11 +259,6 @@ func TestCanonicalSelfServiceMutationCallersPersistTypedOperations(t *testing.T)
 			action: mfaSelfServiceActionTOTPDelete,
 		},
 		{
-			name: "all WebAuthn delete", method: http.MethodDelete,
-			pattern: definitions.MFARoot + "/webauthn", target: definitions.MFARoot + "/webauthn",
-			action: mfaSelfServiceActionWebAuthnDelete,
-		},
-		{
 			name: "one WebAuthn delete", method: http.MethodDelete,
 			pattern: definitions.MFARoot + "/webauthn/device/:id", target: definitions.MFARoot + "/webauthn/device/Y3JlZC0x",
 			action: mfaSelfServiceActionWebAuthnDeviceDrop,
@@ -290,8 +285,6 @@ func TestCanonicalSelfServiceMutationCallersPersistTypedOperations(t *testing.T)
 				test.handle = handler.PostGenerateRecoveryCodes
 			case mfaSelfServiceActionTOTPDelete:
 				test.handle = handler.DeleteTOTP
-			case mfaSelfServiceActionWebAuthnDelete:
-				test.handle = handler.DeleteWebAuthn
 			case mfaSelfServiceActionWebAuthnDeviceDrop:
 				test.handle = handler.DeleteWebAuthnDevice
 			case mfaSelfServiceActionWebAuthnDeviceName:
@@ -563,14 +556,9 @@ type canonicalWebAuthnMutationCase struct {
 	handle func(*FrontendHandler, *gin.Context)
 }
 
-// canonicalWebAuthnMutationCases lists the delete-all, delete-device and rename mutations of the portal.
+// canonicalWebAuthnMutationCases lists the delete-device and rename mutations of the portal.
 func canonicalWebAuthnMutationCases() []canonicalWebAuthnMutationCase {
 	return []canonicalWebAuthnMutationCase{
-		{
-			name: "delete all", method: http.MethodDelete, path: definitions.MFARoot + "/webauthn",
-			status: http.StatusOK, header: "HX-Redirect", target: definitions.MFARoot + "/register/home",
-			handle: func(handler *FrontendHandler, ctx *gin.Context) { handler.DeleteWebAuthn(ctx) },
-		},
 		{
 			name: "delete device", method: http.MethodDelete, path: definitions.MFARoot + "/webauthn/device/Y3JlZC0x",
 			params: gin.Params{{Key: "id", Value: "Y3JlZC0x"}},

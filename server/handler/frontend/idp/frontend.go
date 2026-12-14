@@ -592,8 +592,6 @@ func (h *FrontendHandler) registerAuthWebAuthnRoutes(router gin.IRouter) {
 	router.GET("/webauthn/register/begin/:languageTag", h.BeginWebAuthnRegistration)
 	router.POST("/webauthn/register/finish", h.FinishWebAuthnRegistration)
 	router.POST("/webauthn/register/finish/:languageTag", h.FinishWebAuthnRegistration)
-	router.DELETE("/webauthn", h.DeleteWebAuthn)
-	router.DELETE("/webauthn/:languageTag", h.DeleteWebAuthn)
 	router.GET("/webauthn/devices", h.WebAuthnDevices)
 	router.GET("/webauthn/devices/:languageTag", h.WebAuthnDevices)
 	router.DELETE("/webauthn/device/:id", h.DeleteWebAuthnDevice)
@@ -2077,7 +2075,6 @@ func (h *FrontendHandler) TwoFAHome(ctx *gin.Context) {
 	data["RegisterWebAuthn"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Register WebAuthn")
 	data["Deactivate"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Deactivate")
 	data["DeactivateTOTPConfirm"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Are you sure you want to deactivate TOTP?")
-	data["DeactivateWebAuthnConfirm"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Are you sure you want to deactivate WebAuthn?")
 	data["RecoveryCodes"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Recovery Codes")
 	data["RecoveryCodesDescription"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Backup codes can be used to log in if you lose access to your 2FA device.")
 	data["RecoveryCodesLeft"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "You have %d recovery codes left.")
@@ -2277,25 +2274,6 @@ func (h *FrontendHandler) DeleteTOTP(ctx *gin.Context) {
 	ctx.Status(http.StatusOK)
 }
 
-// deleteCanonicalWebAuthnCredentials invalidates caches after each persisted deletion, including partial success.
-func (h *FrontendHandler) deleteCanonicalWebAuthnCredentials(userData *UserBackendData) error {
-	if userData.WebAuthnUser == nil || len(userData.WebAuthnUser.Credentials) == 0 {
-		return nil
-	}
-
-	for _, cred := range userData.WebAuthnUser.OwnedCredentials() {
-		credential := cred
-
-		if err := h.deleteCanonicalWebAuthnCredential(userData.AuthState, &credential); err != nil {
-			return err
-		}
-
-		h.finishRemoteWebAuthnAuthorityChange(userData)
-	}
-
-	return nil
-}
-
 func (h *FrontendHandler) deleteCanonicalWebAuthnCredential(
 	state *core.AuthState,
 	credential *mfa.PersistentCredential,
@@ -2325,44 +2303,6 @@ func (h *FrontendHandler) updateCanonicalWebAuthnCredential(
 	}
 
 	return state.UpdateWebAuthnCredentialInSelectedBackend(oldCredential, newCredential)
-}
-
-// DeleteWebAuthn removes WebAuthn credentials for the user.
-func (h *FrontendHandler) DeleteWebAuthn(ctx *gin.Context) {
-	spanCtx, sp := h.tracer.Start(ctx.Request.Context(), "frontend.delete_webauthn")
-	requestScope := util.NewHTTPRequestContextScope(spanCtx, &ctx.Request)
-
-	defer requestScope.Restore()
-	defer sp.End()
-
-	if !h.authorizeCanonicalSelfServiceCaller(ctx, nil) {
-		return
-	}
-
-	_, _, userData, _, err := h.canonicalSelfServiceBackend(ctx)
-	if err != nil || userData == nil || userData.AuthState == nil {
-		if err != nil {
-			sp.RecordError(err)
-		}
-
-		stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("delete", "webauthn", "fail").Inc()
-		h.renderErrorModal(ctx, "Failed to load user data")
-
-		return
-	}
-
-	if err := h.deleteCanonicalWebAuthnCredentials(userData); err != nil {
-		sp.RecordError(err)
-		stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("delete", "webauthn", "fail").Inc()
-		h.renderErrorModalWithErr(ctx, "Failed to delete WebAuthn credential", err)
-
-		return
-	}
-
-	stats.GetMetrics().GetIdpMfaOperationsTotal().WithLabelValues("delete", "webauthn", "success").Inc()
-
-	ctx.Header("HX-Redirect", frontendSelfServiceHomePath)
-	ctx.Status(http.StatusOK)
 }
 
 // RegisterWebAuthn renders the WebAuthn registration page.

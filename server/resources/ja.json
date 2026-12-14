@@ -30,7 +30,6 @@
   "Allow": "許可",
   "Deny": "拒否",
   "Are you sure you want to deactivate TOTP?": "本当にTOTPを無効にしますか？",
-  "Are you sure you want to deactivate WebAuthn?": "本当にWebAuthnを無効にしますか？",
   "Deactivate": "無効化",
   "OTP Code": "OTPコード",
   "Please interact with your security key...": "セキュリティキーを操作してください...",

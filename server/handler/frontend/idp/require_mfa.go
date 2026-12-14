@@ -206,7 +206,6 @@ const (
 	mfaSelfServiceActionPortalEntry        = "portal_entry"
 	mfaSelfServiceActionRecoveryGenerate   = "recovery_generate"
 	mfaSelfServiceActionTOTPDelete         = "totp_delete"
-	mfaSelfServiceActionWebAuthnDelete     = "webauthn_delete"
 	mfaSelfServiceActionWebAuthnDeviceDrop = "webauthn_device_delete"
 	mfaSelfServiceActionWebAuthnDeviceName = "webauthn_device_name"
 )
@@ -264,11 +263,6 @@ func mfaSelfServiceStepUpTargetForRequest(ctx *gin.Context) (mfaSelfServiceStepU
 			action:     mfaSelfServiceActionTOTPDelete,
 			returnPath: localizedPath(ctx, frontendSelfServiceHomePath),
 		}, true
-	case method == http.MethodDelete && path == definitions.MFARoot+"/webauthn":
-		return mfaSelfServiceStepUpTarget{
-			action:     mfaSelfServiceActionWebAuthnDelete,
-			returnPath: localizedPath(ctx, frontendSelfServiceHomePath),
-		}, true
 	case method == http.MethodDelete && strings.HasPrefix(path, definitions.MFARoot+"/webauthn/device/"):
 		return mfaSelfServiceStepUpTarget{
 			action:     mfaSelfServiceActionWebAuthnDeviceDrop,
@@ -300,8 +294,7 @@ func isWebAuthnDeviceNamePath(path string) bool {
 // each pending self-service action.
 func mfaSelfServiceStepUpReturnForAction(action string) (string, bool) {
 	switch action {
-	case mfaSelfServiceActionPortalEntry, mfaSelfServiceActionRecoveryGenerate, mfaSelfServiceActionTOTPDelete,
-		mfaSelfServiceActionWebAuthnDelete:
+	case mfaSelfServiceActionPortalEntry, mfaSelfServiceActionRecoveryGenerate, mfaSelfServiceActionTOTPDelete:
 		return frontendSelfServiceHomePath, true
 	case mfaSelfServiceActionWebAuthnDeviceDrop, mfaSelfServiceActionWebAuthnDeviceName:
 		return frontendWebAuthnDevicesPath, true
