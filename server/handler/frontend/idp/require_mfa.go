@@ -371,7 +371,7 @@ func (h *FrontendHandler) startCanonicalRequiredMFAEnrollment(
 		return false
 	}
 
-	continuation := safeLocalIDPResumeTarget(decision.RedirectURI)
+	continuation := canonicalBrowserResumeTarget(decision, state)
 	target := canonicalRequiredMFARegistrationTarget(required[0])
 
 	if continuation == "" || target == "" {
@@ -511,8 +511,9 @@ func (h *FrontendHandler) ContinueRequiredMFARegistration(ctx *gin.Context) {
 
 // CancelRequiredMFARegistration is the GET handler for /mfa/register/cancel.
 // The user declined to register a required MFA method, so the entire session is
-// invalidated:  the forced-registration state is removed, the IDP flow state is
-// cleaned up, and the user is logged out before being sent to /logged_out.
+// revoked together with the forced-registration state and the IDP flow, and the user is
+// logged out. The client of the flow then learns of the refusal; when its protocol has
+// no browser answer, the user lands on /logged_out.
 func (h *FrontendHandler) CancelRequiredMFARegistration(ctx *gin.Context) {
 	state, err := h.canonicalEnrollmentContinuation(ctx, false)
 	if err != nil {
@@ -521,22 +522,17 @@ func (h *FrontendHandler) CancelRequiredMFARegistration(ctx *gin.Context) {
 		return
 	}
 
-	parentStore := flowdomain.NewTypedStore(
-		state.session.Stores, state.session.Handle, state.parent.Protocol, 0,
-	)
-	if err = parentStore.Delete(ctx.Request.Context(), state.parent.FlowID); err != nil {
+	// The whole login session ends with its parent flow and enrollment, not only its cookies, so a copied cookie
+	// cannot carry it on.
+	if err = state.session.Revoke(ctx.Request.Context(), ctx.Writer); err != nil {
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 
 		return
 	}
 
-	if err = mfastate.NewAggregate(state.session.Stores, state.session.Handle, 0).
-		DeleteEnrollment(ctx.Request.Context(), state.enrollment.Value.Handle); err != nil {
-		ctx.AbortWithStatus(http.StatusServiceUnavailable)
-
+	if h.answerRefusedLogin(ctx, state.parent) {
 		return
 	}
 
-	state.session.PurgeBrowser(ctx.Writer)
 	ctx.Redirect(http.StatusSeeOther, "/logged_out")
 }

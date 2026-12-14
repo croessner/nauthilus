@@ -726,3 +726,74 @@ func (s *canonicalDeviceStoreFixture) ClaimAuthorizedDeviceCode(
 func (s *canonicalDeviceStoreFixture) DeleteDeviceCode(context.Context, string) error { return nil }
 
 var _ domainidp.DeviceCodeStore = (*canonicalDeviceStoreFixture)(nil)
+
+// TestCanonicalOIDCDeviceRefusalDeniesOnlyTheBoundDeviceCode verifies that a refused device login publishes the
+// denial of its own device request, so the polling device learns of it at once, and that a flow bound to another
+// request, or a request that is already terminal, stays untouched. The device has no browser answer, so the caller
+// always shows its own page.
+func TestCanonicalOIDCDeviceRefusalDeniesOnlyTheBoundDeviceCode(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for name, tc := range map[string]struct {
+		mutate      func(*flow.State, *domainidp.DeviceCodeRequest)
+		wantStatus  domainidp.DeviceCodeStatus
+		wantUpdates int
+	}{
+		"bound pending request": {
+			mutate: func(*flow.State, *domainidp.DeviceCodeRequest) {}, wantStatus: domainidp.DeviceCodeStatusDenied,
+			wantUpdates: 1,
+		},
+		"foreign user code": {
+			mutate: func(state *flow.State, _ *domainidp.DeviceCodeRequest) {
+				state.Metadata[flow.FlowMetadataDeviceUserCodeDigest] = "sha256:foreign"
+			},
+			wantStatus: domainidp.DeviceCodeStatusPending,
+		},
+		"foreign client": {
+			mutate: func(state *flow.State, _ *domainidp.DeviceCodeRequest) {
+				state.Metadata[flow.FlowMetadataClientID] = "client-b"
+			},
+			wantStatus: domainidp.DeviceCodeStatusPending,
+		},
+		"already authorized": {
+			mutate: func(_ *flow.State, request *domainidp.DeviceCodeRequest) {
+				request.Status = domainidp.DeviceCodeStatusAuthorized
+			},
+			wantStatus: domainidp.DeviceCodeStatusAuthorized,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runtime, browserCookie, _ := seedCanonicalIDPFlow(t, nil)
+			session := openCanonicalFixture(t, runtime, browserCookie)
+			deviceStore := &canonicalDeviceStoreFixture{deviceCode: "device-refused", request: &domainidp.DeviceCodeRequest{
+				ClientID: latchedConsentClientID, Scopes: []string{definitions.ScopeOpenID},
+				UserCode: "REFU-SEDD", Status: domainidp.DeviceCodeStatusPending,
+				ExpiresAt: session.EvaluationTime().Add(10 * time.Minute),
+			}}
+			handler, _ := newOIDCCallbackRedirectTestHandler(t)
+			handler.deviceStore = deviceStore
+
+			selection, err := handler.beginCanonicalOIDCDeviceVerification(
+				context.Background(), session, deviceStore.request.UserCode,
+			)
+			if err != nil {
+				t.Fatalf("begin canonical device verification: %v", err)
+			}
+
+			tc.mutate(selection.state, deviceStore.request)
+
+			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx.Request = httptest.NewRequest(http.MethodGet, "/mfa/register/cancel", nil)
+			cookie.SetCanonicalSession(ctx, session)
+
+			if handler.AnswerRefusedDeviceLoginCanonical(ctx, selection.state) {
+				t.Fatal("device refusal claimed the browser response")
+			}
+
+			if deviceStore.completed != tc.wantUpdates || deviceStore.request.Status != tc.wantStatus {
+				t.Fatalf("device request = %s after %d updates, want %s after %d",
+					deviceStore.request.Status, deviceStore.completed, tc.wantStatus, tc.wantUpdates)
+			}
+		})
+	}
+}

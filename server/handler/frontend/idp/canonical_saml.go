@@ -18,6 +18,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/gin-gonic/gin"
@@ -259,14 +260,7 @@ func (h *SAMLHandler) completeCanonicalSAMLHTTP(
 		return
 	}
 
-	postBinding := h.canonicalSAMLPostBinder
-	if postBinding == nil {
-		postBinding = func(authnRequest *saml.IdpAuthnRequest) (saml.IdpAuthnRequestForm, error) {
-			return authnRequest.PostBinding()
-		}
-	}
-
-	form, err := postBinding(request)
+	form, err := h.samlPostBinding(request)
 	if err != nil {
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 
@@ -517,4 +511,80 @@ func consumeCanonicalSAMLSSO(
 	)
 
 	return store.ConsumeSAML(ctx, state.FlowID, state.Revision)
+}
+
+// samlPostBinding builds the HTTP-POST form that carries the Response of request, through the composed binder when
+// one is set.
+func (h *SAMLHandler) samlPostBinding(request *saml.IdpAuthnRequest) (saml.IdpAuthnRequestForm, error) {
+	if h.canonicalSAMLPostBinder != nil {
+		return h.canonicalSAMLPostBinder(request)
+	}
+
+	return request.PostBinding()
+}
+
+// AnswerRefusedSSOCanonical posts the service provider of a refused SAML login a signed Response with the status
+// Responder/RequestDenied and no assertion (SAML core section 3.2.2.2). It rebuilds the AuthnRequest from the
+// flow's original request URL and answers only while that request still matches the flow binding; otherwise it
+// writes nothing and reports false.
+func (h *SAMLHandler) AnswerRefusedSSOCanonical(ctx *gin.Context, parent *flowdomain.State) bool {
+	request, err := h.canonicalSAMLRefusedRequest(ctx, parent)
+	if err == nil {
+		err = request.MakeErrorResponse(saml.StatusResponder, saml.StatusRequestDenied, "")
+	}
+
+	var form saml.IdpAuthnRequestForm
+	if err == nil {
+		form, err = h.samlPostBinding(request)
+	}
+
+	if err != nil {
+		if h.deps != nil && h.deps.Logger != nil {
+			h.deps.Logger.Warn("Canonical SAML refusal was not sent", definitions.LogKeyError, err)
+		}
+
+		return false
+	}
+
+	h.renderSAMLPostBinding(ctx, form)
+
+	return true
+}
+
+// canonicalSAMLRefusedRequest rebuilds the AuthnRequest a refused SAML flow was started for and checks it against
+// the flow binding. The Response is issued at the session's evaluation time, as an assertion would be.
+func (h *SAMLHandler) canonicalSAMLRefusedRequest(
+	ctx *gin.Context,
+	parent *flowdomain.State,
+) (*saml.IdpAuthnRequest, error) {
+	if parent == nil || parent.Type != flowdomain.FlowTypeSAML ||
+		!validCanonicalSAMLResumeTarget(parent.Metadata[flowdomain.FlowMetadataOriginalURL]) {
+		return nil, sessionstate.ErrBindingMismatch
+	}
+
+	original, err := http.NewRequestWithContext(
+		ctx.Request.Context(), http.MethodGet, parent.Metadata[flowdomain.FlowMetadataOriginalURL], nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	original.Host = ctx.Request.Host
+	original.RemoteAddr = ctx.Request.RemoteAddr
+
+	binding, request, err := h.canonicalSAMLRequest(original, true)
+	if err != nil {
+		return nil, err
+	}
+
+	if !canonicalSAMLRequestBound(parent, binding) {
+		return nil, sessionstate.ErrBindingMismatch
+	}
+
+	request.Now = h.samlNow()
+	if session := cookie.GetCanonicalSession(ctx); session != nil {
+		request.Now = session.EvaluationTime()
+	}
+
+	return request, nil
 }

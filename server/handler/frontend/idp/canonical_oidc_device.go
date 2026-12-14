@@ -153,15 +153,9 @@ func (h *OIDCHandler) loadCanonicalOIDCDeviceConsent(
 		return selection, sessionstate.ErrBindingMismatch
 	}
 
-	deviceCode := strings.TrimSpace(state.Metadata[flowdomain.FlowMetadataDeviceCode])
-
-	request, err := h.deviceStore.GetDeviceCode(ctx.Request.Context(), deviceCode)
+	deviceCode, request, digest, err := h.loadCanonicalOIDCDeviceRequest(ctx.Request.Context(), state)
 	if err != nil {
-		return selection, canonicalOIDCDeviceStoreError(err)
-	}
-
-	if request == nil {
-		return selection, sessionstate.ErrBindingMismatch
+		return selection, err
 	}
 
 	client, err := h.idp.ResolveClient(ctx.Request.Context(), state.Metadata[flowdomain.FlowMetadataClientID])
@@ -169,9 +163,7 @@ func (h *OIDCHandler) loadCanonicalOIDCDeviceConsent(
 		return selection, err
 	}
 
-	digest, digestErr := h.canonicalOIDCDeviceDigest(request.UserCode)
-	if digestErr != nil || client == nil ||
-		!canonicalOIDCDeviceRequestLive(request, session.EvaluationTime()) ||
+	if client == nil || !canonicalOIDCDeviceRequestLive(request, session.EvaluationTime()) ||
 		!canonicalOIDCDeviceConsentBound(request, client, state, identity, digest) {
 		return selection, sessionstate.ErrBindingMismatch
 	}
@@ -514,10 +506,9 @@ func (h *OIDCHandler) DeviceVerifyCanonical(ctx *gin.Context) {
 		ctx.Request.Context(), selection.state.FlowID, flowdomain.FlowStepLogin, session.EvaluationTime(),
 	)
 	if err != nil {
-		selection.request.Status = domainidp.DeviceCodeStatusDenied
 		if deviceStore, ok := h.deviceStore.(canonicalOIDCDeviceStore); ok {
-			_ = deviceStore.CompleteClaimedDeviceCode(
-				ctx.Request.Context(), selection.deviceCode, selection.request,
+			_ = denyClaimedCanonicalOIDCDeviceRequest(
+				ctx.Request.Context(), deviceStore, selection.deviceCode, selection.request,
 			)
 		}
 
@@ -662,12 +653,49 @@ func failCanonicalOIDCDeviceClaim(
 	failure error,
 ) (canonicalOIDCDeviceSelection, error) {
 	if request != nil {
-		request.VerificationLocked = true
-		request.Status = domainidp.DeviceCodeStatusDenied
-		_ = store.CompleteClaimedDeviceCode(ctx, deviceCode, request)
+		_ = denyClaimedCanonicalOIDCDeviceRequest(ctx, store, deviceCode, request)
 	}
 
 	return canonicalOIDCDeviceSelection{}, failure
+}
+
+// denyClaimedCanonicalOIDCDeviceRequest publishes the denial of a claimed device request, so its device polls
+// access_denied.
+func denyClaimedCanonicalOIDCDeviceRequest(
+	ctx context.Context,
+	store canonicalOIDCDeviceStore,
+	deviceCode string,
+	request *domainidp.DeviceCodeRequest,
+) error {
+	request.VerificationLocked = true
+	request.Status = domainidp.DeviceCodeStatusDenied
+
+	return store.CompleteClaimedDeviceCode(ctx, deviceCode, request)
+}
+
+// loadCanonicalOIDCDeviceRequest loads the device request a typed device flow names, together with the digest of its
+// user code that the flow binding stores.
+func (h *OIDCHandler) loadCanonicalOIDCDeviceRequest(
+	ctx context.Context,
+	state *flowdomain.State,
+) (string, *domainidp.DeviceCodeRequest, string, error) {
+	deviceCode := strings.TrimSpace(state.Metadata[flowdomain.FlowMetadataDeviceCode])
+
+	request, err := h.deviceStore.GetDeviceCode(ctx, deviceCode)
+	if err != nil {
+		return "", nil, "", canonicalOIDCDeviceStoreError(err)
+	}
+
+	if request == nil {
+		return "", nil, "", sessionstate.ErrBindingMismatch
+	}
+
+	digest, err := h.canonicalOIDCDeviceDigest(request.UserCode)
+	if err != nil {
+		return "", nil, "", sessionstate.ErrBindingMismatch
+	}
+
+	return deviceCode, request, digest, nil
 }
 
 func (h *OIDCHandler) resolveCanonicalOIDCDeviceClaim(
@@ -939,4 +967,39 @@ func (h *OIDCHandler) completeCanonicalOIDCDeviceVerification(
 	return h.publishCanonicalOIDCDeviceTerminal(
 		ctx, deviceStore, typedStore, state, selection, identity, pending, approved,
 	)
+}
+
+// AnswerRefusedDeviceLoginCanonical marks the device request of a refused device login denied, so the polling device
+// receives access_denied at once instead of polling until the code expires. The device has no browser answer, so it
+// always reports false and leaves the response to the caller.
+func (h *OIDCHandler) AnswerRefusedDeviceLoginCanonical(ctx *gin.Context, parent *flowdomain.State) bool {
+	if err := h.denyCanonicalOIDCDeviceRequest(ctx, parent); err != nil && h.deps != nil && h.deps.Logger != nil {
+		h.deps.Logger.Warn("Canonical device refusal was not published", definitions.LogKeyError, err)
+	}
+
+	return false
+}
+
+// denyCanonicalOIDCDeviceRequest publishes the denial of the live device request parent is bound to by client and
+// user-code digest. A request that is no longer pending stays as it is.
+func (h *OIDCHandler) denyCanonicalOIDCDeviceRequest(ctx *gin.Context, parent *flowdomain.State) error {
+	store, ok := h.deviceStore.(canonicalOIDCDeviceStore)
+	session := cookie.GetCanonicalSession(ctx)
+
+	if !ok || session == nil || parent == nil || parent.Type != flowdomain.FlowTypeOIDCDeviceCode {
+		return sessionstate.ErrBindingMismatch
+	}
+
+	deviceCode, request, digest, err := h.loadCanonicalOIDCDeviceRequest(ctx.Request.Context(), parent)
+	if err != nil {
+		return err
+	}
+
+	if !canonicalOIDCDeviceRequestLive(request, session.EvaluationTime()) ||
+		request.ClientID != parent.Metadata[flowdomain.FlowMetadataClientID] ||
+		digest != parent.Metadata[flowdomain.FlowMetadataDeviceUserCodeDigest] {
+		return sessionstate.ErrBindingMismatch
+	}
+
+	return denyClaimedCanonicalOIDCDeviceRequest(ctx.Request.Context(), store, deviceCode, request)
 }

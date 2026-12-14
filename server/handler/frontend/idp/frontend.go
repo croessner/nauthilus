@@ -74,6 +74,7 @@ type FrontendHandler struct {
 	passwordlessStartLimiter              *limit.IPRateLimiter
 	passwordlessCeremonyLimiter           *limit.IPRateLimiter
 	canonicalOIDCDeviceLoginContinuer     canonicalOIDCDeviceLoginContinuer
+	canonicalRefusalAnswerers             map[flowdomain.Type]canonicalRefusalAnswerer
 	deviceStore                           idp.DeviceCodeStore
 	canonicalEnrollmentResolver           canonicalEnrollmentResolver
 	canonicalMFAAvailabilityResolver      canonicalMFAAvailabilityResolver
@@ -964,12 +965,7 @@ func (h *FrontendHandler) enforceCanonicalResumeMFAPolicy(
 
 	satisfied := canonicalSessionSatisfiesMFAPolicy(session, policy, session.EvaluationTime())
 	if canonicalPromptNone(state) && (len(missing) > 0 || !satisfied) {
-		newOIDCAuthorizationResponse(h.deps.Cfg).redirectError(
-			ctx,
-			state.Metadata[flowdomain.FlowMetadataRedirectURI],
-			state.Metadata[flowdomain.FlowMetadataState],
-			"interaction_required",
-		)
+		newOIDCAuthorizationResponse(h.config()).redirectFlowError(ctx, state, oidcErrorInteractionRequired)
 
 		return true
 	}

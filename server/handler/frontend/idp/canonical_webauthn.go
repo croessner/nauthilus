@@ -419,12 +419,8 @@ func canonicalWebAuthnResumeTarget(
 		return "", err
 	}
 
-	if decision.RedirectURI == flowdomain.FlowMetadataResumeTargetDeviceCodeComplete {
-		return "", sessionstate.ErrBindingMismatch
-	}
-
-	target := safeLocalIDPResumeTarget(decision.RedirectURI)
-	if target == "" || isLoginSelfResume(ctx.Request.URL.Path, target) {
+	target := canonicalBrowserResumeTarget(decision, selection.parent)
+	if target == "" || canonicalResumeLoops(ctx.Request.URL.Path, target, selection.parent) {
 		return "", sessionstate.ErrBindingMismatch
 	}
 

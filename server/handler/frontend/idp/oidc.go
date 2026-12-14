@@ -107,6 +107,7 @@ const (
 	oidcErrorAuthorizationPending    = "authorization_pending"
 	oidcErrorAccessDenied            = "access_denied"
 	oidcErrorLoginRequired           = "login_required"
+	oidcErrorInteractionRequired     = "interaction_required"
 	oidcErrorInvalidTarget           = "invalid_target"
 )
 

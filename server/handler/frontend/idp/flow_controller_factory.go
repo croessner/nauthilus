@@ -100,14 +100,8 @@ func (h *FrontendHandler) resumeCanonicalIDPFlow(
 		return false
 	}
 
-	if decision.RedirectURI == flowdomain.FlowMetadataResumeTargetDeviceCodeComplete {
-		ctx.AbortWithStatus(http.StatusServiceUnavailable)
-
-		return false
-	}
-
-	redirectURI := safeLocalIDPResumeTarget(decision.RedirectURI)
-	if redirectURI == "" || isLoginSelfResume(ctx.Request.URL.Path, redirectURI) {
+	redirectURI := canonicalBrowserResumeTarget(decision, state)
+	if redirectURI == "" || canonicalResumeLoops(ctx.Request.URL.Path, redirectURI, state) {
 		ctx.AbortWithStatus(http.StatusConflict)
 
 		return false
@@ -118,6 +112,34 @@ func (h *FrontendHandler) resumeCanonicalIDPFlow(
 	return true
 }
 
+// canonicalBrowserResumeTarget returns the local browser URL that resumes parent after an interaction such as a
+// factor proof or a registration. A device flow completes on the device, not by a browser redirect, so its browser
+// resumes at the login page, which hands the authenticated flow to the device continuation. It returns "" when the
+// decision names no safe local target.
+func canonicalBrowserResumeTarget(decision flowdomain.Decision, parent *flowdomain.State) string {
+	if decision.RedirectURI != flowdomain.FlowMetadataResumeTargetDeviceCodeComplete {
+		return safeLocalIDPResumeTarget(decision.RedirectURI)
+	}
+
+	if parent == nil || parent.Type != flowdomain.FlowTypeOIDCDeviceCode {
+		return ""
+	}
+
+	return flowdomain.AppendTicket(frontendLoginPath, parent.FlowID)
+}
+
+// canonicalResumeLoops reports whether resuming parent at target from requestPath would send the login page to
+// itself. A device flow resumes at the login page by design, so for it only a request of that very path loops; the
+// step-up routes below /login, such as /login/totp, do not.
+func canonicalResumeLoops(requestPath string, target string, parent *flowdomain.State) bool {
+	if parent != nil && parent.Type == flowdomain.FlowTypeOIDCDeviceCode {
+		return requestPath == redirectPath(target)
+	}
+
+	return isLoginSelfResume(requestPath, target)
+}
+
+// safeLocalIDPResumeTarget returns rawTarget when it is a local absolute path without scheme or host, otherwise "".
 func safeLocalIDPResumeTarget(rawTarget string) string {
 	if rawTarget == "" {
 		return ""
@@ -131,10 +153,12 @@ func safeLocalIDPResumeTarget(rawTarget string) string {
 	return rawTarget
 }
 
+// isLoginSelfResume reports whether a request below the login path would resume at the login path again.
 func isLoginSelfResume(requestPath string, redirectURI string) bool {
 	return isLoginPath(requestPath) && isLoginPath(redirectPath(redirectURI))
 }
 
+// redirectPath returns the path of rawURI, or rawURI itself when it has none.
 func redirectPath(rawURI string) string {
 	parsed, err := url.Parse(rawURI)
 	if err != nil || parsed.Path == "" {
@@ -144,6 +168,7 @@ func redirectPath(rawURI string) string {
 	return parsed.Path
 }
 
+// isLoginPath reports whether path is the login page or a route below it.
 func isLoginPath(path string) bool {
 	return path == frontendLoginPath || strings.HasPrefix(path, frontendLoginPath+"/")
 }

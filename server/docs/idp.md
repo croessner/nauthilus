@@ -1276,7 +1276,7 @@ sequenceDiagram
 |---------------------------------------|--------|------------------------------------------------------------------|
 | `/mfa/register/continue`              | GET    | Advances to the next required MFA registration or completes flow |
 | `/mfa/register/continue/:languageTag` | GET    | Same, with language override                                     |
-| `/mfa/register/cancel`                | GET    | Cancels the forced registration and logs the user out            |
+| `/mfa/register/cancel`                | GET    | Cancels the forced registration, logs out, and denies the client |
 | `/mfa/register/cancel/:languageTag`   | GET    | Same, with language override                                     |
 
 ### Behavior Details
@@ -1285,7 +1285,13 @@ sequenceDiagram
   method list and the parent-flow binding. `/mfa/register/continue` advances that record and redirects to the next
   registration target.
 - **Cancel path**: The user can cancel via `/mfa/register/cancel`; the enrollment and parent relationship are
-  terminalized without consulting browser-carried business state.
+  terminalized without consulting browser-carried business state, and the user is logged out. The client then learns
+  of the refusal: an OIDC client is redirected with `error=access_denied`, `state` and `iss` (RFC 6749 section
+  4.1.2.1), a SAML service provider receives a signed Response with `Responder`/`RequestDenied` and no assertion, and
+  the device of a device authorization receives `access_denied` on its next poll while the browser ends on
+  `/logged_out`.
+- **Device authorization**: A device login that needs a registration or a factor proof returns to the login page
+  afterwards, which authorizes the device in place.
 - **UI indicators**: During the forced-registration flow, the registration pages display an informational banner
   explaining that the application requires the MFA method, along with a cancel button.
 - **Recovery codes detection**: Registered methods are resolved through the selected backend affinity and typed

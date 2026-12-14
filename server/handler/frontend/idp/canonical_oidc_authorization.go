@@ -1081,10 +1081,7 @@ func (h *OIDCHandler) ConsentPOSTCanonical(ctx *gin.Context) {
 			WithLabelValues(oidcMetricClientID(selection.client.ClientID), "deny").Inc()
 
 		// RFC 6749 section 4.1.2.1: the client learns of the refusal through its redirect URI.
-		metadata := selection.state.Metadata
-		h.authorizationResponse().redirectError(
-			ctx, metadata[flowdomain.FlowMetadataRedirectURI], metadata[flowdomain.FlowMetadataState], oidcErrorAccessDenied,
-		)
+		h.authorizationResponse().redirectFlowError(ctx, selection.state, oidcErrorAccessDenied)
 
 		return
 	}
@@ -1313,10 +1310,7 @@ func (h *OIDCHandler) canonicalAuthorizePolicyReady(
 			return false
 		}
 
-		h.authorizationResponse().redirectError(
-			ctx, state.Metadata[flowdomain.FlowMetadataRedirectURI],
-			state.Metadata[flowdomain.FlowMetadataState], "interaction_required",
-		)
+		h.authorizationResponse().redirectFlowError(ctx, state, oidcErrorInteractionRequired)
 
 		return false
 	}

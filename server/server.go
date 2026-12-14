@@ -41,6 +41,7 @@ import (
 	handlerhealth "github.com/croessner/nauthilus/v4/server/handler/health"
 	handlermetrics "github.com/croessner/nauthilus/v4/server/handler/metrics"
 	"github.com/croessner/nauthilus/v4/server/idp"
+	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
 	mdlimit "github.com/croessner/nauthilus/v4/server/middleware/limit"
@@ -643,10 +644,14 @@ func buildTenantIDPRoutes(runtime httpServerRuntime, tenant *config.Tenant) (fun
 
 		oidcHandler = handleridp.NewOIDCHandler(deps, nauthilusIDP, frontendHandler)
 		frontendHandler.SetCanonicalOIDCDeviceLoginContinuer(oidcHandler.ContinueDeviceLoginCanonical)
+		frontendHandler.SetCanonicalRefusalAnswerer(
+			flowdomain.FlowTypeOIDCDeviceCode, oidcHandler.AnswerRefusedDeviceLoginCanonical,
+		)
 	}
 
 	if view.GetIDP().SAML2.Enabled {
 		samlHandler = handleridp.NewSAMLHandler(deps, nauthilusIDP)
+		frontendHandler.SetCanonicalRefusalAnswerer(flowdomain.FlowTypeSAML, samlHandler.AnswerRefusedSSOCanonical)
 	}
 
 	return func(e *gin.Engine) {

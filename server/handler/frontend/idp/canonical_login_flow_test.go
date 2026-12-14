@@ -874,3 +874,89 @@ func completeCanonicalPostLogin(ctx *gin.Context) {
 		ctx.Status(http.StatusNoContent)
 	}
 }
+
+// TestCanonicalRequiredMFAEnrollmentStartsForDeviceFlow verifies that a device login waiting for a required factor
+// starts the registration and returns to the login page afterwards, since its protocol resume target is no browser
+// URL.
+func TestCanonicalRequiredMFAEnrollmentStartsForDeviceFlow(t *testing.T) {
+	t.Parallel()
+
+	state := canonicalRefusalParent(flowdomain.FlowTypeOIDCDeviceCode)
+	runtime, browserCookie, flowID := seedCanonicalIDPFlow(t, state)
+	authenticateCanonicalFixture(t, runtime, browserCookie)
+
+	router := gin.New()
+	router.GET("/login", cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation), func(ctx *gin.Context) {
+		handler := &FrontendHandler{}
+		session := cookie.GetCanonicalSession(ctx)
+		loaded, ok := handler.canonicalIDPFlow(ctx)
+		identity, authenticated := session.Identity()
+
+		if !ok || !authenticated || !handler.startCanonicalRequiredMFAEnrollment(
+			ctx, session, loaded, identity, []string{definitions.MFAMethodTOTP},
+		) && !ctx.Writer.Written() {
+			ctx.Status(http.StatusTeapot)
+		}
+	})
+
+	writer := getCanonicalEnrollmentRequest(router, browserCookie, "/login?flow="+flowID)
+	if writer.Code != http.StatusFound {
+		t.Fatalf("device enrollment start = %d %q, want %d", writer.Code, writer.Body.String(), http.StatusFound)
+	}
+
+	location, err := url.Parse(writer.Header().Get("Location"))
+	if err != nil || location.Path != "/mfa/totp/register" {
+		t.Fatalf("device enrollment location = %q, err = %v", writer.Header().Get("Location"), err)
+	}
+
+	session := openCanonicalFixture(t, runtime, browserCookie)
+
+	loaded, err := mfastate.NewAggregate(session.Stores, session.Handle, 0).
+		LoadEnrollment(context.Background(), sessionstate.Handle(location.Query().Get(flowdomain.FlowTicketParameter)))
+	if err != nil || loaded.Value.Continuation != flowdomain.AppendTicket(frontendLoginPath, flowID) {
+		t.Fatalf("device enrollment = %#v, err = %v", loaded.Value, err)
+	}
+}
+
+// TestCanonicalDeviceFlowResumesAtLoginAfterStepUp verifies that a finished factor proof on a step-up route below
+// /login returns a device login to the login page, which hands it to the device continuation, for redirecting and for
+// JSON step-ups alike.
+func TestCanonicalDeviceFlowResumesAtLoginAfterStepUp(t *testing.T) {
+	t.Parallel()
+
+	state := canonicalRefusalParent(flowdomain.FlowTypeOIDCDeviceCode)
+	runtime, browserCookie, flowID := seedCanonicalIDPFlow(t, state)
+	authenticateCanonicalFixture(t, runtime, browserCookie)
+
+	want := flowdomain.AppendTicket(frontendLoginPath, flowID)
+	jsonTarget := ""
+
+	router := gin.New()
+	router.POST("/login/totp", cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation), func(ctx *gin.Context) {
+		session := cookie.GetCanonicalSession(ctx)
+
+		target, err := canonicalWebAuthnResumeTarget(ctx, canonicalMFASelectionState{session: session, parent: state})
+		if err != nil {
+			t.Errorf("device WebAuthn resume target: %v", err)
+		}
+
+		jsonTarget = target
+
+		(&FrontendHandler{}).resumeCanonicalIDPFlow(ctx, session, state)
+	})
+
+	request := httptest.NewRequest(http.MethodPost, "/login/totp", nil)
+	request.AddCookie(browserCookie)
+
+	writer := httptest.NewRecorder()
+	router.ServeHTTP(writer, request)
+
+	if writer.Code != http.StatusFound || writer.Header().Get("Location") != want {
+		t.Fatalf("device step-up resume = %d %q, want %d %q",
+			writer.Code, writer.Header().Get("Location"), http.StatusFound, want)
+	}
+
+	if jsonTarget != want {
+		t.Fatalf("device WebAuthn resume target = %q, want %q", jsonTarget, want)
+	}
+}

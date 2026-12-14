@@ -550,7 +550,7 @@ func (h *FrontendHandler) canonicalEnrollmentContinuation(
 		return canonicalEnrollmentContinuationState{}, err
 	}
 
-	target := safeLocalIDPResumeTarget(decision.RedirectURI)
+	target := canonicalBrowserResumeTarget(decision, parent)
 	if target == "" || target != safeLocalIDPResumeTarget(value.Continuation) {
 		return canonicalEnrollmentContinuationState{}, sessionstate.ErrBindingMismatch
 	}

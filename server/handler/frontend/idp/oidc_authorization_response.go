@@ -23,6 +23,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/gin-gonic/gin"
 )
 
@@ -60,6 +61,14 @@ func (r oidcAuthorizationResponse) redirectError(ctx *gin.Context, redirectURI s
 	}
 
 	ctx.Redirect(http.StatusFound, target)
+}
+
+// redirectFlowError redirects an authorization error to the client of a stored authorization flow, using the
+// redirect URI and state the flow validated at its start.
+func (r oidcAuthorizationResponse) redirectFlowError(ctx *gin.Context, state *flowdomain.State, errorCode string) {
+	r.redirectError(
+		ctx, state.Metadata[flowdomain.FlowMetadataRedirectURI], state.Metadata[flowdomain.FlowMetadataState], errorCode,
+	)
 }
 
 // build appends one response parameter, state, and iss to the redirect URI and drops any fragment. Existing query

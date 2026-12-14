@@ -7,8 +7,11 @@ package idp
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
+	"html"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
@@ -668,5 +671,91 @@ func canonicalSAMLTargetWithTicket(ticket string) func(string) string {
 		parsed.RawQuery = query.Encode()
 
 		return parsed.String()
+	}
+}
+
+// TestCanonicalSAMLRefusalAnswersServiceProviderWithRequestDenied verifies that a refused SAML login posts the service
+// provider a signed Response with Responder/RequestDenied, in response to its request and without an assertion, even
+// after the issue delay; a flow whose stored request no longer matches its binding gets no answer.
+func TestCanonicalSAMLRefusalAnswersServiceProviderWithRequestDenied(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for name, tc := range map[string]struct {
+		mutate   func(*flow.State)
+		answered bool
+	}{
+		"bound request": {mutate: func(*flow.State) {}, answered: true},
+		"foreign request id": {mutate: func(state *flow.State) {
+			state.Metadata[flow.FlowMetadataSAMLRequestID] = "id-foreign"
+		}},
+		"not a SAML SSO URL": {mutate: func(state *flow.State) {
+			state.Metadata[flow.FlowMetadataOriginalURL] = "/login"
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			handler, _, _, _, flowID, session := canonicalSAMLTerminalFixture(t)
+			handler.clock = dsig.NewFakeClockAt(time.Now().UTC().Add(saml.MaxIssueDelay + 2*time.Minute))
+
+			parent, err := flow.NewTypedStore(session.Stores, session.Handle, flow.FlowProtocolSAML, canonicalSAMLSSOTTL).
+				Load(context.Background(), flowID)
+			if err != nil {
+				t.Fatalf("load canonical SAML parent: %v", err)
+			}
+
+			tc.mutate(parent)
+
+			writer := httptest.NewRecorder()
+			ctx, engine := gin.CreateTestContext(writer)
+			engine.SetHTMLTemplate(template.Must(template.New("idp_saml_post.html").Parse(
+				`{{define "idp_saml_post.html"}}{{.SAMLPostURL}}|{{.SAMLResponse}}{{end}}`,
+			)))
+
+			ctx.Request = httptest.NewRequest(http.MethodGet, "/mfa/register/cancel", nil)
+			cookie.SetCanonicalSession(ctx, session)
+
+			if answered := handler.AnswerRefusedSSOCanonical(ctx, parent); answered != tc.answered {
+				t.Fatalf("SAML refusal answered = %t, want %t", answered, tc.answered)
+			}
+
+			if !tc.answered {
+				if writer.Body.Len() != 0 {
+					t.Fatalf("unanswered SAML refusal wrote %q", writer.Body.String())
+				}
+
+				return
+			}
+
+			assertCanonicalSAMLRequestDenied(t, writer.Body.String(), parent.Metadata[flow.FlowMetadataSAMLRequestID])
+		})
+	}
+}
+
+// assertCanonicalSAMLRequestDenied checks that body posts a Responder/RequestDenied Response without an assertion to
+// the service provider's assertion consumer service in response to requestID.
+func assertCanonicalSAMLRequestDenied(t *testing.T, body string, requestID string) {
+	t.Helper()
+
+	postURL, encoded, found := strings.Cut(body, "|")
+	if !found || postURL != "https://sp.example.com/saml/acs" {
+		t.Fatalf("SAML refusal form = %q", body)
+	}
+
+	raw, err := base64.StdEncoding.DecodeString(html.UnescapeString(encoded))
+	if err != nil {
+		t.Fatalf("decode SAML refusal: %v", err)
+	}
+
+	var response saml.Response
+	if err = xml.Unmarshal(raw, &response); err != nil {
+		t.Fatalf("parse SAML refusal: %v", err)
+	}
+
+	status := response.Status.StatusCode
+	if status.Value != saml.StatusResponder || status.StatusCode == nil ||
+		status.StatusCode.Value != saml.StatusRequestDenied || response.InResponseTo != requestID ||
+		response.Assertion != nil || response.EncryptedAssertion != nil || !strings.Contains(string(raw), "SignatureValue") {
+		t.Fatalf("SAML refusal = status %#v in response to %q, assertion %t, signed %t",
+			status, response.InResponseTo, response.Assertion != nil || response.EncryptedAssertion != nil,
+			strings.Contains(string(raw), "SignatureValue"))
 	}
 }

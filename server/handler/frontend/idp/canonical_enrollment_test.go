@@ -446,47 +446,136 @@ func TestCanonicalRequiredMFAContinueKeepsStoreFailuresApart(t *testing.T) {
 	}
 }
 
-func TestCanonicalRequiredMFACancelDeletesOnlyBoundEnrollmentAndParentFlow(t *testing.T) {
+// TestCanonicalRequiredMFACancelAnswersTheRefusingClient verifies that a canceled required registration signs the
+// browser out, removes only the bound enrollment and parent flow, and tells the client of that flow about the refusal:
+// an OIDC client by an access_denied redirect, a device and a SAML service provider through their protocol answerers.
+func TestCanonicalRequiredMFACancelAnswersTheRefusingClient(t *testing.T) {
 	t.Parallel()
 
-	runtime, browserCookie, flowID := seedCanonicalIDPFlow(t, canonicalDecisionOIDCState(""))
-	authenticateCanonicalFixture(t, runtime, browserCookie)
-	enrollment := seedCanonicalEnrollmentForMethods(t, runtime, browserCookie, flowID,
-		[]string{definitions.MFAMethodWebAuthn})
-	session := openCanonicalFixture(t, runtime, browserCookie)
+	for name, tc := range map[string]struct {
+		parent       *flowdomain.State
+		answers      bool
+		wantStatus   int
+		wantLocation string
+	}{
+		"oidc authorization": {
+			parent: canonicalDecisionOIDCState(""), wantStatus: http.StatusFound,
+			wantLocation: "https://client.example.test/callback?error=access_denied" +
+				"&iss=https%3A%2F%2Fauth.example.com&state=state-a",
+		},
+		"oidc device code": {
+			parent: canonicalRefusalParent(flowdomain.FlowTypeOIDCDeviceCode), wantStatus: http.StatusSeeOther,
+			wantLocation: "/logged_out",
+		},
+		"saml": {
+			parent: canonicalRefusalParent(flowdomain.FlowTypeSAML), answers: true, wantStatus: http.StatusOK,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	handler := &FrontendHandler{}
-	router := gin.New()
-	router.GET(
-		definitions.MFARoot+"/register/cancel",
-		cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation),
-		handler.CanonicalAuthMiddleware(),
-		handler.CancelRequiredMFARegistration,
-	)
-	target := flowdomain.AppendTicket(definitions.MFARoot+"/register/cancel", string(enrollment))
+			runtime, browserCookie, flowID := seedCanonicalIDPFlow(t, tc.parent)
+			authenticateCanonicalFixture(t, runtime, browserCookie)
 
-	canceled := getCanonicalEnrollmentRequest(router, browserCookie, target)
-	if canceled.Code != http.StatusSeeOther || canceled.Header().Get("Location") != "/logged_out" {
-		t.Fatalf("canonical enrollment cancel = status %d location %q",
-			canceled.Code, canceled.Header().Get("Location"))
+			continuation := canonicalBrowserResumeTarget(flowdomain.Decision{
+				RedirectURI: flowdomain.NewURIBuilder().Resolve(tc.parent, flowdomain.FlowActionResume),
+			}, tc.parent)
+			enrollment := seedCanonicalEnrollmentResumingAt(t, runtime, browserCookie, flowID,
+				[]string{definitions.MFAMethodWebAuthn}, continuation)
+			session := openCanonicalFixture(t, runtime, browserCookie)
+
+			handler := &FrontendHandler{deps: &deps.Deps{Cfg: &mockFrontendCfg{FileSettings: config.FileSettings{
+				IDP: &config.IDPSection{OIDC: config.OIDCConfig{Issuer: "https://auth.example.com"}},
+			}}}}
+			answered := map[flowdomain.Type]string{}
+
+			for _, flowType := range []flowdomain.Type{flowdomain.FlowTypeOIDCDeviceCode, flowdomain.FlowTypeSAML} {
+				handler.SetCanonicalRefusalAnswerer(flowType, func(ctx *gin.Context, parent *flowdomain.State) bool {
+					answered[parent.Type] = parent.FlowID
+
+					if tc.answers {
+						ctx.String(http.StatusOK, "refusal sent")
+					}
+
+					return tc.answers
+				})
+			}
+
+			router := gin.New()
+			router.GET(
+				definitions.MFARoot+"/register/cancel",
+				cookie.CanonicalMiddleware(runtime, cookie.CanonicalContinuation),
+				handler.CanonicalAuthMiddleware(),
+				handler.CancelRequiredMFARegistration,
+			)
+			target := flowdomain.AppendTicket(definitions.MFARoot+"/register/cancel", string(enrollment))
+
+			canceled := getCanonicalEnrollmentRequest(router, browserCookie, target)
+			if canceled.Code != tc.wantStatus || canceled.Header().Get("Location") != tc.wantLocation {
+				t.Fatalf("canonical enrollment cancel = status %d location %q body %q",
+					canceled.Code, canceled.Header().Get("Location"), canceled.Body.String())
+			}
+
+			wantAnswered := map[flowdomain.Type]string{}
+			if tc.parent.Type != flowdomain.FlowTypeOIDCAuthorization {
+				wantAnswered[tc.parent.Type] = flowID
+			}
+
+			if len(answered) != len(wantAnswered) || answered[tc.parent.Type] != wantAnswered[tc.parent.Type] {
+				t.Fatalf("refusal answerers called with %v, want %v", answered, wantAnswered)
+			}
+
+			assertCanonicalBrowserEnvelopePurged(t, canceled)
+
+			revoked := httptest.NewRequest(http.MethodGet, target, nil)
+			revoked.AddCookie(browserCookie)
+
+			if _, err := runtime.Open(context.Background(), revoked); !errors.Is(err, cookie.ErrEnvelopeRejected) {
+				t.Fatalf("canceled login session open error = %v, want envelope rejected", err)
+			}
+
+			// The revoked session no longer owns any record, so its enrollment and parent flow are unreachable.
+			if _, err := mfastate.NewAggregate(session.Stores, session.Handle, 0).
+				LoadEnrollment(context.Background(), enrollment); !errors.Is(err, sessionstate.ErrParentMissing) {
+				t.Fatalf("canceled enrollment still reachable: %v", err)
+			}
+
+			if _, err := flowdomain.NewProtocolAggregate(session.Stores, session.Handle, 0).
+				Load(context.Background(), flowID); err == nil {
+				t.Fatal("canceled parent flow still reachable")
+			}
+
+			replay := getCanonicalEnrollmentRequest(router, browserCookie, target)
+			if replay.Code != http.StatusConflict {
+				t.Fatalf("canonical enrollment cancel replay = %d, want %d", replay.Code, http.StatusConflict)
+			}
+		})
+	}
+}
+
+// canonicalRefusalParent builds an authenticated device or SAML login flow that waits for a required registration.
+func canonicalRefusalParent(flowType flowdomain.Type) *flowdomain.State {
+	state := &flowdomain.State{
+		FlowID: "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR", Type: flowType,
+		Protocol: flowdomain.FlowProtocolOIDC, CurrentStep: flowdomain.FlowStepLogin,
+		AuthOutcome: flowdomain.AuthOutcomeOK, ReturnTarget: frontendLoginPath,
+		Metadata: map[string]string{
+			flowdomain.FlowMetadataClientID:     "client-a",
+			flowdomain.FlowMetadataDeviceCode:   "device-code-refused",
+			flowdomain.FlowMetadataResumeTarget: flowdomain.FlowMetadataResumeTargetDeviceCodeComplete,
+		},
 	}
 
-	assertCanonicalBrowserEnvelopePurged(t, canceled)
-
-	if _, err := mfastate.NewAggregate(session.Stores, session.Handle, 0).
-		LoadEnrollment(context.Background(), enrollment); !errors.Is(err, sessionstate.ErrNotFound) {
-		t.Fatalf("canceled enrollment still reachable: %v", err)
+	if flowType == flowdomain.FlowTypeSAML {
+		original := frontendSAMLSSOPath + "?SAMLRequest=refused"
+		state.Protocol = flowdomain.FlowProtocolSAML
+		state.Metadata = map[string]string{
+			flowdomain.FlowMetadataSAMLEntityID: "https://sp.example.com/saml/metadata",
+			flowdomain.FlowMetadataOriginalURL:  original, flowdomain.FlowMetadataResumeTarget: original,
+		}
 	}
 
-	if _, err := flowdomain.NewProtocolAggregate(session.Stores, session.Handle, 0).
-		Load(context.Background(), flowID); !errors.Is(err, flowdomain.ErrFlowNotFound) {
-		t.Fatalf("canceled parent flow still reachable: %v", err)
-	}
-
-	replay := getCanonicalEnrollmentRequest(router, browserCookie, target)
-	if replay.Code != http.StatusConflict {
-		t.Fatalf("canonical enrollment cancel replay = %d, want %d", replay.Code, http.StatusConflict)
-	}
+	return state
 }
 
 func canonicalTOTPEnrollmentRouter(
@@ -680,14 +769,29 @@ func seedCanonicalEnrollmentForMethods(
 ) sessionstate.Handle {
 	t.Helper()
 
+	return seedCanonicalEnrollmentResumingAt(t, runtime, browserCookie, flowID, methods,
+		"/oidc/authorize?client_id=client-a&flow="+flowID)
+}
+
+// seedCanonicalEnrollmentResumingAt seeds a required registration of methods whose parent flow resumes at
+// continuation.
+func seedCanonicalEnrollmentResumingAt(
+	t *testing.T,
+	runtime *cookie.CanonicalRuntime,
+	browserCookie *http.Cookie,
+	flowID string,
+	methods []string,
+	continuation string,
+) sessionstate.Handle {
+	t.Helper()
+
 	session := openCanonicalFixture(t, runtime, browserCookie)
 	handle := sessionstate.Handle("EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE")
 
 	record := &sessionstate.EnrollmentRecord{
 		Record: sessionstate.Record{Handle: handle}, Session: session.Handle,
 		Flow: sessionstate.Handle(flowID), AccountReference: "alice", IdentityReference: "identity-42",
-		RequiredMethods: methods, CurrentStep: methods[0],
-		Continuation: "/oidc/authorize?client_id=client-a&flow=" + flowID,
+		RequiredMethods: methods, CurrentStep: methods[0], Continuation: continuation,
 	}
 	if err := mfastate.NewAggregate(session.Stores, session.Handle, 15*time.Minute).
 		BeginEnrollment(context.Background(), record); err != nil {
