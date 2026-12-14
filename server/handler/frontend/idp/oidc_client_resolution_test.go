@@ -20,17 +20,21 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	coreidp "github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/gin-gonic/gin"
 )
 
 // clientResolutionCase is one client ID with the answers of the two protocol entry points that resolve it.
 type clientResolutionCase struct {
 	expectStore     func(f *oidcIntrospectionTest)
+	ownerErr        error
 	name            string
 	clientID        string
 	tokenStatus     int
@@ -136,14 +140,21 @@ func (f *oidcIntrospectionTest) resolveAtAuthorizationEndpoint(test clientResolu
 	return recorder.Code
 }
 
-// failingOwner is a client resolver whose every answer is one error.
-type failingOwner struct {
-	err error
+// fixedOwner is a client resolver with one answer for every client ID.
+type fixedOwner struct {
+	client *config.OIDCClient
+	err    error
 }
 
-// Resolve returns the error of the owner.
-func (o failingOwner) Resolve(context.Context, string) (*config.OIDCClient, error) {
-	return nil, o.err
+// Resolve returns the answer of the owner.
+func (o fixedOwner) Resolve(context.Context, string) (*config.OIDCClient, error) {
+	return o.client, o.err
+}
+
+// withClientResolver makes the handler of the fixture resolve its clients through the given resolver.
+func (f *oidcIntrospectionTest) withClientResolver(resolver clientregistry.ClientResolver) {
+	f.handler.deps.ClientResolver = resolver
+	f.handler.idp = coreidp.NewNauthilusIDP(f.handler.deps)
 }
 
 // TestClientResolutionTreatsEveryOwnerFailureAsTheServersFault covers what the registration prefix decided
@@ -154,21 +165,19 @@ func TestClientResolutionTreatsEveryOwnerFailureAsTheServersFault(t *testing.T) 
 
 	tests := []clientResolutionCase{
 		{
-			name: "owner cannot answer", clientID: "managed-app",
+			name: "owner cannot answer", clientID: "managed-app", ownerErr: errors.New("store unavailable"),
 			tokenStatus: http.StatusServiceUnavailable, authorizeStatus: http.StatusServiceUnavailable,
 		},
 		{
-			name: "owner does not know the client", clientID: "managed-app",
+			name: "owner does not know the client", clientID: "managed-app", ownerErr: clientregistry.ErrNotFound,
 			tokenStatus: http.StatusUnauthorized, authorizeStatus: http.StatusBadRequest,
 		},
 	}
-	owners := []error{errors.New("store unavailable"), clientregistry.ErrNotFound}
 
-	for index, test := range tests {
+	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f := newOIDCIntrospectionTest(t)
-			f.handler.deps.ClientResolver = failingOwner{err: owners[index]}
-			f.handler.idp = coreidp.NewNauthilusIDP(f.handler.deps)
+			f.withClientResolver(fixedOwner{err: test.ownerErr})
 
 			if status, found := f.resolveAtTokenEndpoint(test); found || status != test.tokenStatus {
 				t.Fatalf("token endpoint: found = %v, status = %d; want status %d", found, status, test.tokenStatus)
@@ -176,6 +185,47 @@ func TestClientResolutionTreatsEveryOwnerFailureAsTheServersFault(t *testing.T) 
 
 			if status := f.resolveAtAuthorizationEndpoint(test); status != test.authorizeStatus {
 				t.Fatalf("authorization endpoint: status = %d, want %d", status, test.authorizeStatus)
+			}
+		})
+	}
+}
+
+// TestIntrospectionRefusesCallersTheFileDoesNotOwn pins the gate in front of introspection: a caller is a
+// service client, and a client of another owner is refused as an invalid client even when its credentials are
+// right and it carries every switch a file client would need.
+func TestIntrospectionRefusesCallersTheFileDoesNotOwn(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const callerSecret = "caller-secret"
+
+	tests := []struct {
+		name       string
+		source     config.OIDCClientSource
+		wantStatus int
+	}{
+		{name: "file client", source: config.OIDCClientSourceFile, wantStatus: http.StatusOK},
+		{name: "managed client", source: config.OIDCClientSourceManaged, wantStatus: http.StatusUnauthorized},
+		{name: "dynamically registered client", source: config.OIDCClientSourceDCR, wantStatus: http.StatusUnauthorized},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			f := newOIDCIntrospectionTest(t)
+			f.withClientResolver(fixedOwner{client: &config.OIDCClient{
+				ClientID:     "caller",
+				ClientSecret: secret.New(callerSecret),
+				Source:       test.source,
+			}})
+
+			// The ID token of the fixture is answered as inactive without a store access.
+			recorder := f.postIntrospection(t, url.Values{"token": {f.idToken}}, "caller", callerSecret)
+			if recorder.Code != test.wantStatus {
+				t.Fatalf("introspection status = %d, want %d; body %s", recorder.Code, test.wantStatus, recorder.Body)
+			}
+
+			if test.wantStatus == http.StatusUnauthorized &&
+				mustDecodeOIDCTestJSON(t, recorder)[definitions.LogKeyError] != oidcErrorInvalidClient {
+				t.Fatalf("introspection body = %s, want invalid_client", recorder.Body)
 			}
 		})
 	}

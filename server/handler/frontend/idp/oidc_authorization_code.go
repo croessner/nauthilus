@@ -27,7 +27,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp"
-	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/gin-gonic/gin"
 )
@@ -69,9 +68,7 @@ func readOIDCAuthorizeRequest(ctx *gin.Context) (oidcAuthorizeRequest, bool) {
 func (h *OIDCHandler) validateOIDCAuthorizeRequest(ctx *gin.Context, request *oidcAuthorizeRequest) (*config.OIDCClient, bool) {
 	client, err := h.idp.ResolveClient(ctx.Request.Context(), request.clientID)
 	if err != nil {
-		if !errors.Is(err, clientregistry.ErrNotFound) {
-			ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
-
+		if writeOIDCClientOwnerFailure(ctx, err) {
 			return nil, false
 		}
 

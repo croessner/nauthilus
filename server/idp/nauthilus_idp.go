@@ -108,17 +108,18 @@ func newDynamicClientRepository(d *deps.Deps) *dcr.Repository {
 
 // NewClientResolver returns the resolver over every owner of the OIDC clients of the configuration the
 // dependencies carry: the file first, then dynamic client registration. The composition root builds it once
-// per tenant and hands it to the dependencies, so the identity providers built per request share it.
+// for the handler dependencies of a tenant, so the identity providers built per request over them share it.
 func NewClientResolver(d *deps.Deps) clientregistry.ClientResolver {
 	return newClientResolver(d, newDynamicClientRepository(d))
 }
 
 // newClientResolver builds the resolver over the file clients of the dependencies and a repository of
-// dynamically registered clients.
+// dynamically registered clients. Both owners read the configuration of the dependencies on every resolution,
+// so they agree on it when unbound dependencies are handed another one.
 func newClientResolver(d *deps.Deps, dynamicClients *dcr.Repository) clientregistry.ClientResolver {
 	return clientregistry.NewResolver(
 		clientregistry.LookupFunc(d.FindFileClient),
-		dcr.NewClientSource(dynamicClients, d.Cfg.GetIDP),
+		dcr.NewClientSource(dynamicClients, func() *config.IDPSection { return d.Cfg.GetIDP() }),
 	)
 }
 

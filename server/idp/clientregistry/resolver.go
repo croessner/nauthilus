@@ -49,7 +49,8 @@ type resolver struct {
 
 // NewResolver returns the resolver over the file clients and the other owners. The file wins: an owner is not
 // asked for an ID a file client carries. An owner must answer ErrNotFound for an ID that cannot be its own
-// without consulting its store, because the first owner that cannot answer ends the resolution.
+// without consulting its store, because the first owner that cannot answer ends the resolution. Neither the
+// file clients nor an owner may be nil.
 func NewResolver(file StaticClients, owners ...ClientResolver) ClientResolver {
 	return &resolver{file: file, owners: owners}
 }

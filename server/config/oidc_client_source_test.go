@@ -15,7 +15,11 @@
 
 package config
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/croessner/nauthilus/v4/server/secret"
+)
 
 // TestOIDCClientSourceNamesTheOwner pins how readers tell the owners of a client apart: a client loaded from the
 // file carries no explicit source and is file-owned, and only a client of dynamic registration is dynamic.
@@ -82,5 +86,28 @@ func TestOnlyFileClientsMatchAnIntrospectionClientsList(t *testing.T) {
 				t.Fatalf("AllowsIssuingClient() = %v, want %v", got, test.want)
 			}
 		})
+	}
+}
+
+// TestOnlyFileClientsHoldIntrospectionAuthority pins that the authority to inspect tokens is one the file grants:
+// a client of another owner does not hold it, whatever credentials and switches it carries.
+func TestOnlyFileClientsHoldIntrospectionAuthority(t *testing.T) {
+	for _, source := range []OIDCClientSource{"", OIDCClientSourceFile, OIDCClientSourceManaged, OIDCClientSourceDCR} {
+		client := &OIDCClient{
+			ClientID:                      "inspector",
+			ClientSecret:                  secret.New("inspector-secret"),
+			Source:                        source,
+			AllowBackchannelIntrospection: true,
+			TokenIntrospection:            OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}},
+		}
+		want := client.IsFileOwned()
+
+		if got := client.AllowsBackchannelIntrospection(); got != want {
+			t.Fatalf("AllowsBackchannelIntrospection() = %v for source %q, want %v", got, source, want)
+		}
+
+		if got := client.AllowsTokenIntrospection(); got != want {
+			t.Fatalf("AllowsTokenIntrospection() = %v for source %q, want %v", got, source, want)
+		}
 	}
 }

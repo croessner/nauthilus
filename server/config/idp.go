@@ -1105,7 +1105,8 @@ const (
 	OIDCClientSourceDCR OIDCClientSource = "dcr"
 )
 
-// GetSource returns the owner of the client. A client without an explicit owner belongs to the file.
+// GetSource returns the owner of the client. A client without an explicit owner belongs to the file, and so
+// does no client at all; a check that grants a privilege must therefore ask IsFileOwned, which refuses nil.
 func (c *OIDCClient) GetSource() OIDCClientSource {
 	if c == nil || c.Source == "" {
 		return OIDCClientSourceFile
@@ -1208,9 +1209,10 @@ func (c *OIDCClient) AllowsBackchannelIntrospection() bool {
 	return c.hasConfidentialStaticAuth()
 }
 
-// hasConfidentialStaticAuth reports whether a static client authenticates with a secret or a registered key.
+// hasConfidentialStaticAuth reports whether a file client authenticates with a secret or a registered key.
+// It backs introspection authority, which only the file grants, so a client of another owner never has it.
 func (c *OIDCClient) hasConfidentialStaticAuth() bool {
-	if c == nil || c.IsDynamic() {
+	if !c.IsFileOwned() {
 		return false
 	}
 

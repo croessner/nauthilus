@@ -503,10 +503,7 @@ func (h *OIDCHandler) findOIDCClient(ctx *gin.Context, clientID string) (*config
 		return client, true
 	}
 
-	// Only a missing client is the caller's mistake; an owner that could not answer is ours.
-	if !errors.Is(err, clientregistry.ErrNotFound) {
-		ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
-
+	if writeOIDCClientOwnerFailure(ctx, err) {
 		return nil, false
 	}
 
@@ -654,6 +651,19 @@ func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, clientID str
 }
 
 // writeOIDCInvalidClientResponse writes the standard invalid_client response.
+// writeOIDCClientOwnerFailure answers a failed client resolution that is the server's fault and reports whether
+// it did. Only a missing client is the caller's mistake, which the caller answers in the form of its endpoint;
+// an owner that could not say whether the client exists yields 503.
+func writeOIDCClientOwnerFailure(ctx *gin.Context, err error) bool {
+	if errors.Is(err, clientregistry.ErrNotFound) {
+		return false
+	}
+
+	ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
+
+	return true
+}
+
 func writeOIDCInvalidClientResponse(ctx *gin.Context) {
 	ctx.JSON(http.StatusUnauthorized, gin.H{definitions.LogKeyError: oidcErrorInvalidClient})
 }

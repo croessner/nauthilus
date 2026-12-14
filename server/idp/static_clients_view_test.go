@@ -162,3 +162,30 @@ func TestResolveClientUsesTheResolverOfItsDependencies(t *testing.T) {
 		t.Fatalf("ResolveClient(managed) error = %v, want a missing client", err)
 	}
 }
+
+// TestResolveClientFollowsAConfigurationReplacedOnUnboundDependencies pins that both halves of the provider's own
+// resolver read the configuration per call: unbound dependencies may get another configuration, and the file
+// lookup and the registration source must then agree on it.
+func TestResolveClientFollowsAConfigurationReplacedOnUnboundDependencies(t *testing.T) {
+	d := &deps.Deps{Cfg: staticViewTestSettings()}
+	provider := NewNauthilusIDP(d)
+	registered := dcr.ClientIDPrefix + "native"
+
+	if _, err := provider.ResolveClient(context.Background(), registered); !errors.Is(err, clientregistry.ErrNotFound) {
+		t.Fatalf("ResolveClient() error = %v while registration is off, want a missing client", err)
+	}
+
+	replaced := staticViewTestSettings()
+	replaced.IDP.OIDC.DynamicClientRegistration.Enabled = true
+	replaced.IDP.OIDC.Clients = append(replaced.IDP.OIDC.Clients, config.OIDCClient{ClientID: "added"})
+	d.Cfg = replaced
+
+	if client, err := provider.ResolveClient(context.Background(), "added"); err != nil || client.ClientID != "added" {
+		t.Fatalf("ResolveClient(added) = %+v, %v; want the file client of the new configuration", client, err)
+	}
+
+	// The dependencies carry no store, so a source that follows the new configuration cannot answer.
+	if _, err := provider.ResolveClient(context.Background(), registered); !errors.Is(err, dcr.ErrUnavailable) {
+		t.Fatalf("ResolveClient() error = %v once registration is on, want the store asked", err)
+	}
+}
