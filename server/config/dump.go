@@ -60,6 +60,7 @@ const (
 	bindPWConfigLeaf                = "bind_pw"
 	encryptionSecretConfigLeaf      = "encryption_secret"
 	clientSecretConfigLeaf          = "client_secret"
+	clientSecretDigestConfigLeaf    = "client_secret_digest"
 	clientPrivateKeyConfigLeaf      = "client_private_key"
 	connectionStringConfigLeaf      = "connection_string"
 	dataSourceNameConfigLeaf        = "data_source_name"
@@ -958,7 +959,7 @@ func shouldRedactConfigDumpValue(path string, value any) bool {
 	}
 
 	switch configPathLeaf(path) {
-	case passwordConfigLeaf, passwordEncodedConfigLeaf, passwordNonceConfigLeaf, encryptionSecretConfigLeaf, bindPWConfigLeaf, clientSecretConfigLeaf, clientPrivateKeyConfigLeaf, connectionStringConfigLeaf, dataSourceNameConfigLeaf, dsnConfigLeaf, staticTokenConfigLeaf, testPasswordConfigLeaf:
+	case passwordConfigLeaf, passwordEncodedConfigLeaf, passwordNonceConfigLeaf, encryptionSecretConfigLeaf, bindPWConfigLeaf, clientSecretConfigLeaf, clientSecretDigestConfigLeaf, clientPrivateKeyConfigLeaf, connectionStringConfigLeaf, dataSourceNameConfigLeaf, dsnConfigLeaf, staticTokenConfigLeaf, testPasswordConfigLeaf:
 		return true
 	default:
 		return false

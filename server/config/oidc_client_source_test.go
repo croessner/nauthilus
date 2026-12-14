@@ -107,13 +107,18 @@ func TestOnlyFileClientsHoldIntrospectionAuthority(t *testing.T) {
 			AllowBackchannelIntrospection: true,
 			TokenIntrospection:            OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}},
 		}
+		withDigest := *client
+		withDigest.ClientSecret = secret.Value{}
+		withDigest.ClientSecretDigest = NewOIDCClientSecretDigest("inspector-secret")
 
-		if got := client.AllowsBackchannelIntrospection(); got != want {
-			t.Fatalf("AllowsBackchannelIntrospection() = %v for source %q, want %v", got, source, want)
-		}
+		for _, candidate := range []*OIDCClient{client, &withDigest} {
+			if got := candidate.AllowsBackchannelIntrospection(); got != want {
+				t.Fatalf("AllowsBackchannelIntrospection() = %v for source %q, want %v", got, source, want)
+			}
 
-		if got := client.AllowsTokenIntrospection(); got != want {
-			t.Fatalf("AllowsTokenIntrospection() = %v for source %q, want %v", got, source, want)
+			if got := candidate.AllowsTokenIntrospection(); got != want {
+				t.Fatalf("AllowsTokenIntrospection() = %v for source %q, want %v", got, source, want)
+			}
 		}
 	}
 }

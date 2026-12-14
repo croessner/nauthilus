@@ -80,6 +80,12 @@ const browserClient = {
   secret: 'split-e2e-browser-secret',
 };
 
+// Synthetic support console of edge-a; its configuration carries only the digest of this secret.
+const digestClient = {
+  id: 'split-e2e-support',
+  secret: 'split-e2e-support-secret',
+};
+
 const mfaClient = {
   id: 'split-e2e-mfa',
   secret: 'split-e2e-mfa-secret',
@@ -292,6 +298,7 @@ async function runNegativeIDPChecks(browser) {
   await runConsentDenied(browser);
   await runCSRFAndSessionAttackFailures(browser);
   await runTokenEndpointFailures(browser);
+  await runClientSecretDigest();
   await runUserInfoFailures();
   await runDeviceEndpointFailures(browser);
 }
@@ -728,6 +735,30 @@ async function openOIDCConsentPage(page) {
   await page.goto(buildAuthorizeURL(edgeA, consentClient.id, defaultRedirectURI(), 'openid profile email'));
   await submitPasswordLogin(page, `${username}.consent-csrf`, password);
   await page.waitForURL(/\/oidc\/consent/, {timeout: 15000});
+}
+
+// A client whose configuration holds only the digest of its secret authenticates with the secret itself, and
+// neither the digest, a wrong secret nor an empty one is accepted in its place.
+async function runClientSecretDigest() {
+  const request = {grant_type: 'client_credentials', scope: 'nauthilus:history_read'};
+  const basic = (secret) => ({
+    headers: {authorization: `Basic ${Buffer.from(`${digestClient.id}:${secret}`).toString('base64')}`},
+  });
+  const digest = `sha256:${crypto.createHash('sha256').update(digestClient.secret).digest('hex')}`;
+
+  const granted = await postFormResponse(`${edgeAAPI}/oidc/token`, request, basic(digestClient.secret));
+
+  assert.equal(granted.status, 200, `the secret behind a digest was refused: ${granted.text}`);
+  assert.ok(granted.payload.access_token, 'the secret behind a digest must yield an access token');
+
+  for (const presented of [digest, `${digestClient.secret}-wrong`, '']) {
+    const refused = await postFormResponse(`${edgeAAPI}/oidc/token`, request, basic(presented));
+
+    assert.equal(refused.status, 401, `a client with a digest accepted another secret: ${refused.text}`);
+    assert.equal(refused.payload.error, 'invalid_client', 'a refused secret must answer invalid_client');
+  }
+
+  console.log('ok oidc-client-secret-digest');
 }
 
 async function runTokenEndpointFailures(browser) {

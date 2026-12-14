@@ -37,6 +37,7 @@ scenarios:
   - oidc-flow-replay-after-callback-rejected
   - oidc-cross-edge-flow-replay-after-callback-rejected
   - oidc-token-invalid-client-secret
+  - oidc-client-secret-digest
   - oidc-token-invalid-code
   - oidc-token-unsupported-grant
   - oidc-token-json-body-rejected

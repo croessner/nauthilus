@@ -194,15 +194,38 @@ func TestPrometheusDiagnosticsSourceIsWired(t *testing.T) {
 	}
 }
 
+// TestSupportConsoleCarriesItsSecretAsADigest pins the client behind the oidc-client-secret-digest scenario and
+// every history and diagnostics check: its configuration holds the digest form only, so each of them proves that
+// a client authenticates with the secret behind a digest.
+func TestSupportConsoleCarriesItsSecretAsADigest(t *testing.T) {
+	root := fixtureRoot(t)
+	client := oidcClient(t, loadYAML(t, filepath.Join(root, configDir, edgeAConfig)), "split-e2e-support")
+
+	if digest, _ := client["client_secret_digest"].(string); !strings.HasPrefix(digest, "sha256:") {
+		t.Errorf("client_secret_digest = %q, want a sha256 digest", digest)
+	}
+
+	if _, plain := client["client_secret"]; plain {
+		t.Error("the synthetic support console must not carry client_secret next to its digest")
+	}
+}
+
 // clientScopes returns the scopes of one configured OIDC client.
 func clientScopes(t *testing.T, cfg map[string]any, clientID string) []string {
+	t.Helper()
+
+	return sequence(oidcClient(t, cfg, clientID), "scopes")
+}
+
+// oidcClient returns one configured OIDC client.
+func oidcClient(t *testing.T, cfg map[string]any, clientID string) map[string]any {
 	t.Helper()
 
 	clients, _ := mapping(cfg, identitySection, "oidc")["clients"].([]any)
 	for _, raw := range clients {
 		client, _ := raw.(map[string]any)
 		if client["client_id"] == clientID {
-			return sequence(client, "scopes")
+			return client
 		}
 	}
 
@@ -460,6 +483,7 @@ func oidcAuthorizationSmokePlanScenarios() []string {
 func oidcTokenSmokePlanScenarios() []string {
 	return []string{
 		"oidc-token-invalid-client-secret",
+		"oidc-client-secret-digest",
 		"oidc-token-invalid-code",
 		"oidc-token-unsupported-grant",
 		"oidc-token-json-body-rejected",

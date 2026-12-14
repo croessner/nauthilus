@@ -16,10 +16,19 @@
 package config
 
 import (
+	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/secret"
 )
+
+// clientSecretTestDigest is the digest form of clientSecretTestValue, as "printf %s ... | sha256sum" prints it.
+const clientSecretTestDigest = "sha256:c4bbcb1fbec99d65bf59d85c8cb62ee2db963f0fe106f483d9afa73bd4e39a8a"
+
+// emptyClientSecretTestDigest is the digest of an empty secret.
+const emptyClientSecretTestDigest = "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 // clientSecretTestValue is the secret behind the confidential clients of the client secret tests.
 const clientSecretTestValue = "correct horse battery staple"
@@ -48,6 +57,50 @@ func clientSecretVerificationCases() []clientSecretVerificationCase {
 			accepted:  []string{clientSecretTestValue},
 			refused:   others,
 			hasSecret: true, length: len(clientSecretTestValue), lengthSeen: true,
+		},
+		{
+			name:      "digest of the secret",
+			client:    &OIDCClient{ClientSecretDigest: clientSecretTestDigest},
+			accepted:  []string{clientSecretTestValue},
+			refused:   append([]string{clientSecretTestDigest, strings.TrimPrefix(clientSecretTestDigest, "sha256:")}, others...),
+			hasSecret: true,
+		},
+		{
+			name:      "digest in upper-case digits",
+			client:    &OIDCClient{ClientSecretDigest: "sha256:" + OIDCClientSecretDigest(strings.ToUpper(clientSecretTestDigest[7:]))},
+			accepted:  []string{clientSecretTestValue},
+			refused:   others,
+			hasSecret: true,
+		},
+		{
+			name:      "digest that differs in its last digit",
+			client:    &OIDCClient{ClientSecretDigest: OIDCClientSecretDigest(clientSecretTestDigest[:len(clientSecretTestDigest)-1] + "b")},
+			refused:   append([]string{clientSecretTestValue}, others...),
+			hasSecret: true,
+		},
+		{
+			name:      "digest that differs in its first digit",
+			client:    &OIDCClient{ClientSecretDigest: OIDCClientSecretDigest("sha256:d" + clientSecretTestDigest[8:])},
+			refused:   append([]string{clientSecretTestValue}, others...),
+			hasSecret: true,
+		},
+		{
+			name:      "both forms",
+			client:    &OIDCClient{ClientSecret: secret.New(clientSecretTestValue), ClientSecretDigest: clientSecretTestDigest},
+			refused:   append([]string{clientSecretTestValue}, others...),
+			hasSecret: true,
+		},
+		{
+			name:      "digest of an empty secret",
+			client:    &OIDCClient{ClientSecretDigest: emptyClientSecretTestDigest},
+			refused:   append([]string{clientSecretTestValue}, others...),
+			hasSecret: true,
+		},
+		{
+			name:      "value that is no digest",
+			client:    &OIDCClient{ClientSecretDigest: clientSecretTestValue},
+			refused:   append([]string{clientSecretTestValue}, others...),
+			hasSecret: true,
 		},
 	}
 }
@@ -98,5 +151,142 @@ func TestAClientIsPublicExactlyWhenItHoldsNoSecretOrDeclaresNone(t *testing.T) {
 		if !declared.IsPublicClient() {
 			t.Fatalf("%s: a client that declares \"none\" is not public", test.name)
 		}
+	}
+}
+
+// TestNewOIDCClientSecretDigestIsThePlainSHA256 pins the digest form against a value computed outside the server,
+// so a digest written by hand or by another tool is the one the server accepts.
+func TestNewOIDCClientSecretDigestIsThePlainSHA256(t *testing.T) {
+	if got := NewOIDCClientSecretDigest(clientSecretTestValue); got != clientSecretTestDigest {
+		t.Fatalf("NewOIDCClientSecretDigest() = %q, want %q", string(got), clientSecretTestDigest)
+	}
+
+	if got := NewOIDCClientSecretDigest(""); got != emptyClientSecretTestDigest {
+		t.Fatalf("NewOIDCClientSecretDigest(empty) = %q, want %q", string(got), emptyClientSecretTestDigest)
+	}
+}
+
+// TestOIDCClientSecretDigestValidation pins which values a client may carry as its digest.
+func TestOIDCClientSecretDigestValidation(t *testing.T) {
+	digits := clientSecretTestDigest[7:]
+
+	tests := []struct {
+		name   string
+		digest OIDCClientSecretDigest
+		want   string
+	}{
+		{name: "digest", digest: clientSecretTestDigest},
+		{name: "upper-case digits", digest: OIDCClientSecretDigest("sha256:" + strings.ToUpper(digits))},
+		{name: "no prefix", digest: OIDCClientSecretDigest(digits), want: "must be"},
+		{name: "another algorithm", digest: OIDCClientSecretDigest("sha512:" + digits), want: "must be"},
+		{name: "upper-case prefix", digest: OIDCClientSecretDigest("SHA256:" + digits), want: "must be"},
+		{name: "too short", digest: OIDCClientSecretDigest("sha256:" + digits[2:]), want: "must be"},
+		{name: "too long", digest: OIDCClientSecretDigest("sha256:" + digits + "00"), want: "must be"},
+		{name: "not hexadecimal", digest: OIDCClientSecretDigest("sha256:" + digits[:62] + "zz"), want: "must be"},
+		{name: "surrounding space", digest: OIDCClientSecretDigest(" sha256:" + digits), want: "must be"},
+		{name: "plain text", digest: clientSecretTestValue, want: "must be"},
+		{name: "empty value", want: "must be"},
+		{name: "digest of an empty secret", digest: emptyClientSecretTestDigest, want: "empty secret"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.digest.Validate()
+			if test.want == "" {
+				if err != nil {
+					t.Fatalf("Validate() error = %v, want none", err)
+				}
+
+				return
+			}
+
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Validate() error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+// TestLoadingAcceptsOneFormOfAClientSecret pins the digest key of the file schema: a document with the digest
+// loads, and one with both forms or an unusable digest does not. The rule sits in the validator list that the
+// global section and every tenant share.
+func TestLoadingAcceptsOneFormOfAClientSecret(t *testing.T) {
+	const client = "      - {client_id: caller, redirect_uris: [https://x.test/cb]%s}\n"
+
+	tests := []struct {
+		name, fields, want string
+	}{
+		{name: "digest", fields: ", client_secret_digest: \"" + clientSecretTestDigest + "\""},
+		{name: "plain text", fields: ", client_secret: \"" + clientSecretTestValue + "\""},
+		{name: "neither"},
+		{
+			name:   "both forms",
+			fields: ", client_secret: x, client_secret_digest: \"" + clientSecretTestDigest + "\"",
+			want:   "field 'identity.oidc.clients[0].client_secret_digest' client_secret and client_secret_digest are mutually exclusive",
+		},
+		{
+			name:   "no digest",
+			fields: ", client_secret_digest: c4bbcb1f",
+			want:   "field 'identity.oidc.clients[0].client_secret_digest' must be \"sha256:\"",
+		},
+		{
+			name:   "digest of an empty secret",
+			fields: ", client_secret_digest: \"" + emptyClientSecretTestDigest + "\"",
+			want:   "field 'identity.oidc.clients[0].client_secret_digest' is the digest of an empty secret",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			settings, err := handleFileFromContent(t, tenancyBaseConfig(t)+"    clients:\n"+fmt.Sprintf(client, test.fields))
+			if test.want != "" {
+				if err == nil || !strings.Contains(err.Error(), test.want) {
+					t.Fatalf("loading error = %v, want %q", err, test.want)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("loading error = %v, want none", err)
+			}
+
+			loaded := &settings.GetIDP().OIDC.Clients[0]
+			if got := loaded.VerifyClientSecret(clientSecretTestValue); got != (test.fields != "") {
+				t.Fatalf("VerifyClientSecret() = %v after loading %q", got, test.name)
+			}
+		})
+	}
+}
+
+// TestClientSecretDigestStaysOutOfLogsAndDumps pins that a digest is treated like a secret wherever a value is
+// printed: a digest of a weak secret can be guessed offline.
+func TestClientSecretDigestStaysOutOfLogsAndDumps(t *testing.T) {
+	digits := clientSecretTestDigest[7:]
+	section := &IDPSection{OIDC: OIDCConfig{Clients: []OIDCClient{{ClientID: "caller", ClientSecretDigest: clientSecretTestDigest}}}}
+	client := section.OIDC.Clients[0]
+
+	rendered := []string{
+		section.String(),
+		fmt.Sprintf("%+v", section),
+		fmt.Sprintf("%+v", section.OIDC.Clients),
+		fmt.Sprintf("%v %s %q %#v", client.ClientSecretDigest, client.ClientSecretDigest, client.ClientSecretDigest, client.ClientSecretDigest),
+		slog.AnyValue(client.ClientSecretDigest).Resolve().String(),
+	}
+
+	for _, text := range rendered {
+		if strings.Contains(text, digits) {
+			t.Fatalf("the digest is printed: %s", text)
+		}
+	}
+
+	SetConfigDumpPrintSensitiveValues(false)
+
+	if !shouldRedactConfigDumpValue("identity.oidc.clients[0].client_secret_digest", clientSecretTestDigest) {
+		t.Fatal("the configuration dump prints the digest")
+	}
+
+	if got := fmt.Sprint(OIDCClientSecretDigest("")); got != "" {
+		t.Fatalf("an unset digest prints %q, want nothing", got)
 	}
 }

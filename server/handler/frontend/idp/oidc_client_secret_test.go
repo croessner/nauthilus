@@ -49,6 +49,7 @@ func clientSecretCases() []clientSecretCase {
 	public := config.OIDCClient{ClientID: "caller"}
 	postOnly := confidential
 	postOnly.TokenEndpointAuthMethod = clientauth.MethodClientSecretPost
+	digest := config.OIDCClient{ClientID: "caller", ClientSecretDigest: config.NewOIDCClientSecretDigest(clientSecretTestValue)}
 	inBody := func(clientSecret string) url.Values {
 		return url.Values{oidcParamClientID: {"caller"}, oidcParamClientSecret: {clientSecret}}
 	}
@@ -63,6 +64,12 @@ func clientSecretCases() []clientSecretCase {
 		{name: "client ID alone for a confidential client", client: confidential, form: url.Values{oidcParamClientID: {"caller"}}},
 		{name: "basic where only the body is allowed", client: postOnly, basic: true, basicSecret: clientSecretTestValue},
 		{name: "body where only the body is allowed", client: postOnly, form: inBody(clientSecretTestValue), want: true},
+		{name: "basic with the secret behind a digest", client: digest, basic: true, basicSecret: clientSecretTestValue, want: true},
+		{name: "body with the secret behind a digest", client: digest, form: inBody(clientSecretTestValue), want: true},
+		{name: "basic with another secret for a digest", client: digest, basic: true, basicSecret: "something else"},
+		{name: "basic with the digest itself", client: digest, basic: true, basicSecret: string(digest.ClientSecretDigest)},
+		{name: "basic with an empty password for a digest", client: digest, basic: true},
+		{name: "client ID alone for a client with a digest", client: digest, form: url.Values{oidcParamClientID: {"caller"}}},
 		{name: "client ID alone for a public client", client: public, form: url.Values{oidcParamClientID: {"caller"}}, want: true},
 		{name: "basic with an empty password for a public client", client: public, basic: true, want: true},
 		{name: "basic with a password for a public client", client: public, basic: true, basicSecret: "anything", want: true},
@@ -113,7 +120,10 @@ func TestClientAuthenticationAcceptsOnlyTheSecretOfTheClient(t *testing.T) {
 func TestDeviceAuthorizationAcceptsOnlyTheSecretOfTheClient(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	client := &config.OIDCClient{ClientID: "caller", ClientSecret: secret.New(clientSecretTestValue)}
+	clients := map[string]*config.OIDCClient{
+		"plain text": {ClientID: "caller", ClientSecret: secret.New(clientSecretTestValue)},
+		"digest":     {ClientID: "caller", ClientSecretDigest: config.NewOIDCClientSecretDigest(clientSecretTestValue)},
+	}
 
 	tests := []clientSecretCase{
 		{name: "basic with the secret", basic: true, basicSecret: clientSecretTestValue, want: true},
@@ -124,19 +134,21 @@ func TestDeviceAuthorizationAcceptsOnlyTheSecretOfTheClient(t *testing.T) {
 		{name: "no secret at all"},
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			f := newOIDCIntrospectionTest(t)
-			ctx, recorder := test.request()
+	for form, client := range clients {
+		for _, test := range tests {
+			t.Run(form+"/"+test.name, func(t *testing.T) {
+				f := newOIDCIntrospectionTest(t)
+				ctx, recorder := test.request()
 
-			if ok := f.handler.authenticateDeviceAuthorizationSecret(ctx, client, "caller"); ok != test.want {
-				t.Fatalf("authenticateDeviceAuthorizationSecret() = %v, want %v", ok, test.want)
-			}
+				if ok := f.handler.authenticateDeviceAuthorizationSecret(ctx, client, "caller"); ok != test.want {
+					t.Fatalf("authenticateDeviceAuthorizationSecret() = %v, want %v", ok, test.want)
+				}
 
-			if !test.want && recorder.Code != http.StatusUnauthorized {
-				t.Fatalf("status = %d for a refused client, want 401", recorder.Code)
-			}
-		})
+				if !test.want && recorder.Code != http.StatusUnauthorized {
+					t.Fatalf("status = %d for a refused client, want 401", recorder.Code)
+				}
+			})
+		}
 	}
 }
 
@@ -170,6 +182,7 @@ func TestAnEmptySecretDoesNotMatchAClientWithoutOne(t *testing.T) {
 func TestCombinedClientAuthDependsOnWhetherTheClientHoldsASecret(t *testing.T) {
 	confidential := &config.OIDCClient{ClientID: "caller", ClientSecret: secret.New(clientSecretTestValue)}
 	public := &config.OIDCClient{ClientID: "caller"}
+	withDigest := &config.OIDCClient{ClientID: "caller", ClientSecretDigest: config.NewOIDCClientSecretDigest(clientSecretTestValue)}
 	declaredPublic := &config.OIDCClient{
 		ClientID: "caller", ClientSecret: secret.New(clientSecretTestValue), TokenEndpointAuthMethod: oidcClientAuthMethodNone,
 	}
@@ -187,6 +200,8 @@ func TestCombinedClientAuthDependsOnWhetherTheClientHoldsASecret(t *testing.T) {
 		{name: "confidential client repeating the secret", client: confidential, header: "s", body: "s", want: true},
 		{name: "confidential client with differing secrets", client: confidential, header: "s", body: "t"},
 		{name: "confidential client without a body secret", client: confidential, header: "s"},
+		{name: "client with a digest repeating the secret", client: withDigest, header: "s", body: "s", want: true},
+		{name: "client with a digest without a body secret", client: withDigest, header: "s"},
 	}
 
 	for _, test := range tests {

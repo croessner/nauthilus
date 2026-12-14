@@ -27,6 +27,7 @@ import (
 func (f *FileSettings) identityProtocolValidators() []func() error {
 	return []func() error{
 		f.validateIDPOIDCClientIDs,
+		f.validateIDPOIDCClientSecrets,
 		f.validateIDPMFASettings,
 		f.validateIDPOIDCCustomScopes,
 		f.validateIDPOIDCGrantAuthSettings,

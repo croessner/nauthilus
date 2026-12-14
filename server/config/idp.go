@@ -1043,29 +1043,31 @@ func unsupportedOIDCLogoutSessionWarnings(config *OIDCConfig) []string {
 
 // OIDCClient represents an OIDC client configuration.
 type OIDCClient struct {
-	Name                     string              `mapstructure:"name"`
-	ClientID                 string              `mapstructure:"client_id" validate:"required"`
-	ClientSecret             secret.Value        `mapstructure:"client_secret"`
-	RedirectURIs             []string            `mapstructure:"redirect_uris"`
-	Scopes                   []string            `mapstructure:"scopes"`
-	ImpliedScopes            []string            `mapstructure:"implied_scopes"`
-	CustomScopes             []Oauth2CustomScope `mapstructure:"custom_scopes" validate:"omitempty,dive"`
-	GrantTypes               []string            `mapstructure:"grant_types"`
-	RequireMFA               []string            `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
-	SupportedMFA             []string            `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
-	RequiredMFALevel         int                 `mapstructure:"required_mfa_level"`
-	MFAPolicy                MFAPolicy           `mapstructure:"mfa_policy"`
-	PostLogoutRedirectURIs   []string            `mapstructure:"post_logout_redirect_uris"`
-	BackChannelLogoutURI     string              `mapstructure:"backchannel_logout_uri"`
-	FrontChannelLogoutURI    string              `mapstructure:"frontchannel_logout_uri"`
-	LogoutRedirectURI        string              `mapstructure:"logout_redirect_uri"`
-	AccessTokenType          string              `mapstructure:"access_token_type"`
-	TokenEndpointAuthMethod  string              `mapstructure:"token_endpoint_auth_method"`
-	ClientPublicKey          string              `mapstructure:"client_public_key"`
-	ClientPublicKeyFile      string              `mapstructure:"client_public_key_file"`
-	ClientPublicKeyAlgorithm string              `mapstructure:"client_public_key_algorithm"`
-	IDTokenClaims            IDTokenClaims       `mapstructure:"id_token_claims"`
-	AccessTokenClaims        AccessTokenClaims   `mapstructure:"access_token_claims"`
+	Name         string       `mapstructure:"name"`
+	ClientID     string       `mapstructure:"client_id" validate:"required"`
+	ClientSecret secret.Value `mapstructure:"client_secret"`
+	// ClientSecretDigest carries the secret as a digest instead of ClientSecret; a client has one form or none.
+	ClientSecretDigest       OIDCClientSecretDigest `mapstructure:"client_secret_digest"`
+	RedirectURIs             []string               `mapstructure:"redirect_uris"`
+	Scopes                   []string               `mapstructure:"scopes"`
+	ImpliedScopes            []string               `mapstructure:"implied_scopes"`
+	CustomScopes             []Oauth2CustomScope    `mapstructure:"custom_scopes" validate:"omitempty,dive"`
+	GrantTypes               []string               `mapstructure:"grant_types"`
+	RequireMFA               []string               `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
+	SupportedMFA             []string               `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
+	RequiredMFALevel         int                    `mapstructure:"required_mfa_level"`
+	MFAPolicy                MFAPolicy              `mapstructure:"mfa_policy"`
+	PostLogoutRedirectURIs   []string               `mapstructure:"post_logout_redirect_uris"`
+	BackChannelLogoutURI     string                 `mapstructure:"backchannel_logout_uri"`
+	FrontChannelLogoutURI    string                 `mapstructure:"frontchannel_logout_uri"`
+	LogoutRedirectURI        string                 `mapstructure:"logout_redirect_uri"`
+	AccessTokenType          string                 `mapstructure:"access_token_type"`
+	TokenEndpointAuthMethod  string                 `mapstructure:"token_endpoint_auth_method"`
+	ClientPublicKey          string                 `mapstructure:"client_public_key"`
+	ClientPublicKeyFile      string                 `mapstructure:"client_public_key_file"`
+	ClientPublicKeyAlgorithm string                 `mapstructure:"client_public_key_algorithm"`
+	IDTokenClaims            IDTokenClaims          `mapstructure:"id_token_claims"`
+	AccessTokenClaims        AccessTokenClaims      `mapstructure:"access_token_claims"`
 	// Deprecated: use identity.session.remember_me_ttl instead.
 	RememberMeTTL                       time.Duration `mapstructure:"remember_me_ttl"`
 	AccessTokenLifetime                 time.Duration `mapstructure:"access_token_lifetime"`

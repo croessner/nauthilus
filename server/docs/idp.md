@@ -1901,6 +1901,33 @@ curl -X POST https://issuer.example.com/oidc/token \
   -d "scope=api.read api.write"
 ```
 
+**Keeping only a digest of the secret.** No flow needs the client secret in plain text on the server; it is only
+compared with what the client presents. A client may therefore carry `client_secret_digest` instead of
+`client_secret`: the string `sha256:` followed by the 64 hexadecimal digits of the SHA-256 digest of the secret.
+Nothing changes for the client, which keeps sending the secret itself.
+
+```bash
+# printf, not echo: a trailing newline would become part of the digest
+printf %s 'the-client-secret' | sha256sum
+```
+
+```yaml
+oidc:
+  clients:
+    - client_id: "m2m-service"
+      client_secret_digest: "sha256:6f1a…"   # 64 hexadecimal digits
+      token_endpoint_auth_method: client_secret_basic
+```
+
+- A client carries one form or none. A document that sets both `client_secret` and `client_secret_digest` for one
+  client does not load, and neither does a value of another form or the digest of an empty secret.
+- A client with a digest is a confidential client in every respect: it is not a public client, it may use the
+  `client_credentials` grant, and it may hold introspection authority.
+- A plain SHA-256 digest protects copies of the configuration, such as backups or a repository, only if the secret
+  is long and random; a secret that can be guessed can be found from its digest offline. Generate the secret, for
+  example with `openssl rand -base64 32`.
+- The digest is redacted in configuration dumps and logs like a secret.
+
 #### 8.3.2 private_key_jwt (RFC 7523)
 
 The client signs a JWT assertion with its private key and sends it as `client_assertion`. Nauthilus verifies the
@@ -2083,6 +2110,8 @@ oidc:
 | `grant_types`                                 | `[]string` | `[authorization_code]` | Allowed grant types for this client                                                          |
 | `token_endpoint_auth_method`                  | `string`   | (any secret method)    | `client_secret_basic`, `client_secret_post`, `private_key_jwt`, or `none`                    |
 | `require_pkce`                                | `bool`     | `false`                | Require PKCE with `S256`; always required for public clients                                 |
+| `client_secret`                               | `string`   | —                      | Shared secret in plain text for `client_secret_basic` and `client_secret_post`               |
+| `client_secret_digest`                        | `string`   | —                      | `sha256:` plus the hexadecimal SHA-256 digest of the secret, instead of `client_secret`      |
 | `client_public_key`                           | `string`   | —                      | PEM-encoded public key (inline) for `private_key_jwt`                                        |
 | `client_public_key_file`                      | `string`   | —                      | Path to PEM file containing the public key                                                   |
 | `client_public_key_algorithm`                 | `string`   | `RS256`                | Algorithm for the client's public key (`RS256` or `EdDSA`)                                   |
