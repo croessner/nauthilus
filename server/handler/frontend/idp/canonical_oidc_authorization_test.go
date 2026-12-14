@@ -500,8 +500,11 @@ func TestOIDCConsentCanonicalDenyDeletesOnlySelectedParallelFlow(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 
-	if response.Code != http.StatusForbidden {
-		t.Fatalf("canonical consent deny status = %d, want %d", response.Code, http.StatusForbidden)
+	// RFC 6749 section 4.1.2.1: a refused authorization returns to the client with access_denied, iss and its state.
+	if response.Code != http.StatusFound ||
+		response.Header().Get("Location") != "https://app.example.com/callback?error=access_denied&iss=https%3A%2F%2Fauth.example.com&state=deny-state" {
+		t.Fatalf("canonical consent deny = %d %q, want a redirect to the client with access_denied",
+			response.Code, response.Header().Get("Location"))
 	}
 
 	if _, err = store.Load(context.Background(), first.FlowID); !errors.Is(err, sessionstate.ErrNotFound) &&
