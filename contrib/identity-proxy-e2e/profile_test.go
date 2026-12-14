@@ -391,7 +391,7 @@ func routeCoverageSmokePlanScenarios() []string {
 	return []string{
 		"idp-site-root-opens-portal-login",
 		"idp-public-metadata-documents",
-		"oidc-required-mfa-registration-cancel-signs-out",
+		"oidc-required-mfa-registration-cancel-denies-client",
 		"saml-metadata-published",
 		"saml-slo-post-malformed-request-rejected",
 		"mfa-self-service-webauthn-device-rename-step-up",
@@ -500,6 +500,9 @@ func oidcDeviceSmokePlanScenarios() []string {
 		"oidc-device-token-consent-denied",
 		"oidc-device-consent-denied",
 		"oidc-device-token-reuse-rejected",
+		"oidc-device-required-mfa-registration-authorizes",
+		"oidc-device-totp-step-up-authorizes",
+		"oidc-device-required-mfa-registration-cancel-denies-device",
 	}
 }
 

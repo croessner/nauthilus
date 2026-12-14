@@ -113,6 +113,11 @@ const deviceAttackerClient = {
   secret: 'split-e2e-device-attacker-secret',
 };
 
+const deviceMFAClient = {
+  id: 'split-e2e-device-mfa',
+  secret: 'split-e2e-device-mfa-secret',
+};
+
 const tenantBClient = {
   id: 'tenant-b-browser',
   secret: 'tenant-b-browser-secret',
@@ -135,6 +140,7 @@ async function main() {
     await runSiteRootOpensPortalLogin(browser);
     await runPublicMetadataChecks();
     await runDeviceCodeFlow(browser);
+    await runDeviceRequiredMFAJourney(browser);
     await runRequiredMFADelayedResponseWrongPasswordWithoutEnrollment(browser);
     await runRequiredMFARegistrationCancel(browser);
     await runRequiredMFAJourneyStateMachine(browser);
@@ -1028,9 +1034,20 @@ async function runDeviceCodeFlow(browser) {
 // completeDeviceCodeLogin authorizes a fresh device code of browserClient with the password login of user and returns
 // the device authorization together with the polled token response.
 async function completeDeviceCodeLogin(browser, user, secret) {
+  const {device} = await authorizeDevice(browser, browserClient, user, secret, expectDeviceAuthorized);
+  const token = await pollDeviceToken(edgeAAPI, browserClient, device.device_code);
+  assert.ok(token.access_token, 'device-code flow returned an access token');
+
+  return {device, token};
+}
+
+// authorizeDevice starts a device authorization of client, enters its user code in a fresh browser context, signs in
+// as user and hands the page to finish, which completes whatever the client's policy asks after the password. It
+// returns the device authorization and the result of finish.
+async function authorizeDevice(browser, client, user, secret, finish) {
   const device = await postForm(`${edgeAAPI}/oidc/device`, {
-    client_id: browserClient.id,
-    client_secret: browserClient.secret,
+    client_id: client.id,
+    client_secret: client.secret,
     scope: 'openid profile email',
   });
   assert.ok(device.device_code, 'device flow returned device_code');
@@ -1039,21 +1056,72 @@ async function completeDeviceCodeLogin(browser, user, secret) {
   const context = await newBrowserContext(browser, edgeA);
   try {
     const page = await context.newPage();
-    await page.goto(device.verification_uri || `${edgeA}/oidc/device/verify`);
-    await page.fill('input[name="user_code"]', device.user_code);
-    await page.click('button[type="submit"]');
-    await page.waitForURL(/\/login/, {timeout: 15000});
-    await submitPasswordLogin(page, user, secret);
-    await page.waitForLoadState('networkidle');
-    await expectPageText(page, /successfully authorized/);
+
+    return await withPageState(page, `device authorization of ${client.id}`, async () => {
+      await page.goto(device.verification_uri || `${edgeA}/oidc/device/verify`);
+      await page.fill('input[name="user_code"]', device.user_code);
+      await page.click('button[type="submit"]');
+      await page.waitForURL(/\/login/, {timeout: 15000});
+      await submitPasswordLogin(page, user, secret);
+
+      return {device, result: await finish(page)};
+    });
   } finally {
     await context.close();
   }
+}
 
-  const token = await pollDeviceToken(edgeAAPI, browserClient, device.device_code);
-  assert.ok(token.access_token, 'device-code flow returned an access token');
+// expectDeviceAuthorized waits for the page that confirms the device authorization.
+async function expectDeviceAuthorized(page) {
+  await page.waitForLoadState('networkidle');
+  await expectPageText(page, /successfully authorized/);
+}
 
-  return {device, token};
+// runDeviceRequiredMFAJourney proves that a device login of a client that requires TOTP registers the factor in the
+// browser, proves it and then authorizes the device, that a later device login proves the factor and authorizes it again, and
+// that declining the registration denies the device at once instead of leaving it polling until the code expires.
+async function runDeviceRequiredMFAJourney(browser) {
+  const user = `${username}.device-required-mfa`;
+  // A finished factor step returns a device login to the login page, in the page language or without one, which
+  // authorizes the device in place. Step routes such as /login/totp do not match.
+  const deviceResume = /\/login(?:\/[a-z]{2}(?:-[A-Za-z]{2})?)?\?(?:.*&)?flow=/;
+
+  const registration = await authorizeDevice(browser, deviceMFAClient, user, password, async (page) => {
+    // As for an authorization-code login, the policy asks for the new factor once the registration is done.
+    const secret = await completeTOTPRegistration(page, {nextStep: /\/login\/(?:mfa|totp)/});
+    await completeTOTPChallenge(page, secret, deviceResume);
+    await expectDeviceAuthorized(page);
+
+    return secret;
+  });
+  await expectDeviceToken(registration.device, 'device login after required TOTP registration');
+  console.log('ok oidc-device-required-mfa-registration-authorizes');
+
+  const stepUp = await authorizeDevice(browser, deviceMFAClient, user, password, async (page) => {
+    await completeTOTPChallenge(page, registration.result, deviceResume);
+    await expectDeviceAuthorized(page);
+  });
+  await expectDeviceToken(stepUp.device, 'device login after TOTP step-up');
+  console.log('ok oidc-device-totp-step-up-authorizes');
+
+  const canceled = await authorizeDevice(
+    browser, deviceMFAClient, `${username}.device-required-mfa-cancel`, password, async (page) => {
+      await page.waitForURL(/\/mfa\/totp\/register/, {timeout: 15000});
+      await page.locator('a[href*="/mfa/register/cancel"]').click();
+      await page.waitForURL(/\/logged_out(?:\/[A-Za-z-]+)?$/, {timeout: 15000});
+    });
+  await expectFormError(`${edgeAAPI}/oidc/token`, {
+    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+    client_id: deviceMFAClient.id,
+    client_secret: deviceMFAClient.secret,
+    device_code: canceled.device.device_code,
+  }, 400, 'access_denied', 'oidc-device-required-mfa-registration-cancel-denies-device');
+}
+
+// expectDeviceToken polls the token of an authorized device of deviceMFAClient.
+async function expectDeviceToken(device, label) {
+  const token = await pollDeviceToken(edgeAAPI, deviceMFAClient, device.device_code);
+  assert.ok(token.access_token, `${label} returned an access token`);
 }
 
 async function withPageState(page, label, run) {
@@ -1068,7 +1136,8 @@ async function withPageState(page, label, run) {
 }
 
 // runRequiredMFARegistrationCancel proves that a user who declines the registration an application requires is
-// signed out: the cancel link ends on the logged-out page, the application gets no code, and the session is gone.
+// signed out and that the application learns of it: the cancel link returns access_denied with the request state to
+// the client, no code is issued, and the browser session is gone.
 async function runRequiredMFARegistrationCancel(browser) {
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
@@ -1076,18 +1145,17 @@ async function runRequiredMFARegistrationCancel(browser) {
   try {
     await withPageState(page, 'required MFA registration cancel', async () =>
       withCallbackServer('required MFA registration cancel', async (redirectURI, callbackPromise) => {
-        let callbackObserved = false;
-        callbackPromise.then(() => {
-          callbackObserved = true;
-        });
-
-        await page.goto(buildAuthorizeURL(edgeA, mfaClient.id, redirectURI, 'openid profile email'));
+        const authorizeURL = buildAuthorizeURL(edgeA, mfaClient.id, redirectURI, 'openid profile email');
+        await page.goto(authorizeURL);
         await submitPasswordLogin(page, `${username}.required-mfa-cancel`, password);
         await page.waitForURL(/\/mfa\/totp\/register/, {timeout: 15000});
         await page.locator('a[href*="/mfa/register/cancel"]').click();
-        await page.waitForURL(/\/logged_out(?:\/[A-Za-z-]+)?$/, {timeout: 15000});
 
-        await assertCallbackNotObserved(() => callbackObserved, 'required MFA registration cancel');
+        // RFC 6749 section 4.1.2.1: the application learns of the refusal, and no code is issued.
+        const callback = await callbackPromise;
+        assert.equal(callback.error, 'access_denied', 'a declined registration must return access_denied');
+        assert.equal(callback.code, '', 'a declined registration must not issue an authorization code');
+        assert.equal(callback.state, new URL(authorizeURL).searchParams.get('state'), 'the refusal must keep state');
         const session = (await context.cookies()).find((cookie) => cookie.name === secureDataCookieName);
         assert.equal(session, undefined, 'declining the required registration must end the browser session');
       }));
@@ -1095,7 +1163,7 @@ async function runRequiredMFARegistrationCancel(browser) {
     await context.close();
   }
 
-  console.log('ok oidc-required-mfa-registration-cancel-signs-out');
+  console.log('ok oidc-required-mfa-registration-cancel-denies-client');
 }
 
 // runRequiredMFADelayedResponseWrongPasswordWithoutEnrollment proves that a
@@ -3761,7 +3829,9 @@ async function submitParallelPasswordLogin(page, user, secret) {
   assert.ok(enrollmentResponses >= 1, 'parallel initial login must produce one enrollment winner');
 }
 
-async function completeTOTPRegistration(page) {
+// completeTOTPRegistration registers TOTP on the open registration page and returns the secret. options.nextStep
+// names the page the registration continues to when it is not one of the usual registration steps.
+async function completeTOTPRegistration(page, options = {}) {
   await page.waitForURL(/\/mfa\/totp\/register/);
   await traceCookieSizes(page, 'after TOTP registration page');
   const secret = (await page.locator('.font-mono').innerText()).trim();
@@ -3784,7 +3854,7 @@ async function completeTOTPRegistration(page) {
       // HTMX follows HX-Redirect itself. Replaying the same navigation would
       // consume stateful registration pages, such as remote recovery codes,
       // twice and no longer model real browser behavior.
-      await waitForMFARegistrationStep(page);
+      await waitForMFARegistrationStep(page, options.nextStep);
       await assertRepeatedTOTPRegistrationIsRejected(page, response.url(), code, csrfToken);
 
       return secret;
@@ -4527,9 +4597,11 @@ function trace(message) {
   }
 }
 
-async function waitForMFARegistrationStep(page) {
+// waitForMFARegistrationStep waits for the page a finished registration step continues to: nextStep when given,
+// otherwise the next registration step, the portal or the client callback.
+async function waitForMFARegistrationStep(page, nextStep) {
   await page.waitForURL(
-    /callback|\/mfa\/webauthn\/register|\/mfa\/recovery\/register|\/mfa\/register\/continue|\/mfa\/register\/home/,
+    nextStep || /callback|\/mfa\/webauthn\/register|\/mfa\/recovery\/register|\/mfa\/register\/continue|\/mfa\/register\/home/,
     {timeout: 15000},
   );
 }

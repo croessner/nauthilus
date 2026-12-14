@@ -439,6 +439,22 @@ identity:
           - profile
           - email
 
+      - name: "Split Device MFA Client"
+        client_id: "split-e2e-device-mfa"
+        client_secret: "split-e2e-device-mfa-secret"
+        grant_types:
+          - urn:ietf:params:oauth:grant-type:device_code
+        token_endpoint_auth_method: "client_secret_post"
+        skip_consent: true
+        require_mfa:
+          - totp
+        supported_mfa:
+          - totp
+        scopes:
+          - openid
+          - profile
+          - email
+
   saml:
     enabled: true
     entity_id: "https://split.example.test:38080/saml/metadata"
