@@ -30,6 +30,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
@@ -482,7 +483,7 @@ func (m *SecureManager) maskSensitiveValues(devMode bool) map[string]any {
 		}
 
 		if !devMode && m.isSensitiveKey(k) {
-			result[k] = "<hidden>"
+			result[k] = secret.Redacted
 		} else {
 			result[k] = v
 		}

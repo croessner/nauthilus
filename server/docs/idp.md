@@ -1871,7 +1871,9 @@ The `MultiVerifier` tries multiple verifiers in order, enabling key rotation and
 
 ### 8.3 Client Authentication Methods
 
-Client authentication is abstracted via the `ClientAuthenticator` interface (`server/idp/clientauth`):
+A shared secret is verified by the client itself (`config.OIDCClient.VerifyClientSecret`), which is the one place
+that compares client secrets. Assertion-based authentication is abstracted via the `ClientAuthenticator` interface
+(`server/idp/clientauth`), which `private_key_jwt` implements:
 
 ```go
 type ClientAuthenticator interface {
@@ -1907,8 +1909,11 @@ compared with what the client presents. A client may therefore carry `client_sec
 Nothing changes for the client, which keeps sending the secret itself.
 
 ```bash
-# printf, not echo: a trailing newline would become part of the digest
-printf %s 'the-client-secret' | sha256sum
+# Read the secret without echo and without leaving it in the shell history, then print the value for the key.
+# printf, not echo: a trailing newline would become part of the digest. On macOS use "shasum -a 256".
+IFS= read -rs CLIENT_SECRET
+printf 'sha256:%s\n' "$(printf %s "$CLIENT_SECRET" | sha256sum | cut -d' ' -f1)"
+unset CLIENT_SECRET
 ```
 
 ```yaml
@@ -1927,6 +1932,7 @@ oidc:
   is long and random; a secret that can be guessed can be found from its digest offline. Generate the secret, for
   example with `openssl rand -base64 32`.
 - The digest is redacted in configuration dumps and logs like a secret.
+- Environment expansion works for the key as for every other value (`client_secret_digest: "${M2M_SECRET_DIGEST}"`).
 
 #### 8.3.2 private_key_jwt (RFC 7523)
 
@@ -2142,7 +2148,7 @@ server/idp/
 │   ├── signer.go           # Signer/Verifier interfaces, RS256 + EdDSA implementations
 │   └── signer_test.go      # Unit tests for all signing/verification paths
 ├── clientauth/
-│   ├── authenticator.go    # ClientAuthenticator interface, ClientSecret + PrivateKeyJWT
+│   ├── authenticator.go    # ClientAuthenticator interface, PrivateKeyJWT
 │   └── authenticator_test.go # Unit tests for all authentication methods
 └── nauthilus_idp.go         # IssueClientCredentialsToken method
 ```

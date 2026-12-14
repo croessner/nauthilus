@@ -24,13 +24,12 @@ import (
 	"io"
 	"log/slog"
 	"strings"
+
+	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
 // OIDCClientSecretDigestPrefix names the digest algorithm in front of the hexadecimal digest.
 const OIDCClientSecretDigestPrefix = "sha256:"
-
-// redactedClientSecretDigest stands for a digest wherever a value is printed.
-const redactedClientSecretDigest = "<hidden>"
 
 var (
 	errOIDCClientSecretDigestForm = errors.New(
@@ -46,7 +45,11 @@ var (
 // OIDCClientSecretDigest is the digest form of a client secret: "sha256:" followed by the hexadecimal SHA-256
 // digest of the secret. No protocol flow needs the plain text, so a client may carry this instead. A plain digest
 // is only as strong as the secret behind it, which must be long and random; for the same reason the value is
-// kept out of logs and dumps like a secret.
+// kept out of logs and dumps like a secret: formatting, structured logging and the JSON and YAML encoders print a
+// placeholder. Code that has to store or transport the digest converts it to a string on purpose. Unlike
+// secret.Value the type is a string, so three ways still print it: fmt when it walks a struct that holds a client
+// in an unexported field, the TOML encoder, which ignores the text form of a string type, and JSON when the
+// digest is a map key.
 type OIDCClientSecretDigest string
 
 // NewOIDCClientSecretDigest returns the digest form of a client secret.
@@ -91,13 +94,18 @@ func (d OIDCClientSecretDigest) LogValue() slog.Value {
 	return slog.StringValue(d.redacted())
 }
 
+// MarshalText keeps the digest out of what the JSON and YAML encoders write, such as a client logged as JSON.
+func (d OIDCClientSecretDigest) MarshalText() ([]byte, error) {
+	return []byte(d.redacted()), nil
+}
+
 // redacted returns the placeholder of a set digest and nothing for an unset one.
 func (d OIDCClientSecretDigest) redacted() string {
 	if d.IsZero() {
 		return ""
 	}
 
-	return redactedClientSecretDigest
+	return secret.Redacted
 }
 
 // sum decodes the digest and rejects every value a client must not carry.
@@ -132,12 +140,12 @@ func (c *OIDCClient) HasClientSecret() bool {
 // that holds no secret matches nothing, not even an empty one, and neither does a client that carries both
 // forms, which validation rejects.
 func (c *OIDCClient) VerifyClientSecret(presented string) bool {
-	if !c.HasClientSecret() || c.validateSecretForm() != nil {
+	if !c.HasClientSecret() {
 		return false
 	}
 
 	if !c.ClientSecretDigest.IsZero() {
-		return c.ClientSecretDigest.Matches(presented)
+		return c.ClientSecret.IsZero() && c.ClientSecretDigest.Matches(presented)
 	}
 
 	matched := false

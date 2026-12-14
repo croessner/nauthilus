@@ -16,12 +16,16 @@
 package config
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/secret"
+	jsoniter "github.com/json-iterator/go"
+	"gopkg.in/yaml.v3"
 )
 
 // clientSecretTestDigest is the digest form of clientSecretTestValue, as "printf %s ... | sha256sum" prints it.
@@ -274,6 +278,8 @@ func TestClientSecretDigestStaysOutOfLogsAndDumps(t *testing.T) {
 		slog.AnyValue(client.ClientSecretDigest).Resolve().String(),
 	}
 
+	rendered = append(rendered, encodedClientForms(t, client)...)
+
 	for _, text := range rendered {
 		if strings.Contains(text, digits) {
 			t.Fatalf("the digest is printed: %s", text)
@@ -288,5 +294,53 @@ func TestClientSecretDigestStaysOutOfLogsAndDumps(t *testing.T) {
 
 	if got := fmt.Sprint(OIDCClientSecretDigest("")); got != "" {
 		t.Fatalf("an unset digest prints %q, want nothing", got)
+	}
+}
+
+// encodedClientForms renders a client through the generic encoders a log handler or a careless caller may use.
+func encodedClientForms(t *testing.T, client OIDCClient) []string {
+	t.Helper()
+
+	var logged bytes.Buffer
+
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("client", "client", client, "pointer", &client)
+
+	forms := []string{logged.String()}
+
+	for name, marshal := range map[string]func(any) ([]byte, error){
+		"json": json.Marshal, "jsoniter": jsoniter.ConfigFastest.Marshal, "yaml": yaml.Marshal,
+	} {
+		encoded, err := marshal(client)
+		if err != nil {
+			t.Fatalf("%s encoding of a client: %v", name, err)
+		}
+
+		forms = append(forms, string(encoded))
+	}
+
+	return forms
+}
+
+// TestATenantClientMayCarryADigest pins that the digest survives the way a tenant section is built from the
+// document and that the shared rule reports a tenant client under the tenant.
+func TestATenantClientMayCarryADigest(t *testing.T) {
+	const tenant = "tenants:\n  acme:\n    domains: [a.test]\n    identity:\n      oidc:\n        issuer: https://a.test\n" +
+		"        clients:\n          - {client_id: x, redirect_uris: [https://x.test/cb], client_secret_digest: \"%s\"}\n"
+
+	settings, err := handleFileFromContent(t, tenancyBaseConfig(t)+fmt.Sprintf(tenant, clientSecretTestDigest))
+	if err != nil {
+		t.Fatalf("loading error = %v, want none", err)
+	}
+
+	acme, found := TenantsOf(settings).Lookup("acme")
+	if !found || !acme.IDP().OIDC.Clients[0].VerifyClientSecret(clientSecretTestValue) {
+		t.Fatalf("the tenant client does not accept the secret behind its digest (tenant found = %v)", found)
+	}
+
+	want := "tenants.acme: configuration errors: field 'identity.oidc.clients[0].client_secret_digest' is the digest of an empty secret"
+
+	if _, err = handleFileFromContent(t, tenancyBaseConfig(t)+fmt.Sprintf(tenant, emptyClientSecretTestDigest)); err == nil ||
+		!strings.Contains(err.Error(), want) {
+		t.Fatalf("loading error = %v, want %q", err, want)
 	}
 }

@@ -55,7 +55,7 @@ type ClientAuthenticator interface {
 	// Authenticate verifies the client credentials and returns nil on success.
 	Authenticate(request *AuthRequest) error
 
-	// Method returns the authentication method name (e.g. "client_secret_basic", "private_key_jwt").
+	// Method returns the authentication method name (e.g. "private_key_jwt").
 	Method() string
 }
 

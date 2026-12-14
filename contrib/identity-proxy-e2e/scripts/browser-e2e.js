@@ -298,7 +298,6 @@ async function runNegativeIDPChecks(browser) {
   await runConsentDenied(browser);
   await runCSRFAndSessionAttackFailures(browser);
   await runTokenEndpointFailures(browser);
-  await runClientSecretDigest();
   await runUserInfoFailures();
   await runDeviceEndpointFailures(browser);
 }
@@ -769,6 +768,8 @@ async function runTokenEndpointFailures(browser) {
     code: 'invalid-code',
     redirect_uri: defaultRedirectURI(),
   }, 401, 'invalid_client', 'oidc-token-invalid-client-secret');
+
+  await runClientSecretDigest();
 
   await expectFormError(`${edgeAAPI}/oidc/token`, {
     grant_type: 'authorization_code',

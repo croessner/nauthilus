@@ -603,15 +603,28 @@ func (h *OIDCHandler) verifyOIDCClientSecret(ctx *gin.Context, client *config.OI
 	return false
 }
 
-// logOIDCClientSecretMismatch records safe diagnostics for secret mismatches. The expected length is reported
-// only where the client knows it.
+// logOIDCClientSecretMismatch records safe diagnostics for secret mismatches.
 func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, client *config.OIDCClient, clientID string, clientSecret string) {
 	keyvals := []any{
 		definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 		definitions.LogKeyMsg, "OIDC client secret mismatch",
 		definitions.LogKeyClientID, clientID,
-		"received_len", len(clientSecret),
 	}
+
+	util.DebugModuleWithCfg(
+		ctx.Request.Context(),
+		h.deps.Cfg,
+		h.deps.Logger,
+		definitions.DbgIdp,
+		append(keyvals, oidcClientSecretMismatchDiagnostics(client, clientSecret)...)...,
+	)
+}
+
+// oidcClientSecretMismatchDiagnostics returns the log fields that help to find why a presented secret did not
+// match, without revealing either secret. The expected length is reported only where the client knows it, which
+// it does not behind a digest.
+func oidcClientSecretMismatchDiagnostics(client *config.OIDCClient, clientSecret string) []any {
+	keyvals := []any{"received_len", len(clientSecret)}
 
 	if expectedLength, known := client.ClientSecretLength(); known {
 		keyvals = append(keyvals, "expected_len", expectedLength)
@@ -625,13 +638,7 @@ func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, client *conf
 		keyvals = append(keyvals, "hint", "Received secret contains leading/trailing whitespace")
 	}
 
-	util.DebugModuleWithCfg(
-		ctx.Request.Context(),
-		h.deps.Cfg,
-		h.deps.Logger,
-		definitions.DbgIdp,
-		keyvals...,
-	)
+	return keyvals
 }
 
 // writeOIDCClientOwnerFailure answers a failed client resolution that is the server's fault and reports whether

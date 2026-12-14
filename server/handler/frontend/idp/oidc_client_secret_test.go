@@ -19,9 +19,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/clientauth"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/gin-gonic/gin"
@@ -77,6 +79,17 @@ func clientSecretCases() []clientSecretCase {
 	}
 }
 
+// confidentialTestClients returns one client per form in which the test secret is held, with the given grants.
+func confidentialTestClients(grantTypes []string) map[string]*config.OIDCClient {
+	return map[string]*config.OIDCClient{
+		"plain text": {ClientID: "caller", GrantTypes: grantTypes, ClientSecret: secret.New(clientSecretTestValue)},
+		"digest": {
+			ClientID: "caller", GrantTypes: grantTypes,
+			ClientSecretDigest: config.NewOIDCClientSecretDigest(clientSecretTestValue),
+		},
+	}
+}
+
 // request builds the token endpoint request of the case.
 func (c clientSecretCase) request() (*gin.Context, *httptest.ResponseRecorder) {
 	recorder := httptest.NewRecorder()
@@ -120,10 +133,7 @@ func TestClientAuthenticationAcceptsOnlyTheSecretOfTheClient(t *testing.T) {
 func TestDeviceAuthorizationAcceptsOnlyTheSecretOfTheClient(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	clients := map[string]*config.OIDCClient{
-		"plain text": {ClientID: "caller", ClientSecret: secret.New(clientSecretTestValue)},
-		"digest":     {ClientID: "caller", ClientSecretDigest: config.NewOIDCClientSecretDigest(clientSecretTestValue)},
-	}
+	clients := confidentialTestClients(nil)
 
 	tests := []clientSecretCase{
 		{name: "basic with the secret", basic: true, basicSecret: clientSecretTestValue, want: true},
@@ -173,6 +183,87 @@ func TestAnEmptySecretDoesNotMatchAClientWithoutOne(t *testing.T) {
 	if ok := f.handler.authenticateDeviceAuthorizationSecret(ctx, &client, "caller"); ok ||
 		recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("device authorization: authenticated = %v, status = %d; want a refused client", ok, recorder.Code)
+	}
+}
+
+// TestDeviceAuthorizationEntryChecksTheSecretOfConfidentialClients runs the device authorization entry, which
+// decides whether a client needs to authenticate at all: a client with a secret in either form does, and so does
+// a client that demands a secret method without holding one, which then cannot authenticate.
+func TestDeviceAuthorizationEntryChecksTheSecretOfConfidentialClients(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	deviceGrant := []string{definitions.OIDCGrantTypeDeviceCode}
+	clients := confidentialTestClients(deviceGrant)
+	clients["no secret behind a demanded method"] = &config.OIDCClient{
+		ClientID: "caller", GrantTypes: deviceGrant, TokenEndpointAuthMethod: clientauth.MethodClientSecretBasic,
+	}
+	clients["public"] = &config.OIDCClient{ClientID: "caller", GrantTypes: deviceGrant}
+
+	tests := []struct {
+		client string
+		clientSecretCase
+	}{
+		{client: "plain text", clientSecretCase: clientSecretCase{name: "secret", basic: true, basicSecret: clientSecretTestValue, want: true}},
+		{client: "plain text", clientSecretCase: clientSecretCase{name: "another secret", basic: true, basicSecret: "x"}},
+		{client: "plain text", clientSecretCase: clientSecretCase{name: "client ID alone", form: url.Values{oidcParamClientID: {"caller"}}}},
+		{client: "digest", clientSecretCase: clientSecretCase{name: "secret", basic: true, basicSecret: clientSecretTestValue, want: true}},
+		{client: "digest", clientSecretCase: clientSecretCase{name: "another secret", basic: true, basicSecret: "x"}},
+		{client: "digest", clientSecretCase: clientSecretCase{name: "empty password", basic: true}},
+		{client: "digest", clientSecretCase: clientSecretCase{name: "client ID alone", form: url.Values{oidcParamClientID: {"caller"}}}},
+		{client: "no secret behind a demanded method", clientSecretCase: clientSecretCase{name: "empty password", basic: true}},
+		{client: "no secret behind a demanded method", clientSecretCase: clientSecretCase{name: "any password", basic: true, basicSecret: "x"}},
+		{client: "public", clientSecretCase: clientSecretCase{name: "client ID alone", form: url.Values{oidcParamClientID: {"caller"}}, want: true}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.client+"/"+test.name, func(t *testing.T) {
+			f := newOIDCIntrospectionTest(t)
+			f.handler.deps.Cfg.(*mockOIDCCfg).clients = []config.OIDCClient{*clients[test.client]}
+
+			ctx, recorder := test.request()
+
+			if _, ok := f.handler.authenticateDeviceAuthorizationClient(ctx); ok != test.want {
+				t.Fatalf("authenticateDeviceAuthorizationClient() = %v, want %v (status %d)", ok, test.want, recorder.Code)
+			}
+
+			if !test.want && recorder.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d for a refused client, want 401", recorder.Code)
+			}
+		})
+	}
+}
+
+// TestSecretMismatchDiagnosticsRevealNoSecret pins the log fields of a refused secret: lengths and hints only, and
+// no expected length for a client that holds a digest, which does not know it.
+func TestSecretMismatchDiagnosticsRevealNoSecret(t *testing.T) {
+	plain := &config.OIDCClient{ClientSecret: secret.New(clientSecretTestValue)}
+	digest := &config.OIDCClient{ClientSecretDigest: config.NewOIDCClientSecretDigest(clientSecretTestValue)}
+
+	tests := []struct {
+		client    *config.OIDCClient
+		name      string
+		presented string
+		want      []any
+	}{
+		{name: "plain text", client: plain, presented: "guess", want: []any{"received_len", 5, "expected_len", len(clientSecretTestValue)}},
+		{name: "digest", client: digest, presented: "guess", want: []any{"received_len", 5}},
+		{
+			name: "literal placeholder", client: digest, presented: "secret",
+			want: []any{"received_len", 6, "hint", "Client sent literal string 'secret' - check client configuration"},
+		},
+		{
+			name: "surrounding space", client: digest, presented: " guess",
+			want: []any{"received_len", 6, "hint", "Received secret contains leading/trailing whitespace"},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := oidcClientSecretMismatchDiagnostics(test.client, test.presented)
+			if !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("diagnostics = %v, want %v", got, test.want)
+			}
+		})
 	}
 }
 
