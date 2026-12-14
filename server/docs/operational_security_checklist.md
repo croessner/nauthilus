@@ -21,10 +21,16 @@ This checklist is intended for release readiness and recurring security operatio
       scopes (`nauthilus:authenticate` for `/api/v1/auth/*` and the management OpenAPI documents,
       `nauthilus:security_read` for brute-force and OIDC-session listings, `nauthilus:security_write` for cache
       and brute-force flushes and OIDC-session deletion, either of them for the status of an asynchronous job, the
-      MFA and WebAuthn scopes for `/api/v1/mfa-backchannel/*`, the support scopes for `/api/v1/support/*`); no route
-      asks for a scope of another family. `nauthilus:security` includes both security scopes, and
-      `nauthilus:admin` is accepted on the security and MFA routes as well; neither opens the authentication
-      endpoints or the support routes. Grant these two only where the narrower scope does not suffice.
+      MFA and WebAuthn scopes for `/api/v1/mfa-backchannel/*`, `nauthilus:config_read` for the configuration
+      status and `nauthilus:config_write` for configuration validation, reload, and the status with the reasons
+      of the last reload under `/api/v1/config/*`, the
+      support scopes for `/api/v1/support/*`); no route asks for a scope of another family. `nauthilus:security`
+      includes both security scopes, and `nauthilus:admin` is accepted on the security, MFA, and configuration
+      routes as well; neither opens the authentication endpoints or the support routes, and `nauthilus:security`
+      does not open the configuration routes. Grant these two only where the narrower scope does not suffice.
+- [ ] `nauthilus:config_write` is held only by callers that may reload an instance. A reload through the API is
+      the reload signal with a result; it publishes whatever document is on disk. The unrestricted Basic credential
+      passes this check like every other management scope check.
 - [ ] Basic callers use scoped credentials under `auth.backchannel.basic_auth.users`, one per person or tool. The
       unrestricted credential (`auth.backchannel.basic_auth.username` and `password`) grants full management access
       and is announced with a warning at startup; remove it where scoped credentials or Bearer tokens suffice.

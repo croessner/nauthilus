@@ -24,6 +24,12 @@ const (
 	apiResponseStatusSuccess  = "success"
 	apiResponseUserIDRequired = "user_id is required"
 
+	// apiResponseConfigControlUnavailable answers configuration requests of a process without a reload manager.
+	apiResponseConfigControlUnavailable = "configuration control is not available"
+
+	// apiResponseConfigTenantBound answers configuration requests on an entry point that belongs to one tenant.
+	apiResponseConfigTenantBound = "process-wide configuration is not available on a tenant entry point"
+
 	// apiQueryTenant names the optional query parameter that restricts a request to one tenant.
 	apiQueryTenant = "tenant"
 )

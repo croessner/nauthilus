@@ -35,3 +35,8 @@ type Reloadable interface {
 type GenerationCoordinator interface {
 	Apply(context.Context, configfx.Snapshot) error
 }
+
+// CandidateChecker answers whether a GenerationCoordinator would publish a candidate now, without publishing it.
+type CandidateChecker interface {
+	Check(context.Context, configfx.Snapshot) error
+}

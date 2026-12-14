@@ -67,6 +67,27 @@ func (r *Reconfigurer) Detach(runner *Runner) {
 
 // PrepareReconfigure validates a candidate against the attached runner.
 func (r *Reconfigurer) PrepareReconfigure(ctx context.Context, file config.File) (*ReconfigurePlan, error) {
+	runner, err := r.attached()
+	if err != nil {
+		return nil, err
+	}
+
+	return runner.PrepareReconfigure(ctx, file)
+}
+
+// CheckReconfigure answers whether PrepareReconfigure would accept the candidate now, without reporting a reload.
+func (r *Reconfigurer) CheckReconfigure(ctx context.Context, file config.File) error {
+	runner, err := r.attached()
+	if err != nil {
+		return err
+	}
+
+	return runner.CheckReconfigure(ctx, file)
+}
+
+// attached returns the runner that validates candidates. A reconfigurer that never had a runner validates
+// against none; one whose runner was detached is not ready.
+func (r *Reconfigurer) attached() (*Runner, error) {
 	if r == nil {
 		return nil, nil
 	}
@@ -79,5 +100,5 @@ func (r *Reconfigurer) PrepareReconfigure(ctx context.Context, file config.File)
 		return nil, ErrNotReady
 	}
 
-	return runner.PrepareReconfigure(ctx, file)
+	return runner, nil
 }

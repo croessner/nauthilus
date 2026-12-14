@@ -44,13 +44,15 @@ const (
 //
 // A plan is produced by Runner.PrepareReconfigure and finished exactly once by Commit or
 // Discard. Preparation has no side effects, so discarding a plan only reports its outcome.
-// A nil plan is valid and has nothing to apply.
+// A nil plan is valid and has nothing to apply. The plan of a check is silent: it belongs to
+// no reload and reports no outcome.
 type ReconfigurePlan struct {
 	runner  *Runner
 	next    *config.PluginsSection
 	changes []moduleChange
 	version uint64
 	once    sync.Once
+	silent  bool
 }
 
 // Reconfigure validates and applies config-only plugin reloads in one step.
@@ -68,6 +70,21 @@ func (r *Runner) Reconfigure(ctx context.Context, file config.File) error {
 // Restart-bound changes and every ValidateReconfigure failure reject the whole candidate; all
 // causes are joined into the returned error and no module state changes.
 func (r *Runner) PrepareReconfigure(ctx context.Context, file config.File) (*ReconfigurePlan, error) {
+	return r.prepareReconfigure(ctx, file, false)
+}
+
+// CheckReconfigure answers whether PrepareReconfigure would accept the candidate now. It runs the same
+// classification and module validation, applies nothing, and reports no reload outcome, because a check is no
+// reload.
+func (r *Runner) CheckReconfigure(ctx context.Context, file config.File) error {
+	plan, err := r.prepareReconfigure(ctx, file, true)
+	plan.Discard()
+
+	return err
+}
+
+// prepareReconfigure builds the plan of a candidate; a silent plan reports no reload outcome on any path.
+func (r *Runner) prepareReconfigure(ctx context.Context, file config.File, silent bool) (*ReconfigurePlan, error) {
 	if r == nil {
 		return nil, nil
 	}
@@ -76,11 +93,11 @@ func (r *Runner) PrepareReconfigure(ctx context.Context, file config.File) (*Rec
 	defer r.mu.RUnlock()
 
 	next := pluginSectionFromFile(file)
-	plan := &ReconfigurePlan{runner: r, next: next, version: r.configVersion}
+	plan := &ReconfigurePlan{runner: r, next: next, version: r.configVersion, silent: silent}
 
 	changes, err := r.classifier.classify(r.pluginConfig, next)
 	if err != nil && changes == nil {
-		r.observeReload(ReloadRecord{Result: ReloadResultRestartRequired})
+		plan.observe(ReloadRecord{Result: ReloadResultRestartRequired})
 
 		return nil, err
 	}
@@ -198,8 +215,29 @@ func (p *ReconfigurePlan) Discard() {
 
 	p.once.Do(func() {
 		p.abortPending()
-		p.runner.observePlan(p)
+		p.observe(p.records()...)
 	})
+}
+
+// observe reports reload outcomes of the plan, unless the plan belongs to a check.
+func (p *ReconfigurePlan) observe(records ...ReloadRecord) {
+	if p.silent {
+		return
+	}
+
+	for _, record := range records {
+		p.runner.observeReload(record)
+	}
+}
+
+// records returns one reload record per configured module of the plan.
+func (p *ReconfigurePlan) records() []ReloadRecord {
+	records := make([]ReloadRecord, 0, len(p.changes))
+	for _, change := range p.changes {
+		records = append(records, ReloadRecord{ModuleName: change.name, Result: change.result})
+	}
+
+	return records
 }
 
 // pending counts the validated changes that wait for commit.
@@ -229,7 +267,7 @@ func (r *Runner) commitReconfigure(ctx context.Context, plan *ReconfigurePlan) e
 	r.reconfigureMu.Lock()
 	defer r.reconfigureMu.Unlock()
 
-	defer r.observePlan(plan)
+	defer func() { plan.observe(plan.records()...) }()
 
 	if plan.pending() == 0 {
 		return nil
@@ -339,13 +377,6 @@ func (r *Runner) publishReconfiguredLocked(plan *ReconfigurePlan) {
 
 	r.pluginConfig = baseline
 	r.configVersion++
-}
-
-// observePlan emits one record per configured module of a finished plan.
-func (r *Runner) observePlan(plan *ReconfigurePlan) {
-	for _, change := range plan.changes {
-		r.observeReload(ReloadRecord{ModuleName: change.name, Result: change.result})
-	}
 }
 
 // observeReload forwards one reload record to an observer that supports reload observation.

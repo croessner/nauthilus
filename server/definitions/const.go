@@ -395,6 +395,14 @@ const (
 	// deletion, and the status of the asynchronous jobs these start.
 	ScopeSecurityWrite = "nauthilus:security_write"
 
+	// ScopeConfigRead grants read access to the configuration state of the process: the active generation and
+	// the result of the last reload. It releases no configuration content.
+	ScopeConfigRead = "nauthilus:config_read"
+
+	// ScopeConfigWrite grants configuration control: validating and reloading the configuration document.
+	// ScopeSecurity does not include it.
+	ScopeConfigWrite = "nauthilus:config_write"
+
 	// ScopeAuthenticate is the base scope required for all backchannel API access.
 	ScopeAuthenticate = "nauthilus:authenticate"
 

@@ -18,6 +18,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -325,17 +326,46 @@ func (b *restartBaseline) Validate(candidate config.File) error {
 		return fmt.Errorf("%w: process-owned configuration classes changed", pluginruntime.ErrRestartRequired)
 	}
 
-	for index := range b.classes {
-		if b.classes[index] != classes[index] {
-			return fmt.Errorf(
-				"%w: %s configuration changed",
-				pluginruntime.ErrRestartRequired,
-				b.classes[index].name,
-			)
-		}
+	if changed := b.changedClasses(classes); len(changed) > 0 {
+		return &RestartRequiredError{classes: changed}
 	}
 
 	return nil
+}
+
+// changedClasses names every class whose candidate fingerprint differs from the boot fingerprint, in baseline order.
+func (b *restartBaseline) changedClasses(candidate []restartClassFingerprint) []string {
+	var changed []string
+
+	for index := range b.classes {
+		if b.classes[index] != candidate[index] {
+			changed = append(changed, b.classes[index].name)
+		}
+	}
+
+	return changed
+}
+
+// RestartRequiredError names every process-owned configuration class in which a candidate differs from the boot
+// baseline. It wraps pluginruntime.ErrRestartRequired.
+type RestartRequiredError struct {
+	classes []string
+}
+
+// Error lists the differing classes in baseline order. The text names no plugin: most classes belong to the
+// server itself, and callers of the management API read it.
+func (e *RestartRequiredError) Error() string {
+	return "restart required: changed configuration classes: " + strings.Join(e.classes, "; ")
+}
+
+// Unwrap lets callers match the shared restart-required cause.
+func (e *RestartRequiredError) Unwrap() error {
+	return pluginruntime.ErrRestartRequired
+}
+
+// RestartClasses returns the names of the differing classes in baseline order.
+func (e *RestartRequiredError) RestartClasses() []string {
+	return slices.Clone(e.classes)
 }
 
 // Close releases the process-lifecycle reference after all live artifact owners stop.

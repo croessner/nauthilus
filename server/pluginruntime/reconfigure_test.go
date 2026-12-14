@@ -418,6 +418,57 @@ func TestRunnerReconfigurePlanDiscardAndStaleness(t *testing.T) {
 	}
 }
 
+// TestRunnerCheckReconfigureReportsNoReload gives the verdict of a reload for accepted, rejected, and
+// restart-bound candidates without counting one: a check is no reload.
+func TestRunnerCheckReconfigureReportsNoReload(t *testing.T) {
+	calls := &reloadCalls{}
+	observer := &recordingObserver{}
+	alpha := &validatingReloadRecorder{reloadRecorder: reloadRecorder{calls: calls, name: reloadModuleA}}
+	runner := newReloadTestRunner(t, observer, alpha, &staticPlugin{name: reloadModuleB})
+	names := []string{reloadModuleA, reloadModuleB}
+	accepted := reloadCandidate(names, reloadModuleA)
+
+	if err := runner.CheckReconfigure(t.Context(), accepted); err != nil {
+		t.Fatalf("CheckReconfigure(accepted) error = %v", err)
+	}
+
+	alpha.validateErr = errReloadRejected
+
+	if err := runner.CheckReconfigure(t.Context(), accepted); !errors.Is(err, errReloadRejected) {
+		t.Fatalf("CheckReconfigure(rejected) error = %v, want the validation rejection", err)
+	}
+
+	alpha.validateErr = nil
+
+	restartBound := reloadCandidate(names, reloadModuleA, reloadModuleB)
+	if err := runner.CheckReconfigure(t.Context(), restartBound); !errors.Is(err, ErrRestartRequired) {
+		t.Fatalf("CheckReconfigure(restart-bound) error = %v, want restart required", err)
+	}
+
+	section := reloadCandidate(names, reloadModuleA)
+	section.Plugins.VerificationPolicy = "strict"
+
+	if err := runner.CheckReconfigure(t.Context(), section); !errors.Is(err, ErrRestartRequired) {
+		t.Fatalf("CheckReconfigure(section change) error = %v, want restart required", err)
+	}
+
+	if len(observer.reloads) != 0 {
+		t.Fatalf("reload records = %+v, want none for checks", observer.reloads)
+	}
+
+	assertModuleValue(t, runner, reloadModuleA, testRuntimeOldValue)
+
+	// The checked change is still pending: a reload applies and reports it.
+	if err := runner.Reconfigure(t.Context(), accepted); err != nil {
+		t.Fatalf("Reconfigure() after checks error = %v", err)
+	}
+
+	assertModuleValue(t, runner, reloadModuleA, testRuntimeNewValue)
+	assertReloadResults(t, observer, map[string]ReloadResult{
+		reloadModuleA: ReloadResultReloaded, reloadModuleB: ReloadResultUnchanged,
+	})
+}
+
 func TestRunnerReconfigureRejectsStoppedRunner(t *testing.T) {
 	calls := &reloadCalls{}
 	runner := newReloadTestRunner(t, &recordingObserver{}, &reloadRecorder{calls: calls, name: reloadModuleA})

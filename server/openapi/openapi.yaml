@@ -28,7 +28,9 @@ tags:
     description: Backchannel cache administration endpoints.
   - name: Config
     x-displayName: /api/v1/config
-    description: Backchannel configuration inspection endpoint.
+    description: >-
+      Configuration state and control of the answering process. No endpoint returns configuration content, and
+      each one acts on the instance that answers the request, not on a fleet.
   - name: Async
     x-displayName: /api/v1/async
     description: Asynchronous backchannel job status endpoint.
@@ -1025,6 +1027,123 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/Error"
+  /api/v1/config/status:
+    get:
+      tags:
+        - Config
+      operationId: getConfigStatus
+      summary: Read the active configuration generation and the result of the last reload.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the
+        published configurations of this process and starts again after a restart. The reasons of the last
+        reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin,
+        because they are error text of the document, of plugins, and of components.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      responses:
+        "200":
+          description: Configuration state of the answering process.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConfigForbidden"
+        "503":
+          $ref: "#/components/responses/ConfigUnavailable"
+  /api/v1/config/validate:
+    post:
+      tags:
+        - Config
+      operationId: validateConfig
+      summary: Check the on-disk configuration document without publishing it.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding
+        and validating the document, the restart-bound classes, the validation hooks of reloadable native
+        plugins, and the preparation of the policy generation. It changes neither the active configuration nor
+        the last reload result, and native plugins count no reload for it. The checks run in the order of a
+        reload: a candidate that changes restart-bound configuration is refused before the policy generation is
+        prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds
+        the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      responses:
+        "200":
+          description: A reload would publish the candidate now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConfigForbidden"
+        "409":
+          description: >-
+            Every reason found is a change of configuration that is bound to the process start. Nothing was
+            published. restart_classes names every differing class of the restart baseline; a restart-bound
+            change that a native plugin declares appears in errors only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "422":
+          description: >-
+            The candidate is invalid or could not be prepared. Nothing was published. restart_classes is not
+            empty when the candidate changes restart-bound configuration as well.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "503":
+          $ref: "#/components/responses/ConfigUnavailable"
+  /api/v1/config/reload:
+    post:
+      tags:
+        - Config
+      operationId: reloadConfig
+      summary: Reload the configuration document, like the reload signal.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller
+        disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to
+        apply it; the errors name the component.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      responses:
+        "200":
+          description: The candidate is the active configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConfigForbidden"
+        "409":
+          description: >-
+            Every reason found is a change of configuration that is bound to the process start. Nothing was
+            published. restart_classes names every differing class of the restart baseline; a restart-bound
+            change that a native plugin declares appears in errors only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "422":
+          description: >-
+            The candidate is invalid or could not be prepared. Nothing was published. restart_classes is not
+            empty when the candidate changes restart-bound configuration as well.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "503":
+          $ref: "#/components/responses/ConfigUnavailable"
   /api/v1/oidc/sessions/{user_id}:
     get:
       tags:
@@ -1527,9 +1646,11 @@ components:
         authentication endpoints and these OpenAPI documents, nauthilus:security_read for brute-force and OIDC
         session listings, nauthilus:security_write for cache and brute-force flushes and OIDC session deletion
         (either of them for the status of an asynchronous job), the MFA and WebAuthn scopes for the MFA backchannel,
-        and the support scopes for /api/v1/support. nauthilus:security includes both security scopes, and
-        nauthilus:admin is accepted on the security and MFA routes as well; neither opens the authentication
-        endpoints or the support routes.
+        nauthilus:config_read for the configuration status, nauthilus:config_write for configuration validation and
+        reload and for the status with its reasons, and the support scopes for /api/v1/support. nauthilus:security includes both security scopes, and
+        nauthilus:admin is accepted on the security, MFA, and configuration routes as well; neither opens the
+        authentication endpoints or the support routes, and nauthilus:security does not open the configuration
+        routes.
   parameters:
     SessionTenant:
       name: tenant
@@ -2047,6 +2168,22 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/AsyncAcceptedResult"
+    ConfigForbidden:
+      description: >-
+        The caller lacks the required configuration scope, or the entry point belongs to one tenant, through a
+        pinned listener or a tenant host name, and does not serve the process-wide configuration.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ConfigUnavailable:
+      description: >-
+        The process has no configuration control, cannot check a candidate without publishing it, or its native
+        plugin runtime is starting or stopping. The answer says nothing about the document.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     Error:
       description: Error response.
       content:
@@ -4499,6 +4636,68 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FieldError"
+    ConfigStatus:
+      type: object
+      required:
+        - generation
+      properties:
+        generation:
+          type: integer
+          format: uint64
+          description: Active configuration generation of this process.
+        last_reload:
+          $ref: "#/components/schemas/ConfigReport"
+    ConfigReport:
+      type: object
+      description: >-
+        Result of one reload or validation. In the configuration status it is the most recent reload of the
+        process and is absent until the process has reloaded once.
+      required:
+        - outcome
+        - generation
+        - started_at
+        - duration_seconds
+        - restart_classes
+      properties:
+        outcome:
+          type: string
+          enum:
+            - applied
+            - applied_with_errors
+            - valid
+            - restart_required
+            - rejected
+          description: >-
+            applied and applied_with_errors mean the candidate is the active configuration; valid is the success
+            of a validation; restart_required and rejected mean nothing was published. restart_required is
+            reported only when every reason found is a restart-bound change; a candidate that is also invalid is
+            rejected.
+        generation:
+          type: integer
+          format: uint64
+          description: Active configuration generation after the attempt.
+        started_at:
+          type: string
+          format: date-time
+        duration_seconds:
+          type: number
+          format: double
+          description: Time the attempt held the operations gate of the process.
+        restart_classes:
+          type: array
+          description: >-
+            Process-owned configuration classes of the restart baseline in which the candidate differs from the
+            configuration the process started with. All of them are listed, not only the first.
+          items:
+            type: string
+        errors:
+          type: array
+          description: >-
+            One message per reason for a rejection or for a component failure; empty for a success. Always
+            present in the answer of a validation or reload. In the configuration status it is absent for a
+            caller that holds only nauthilus:config_read.
+          items:
+            type: string
     OIDCSessions:
       type: object
       required:

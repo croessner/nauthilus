@@ -101,6 +101,9 @@ type SupportedManagementClient interface {
 		*management.DeleteOIDCSessionParams,
 		...management.RequestEditorFn,
 	) (*management.DeleteOIDCSessionResponse, error)
+	GetConfigStatus(context.Context, ...management.RequestEditorFn) (*management.GetConfigStatusResponse, error)
+	ValidateConfig(context.Context, ...management.RequestEditorFn) (*management.ValidateConfigResponse, error)
+	ReloadConfig(context.Context, ...management.RequestEditorFn) (*management.ReloadConfigResponse, error)
 	LookupReputation(context.Context, management.LookupReputationJSONRequestBody, ...management.RequestEditorFn) (*management.LookupReputationResponse, error)
 	PutReputationOverride(context.Context, management.PutReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.PutReputationOverrideResponse, error)
 	DeleteReputationOverride(context.Context, management.DeleteReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.DeleteReputationOverrideResponse, error)
@@ -370,6 +373,48 @@ func (client *ManagementClient) DeleteOIDCSession(
 	}
 
 	return generated.DeleteOIDCSessionWithResponse(ctx, userID, token, params, requestEditors...)
+}
+
+// GetConfigStatus reads the active configuration generation and the last reload result of the answering
+// process through the generated management contract.
+func (client *ManagementClient) GetConfigStatus(
+	ctx context.Context,
+	requestEditors ...management.RequestEditorFn,
+) (*management.GetConfigStatusResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.GetConfigStatusWithResponse(ctx, requestEditors...)
+}
+
+// ValidateConfig checks the on-disk configuration document of the answering process without publishing it. The
+// report is in JSON200, JSON409, or JSON422, depending on the outcome.
+func (client *ManagementClient) ValidateConfig(
+	ctx context.Context,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ValidateConfigResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ValidateConfigWithResponse(ctx, requestEditors...)
+}
+
+// ReloadConfig reloads the configuration document of the answering process, like the reload signal. The report
+// is in JSON200, JSON409, or JSON422, depending on the outcome.
+func (client *ManagementClient) ReloadConfig(
+	ctx context.Context,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ReloadConfigResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ReloadConfigWithResponse(ctx, requestEditors...)
 }
 
 func (client *ManagementClient) generatedClient() (generatedManagementClient, error) {

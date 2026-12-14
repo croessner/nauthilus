@@ -387,6 +387,7 @@ func registerAuthenticatedBackchannelRoutes(
 		approuter.RegisterManagementOpenAPI(groups.base)
 		registerManagementModules(groups, deps)
 		registerOIDCSessionManagement(groups.scoped, deps)
+		registerConfigControl(groups.scoped, deps)
 	})
 
 	if err != nil {
@@ -423,6 +424,18 @@ func registerOIDCSessionManagement(authenticatedGroup *gin.RouterGroup, deps *ha
 	}
 
 	handlerapiv1.NewOIDCSessionsAPI(deps, oidcSessionStoreFromDeps(deps)).Register(authenticatedGroup)
+}
+
+// registerConfigControl registers the configuration state and control routes. A process without a reload
+// manager keeps the routes and answers them as unavailable.
+func registerConfigControl(authenticatedGroup *gin.RouterGroup, deps *handlerdeps.Deps) {
+	var controller handlerapiv1.ConfigController
+
+	if deps.ConfigControl != nil {
+		controller = deps.ConfigControl
+	}
+
+	handlerapiv1.NewConfigAPI(controller, deps.Logger).Register(authenticatedGroup)
 }
 
 // oidcSessionStoreFromDeps resolves the Redis-backed OIDC token storage for management routes.

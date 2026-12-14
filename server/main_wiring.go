@@ -627,6 +627,7 @@ type runtimeLifecycleParams struct {
 	PolicyStartup *policyfx.StartupCatalog
 	PolicyApply   reloadfx.GenerationCoordinator
 	PluginReload  *pluginruntime.Reconfigurer
+	ConfigControl *reloadfx.Manager
 }
 
 // registerRuntimeLifecycle wires the legacy startup/shutdown sequence into fx.Lifecycle.
@@ -636,6 +637,10 @@ type runtimeLifecycleParams struct {
 // resources.
 func registerRuntimeLifecycle(lc fx.Lifecycle, p runtimeLifecycleParams) {
 	params := p
+
+	if params.Store != nil {
+		params.Store.configControl = params.ConfigControl
+	}
 
 	var pluginRunner *pluginruntime.Runner
 

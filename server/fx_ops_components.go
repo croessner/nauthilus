@@ -73,7 +73,7 @@ func (r *reloadOrchestrator) ApplyConfig(ctx context.Context, snap configfx.Snap
 
 	logger := getLogger(r.store)
 
-	level.Info(logger).Log(definitions.LogKeyMsg, "Reloading Nauthilus", "signal", "SIGHUP")
+	level.Info(logger).Log(definitions.LogKeyMsg, "Reloading Nauthilus")
 
 	// Important: Keep the request path stable during reload.
 	// Stopping/restarting LDAP/Lua workers and rebuilding Redis can stall in-flight requests

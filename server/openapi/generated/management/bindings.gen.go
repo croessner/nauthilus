@@ -76,6 +76,33 @@ func (e BruteForceFilterRequestAccountResolution) Valid() bool {
 	}
 }
 
+// Defines values for ConfigReportOutcome.
+const (
+	ConfigReportOutcomeApplied           ConfigReportOutcome = "applied"
+	ConfigReportOutcomeAppliedWithErrors ConfigReportOutcome = "applied_with_errors"
+	ConfigReportOutcomeRejected          ConfigReportOutcome = "rejected"
+	ConfigReportOutcomeRestartRequired   ConfigReportOutcome = "restart_required"
+	ConfigReportOutcomeValid             ConfigReportOutcome = "valid"
+)
+
+// Valid indicates whether the value is a known member of the ConfigReportOutcome enum.
+func (e ConfigReportOutcome) Valid() bool {
+	switch e {
+	case ConfigReportOutcomeApplied:
+		return true
+	case ConfigReportOutcomeAppliedWithErrors:
+		return true
+	case ConfigReportOutcomeRejected:
+		return true
+	case ConfigReportOutcomeRestartRequired:
+		return true
+	case ConfigReportOutcomeValid:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PolicyDecisionRequestVersion.
 const (
 	N1 PolicyDecisionRequestVersion = "1"
@@ -1894,6 +1921,37 @@ type CacheFlushResult struct {
 	Session   string            `json:"session"`
 }
 
+// ConfigReport Result of one reload or validation. In the configuration status it is the most recent reload of the process and is absent until the process has reloaded once.
+type ConfigReport struct {
+	// DurationSeconds Time the attempt held the operations gate of the process.
+	DurationSeconds float64 `json:"duration_seconds"`
+
+	// Errors One message per reason for a rejection or for a component failure; empty for a success. Always present in the answer of a validation or reload. In the configuration status it is absent for a caller that holds only nauthilus:config_read.
+	Errors *[]string `json:"errors,omitempty"`
+
+	// Generation Active configuration generation after the attempt.
+	Generation uint64 `json:"generation"`
+
+	// Outcome applied and applied_with_errors mean the candidate is the active configuration; valid is the success of a validation; restart_required and rejected mean nothing was published. restart_required is reported only when every reason found is a restart-bound change; a candidate that is also invalid is rejected.
+	Outcome ConfigReportOutcome `json:"outcome"`
+
+	// RestartClasses Process-owned configuration classes of the restart baseline in which the candidate differs from the configuration the process started with. All of them are listed, not only the first.
+	RestartClasses []string  `json:"restart_classes"`
+	StartedAt      time.Time `json:"started_at"`
+}
+
+// ConfigReportOutcome applied and applied_with_errors mean the candidate is the active configuration; valid is the success of a validation; restart_required and rejected mean nothing was published. restart_required is reported only when every reason found is a restart-bound change; a candidate that is also invalid is rejected.
+type ConfigReportOutcome string
+
+// ConfigStatus defines model for ConfigStatus.
+type ConfigStatus struct {
+	// Generation Active configuration generation of this process.
+	Generation uint64 `json:"generation"`
+
+	// LastReload Result of one reload or validation. In the configuration status it is the most recent reload of the process and is absent until the process has reloaded once.
+	LastReload *ConfigReport `json:"last_reload,omitempty"`
+}
+
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse struct {
 	Error string `json:"error"`
@@ -3213,6 +3271,12 @@ type SessionTenant = string
 // AsyncAccepted defines model for AsyncAccepted.
 type AsyncAccepted = AsyncAcceptedResult
 
+// ConfigForbidden defines model for ConfigForbidden.
+type ConfigForbidden = ErrorResponse
+
+// ConfigUnavailable defines model for ConfigUnavailable.
+type ConfigUnavailable = ErrorResponse
+
 // Error defines model for Error.
 type Error = ErrorResponse
 
@@ -4291,6 +4355,27 @@ type ClientInterface interface {
 	// Corresponds with DELETE /api/v1/cache/flush/async (the `EnqueueUserCacheFlush` operationId).
 	EnqueueUserCacheFlush(ctx context.Context, body EnqueueUserCacheFlushJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReloadConfig Reload the configuration document, like the reload signal.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+	//
+	// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+	ReloadConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetConfigStatus Read the active configuration generation and the result of the last reload.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+	//
+	// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+	GetConfigStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ValidateConfig Check the on-disk configuration document without publishing it.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+	//
+	// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+	ValidateConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ManageReputationAllocationWithBody Inspect or fence the current allocation generation.
 	//
 	// Requires backchannel bearer nauthilus:admin. Status reads the primary and all 16 shard fences without mutation. Drain requires audit fields and fences writers before starting the retained maximum event lifetime. Retry uses the identical audit fields and actor; a different in-progress change conflicts. After a process restart, allocation_maintenance must be explicitly enabled with the original key and generation to retain administration without activating writers. Status and retry remain available while writers are unready. Do not rotate before every shard is fenced and observed_at is at least drained_at plus retention. This API never changes keys, generations, retention or learned evidence.
@@ -4687,6 +4772,57 @@ func (c *Client) EnqueueUserCacheFlushWithBody(ctx context.Context, contentType 
 // Corresponds with DELETE /api/v1/cache/flush/async (the `EnqueueUserCacheFlush` operationId).
 func (c *Client) EnqueueUserCacheFlush(ctx context.Context, body EnqueueUserCacheFlushJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEnqueueUserCacheFlushRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReloadConfig Reload the configuration document, like the reload signal.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+//
+// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+func (c *Client) ReloadConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReloadConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetConfigStatus Read the active configuration generation and the result of the last reload.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+//
+// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+func (c *Client) GetConfigStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConfigStatusRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ValidateConfig Check the on-disk configuration document without publishing it.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+//
+// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+func (c *Client) ValidateConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewValidateConfigRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -5491,6 +5627,87 @@ func NewEnqueueUserCacheFlushRequestWithBody(server string, contentType string, 
 	return req, nil
 }
 
+// NewReloadConfigRequest constructs an http.Request for the ReloadConfig method
+func NewReloadConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/config/reload")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetConfigStatusRequest constructs an http.Request for the GetConfigStatus method
+func NewGetConfigStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/config/status")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewValidateConfigRequest constructs an http.Request for the ValidateConfig method
+func NewValidateConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/config/validate")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewManageReputationAllocationRequest calls the generic ManageReputationAllocation builder with application/json body
 func NewManageReputationAllocationRequest(server string, body ManageReputationAllocationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -6263,6 +6480,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /api/v1/cache/flush/async (the `EnqueueUserCacheFlush` operationId).
 	EnqueueUserCacheFlushWithResponse(ctx context.Context, body EnqueueUserCacheFlushJSONRequestBody, reqEditors ...RequestEditorFn) (*EnqueueUserCacheFlushResponse, error)
 
+	// ReloadConfigWithResponse Reload the configuration document, like the reload signal.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+	ReloadConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReloadConfigResponse, error)
+
+	// GetConfigStatusWithResponse Read the active configuration generation and the result of the last reload.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+	GetConfigStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfigStatusResponse, error)
+
+	// ValidateConfigWithResponse Check the on-disk configuration document without publishing it.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+	ValidateConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ValidateConfigResponse, error)
+
 	// ManageReputationAllocationWithBodyWithResponse Inspect or fence the current allocation generation.
 	//
 	// Requires backchannel bearer nauthilus:admin. Status reads the primary and all 16 shard fences without mutation. Drain requires audit fields and fences writers before starting the retained maximum event lifetime. Retry uses the identical audit fields and actor; a different in-progress change conflicts. After a process restart, allocation_maintenance must be explicitly enabled with the original key and generation to retain administration without activating writers. Status and retry remain available while writers are unready. Do not rotate before every shard is fenced and observed_at is at least drained_at plus retention. This API never changes keys, generations, retention or learned evidence.
@@ -6942,6 +7186,220 @@ func (r EnqueueUserCacheFlushResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r EnqueueUserCacheFlushResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReloadConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfigReport
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ConfigForbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ConfigReport
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *ConfigReport
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *ConfigUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReloadConfigResponse) GetJSON200() *ConfigReport {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReloadConfigResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReloadConfigResponse) GetJSON403() *ConfigForbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ReloadConfigResponse) GetJSON409() *ConfigReport {
+	return r.JSON409
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r ReloadConfigResponse) GetJSON422() *ConfigReport {
+	return r.JSON422
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ReloadConfigResponse) GetJSON503() *ConfigUnavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReloadConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReloadConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReloadConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReloadConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetConfigStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfigStatus
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ConfigForbidden
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *ConfigUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetConfigStatusResponse) GetJSON200() *ConfigStatus {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetConfigStatusResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetConfigStatusResponse) GetJSON403() *ConfigForbidden {
+	return r.JSON403
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetConfigStatusResponse) GetJSON503() *ConfigUnavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetConfigStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConfigStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConfigStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetConfigStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ValidateConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfigReport
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ConfigForbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ConfigReport
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *ConfigReport
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *ConfigUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ValidateConfigResponse) GetJSON200() *ConfigReport {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ValidateConfigResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ValidateConfigResponse) GetJSON403() *ConfigForbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ValidateConfigResponse) GetJSON409() *ConfigReport {
+	return r.JSON409
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r ValidateConfigResponse) GetJSON422() *ConfigReport {
+	return r.JSON422
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ValidateConfigResponse) GetJSON503() *ConfigUnavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ValidateConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ValidateConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ValidateConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ValidateConfigResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8370,6 +8828,51 @@ func (c *ClientWithResponses) EnqueueUserCacheFlushWithResponse(ctx context.Cont
 	return ParseEnqueueUserCacheFlushResponse(rsp)
 }
 
+// ReloadConfigWithResponse Reload the configuration document, like the reload signal.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+func (c *ClientWithResponses) ReloadConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReloadConfigResponse, error) {
+	rsp, err := c.ReloadConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReloadConfigResponse(rsp)
+}
+
+// GetConfigStatusWithResponse Read the active configuration generation and the result of the last reload.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+func (c *ClientWithResponses) GetConfigStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfigStatusResponse, error) {
+	rsp, err := c.GetConfigStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConfigStatusResponse(rsp)
+}
+
+// ValidateConfigWithResponse Check the on-disk configuration document without publishing it.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+func (c *ClientWithResponses) ValidateConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ValidateConfigResponse, error) {
+	rsp, err := c.ValidateConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseValidateConfigResponse(rsp)
+}
+
 // ManageReputationAllocationWithBodyWithResponse Inspect or fence the current allocation generation.
 //
 // Requires backchannel bearer nauthilus:admin. Status reads the primary and all 16 shard fences without mutation. Drain requires audit fields and fences writers before starting the retained maximum event lifetime. Retry uses the identical audit fields and actor; a different in-progress change conflicts. After a process restart, allocation_maintenance must be explicitly enabled with the original key and generation to retain administration without activating writers. Status and retry remain available while writers are unready. Do not rotate before every shard is fenced and observed_at is at least drained_at plus retention. This API never changes keys, generations, retention or learned evidence.
@@ -9093,6 +9596,175 @@ func ParseEnqueueUserCacheFlushResponse(rsp *http.Response) (*EnqueueUserCacheFl
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReloadConfigResponse parses an HTTP response from a ReloadConfigWithResponse call
+func ParseReloadConfigResponse(rsp *http.Response) (*ReloadConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReloadConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ConfigForbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ConfigUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetConfigStatusResponse parses an HTTP response from a GetConfigStatusWithResponse call
+func ParseGetConfigStatusResponse(rsp *http.Response) (*GetConfigStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConfigStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfigStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ConfigForbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ConfigUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseValidateConfigResponse parses an HTTP response from a ValidateConfigWithResponse call
+func ParseValidateConfigResponse(rsp *http.Response) (*ValidateConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ValidateConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ConfigForbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ConfigUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
 
 	}
 

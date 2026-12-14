@@ -524,6 +524,85 @@ func TestSupportedManagementClientListsOIDCSessions(t *testing.T) {
 	requireOIDCSession(t, response)
 }
 
+func TestSupportedManagementClientReadsConfigStatus(t *testing.T) {
+	last := supportedConfigReport(management.ConfigReportOutcomeApplied)
+	client := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Response: management.ConfigStatus{Generation: last.Generation, LastReload: &last},
+		Method:   http.MethodGet,
+		Path:     "/api/v1/config/status",
+		Status:   http.StatusOK,
+	})
+
+	response, err := client.GetConfigStatus(context.Background())
+	if err != nil {
+		t.Fatalf("read the configuration status through supported client: %v", err)
+	}
+
+	requireStatusCode(t, response, http.StatusOK)
+
+	if response.JSON200 == nil || response.JSON200.LastReload == nil ||
+		response.JSON200.LastReload.Outcome != management.ConfigReportOutcomeApplied {
+		t.Fatalf("configuration status = %+v, want the applied last reload", response.JSON200)
+	}
+}
+
+func TestSupportedManagementClientCarriesConfigReportsOfEveryStatus(t *testing.T) {
+	tests := []struct {
+		outcome management.ConfigReportOutcome
+		status  int
+	}{
+		{outcome: management.ConfigReportOutcomeApplied, status: http.StatusOK},
+		{outcome: management.ConfigReportOutcomeRestartRequired, status: http.StatusConflict},
+		{outcome: management.ConfigReportOutcomeRejected, status: http.StatusUnprocessableEntity},
+	}
+
+	for _, test := range tests {
+		t.Run(string(test.outcome), func(t *testing.T) {
+			route := requesttest.ClientSmokeRoute{
+				Response: supportedConfigReport(test.outcome), Method: http.MethodPost, Status: test.status,
+			}
+
+			route.Path = "/api/v1/config/reload"
+
+			reloaded, err := newSupportedManagementClient(t, route).ReloadConfig(context.Background())
+			if err != nil {
+				t.Fatalf("reload the configuration through supported client: %v", err)
+			}
+
+			route.Path = "/api/v1/config/validate"
+
+			validated, err := newSupportedManagementClient(t, route).ValidateConfig(context.Background())
+			if err != nil {
+				t.Fatalf("validate the configuration through supported client: %v", err)
+			}
+
+			reports := map[int][]*management.ConfigReport{
+				http.StatusOK:                  {reloaded.JSON200, validated.JSON200},
+				http.StatusConflict:            {reloaded.JSON409, validated.JSON409},
+				http.StatusUnprocessableEntity: {reloaded.JSON422, validated.JSON422},
+			}
+
+			for _, report := range reports[test.status] {
+				if report == nil || report.Outcome != test.outcome {
+					t.Fatalf("report under status %d = %+v, want outcome %q", test.status, report, test.outcome)
+				}
+			}
+		})
+	}
+}
+
+// supportedConfigReport returns a configuration report with the given outcome.
+func supportedConfigReport(outcome management.ConfigReportOutcome) management.ConfigReport {
+	return management.ConfigReport{
+		Outcome:         outcome,
+		Generation:      3,
+		StartedAt:       supportedClientOIDCAuthTime,
+		DurationSeconds: 0.25,
+		RestartClasses:  []string{},
+		Errors:          &[]string{},
+	}
+}
+
 func TestSupportedManagementClientDeletesOIDCSessions(t *testing.T) {
 	client := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
 		Method: http.MethodDelete,

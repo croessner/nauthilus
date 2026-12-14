@@ -20,6 +20,7 @@ import (
 	"log/slog"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
+	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/bruteforce/tolerate"
@@ -134,4 +135,6 @@ type Deps struct {
 	SupportOperations *supportops.Service
 	// SupportSegments keeps support answers above a transport bound; shared with the MCP endpoint.
 	SupportSegments *supportapi.SegmentStore
+	// ConfigControl is the process-owned reload manager behind the configuration routes; nil when not wired.
+	ConfigControl *reloadfx.Manager
 }

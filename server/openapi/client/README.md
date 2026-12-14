@@ -22,6 +22,9 @@ Management API:
 - `ManagementClient.ListOIDCSessions`
 - `ManagementClient.DeleteOIDCSessions`
 - `ManagementClient.DeleteOIDCSession`
+- `ManagementClient.GetConfigStatus`
+- `ManagementClient.ValidateConfig`
+- `ManagementClient.ReloadConfig`
 - `ManagementClient.ManageReputationAllocation`
 - `ManagementClient.LookupReputation`
 - `ManagementClient.PutReputationOverride`

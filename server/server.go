@@ -24,6 +24,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/app/redifx"
+	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/backend/ldappool"
@@ -108,6 +109,10 @@ type contextStore struct {
 	supportOperations *supportops.Service
 	// supportSegments keeps support answers above a transport bound for every support transport.
 	supportSegments *supportapi.SegmentStore
+
+	// configControl is the process-owned reload manager behind the configuration routes. The runtime lifecycle
+	// sets it before the HTTP server starts, because the manager itself depends on components built from this store.
+	configControl *reloadfx.Manager
 
 	// bruteForceTolerate is the explicitly constructed boot-lifetime tolerance owner.
 	bruteForceTolerate tolerate.Tolerate
@@ -727,6 +732,7 @@ func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) 
 			SupportHistory:    runtime.store.supportHistory,
 			SupportOperations: runtime.store.supportOperations,
 			SupportSegments:   runtime.store.supportSegments,
+			ConfigControl:     runtime.store.configControl,
 		}
 
 		if runtime.rateLimit != nil {

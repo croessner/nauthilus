@@ -33,6 +33,18 @@ func SecurityJobScopes() []string {
 	return []string{ScopeSecurityRead, ScopeSecurityWrite, ScopeSecurity, ScopeAdmin}
 }
 
+// ConfigReadScopes returns the scopes that open the read-only configuration routes. A caller that may reload
+// must be able to read the result, so the write scope qualifies like the admin scope; the security scopes do not.
+func ConfigReadScopes() []string {
+	return []string{ScopeConfigRead, ScopeConfigWrite, ScopeAdmin}
+}
+
+// ConfigWriteScopes returns the scopes that open the configuration control routes: validation and reload. The
+// admin scope includes the write scope; the security scopes do not.
+func ConfigWriteScopes() []string {
+	return []string{ScopeConfigWrite, ScopeAdmin}
+}
+
 // StandardClaim describes a standard OpenID Connect claim: the scope that releases it and its default type.
 type StandardClaim struct {
 	Scope string
@@ -72,6 +84,7 @@ func BuiltinScopes() []string {
 		ScopeOpenID, ScopeOfflineAccess, ScopeProfile, ScopeEmail, ScopeAddress, ScopePhone, ScopeGroups,
 		ScopeAdmin, ScopePolicyEvaluate, ScopePolicyDiagnostics,
 		ScopeSecurity, ScopeSecurityRead, ScopeSecurityWrite,
+		ScopeConfigRead, ScopeConfigWrite,
 		ScopeAuthenticate, ScopeLookupIdentity, ScopeListAccounts,
 		ScopeMFARead, ScopeMFAVerify, ScopeMFAWrite, ScopeWebAuthnRead, ScopeWebAuthnWrite, ScopeAttributeRead,
 		ScopeHistoryRead, ScopeHistoryDetail, ScopeOperationsRead,
