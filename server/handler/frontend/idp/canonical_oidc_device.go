@@ -438,10 +438,11 @@ func (h *OIDCHandler) canonicalDeviceVerifyPageData(ctx *gin.Context) gin.H {
 	)
 	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Device Authorization")
 	data["DeviceVerifyDescription"] = frontend.GetLocalized(
-		ctx, h.deps.Cfg, h.deps.Logger, "Enter the code displayed on your device to continue.",
+		ctx, h.deps.Cfg, h.deps.Logger, "Enter the code displayed on your device and sign in to authorize it.",
 	)
 	data["UserCodeLabel"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Device Code")
-	data["UserCodePlaceholder"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "ABCD-EFGH")
+	// The placeholder shows the code format, which is the same in every language.
+	data["UserCodePlaceholder"] = "ABCD-EFGH"
 	data["Submit"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Continue")
 	data["PostDeviceVerifyEndpoint"] = deviceVerifyPathFromContext(ctx)
 	data["CSRFToken"] = csrf.Token(ctx)
