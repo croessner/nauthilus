@@ -593,12 +593,13 @@ func oidcClientAuthMethodAllowed(expected string, actual string) bool {
 	}
 }
 
-// verifyOIDCClientSecret checks the provided secret in constant time.
+// verifyOIDCClientSecret checks the provided secret in constant time. A client that holds no secret matches
+// nothing, not even an empty one.
 func (h *OIDCHandler) verifyOIDCClientSecret(ctx *gin.Context, client *config.OIDCClient, credentials oidcClientCredentials) bool {
 	expectedSecret := oidcClientSecretBytes(client)
 
 	receivedSecret := []byte(credentials.clientSecret)
-	if subtle.ConstantTimeCompare(expectedSecret, receivedSecret) == 1 {
+	if len(expectedSecret) > 0 && subtle.ConstantTimeCompare(expectedSecret, receivedSecret) == 1 {
 		return true
 	}
 
