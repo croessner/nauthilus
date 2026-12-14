@@ -60,6 +60,14 @@ auth:
       enabled: true
       username: "plugin-reload"
       password: "pluginReloadBasic2026!"
+      # Scoped callers of the configuration control check in scripts/run.sh.
+      users:
+        - username: "config-reader"
+          password: "configReaderBasic2026!"
+          scopes: ["nauthilus:config_read"]
+        - username: "config-operator"
+          password: "configOperatorBasic2026!"
+          scopes: ["nauthilus:config_write"]
 
   backends:
     order: [test]

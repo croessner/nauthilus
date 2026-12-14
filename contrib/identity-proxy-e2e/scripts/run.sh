@@ -7,6 +7,15 @@ COMPOSE=(docker compose --project-directory "${ROOT_DIR}" -f "${ROOT_DIR}/docker
 PGO_DIR="${ROOT_DIR}/.work/pgo"
 PLUGIN_RELOAD_DIR="${ROOT_DIR}/.work/plugin-reload"
 PLUGIN_RELOAD_URL="http://127.0.0.1:38083"
+# Synthetic scoped Basic credentials of the plugin reload instance (config/plugin-reload.yml): the reader holds
+# nauthilus:config_read, the operator nauthilus:config_write.
+CONFIG_READER_USER="config-reader"
+CONFIG_READER_PASSWORD="configReaderBasic2026!"
+CONFIG_OPERATOR_USER="config-operator"
+CONFIG_OPERATOR_PASSWORD="configOperatorBasic2026!"
+CONFIG_EVIDENCE="${ROOT_DIR}/.work/config-control.json"
+# Restart-bound classes a changed Redis prefix and a changed plugin artifact path belong to.
+CONFIG_RESTART_CLASSES=("Redis, account cache, and timeouts" "native plugin startup")
 # Seconds the PGO workload runs before the profiles start (token, connections, account provisioning) and after they
 # end, so every sampled second carries request traffic.
 PGO_LOAD_WARMUP_SECONDS=3
@@ -45,6 +54,8 @@ Commands:
   redis-check    Prove authority and edge Redis are isolated at the Compose network layer.
   browser        Run the Playwright browser smoke against the running stack.
   plugin-reload  Prove that SIGHUP applies native plugin config and refuses artifact changes.
+  config-control Prove configuration status, validation, and reload through the management API and the owner
+                 Python client on the plugin reload instance (run plugin-reload first).
   clickhouse-events  Prove that browser MFA flows produced the expected auth_events rows in ClickHouse.
   clickhouse-history Prove browser OIDC completion events reach the history API and the owner Python client.
   diagnostics    Prove the operational diagnostics: the runtime view of edge-a and the cluster-wide Prometheus view of
@@ -389,7 +400,7 @@ plugin_reload_started_at() {
 
 # Apply a config-only change and an artifact change through SIGHUP on one running instance.
 plugin_reload() {
-  local started
+  local started logs
 
   write_plugin_reload_config
   "${COMPOSE[@]}" up -d plugin-reload-redis plugin-reload
@@ -400,7 +411,10 @@ plugin_reload() {
   "${COMPOSE[@]}" kill -s HUP plugin-reload
   wait_for_plugin_reload_metric reloaded 1
 
-  if ! "${COMPOSE[@]}" logs plugin-reload | grep "clickhouse flush worker updated" | grep -q "running"; then
+  # The log is read completely first: grep -q would close the pipe early and fail the pipeline under pipefail.
+  logs="$("${COMPOSE[@]}" logs plugin-reload)"
+
+  if ! grep "clickhouse flush worker updated" <<<"${logs}" | grep "running" >/dev/null; then
     echo "The clickhouse flush worker did not start after the config reload." >&2
     return 1
   fi
@@ -426,6 +440,202 @@ plugin_reload() {
   echo "ok plugin-reload-without-restart"
 }
 
+# Run the owner Python client with the synthetic credentials of the caller only. Credentials and settings the
+# operator's shell exports for a real instance must never reach the E2E stack, and must not decide its result.
+admin_client() {
+  env -u NAUTHILUS_BEARER_TOKEN -u NAUTHILUS_BEARER_TOKEN_FILE -u NAUTHILUS_ENV_FILE \
+    python3 "${REPO_DIR}/contrib/client/nauthilus-admin.py" "$@"
+}
+
+# Print every plugin reload counter of the plugin reload instance, to compare two points in time.
+plugin_reload_counters() {
+  curl -fsS "${PLUGIN_RELOAD_URL}/metrics" | awk '/^plugin_reconfigure_total/'
+}
+
+# Run one config command of the owner Python client against the plugin reload instance as the reader or the
+# operator. The answer goes to the evidence file, the notes beside it; the exit code is the documented outcome
+# code of the client.
+config_client() {
+  local role="$1" command="$2" user="${CONFIG_OPERATOR_USER}" password="${CONFIG_OPERATOR_PASSWORD}"
+
+  if [[ "${role}" == "reader" ]]; then
+    user="${CONFIG_READER_USER}"
+    password="${CONFIG_READER_PASSWORD}"
+  fi
+
+  NAUTHILUS_URL="${PLUGIN_RELOAD_URL}" NAUTHILUS_BASIC_USER="${user}" NAUTHILUS_BASIC_PASSWORD="${password}" \
+    admin_client --token-cache off --output json config "${command}" \
+    >"${CONFIG_EVIDENCE}" 2>"${CONFIG_EVIDENCE}.stderr"
+}
+
+# Read the configuration status as the reader or the operator; a refused or failed read shows why.
+config_status() {
+  if ! config_client "$1" status; then
+    echo "config status as the $1 failed:" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Fail unless the plugin reload counters still read as given: a validation is no reload.
+expect_no_plugin_reload_counted() {
+  if [[ "$(plugin_reload_counters)" != "$1" ]]; then
+    echo "A validation was counted as a plugin reload." >&2
+    return 1
+  fi
+}
+
+# Print the last config answer and the notes of the client for a failed expectation.
+show_config_evidence() {
+  cat "${CONFIG_EVIDENCE}" "${CONFIG_EVIDENCE}.stderr" >&2
+}
+
+# Print one field of the last config answer by its dotted path; a list prints its length, a missing field nothing.
+config_field() {
+  python3 -c '
+import json, sys
+
+value = json.load(open(sys.argv[1]))
+for key in sys.argv[2].split("."):
+    value = value.get(key) if isinstance(value, dict) else None
+print("" if value is None else len(value) if isinstance(value, list) else value)
+' "${CONFIG_EVIDENCE}" "$1"
+}
+
+# Fail unless one config command of the operator ends with the expected client exit code and reported outcome.
+expect_config_outcome() {
+  local command="$1" want_code="$2" want_outcome="$3" code=0
+
+  config_client operator "${command}" || code=$?
+
+  if [[ "${code}" != "${want_code}" || "$(config_field outcome)" != "${want_outcome}" ]]; then
+    echo "config ${command}: exit code ${code}, want ${want_code} with outcome ${want_outcome}:" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Fail unless the instance reports the expected active generation and, when given, last reload outcome.
+expect_config_status() {
+  local want_generation="$1" want_last="${2:-}"
+
+  config_status reader
+
+  if [[ "$(config_field generation)" != "${want_generation}" ]] ||
+    [[ -n "${want_last}" && "$(config_field last_reload.outcome)" != "${want_last}" ]]; then
+    echo "config status: want generation ${want_generation} and last reload '${want_last}':" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Fail unless the last config answer names both restart-bound classes the changed document touches.
+expect_restart_classes() {
+  if ! python3 -c '
+import json, sys
+
+classes = json.load(open(sys.argv[1])).get("restart_classes") or []
+sys.exit(0 if all(name in classes for name in sys.argv[2:]) else 1)
+' "${CONFIG_EVIDENCE}" "${CONFIG_RESTART_CLASSES[@]}"; then
+    echo "The report does not name every changed restart-bound class (${CONFIG_RESTART_CLASSES[*]}):" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Fail unless the reader is refused: the client ends with a plain error and prints no answer.
+expect_config_reader_refused() {
+  local command="$1" code=0
+
+  config_client reader "${command}" || code=$?
+
+  if [[ "${code}" != "1" || -s "${CONFIG_EVIDENCE}" ]] || ! grep "nauthilus:config_write" "${CONFIG_EVIDENCE}.stderr" >/dev/null; then
+    echo "config ${command} with the read scope: exit code ${code}, want 1 and a missing-scope error:" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Fail unless the status of the last reload carries its reasons for the operator and hides them from the reader.
+expect_config_reasons_need_write_scope() {
+  config_status operator
+
+  if [[ "$(config_field last_reload.errors)" -lt 1 ]]; then
+    echo "The operator does not see the reasons of the last reload:" >&2
+    show_config_evidence
+    return 1
+  fi
+
+  config_status reader
+
+  if [[ -n "$(config_field last_reload.errors)" || "$(config_field last_reload.restart_classes)" -lt 2 ]]; then
+    echo "The reader must see the restart classes of the last reload, but not its reasons:" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Prove configuration status, validation, and reload through the management API of the running plugin reload
+# instance, driven by the owner Python client. plugin_reload runs first and leaves an artifact change on disk.
+config_control() {
+  local generation started counters
+
+  started="$(plugin_reload_started_at)"
+  counters="$(plugin_reload_counters)"
+
+  write_plugin_reload_config -e 's/flush_interval: 0s/flush_interval: 3s/'
+  config_status reader
+  generation="$(config_field generation)"
+  expect_config_outcome validate 0 valid
+  expect_config_status "${generation}"
+  expect_no_plugin_reload_counted "${counters}"
+  echo "ok config-validate-publishes-nothing"
+
+  expect_config_reader_refused validate
+  expect_config_reader_refused reload
+  expect_config_status "${generation}"
+  echo "ok config-control-needs-write-scope"
+
+  expect_config_outcome reload 0 applied
+  generation=$((generation + 1))
+  expect_config_status "${generation}" applied
+
+  if [[ "$(plugin_reload_metric reloaded)" != "2" ]]; then
+    echo "The reload through the API did not reconfigure the clickhouse plugin." >&2
+    return 1
+  fi
+
+  echo "ok config-reload-through-api-applied"
+
+  write_plugin_reload_config -e 's/prefix: "plugin-reload:"/prefix: "plugin-reload-changed:"/' \
+    -e 's#plugins/clickhouse.so#plugins/geoip.so#'
+  counters="$(plugin_reload_counters)"
+  expect_config_outcome validate 6 restart_required
+  expect_restart_classes
+  expect_no_plugin_reload_counted "${counters}"
+  expect_config_outcome reload 6 restart_required
+  expect_restart_classes
+  expect_config_status "${generation}" restart_required
+  echo "ok config-reload-reports-every-restart-class"
+
+  expect_config_reasons_need_write_scope
+  echo "ok config-status-reasons-need-write-scope"
+
+  write_plugin_reload_config -e 's/^runtime:$/runtime: [/'
+  expect_config_outcome validate 7 rejected
+  expect_config_status "${generation}" restart_required
+  echo "ok config-validate-rejects-broken-document"
+
+  write_plugin_reload_config -e 's/flush_interval: 0s/flush_interval: 3s/'
+
+  if [[ "$(plugin_reload_started_at)" != "${started}" ]]; then
+    echo "The plugin reload instance restarted during the configuration control checks." >&2
+    return 1
+  fi
+
+  echo "ok config-control-without-restart"
+}
+
 # Query the disposable E2E ClickHouse and print tab-separated rows.
 clickhouse_query() {
   "${COMPOSE[@]}" exec -T clickhouse clickhouse-client --query "$1" --format TSV
@@ -439,7 +649,8 @@ clickhouse_events_check() {
 
   # Wait until two polls past the event flush interval return the same summary.
   for _ in $(seq 1 30); do
-    summary="$(clickhouse_query "SELECT method, result, reason, flow_effect, fail_latched, protocol, count() FROM nauthilus.auth_events GROUP BY method, result, reason, flow_effect, fail_latched, protocol ORDER BY method, result, reason, fail_latched, protocol")"
+    summary="$(clickhouse_query "SELECT method, result, reason, flow_effect, fail_latched, protocol, count() FROM nauthilus.auth_events GROUP BY method, result, reason, flow_effect, fail_latched, protocol ORDER BY method, result, reason, fail_latched, protocol")" ||
+      summary=""
     if [[ -n "${summary}" && "${summary}" == "${previous}" ]]; then
       break
     fi
@@ -483,7 +694,7 @@ provision_history_reader() {
 
 # Run the owner Python client against the edge-a history API with the synthetic support console.
 history_client() {
-  NAUTHILUS_URL="https://127.0.0.1:38080" python3 "${REPO_DIR}/contrib/client/nauthilus-admin.py" --insecure \
+  NAUTHILUS_URL="https://127.0.0.1:38080" admin_client --insecure \
     --token-cache off --client-id "${HISTORY_CLIENT_ID}" --client-secret "${HISTORY_CLIENT_SECRET}" \
     --scopes "nauthilus:authenticate nauthilus:history_read nauthilus:history_detail" "$@"
 }
@@ -499,7 +710,8 @@ clickhouse_history_check() {
   provision_history_reader
 
   for _ in $(seq 1 30); do
-    account="$(clickhouse_query "SELECT account FROM nauthilus.auth_events WHERE event_type = 'oidc.code_redemption' AND result = 'success' AND deployment = 'e2e' AND account != '' GROUP BY account ORDER BY count() DESC, account LIMIT 1")"
+    account="$(clickhouse_query "SELECT account FROM nauthilus.auth_events WHERE event_type = 'oidc.code_redemption' AND result = 'success' AND deployment = 'e2e' AND account != '' GROUP BY account ORDER BY count() DESC, account LIMIT 1")" ||
+      account=""
     [[ -n "${account}" ]] && break
     sleep 2
   done
@@ -610,43 +822,25 @@ reset_stack() {
   "${COMPOSE[@]}" down -v --remove-orphans
 }
 
-# Run the complete smoke sequence and retain profile-capture failures.
+# Run the complete smoke sequence. Every step is a plain call, so errexit stays active inside it and the first
+# failed check ends the run with its status: a step on the left of || would run on after a failed check and report
+# only its last command.
 smoke() {
-  local status=0
-
   profile_check
   reset_stack
   prepare_pgo_capture
   up
 
-  rpc_pre_browser || status=$?
-  if [[ "${status}" -eq 0 ]]; then
-    redis_check || status=$?
-  fi
-  if [[ "${status}" -eq 0 ]]; then
-    browser || status=$?
-  fi
-  if [[ "${status}" -eq 0 ]]; then
-    clickhouse_events_check || status=$?
-  fi
-  if [[ "${status}" -eq 0 ]]; then
-    clickhouse_history_check || status=$?
-  fi
-  if [[ "${status}" -eq 0 ]]; then
-    diagnostics_check || status=$?
-  fi
-  if [[ "${status}" -eq 0 ]]; then
-    rpc_post_browser || status=$?
-  fi
-  if [[ "${status}" -eq 0 ]]; then
-    plugin_reload || status=$?
-  fi
-
-  if [[ "${status}" -eq 0 ]]; then
-    pgo_workload || status=$?
-  fi
-
-  return "${status}"
+  rpc_pre_browser
+  redis_check
+  browser
+  clickhouse_events_check
+  clickhouse_history_check
+  diagnostics_check
+  rpc_post_browser
+  plugin_reload
+  config_control
+  pgo_workload
 }
 
 # Reap local capture processes before removing the isolated Compose stack.
@@ -680,6 +874,9 @@ case "${command}" in
     ;;
   plugin-reload)
     plugin_reload
+    ;;
+  config-control)
+    config_control
     ;;
   clickhouse-events)
     clickhouse_events_check

@@ -170,6 +170,14 @@ scenarios:
   - plugin-config-reload-applied
   - plugin-artifact-change-restart-required
   - plugin-reload-without-restart
+  - config-validate-publishes-nothing
+  - config-control-needs-write-scope
+  - config-reload-through-api-applied
+  - config-reload-reports-every-restart-class
+  - config-status-reasons-need-write-scope
+  - config-validate-rejects-broken-document
+  - config-control-without-restart
+  - config-routes-refuse-security-scope
   - tenant-discovery-issuer-per-host
   - tenant-webauthn-related-origins
   - tenant-client-unknown-on-default-host
@@ -197,6 +205,7 @@ commands:
   redis-check: "contrib/identity-proxy-e2e/scripts/run.sh redis-check"
   smoke: "contrib/identity-proxy-e2e/scripts/run.sh smoke"
   browser: "npm --prefix contrib/identity-proxy-e2e run browser"
+  config-control: "contrib/identity-proxy-e2e/scripts/run.sh config-control"
   stack-down: "contrib/identity-proxy-e2e/scripts/run.sh down"
 
 notes:
@@ -207,3 +216,4 @@ notes:
   - "The Compose topology keeps authority Redis and edge Redis on separate internal networks so neither Nauthilus role can address the other role's Redis."
   - "Edge-a runs named listeners (public IdP/auth/health/pprof on 38080, internal metrics/health on 38084) and serves the named tenant tenant-b on tenant-b.example.test; edge-b keeps the legacy single listener without tenants."
   - "The plugin reload instance runs the bundled clickhouse plugin; SIGHUP applies a changed flush_interval without a restart and reports a changed artifact path as restart_required."
+  - "The configuration control check drives /api/v1/config/{status,validate,reload} of the plugin reload instance through the owner Python client with two scoped Basic callers: a validation publishes nothing and counts as no plugin reload, the read scope can neither validate nor reload and does not see the reasons of the last reload, a reload through the API advances the generation, a document that changes two restart-bound classes reports both by name, and a broken document is rejected. The Go smoke proves with the generated client that the authority security scope does not open these routes."

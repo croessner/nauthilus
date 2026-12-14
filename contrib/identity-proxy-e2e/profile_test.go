@@ -379,6 +379,7 @@ func requiredSmokePlanScenarios() []string {
 		continuitySmokePlanScenarios(),
 		failureSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
+		configControlSmokePlanScenarios(),
 		tenancySmokePlanScenarios(),
 		suiteGuardSmokePlanScenarios(),
 		routeCoverageSmokePlanScenarios(),
@@ -642,12 +643,28 @@ func pluginReloadSmokePlanScenarios() []string {
 	}
 }
 
+// configControlSmokePlanScenarios returns required configuration status, validation, and reload checks.
+func configControlSmokePlanScenarios() []string {
+	return []string{
+		"config-validate-publishes-nothing",
+		"config-control-needs-write-scope",
+		"config-reload-through-api-applied",
+		"config-reload-reports-every-restart-class",
+		"config-status-reasons-need-write-scope",
+		"config-validate-rejects-broken-document",
+		"config-control-without-restart",
+		"config-routes-refuse-security-scope",
+	}
+}
+
 func TestSmokeRunnerUsesGeneratedOpenAPIManagementClient(t *testing.T) {
 	assertFileMarkers(t, filepath.Join(fixtureRoot(t), "cmd", "smoke", "main.go"), "smoke runner", []string{
 		`openapiclient "github.com/croessner/nauthilus/v4/server/openapi/client"`,
 		`openapiclient.NewManagementClient`,
 		`management.EnqueueUserCacheFlushJSONRequestBody`,
 		`GetAsyncJobStatus`,
+		`GetConfigStatus`,
+		`ReloadConfig`,
 		openAPIManagementScenario,
 	})
 }
@@ -810,11 +827,45 @@ func TestRunScriptIncludesExecutablePositiveNegativeAndTopologyChecks(t *testing
 		"redis-cli -h authority-redis",
 		"NAUTHILUS_E2E_SAML_URL",
 		"kill -s HUP plugin-reload",
-		"plugin_reload || status=$?",
+		`admin_client --token-cache off --output json config "${command}"`,
+		"env -u NAUTHILUS_BEARER_TOKEN -u NAUTHILUS_BEARER_TOKEN_FILE -u NAUTHILUS_ENV_FILE",
+		"expect_config_outcome reload 6 restart_required",
+		"expect_config_reader_refused reload",
 		`up -d prometheus`,
-		"diagnostics_check || status=$?",
 		"/api/v1/support/operations/diagnostics",
 	})
+}
+
+// TestSmokeSequenceKeepsErrexitActiveInEveryStep guards the smoke sequence against swallowed failures: bash
+// ignores errexit inside a function called on the left of ||, so a failed check in such a step would not stop it.
+func TestSmokeSequenceKeepsErrexitActiveInEveryStep(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(fixtureRoot(t), runScript))
+	if err != nil {
+		t.Fatalf("read run script: %v", err)
+	}
+
+	_, body, found := strings.Cut(string(raw), "\nsmoke() {\n")
+	if !found {
+		t.Fatal("run script has no smoke function")
+	}
+
+	body, _, _ = strings.Cut(body, "\n}\n")
+	steps := strings.Fields(body)
+
+	for _, step := range []string{
+		"rpc_pre_browser", "redis_check", "browser", "clickhouse_events_check", "clickhouse_history_check",
+		"diagnostics_check", "rpc_post_browser", "plugin_reload", "config_control", "pgo_workload",
+	} {
+		if !slices.Contains(steps, step) {
+			t.Fatalf("smoke sequence lacks step %q", step)
+		}
+	}
+
+	for line := range strings.SplitSeq(body, "\n") {
+		if len(strings.Fields(line)) > 1 {
+			t.Fatalf("smoke sequence must be plain calls, one per line, so errexit stays active; got %q", line)
+		}
+	}
 }
 
 // assertFileMarkers fails when the file at path lacks one of the markers; label names the file in failures.

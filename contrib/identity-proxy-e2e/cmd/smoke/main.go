@@ -68,6 +68,7 @@ const (
 	smokeAuthority      = "authority"
 
 	openAPIManagementScenario     = "openapi-management-cache-flush-async-status"
+	configScopeScenario           = "config-routes-refuse-security-scope"
 	emptyCredentialsScenario      = "grpc-authenticate-empty-credentials"
 	openAPIManagementUserSuffix   = ".openapi-management"
 	openAPIManagementPollInterval = 100 * time.Millisecond
@@ -281,6 +282,12 @@ func (r *runner) runPreBrowser(parent context.Context) error {
 	}
 
 	ok(openAPIManagementScenario)
+
+	if err = r.expectConfigRoutesRefuseSecurityScope(parent, token); err != nil {
+		return err
+	}
+
+	ok(configScopeScenario)
 
 	return r.runPreBrowserNegativeChecks(parent, token, lookupResp.GetBackendRef())
 }
@@ -832,6 +839,38 @@ func (r *runner) runOpenAPIManagementChecks(parent context.Context, token string
 	}
 
 	return r.waitOpenAPIManagementJob(ctx, client, jobID)
+}
+
+// expectConfigRoutesRefuseSecurityScope proves through the generated client that a caller with the security
+// scope, which opens the other management routes, can neither read the configuration status nor reload.
+func (r *runner) expectConfigRoutesRefuseSecurityScope(parent context.Context, token string) error {
+	client, err := r.openAPIManagementClient(token)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(parent, openAPIManagementPollTimeout)
+	defer cancel()
+
+	status, err := client.GetConfigStatus(ctx)
+	if err != nil {
+		return fmt.Errorf("read the configuration status: %w", err)
+	}
+
+	if status.StatusCode() != http.StatusForbidden {
+		return fmt.Errorf("configuration status with the security scope: status=%d, want 403", status.StatusCode())
+	}
+
+	reload, err := client.ReloadConfig(ctx)
+	if err != nil {
+		return fmt.Errorf("reload the configuration: %w", err)
+	}
+
+	if reload.StatusCode() != http.StatusForbidden {
+		return fmt.Errorf("configuration reload with the security scope: status=%d, want 403", reload.StatusCode())
+	}
+
+	return nil
 }
 
 func (r *runner) openAPIManagementClient(token string) (*openapiclient.ManagementClient, error) {

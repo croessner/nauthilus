@@ -323,7 +323,15 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    `diagnostics` fetches `POST /api/v1/support/operations/diagnostics` from edge-a with the synthetic support console
    (scope `nauthilus:operations_read`) and requires both sources: the runtime source for `edge-a` and the Prometheus
    source covering `authority`, `edge-a`, and `edge-b` with a finding per component and instance, never `unknown`.
-8. With `NAUTHILUS_E2E_PGO=1` (release gate): after the ClickHouse and plugin-reload checks, `cmd/smoke --mode pgo-load`
+8. `plugin-reload`, then `config-control`: both use the separate plugin reload instance. `plugin-reload` proves with
+   `SIGHUP` that a native plugin setting applies without a restart and that a changed artifact path is refused.
+   `config-control` then drives `/api/v1/config/{status,validate,reload}` through the owner Python client
+   (`contrib/client/nauthilus-admin.py config ...`) with a `nauthilus:config_read` and a `nauthilus:config_write`
+   caller and checks its exit codes: a validation publishes nothing and counts as no plugin reload, the read scope
+   can neither validate nor reload and does not see the reasons of the last reload, a reload through the API
+   advances the generation, a document that changes two restart-bound classes reports both by name, and a broken
+   document is rejected.
+9. With `NAUTHILUS_E2E_PGO=1` (release gate): after these checks, `cmd/smoke --mode pgo-load`
    drives edge HTTP and authority gRPC authentication while the CPU profiles run; see [PGO.md](PGO.md).
 
 Expected successful output includes:
