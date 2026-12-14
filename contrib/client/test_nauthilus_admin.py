@@ -25,13 +25,21 @@ CONVERTER_SPEC.loader.exec_module(CONVERTER)
 NOW = 1_800_000_000
 
 
+def setUpModule():
+    """Keep the caller's NAUTHILUS_* settings out of every test: the client takes its defaults from them, so a
+    shell that is set up for a real server would otherwise change URLs, credentials and output formats."""
+    scrubbed = {key: value for key, value in ADMIN.os.environ.items() if not key.startswith("NAUTHILUS_")}
+    environment = patch.dict(ADMIN.os.environ, scrubbed, clear=True)
+    environment.start()
+    unittest.addModuleCleanup(environment.stop)
+
+
 @contextlib.contextmanager
 def hermetic_main(environment=None, **send):
-    """Give main an environment without NAUTHILUS_* values except the given ones, a mocked HTTP boundary configured
-    by the keyword arguments, and captured output streams; yields stdout, stderr and the HTTP mock."""
-    scrubbed = {key: value for key, value in ADMIN.os.environ.items() if not key.startswith("NAUTHILUS_")}
+    """Give main the given NAUTHILUS_* values and no others (see setUpModule), a mocked HTTP boundary configured by
+    the keyword arguments, and captured output streams; yields stdout, stderr and the HTTP mock."""
     stdout, stderr = io.StringIO(), io.StringIO()
-    with patch.dict(ADMIN.os.environ, {**scrubbed, **(environment or {})}, clear=True), \
+    with patch.dict(ADMIN.os.environ, environment or {}), \
             patch.object(ADMIN.NauthilusClient, "_send", **send) as http, \
             contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
         yield stdout, stderr, http
@@ -179,9 +187,7 @@ class AccountResolutionClientTest(unittest.TestCase):
 
     def run_list(self, response: "ADMIN.Response", *extra: str) -> tuple[int, str, str, object]:
         argv = ["--bearer-token", "synthetic", "--output", "json", "bruteforce", "list", "--account", "alice@example.test", *extra]
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with patch.object(ADMIN.NauthilusClient, "_send", return_value=response) as send, \
-                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with hermetic_main(return_value=response) as (stdout, stderr, send):
             code = ADMIN.main(argv)
         return code, stdout.getvalue(), stderr.getvalue(), send
 
@@ -335,10 +341,8 @@ class ReputationImportTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "artifact.json"
             path.write_text(artifact if isinstance(artifact, str) else json.dumps(artifact))
-            stdout, stderr = io.StringIO(), io.StringIO()
-            with patch.object(ADMIN.NauthilusClient, "_send", side_effect=send_effect, return_value=ok) as send, \
-                    patch.object(ADMIN.time, "time", side_effect=times), \
-                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            with hermetic_main(side_effect=send_effect, return_value=ok) as (stdout, stderr, send), \
+                    patch.object(ADMIN.time, "time", side_effect=times):
                 code = ADMIN.main(["--bearer-token", "synthetic", "--output", "json", "reputation", "override", "import",
                                    str(path), *extra])
         return code, stdout.getvalue(), stderr.getvalue(), send
