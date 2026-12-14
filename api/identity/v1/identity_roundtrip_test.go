@@ -120,6 +120,10 @@ func newRoundTripRequestContext() *RequestContext {
 		EdgeInstance:      "edge-a",
 		EdgeRequestId:     "edge-request",
 		RequestedLanguage: "en",
+		OidcClient: &commonv1.OIDCClientFacts{
+			Name: "Portal", AllowedScopes: []string{"openid"}, AllowedGrantTypes: []string{"authorization_code"},
+			Source: "managed",
+		},
 	}
 }
 

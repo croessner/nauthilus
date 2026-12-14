@@ -27,7 +27,9 @@ type IDPInfo struct {
 	ClientID                string
 	ClientName              string
 	// ClientSource names the owner of the OIDC client: "file" for the configuration file, "managed" for the managed
-	// store, "dcr" for dynamic client registration. It is empty when the client is unknown to the host.
+	// store, "dcr" for dynamic client registration. It is empty when the client is unknown to the host. On an
+	// authority, the owner of a client that its own file does not know is what the calling edge reported: "file"
+	// then means the file of the edge.
 	ClientSource string
 	RedirectURI  string
 	MFAMethod    string

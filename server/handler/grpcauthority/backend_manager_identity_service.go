@@ -30,6 +30,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/grpcapi/commonmapper"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 
@@ -806,7 +807,7 @@ func authorityIdentityApplicationInput(input AuthorityIdentityInput, entryPoint 
 		core.IDPRequestContext{},
 		identityAttributeRequestFromProto(input.Attributes),
 		remoteBackendRefFromPayload(input.Backend),
-	)
+	).WithOIDCClient(authInput.IDP.Client)
 
 	return authInput
 }
@@ -892,6 +893,8 @@ func authorityIdentityGRPCMethod(operation AuthorityOperation) string {
 	return authorityIdentityGRPCMethods[operation]
 }
 
+// identityRequestToAuthDTO maps the request context of an identity operation to the structured auth request,
+// with the facts of the OIDC client bound to the client ID the context names.
 func identityRequestToAuthDTO(input AuthorityIdentityInput) authdto.Request {
 	request := authdto.Request{
 		Username: input.Username,
@@ -913,6 +916,7 @@ func identityRequestToAuthDTO(input AuthorityIdentityInput) authdto.Request {
 	request.Protocol = nonEmpty(input.Context.GetProtocol(), request.Protocol)
 	request.Method = input.Context.GetMethod()
 	request.OIDCCID = input.Context.GetOidcCid()
+	request.OIDCClient = commonmapper.OIDCClientFactsFromProto(request.OIDCCID, input.Context.GetOidcClient())
 	request.AuthLoginAttempt = uint(input.Context.GetAuthLoginAttempt())
 
 	return request

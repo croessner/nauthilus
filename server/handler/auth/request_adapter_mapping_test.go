@@ -65,6 +65,43 @@ func TestHTTPAuthInputBuilderMapsEveryStructuredField(t *testing.T) {
 	}
 }
 
+// TestHTTPAuthBodiesCannotAssertClientFacts pins that only a trusted gRPC peer hands over facts about an OIDC
+// client: a JSON or CBOR body that spells the field out, under any name a decoder could match, sets none. A
+// decoder may refuse the key; an accepted body must carry no facts.
+func TestHTTPAuthBodiesCannotAssertClientFacts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	facts := map[string]any{"Name": "Forged", "Source": "file", "ClientID": "oidc-client-1", "AllowedScopes": []string{"admin"}}
+	encoders := map[string]struct {
+		contentType string
+		encode      func(any) ([]byte, error)
+	}{
+		definitions.ServJSON: {contentType: "application/json", encode: stdjson.Marshal},
+		definitions.ServCBOR: {contentType: "application/cbor", encode: cborcodec.Marshal},
+	}
+
+	for service, encoder := range encoders {
+		for _, key := range []string{"oidc_client", "OIDCClient", "oidcclient", "-"} {
+			t.Run(service+" "+key, func(t *testing.T) {
+				payload, err := encoder.encode(map[string]any{
+					"username": "user@example.test", "password": "secret", "oidc_cid": "oidc-client-1", key: facts,
+				})
+				if err != nil {
+					t.Fatalf("encode request: %v", err)
+				}
+
+				ctx, _ := newHTTPAuthAdapterTestContext(http.MethodPost, "/api/v1/auth/"+service, string(payload),
+					encoder.contentType, service)
+
+				input, ok := newHTTPAuthInputBuilder(applicationBoundaryDeps()).Build(ctx)
+				if ok && input.IDP.Client != nil {
+					t.Fatalf("client facts from an HTTP body = %+v, want none", input.IDP.Client)
+				}
+			})
+		}
+	}
+}
+
 // TestHTTPAuthInputBuilderDecodesHeaderPasswords pins URL partial decoding and the legacy URL-safe base64 form of
 // header passwords.
 func TestHTTPAuthInputBuilderDecodesHeaderPasswords(t *testing.T) {

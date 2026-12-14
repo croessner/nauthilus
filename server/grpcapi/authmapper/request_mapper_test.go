@@ -52,6 +52,10 @@ func TestListAccountsRequestToDTOMapsEveryField(t *testing.T) {
 		Protocol:          "account-provider",
 		Method:            "list-accounts",
 		OIDCCID:           "oidc-client",
+		OIDCClient: &authdto.OIDCClientFacts{
+			ClientID: "oidc-client", Name: "OIDC Client", Source: "dcr",
+			AllowedScopes: []string{"openid", "email"}, AllowedGrantTypes: []string{"authorization_code"},
+		},
 	}
 
 	got := ListAccountsRequestToDTO(DTOToListAccountsRequest(expected))
@@ -131,6 +135,10 @@ func expectedAuthDTO() authdto.Request {
 		SSLSerial:           "01",
 		SSLFingerprint:      "ab:cd",
 		OIDCCID:             "oidc-client",
-		AuthLoginAttempt:    7,
+		OIDCClient: &authdto.OIDCClientFacts{
+			ClientID: "oidc-client", Name: "OIDC Client", Source: "dcr",
+			AllowedScopes: []string{"openid", "email"}, AllowedGrantTypes: []string{"authorization_code"},
+		},
+		AuthLoginAttempt: 7,
 	}
 }

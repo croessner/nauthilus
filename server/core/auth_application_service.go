@@ -410,6 +410,7 @@ func NewAuthInputFromStructuredRequest(service string, mode AuthMode, request au
 	return AuthInput{
 		Credentials:      NewCredentials(buildCredentialOptions(&request)...),
 		Context:          NewAuthContext(buildAuthContextOptions(&request)...),
+		IDP:              AuthIDPContext{}.WithOIDCClient(request.OIDCClient),
 		Mode:             mode,
 		Service:          service,
 		AuthLoginAttempt: request.AuthLoginAttempt,

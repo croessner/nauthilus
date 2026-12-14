@@ -19,19 +19,12 @@ import (
 	"slices"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/model/authdto"
 )
 
 // OIDCClientFacts are the facts about the OIDC client of a request that policy scripts and plugins may read. The
-// protocol path that resolved the client hands them to the auth pipeline, which looks clients up without store
-// I/O and so sees only those of the configuration file on its own.
-type OIDCClientFacts struct {
-	AllowedScopes     []string
-	AllowedGrantTypes []string
-	ClientID          string
-	Name              string
-	// Source names the owner of the client: the configuration file, the managed store, or dynamic registration.
-	Source string
-}
+// type lives with the request model, because a structured request carries the facts from an edge to its authority.
+type OIDCClientFacts = authdto.OIDCClientFacts
 
 // NewOIDCClientFacts describes a resolved client; no client has no facts.
 func NewOIDCClientFacts(client *config.OIDCClient) *OIDCClientFacts {
@@ -46,19 +39,6 @@ func NewOIDCClientFacts(client *config.OIDCClient) *OIDCClientFacts {
 		Name:              client.Name,
 		Source:            string(client.GetSource()),
 	}
-}
-
-// Clone returns a detached copy; no facts stay no facts.
-func (f *OIDCClientFacts) Clone() *OIDCClientFacts {
-	if f == nil {
-		return nil
-	}
-
-	clone := *f
-	clone.AllowedScopes = slices.Clone(f.AllowedScopes)
-	clone.AllowedGrantTypes = slices.Clone(f.AllowedGrantTypes)
-
-	return &clone
 }
 
 // OIDCClientFacts returns the facts of the client the request names, as a copy the caller owns: those of a file

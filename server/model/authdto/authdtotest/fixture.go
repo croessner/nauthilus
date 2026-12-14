@@ -50,6 +50,10 @@ func FullRequest() authdto.Request {
 		SSLSerial:           "serial-1",
 		SSLFingerprint:      "aa:bb:cc",
 		OIDCCID:             "oidc-client-1",
-		AuthLoginAttempt:    4,
+		OIDCClient: &authdto.OIDCClientFacts{
+			ClientID: "oidc-client-1", Name: "OIDC Client One", Source: "dcr",
+			AllowedScopes: []string{"openid", "email"}, AllowedGrantTypes: []string{"authorization_code"},
+		},
+		AuthLoginAttempt: 4,
 	}
 }

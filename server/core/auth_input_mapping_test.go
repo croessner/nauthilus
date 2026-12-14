@@ -17,6 +17,7 @@ package core
 
 import (
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -76,6 +77,10 @@ func TestApplyAuthInputMapsEveryStructuredField(t *testing.T) {
 		if field.got != field.want {
 			t.Errorf("%s = %q, want %q", field.name, field.got, field.want)
 		}
+	}
+
+	if facts := auth.Runtime.OIDCClient; !reflect.DeepEqual(facts, want.OIDCClient) || facts == want.OIDCClient {
+		t.Errorf("client facts = %+v, want a detached copy of %+v", facts, want.OIDCClient)
 	}
 
 	if auth.Request.AuthLoginAttempt != want.AuthLoginAttempt || auth.GetFailCount() != want.AuthLoginAttempt-1 {

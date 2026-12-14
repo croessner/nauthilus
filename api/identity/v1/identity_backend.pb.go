@@ -60,8 +60,10 @@ type RequestContext struct {
 	EdgeInstance       string                         `protobuf:"bytes,32,opt,name=edge_instance,json=edgeInstance,proto3" json:"edge_instance,omitempty"`
 	EdgeRequestId      string                         `protobuf:"bytes,33,opt,name=edge_request_id,json=edgeRequestId,proto3" json:"edge_request_id,omitempty"`
 	RequestedLanguage  string                         `protobuf:"bytes,34,opt,name=requested_language,json=requestedLanguage,proto3" json:"requested_language,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+	OidcClient    *v1.OIDCClientFacts `protobuf:"bytes,35,opt,name=oidc_client,json=oidcClient,proto3" json:"oidc_client,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RequestContext) Reset() {
@@ -330,6 +332,13 @@ func (x *RequestContext) GetRequestedLanguage() string {
 		return x.RequestedLanguage
 	}
 	return ""
+}
+
+func (x *RequestContext) GetOidcClient() *v1.OIDCClientFacts {
+	if x != nil {
+		return x.OidcClient
+	}
+	return nil
 }
 
 // AttributeRequest selects which identity attributes the authority may release.
@@ -2239,8 +2248,7 @@ var File_api_identity_v1_identity_backend_proto protoreflect.FileDescriptor
 
 const file_api_identity_v1_identity_backend_proto_rawDesc = "" +
 	"\n" +
-	"&api/identity/v1/identity_backend.proto\x12\x15nauthilus.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aapi/common/v1/common.proto\"\xf1\n" +
-	"\n" +
+	"&api/identity/v1/identity_backend.proto\x12\x15nauthilus.identity.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1aapi/common/v1/common.proto\"\xb8\v\n" +
 	"\x0eRequestContext\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1b\n" +
 	"\tclient_ip\x18\x02 \x01(\tR\bclientIp\x12\x1f\n" +
@@ -2282,7 +2290,9 @@ const file_api_identity_v1_identity_backend_proto_rawDesc = "" +
 	"\bmetadata\x18\x1f \x03(\v23.nauthilus.identity.v1.RequestContext.MetadataEntryR\bmetadata\x12#\n" +
 	"\redge_instance\x18  \x01(\tR\fedgeInstance\x12&\n" +
 	"\x0fedge_request_id\x18! \x01(\tR\redgeRequestId\x12-\n" +
-	"\x12requested_language\x18\" \x01(\tR\x11requestedLanguage\x1aa\n" +
+	"\x12requested_language\x18\" \x01(\tR\x11requestedLanguage\x12E\n" +
+	"\voidc_client\x18# \x01(\v2$.nauthilus.common.v1.OIDCClientFactsR\n" +
+	"oidcClient\x1aa\n" +
 	"\rMetadataEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12:\n" +
 	"\x05value\x18\x02 \x01(\v2$.nauthilus.common.v1.AttributeValuesR\x05value:\x028\x01\"\xde\x01\n" +
@@ -2509,101 +2519,103 @@ var file_api_identity_v1_identity_backend_proto_goTypes = []any{
 	(*MFAWriteResponse)(nil),                // 25: nauthilus.identity.v1.MFAWriteResponse
 	nil,                                     // 26: nauthilus.identity.v1.RequestContext.MetadataEntry
 	nil,                                     // 27: nauthilus.identity.v1.UserSnapshot.AttributesEntry
-	(*v1.BackendRef)(nil),                   // 28: nauthilus.common.v1.BackendRef
-	(*timestamppb.Timestamp)(nil),           // 29: google.protobuf.Timestamp
-	(*v1.OperationStatus)(nil),              // 30: nauthilus.common.v1.OperationStatus
-	(*v1.AttributeValues)(nil),              // 31: nauthilus.common.v1.AttributeValues
+	(*v1.OIDCClientFacts)(nil),              // 28: nauthilus.common.v1.OIDCClientFacts
+	(*v1.BackendRef)(nil),                   // 29: nauthilus.common.v1.BackendRef
+	(*timestamppb.Timestamp)(nil),           // 30: google.protobuf.Timestamp
+	(*v1.OperationStatus)(nil),              // 31: nauthilus.common.v1.OperationStatus
+	(*v1.AttributeValues)(nil),              // 32: nauthilus.common.v1.AttributeValues
 }
 var file_api_identity_v1_identity_backend_proto_depIdxs = []int32{
 	26, // 0: nauthilus.identity.v1.RequestContext.metadata:type_name -> nauthilus.identity.v1.RequestContext.MetadataEntry
-	27, // 1: nauthilus.identity.v1.UserSnapshot.attributes:type_name -> nauthilus.identity.v1.UserSnapshot.AttributesEntry
-	28, // 2: nauthilus.identity.v1.UserSnapshot.backend:type_name -> nauthilus.common.v1.BackendRef
-	3,  // 3: nauthilus.identity.v1.UserSnapshot.mfa:type_name -> nauthilus.identity.v1.MFAState
-	4,  // 4: nauthilus.identity.v1.MFAState.webauthn_credentials:type_name -> nauthilus.identity.v1.WebAuthnCredential
-	29, // 5: nauthilus.identity.v1.WebAuthnCredential.last_used:type_name -> google.protobuf.Timestamp
-	0,  // 6: nauthilus.identity.v1.ResolveUserRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 7: nauthilus.identity.v1.ResolveUserRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	1,  // 8: nauthilus.identity.v1.ResolveUserRequest.attributes:type_name -> nauthilus.identity.v1.AttributeRequest
-	30, // 9: nauthilus.identity.v1.UserSnapshotResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	2,  // 10: nauthilus.identity.v1.UserSnapshotResponse.user:type_name -> nauthilus.identity.v1.UserSnapshot
-	0,  // 11: nauthilus.identity.v1.GetMFAStateRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 12: nauthilus.identity.v1.GetMFAStateRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	30, // 13: nauthilus.identity.v1.MFAStateResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	3,  // 14: nauthilus.identity.v1.MFAStateResponse.mfa:type_name -> nauthilus.identity.v1.MFAState
-	28, // 15: nauthilus.identity.v1.MFAStateResponse.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 16: nauthilus.identity.v1.BeginTOTPRegistrationRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 17: nauthilus.identity.v1.BeginTOTPRegistrationRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	30, // 18: nauthilus.identity.v1.BeginTOTPRegistrationResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	29, // 19: nauthilus.identity.v1.BeginTOTPRegistrationResponse.expires_at:type_name -> google.protobuf.Timestamp
-	28, // 20: nauthilus.identity.v1.BeginTOTPRegistrationResponse.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 21: nauthilus.identity.v1.FinishTOTPRegistrationRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 22: nauthilus.identity.v1.FinishTOTPRegistrationRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 23: nauthilus.identity.v1.VerifyTOTPRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 24: nauthilus.identity.v1.VerifyTOTPRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	30, // 25: nauthilus.identity.v1.VerifyTOTPResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	28, // 26: nauthilus.identity.v1.VerifyTOTPResponse.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 27: nauthilus.identity.v1.DeleteTOTPRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 28: nauthilus.identity.v1.DeleteTOTPRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 29: nauthilus.identity.v1.GenerateRecoveryCodesRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 30: nauthilus.identity.v1.GenerateRecoveryCodesRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	30, // 31: nauthilus.identity.v1.GenerateRecoveryCodesResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	28, // 32: nauthilus.identity.v1.GenerateRecoveryCodesResponse.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 33: nauthilus.identity.v1.UseRecoveryCodeRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 34: nauthilus.identity.v1.UseRecoveryCodeRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	30, // 35: nauthilus.identity.v1.UseRecoveryCodeResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	28, // 36: nauthilus.identity.v1.UseRecoveryCodeResponse.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 37: nauthilus.identity.v1.DeleteRecoveryCodesRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 38: nauthilus.identity.v1.DeleteRecoveryCodesRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 39: nauthilus.identity.v1.GetWebAuthnCredentialsRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 40: nauthilus.identity.v1.GetWebAuthnCredentialsRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	30, // 41: nauthilus.identity.v1.WebAuthnCredentialsResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	4,  // 42: nauthilus.identity.v1.WebAuthnCredentialsResponse.credentials:type_name -> nauthilus.identity.v1.WebAuthnCredential
-	28, // 43: nauthilus.identity.v1.WebAuthnCredentialsResponse.backend:type_name -> nauthilus.common.v1.BackendRef
-	0,  // 44: nauthilus.identity.v1.SaveWebAuthnCredentialRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 45: nauthilus.identity.v1.SaveWebAuthnCredentialRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	4,  // 46: nauthilus.identity.v1.SaveWebAuthnCredentialRequest.credential:type_name -> nauthilus.identity.v1.WebAuthnCredential
-	0,  // 47: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 48: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	4,  // 49: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.old_credential:type_name -> nauthilus.identity.v1.WebAuthnCredential
-	4,  // 50: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.new_credential:type_name -> nauthilus.identity.v1.WebAuthnCredential
-	0,  // 51: nauthilus.identity.v1.DeleteWebAuthnCredentialRequest.context:type_name -> nauthilus.identity.v1.RequestContext
-	28, // 52: nauthilus.identity.v1.DeleteWebAuthnCredentialRequest.backend:type_name -> nauthilus.common.v1.BackendRef
-	30, // 53: nauthilus.identity.v1.MFAWriteResponse.status:type_name -> nauthilus.common.v1.OperationStatus
-	3,  // 54: nauthilus.identity.v1.MFAWriteResponse.mfa:type_name -> nauthilus.identity.v1.MFAState
-	28, // 55: nauthilus.identity.v1.MFAWriteResponse.backend:type_name -> nauthilus.common.v1.BackendRef
-	31, // 56: nauthilus.identity.v1.RequestContext.MetadataEntry.value:type_name -> nauthilus.common.v1.AttributeValues
-	31, // 57: nauthilus.identity.v1.UserSnapshot.AttributesEntry.value:type_name -> nauthilus.common.v1.AttributeValues
-	5,  // 58: nauthilus.identity.v1.IdentityBackendService.ResolveUser:input_type -> nauthilus.identity.v1.ResolveUserRequest
-	7,  // 59: nauthilus.identity.v1.IdentityBackendService.GetMFAState:input_type -> nauthilus.identity.v1.GetMFAStateRequest
-	9,  // 60: nauthilus.identity.v1.IdentityBackendService.BeginTOTPRegistration:input_type -> nauthilus.identity.v1.BeginTOTPRegistrationRequest
-	11, // 61: nauthilus.identity.v1.IdentityBackendService.FinishTOTPRegistration:input_type -> nauthilus.identity.v1.FinishTOTPRegistrationRequest
-	12, // 62: nauthilus.identity.v1.IdentityBackendService.VerifyTOTP:input_type -> nauthilus.identity.v1.VerifyTOTPRequest
-	14, // 63: nauthilus.identity.v1.IdentityBackendService.DeleteTOTP:input_type -> nauthilus.identity.v1.DeleteTOTPRequest
-	15, // 64: nauthilus.identity.v1.IdentityBackendService.GenerateRecoveryCodes:input_type -> nauthilus.identity.v1.GenerateRecoveryCodesRequest
-	17, // 65: nauthilus.identity.v1.IdentityBackendService.UseRecoveryCode:input_type -> nauthilus.identity.v1.UseRecoveryCodeRequest
-	19, // 66: nauthilus.identity.v1.IdentityBackendService.DeleteRecoveryCodes:input_type -> nauthilus.identity.v1.DeleteRecoveryCodesRequest
-	20, // 67: nauthilus.identity.v1.IdentityBackendService.GetWebAuthnCredentials:input_type -> nauthilus.identity.v1.GetWebAuthnCredentialsRequest
-	22, // 68: nauthilus.identity.v1.IdentityBackendService.SaveWebAuthnCredential:input_type -> nauthilus.identity.v1.SaveWebAuthnCredentialRequest
-	23, // 69: nauthilus.identity.v1.IdentityBackendService.UpdateWebAuthnCredential:input_type -> nauthilus.identity.v1.UpdateWebAuthnCredentialRequest
-	24, // 70: nauthilus.identity.v1.IdentityBackendService.DeleteWebAuthnCredential:input_type -> nauthilus.identity.v1.DeleteWebAuthnCredentialRequest
-	6,  // 71: nauthilus.identity.v1.IdentityBackendService.ResolveUser:output_type -> nauthilus.identity.v1.UserSnapshotResponse
-	8,  // 72: nauthilus.identity.v1.IdentityBackendService.GetMFAState:output_type -> nauthilus.identity.v1.MFAStateResponse
-	10, // 73: nauthilus.identity.v1.IdentityBackendService.BeginTOTPRegistration:output_type -> nauthilus.identity.v1.BeginTOTPRegistrationResponse
-	25, // 74: nauthilus.identity.v1.IdentityBackendService.FinishTOTPRegistration:output_type -> nauthilus.identity.v1.MFAWriteResponse
-	13, // 75: nauthilus.identity.v1.IdentityBackendService.VerifyTOTP:output_type -> nauthilus.identity.v1.VerifyTOTPResponse
-	25, // 76: nauthilus.identity.v1.IdentityBackendService.DeleteTOTP:output_type -> nauthilus.identity.v1.MFAWriteResponse
-	16, // 77: nauthilus.identity.v1.IdentityBackendService.GenerateRecoveryCodes:output_type -> nauthilus.identity.v1.GenerateRecoveryCodesResponse
-	18, // 78: nauthilus.identity.v1.IdentityBackendService.UseRecoveryCode:output_type -> nauthilus.identity.v1.UseRecoveryCodeResponse
-	25, // 79: nauthilus.identity.v1.IdentityBackendService.DeleteRecoveryCodes:output_type -> nauthilus.identity.v1.MFAWriteResponse
-	21, // 80: nauthilus.identity.v1.IdentityBackendService.GetWebAuthnCredentials:output_type -> nauthilus.identity.v1.WebAuthnCredentialsResponse
-	25, // 81: nauthilus.identity.v1.IdentityBackendService.SaveWebAuthnCredential:output_type -> nauthilus.identity.v1.MFAWriteResponse
-	25, // 82: nauthilus.identity.v1.IdentityBackendService.UpdateWebAuthnCredential:output_type -> nauthilus.identity.v1.MFAWriteResponse
-	25, // 83: nauthilus.identity.v1.IdentityBackendService.DeleteWebAuthnCredential:output_type -> nauthilus.identity.v1.MFAWriteResponse
-	71, // [71:84] is the sub-list for method output_type
-	58, // [58:71] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	28, // 1: nauthilus.identity.v1.RequestContext.oidc_client:type_name -> nauthilus.common.v1.OIDCClientFacts
+	27, // 2: nauthilus.identity.v1.UserSnapshot.attributes:type_name -> nauthilus.identity.v1.UserSnapshot.AttributesEntry
+	29, // 3: nauthilus.identity.v1.UserSnapshot.backend:type_name -> nauthilus.common.v1.BackendRef
+	3,  // 4: nauthilus.identity.v1.UserSnapshot.mfa:type_name -> nauthilus.identity.v1.MFAState
+	4,  // 5: nauthilus.identity.v1.MFAState.webauthn_credentials:type_name -> nauthilus.identity.v1.WebAuthnCredential
+	30, // 6: nauthilus.identity.v1.WebAuthnCredential.last_used:type_name -> google.protobuf.Timestamp
+	0,  // 7: nauthilus.identity.v1.ResolveUserRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 8: nauthilus.identity.v1.ResolveUserRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	1,  // 9: nauthilus.identity.v1.ResolveUserRequest.attributes:type_name -> nauthilus.identity.v1.AttributeRequest
+	31, // 10: nauthilus.identity.v1.UserSnapshotResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	2,  // 11: nauthilus.identity.v1.UserSnapshotResponse.user:type_name -> nauthilus.identity.v1.UserSnapshot
+	0,  // 12: nauthilus.identity.v1.GetMFAStateRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 13: nauthilus.identity.v1.GetMFAStateRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	31, // 14: nauthilus.identity.v1.MFAStateResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	3,  // 15: nauthilus.identity.v1.MFAStateResponse.mfa:type_name -> nauthilus.identity.v1.MFAState
+	29, // 16: nauthilus.identity.v1.MFAStateResponse.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 17: nauthilus.identity.v1.BeginTOTPRegistrationRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 18: nauthilus.identity.v1.BeginTOTPRegistrationRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	31, // 19: nauthilus.identity.v1.BeginTOTPRegistrationResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	30, // 20: nauthilus.identity.v1.BeginTOTPRegistrationResponse.expires_at:type_name -> google.protobuf.Timestamp
+	29, // 21: nauthilus.identity.v1.BeginTOTPRegistrationResponse.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 22: nauthilus.identity.v1.FinishTOTPRegistrationRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 23: nauthilus.identity.v1.FinishTOTPRegistrationRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 24: nauthilus.identity.v1.VerifyTOTPRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 25: nauthilus.identity.v1.VerifyTOTPRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	31, // 26: nauthilus.identity.v1.VerifyTOTPResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	29, // 27: nauthilus.identity.v1.VerifyTOTPResponse.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 28: nauthilus.identity.v1.DeleteTOTPRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 29: nauthilus.identity.v1.DeleteTOTPRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 30: nauthilus.identity.v1.GenerateRecoveryCodesRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 31: nauthilus.identity.v1.GenerateRecoveryCodesRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	31, // 32: nauthilus.identity.v1.GenerateRecoveryCodesResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	29, // 33: nauthilus.identity.v1.GenerateRecoveryCodesResponse.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 34: nauthilus.identity.v1.UseRecoveryCodeRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 35: nauthilus.identity.v1.UseRecoveryCodeRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	31, // 36: nauthilus.identity.v1.UseRecoveryCodeResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	29, // 37: nauthilus.identity.v1.UseRecoveryCodeResponse.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 38: nauthilus.identity.v1.DeleteRecoveryCodesRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 39: nauthilus.identity.v1.DeleteRecoveryCodesRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 40: nauthilus.identity.v1.GetWebAuthnCredentialsRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 41: nauthilus.identity.v1.GetWebAuthnCredentialsRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	31, // 42: nauthilus.identity.v1.WebAuthnCredentialsResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	4,  // 43: nauthilus.identity.v1.WebAuthnCredentialsResponse.credentials:type_name -> nauthilus.identity.v1.WebAuthnCredential
+	29, // 44: nauthilus.identity.v1.WebAuthnCredentialsResponse.backend:type_name -> nauthilus.common.v1.BackendRef
+	0,  // 45: nauthilus.identity.v1.SaveWebAuthnCredentialRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 46: nauthilus.identity.v1.SaveWebAuthnCredentialRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	4,  // 47: nauthilus.identity.v1.SaveWebAuthnCredentialRequest.credential:type_name -> nauthilus.identity.v1.WebAuthnCredential
+	0,  // 48: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 49: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	4,  // 50: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.old_credential:type_name -> nauthilus.identity.v1.WebAuthnCredential
+	4,  // 51: nauthilus.identity.v1.UpdateWebAuthnCredentialRequest.new_credential:type_name -> nauthilus.identity.v1.WebAuthnCredential
+	0,  // 52: nauthilus.identity.v1.DeleteWebAuthnCredentialRequest.context:type_name -> nauthilus.identity.v1.RequestContext
+	29, // 53: nauthilus.identity.v1.DeleteWebAuthnCredentialRequest.backend:type_name -> nauthilus.common.v1.BackendRef
+	31, // 54: nauthilus.identity.v1.MFAWriteResponse.status:type_name -> nauthilus.common.v1.OperationStatus
+	3,  // 55: nauthilus.identity.v1.MFAWriteResponse.mfa:type_name -> nauthilus.identity.v1.MFAState
+	29, // 56: nauthilus.identity.v1.MFAWriteResponse.backend:type_name -> nauthilus.common.v1.BackendRef
+	32, // 57: nauthilus.identity.v1.RequestContext.MetadataEntry.value:type_name -> nauthilus.common.v1.AttributeValues
+	32, // 58: nauthilus.identity.v1.UserSnapshot.AttributesEntry.value:type_name -> nauthilus.common.v1.AttributeValues
+	5,  // 59: nauthilus.identity.v1.IdentityBackendService.ResolveUser:input_type -> nauthilus.identity.v1.ResolveUserRequest
+	7,  // 60: nauthilus.identity.v1.IdentityBackendService.GetMFAState:input_type -> nauthilus.identity.v1.GetMFAStateRequest
+	9,  // 61: nauthilus.identity.v1.IdentityBackendService.BeginTOTPRegistration:input_type -> nauthilus.identity.v1.BeginTOTPRegistrationRequest
+	11, // 62: nauthilus.identity.v1.IdentityBackendService.FinishTOTPRegistration:input_type -> nauthilus.identity.v1.FinishTOTPRegistrationRequest
+	12, // 63: nauthilus.identity.v1.IdentityBackendService.VerifyTOTP:input_type -> nauthilus.identity.v1.VerifyTOTPRequest
+	14, // 64: nauthilus.identity.v1.IdentityBackendService.DeleteTOTP:input_type -> nauthilus.identity.v1.DeleteTOTPRequest
+	15, // 65: nauthilus.identity.v1.IdentityBackendService.GenerateRecoveryCodes:input_type -> nauthilus.identity.v1.GenerateRecoveryCodesRequest
+	17, // 66: nauthilus.identity.v1.IdentityBackendService.UseRecoveryCode:input_type -> nauthilus.identity.v1.UseRecoveryCodeRequest
+	19, // 67: nauthilus.identity.v1.IdentityBackendService.DeleteRecoveryCodes:input_type -> nauthilus.identity.v1.DeleteRecoveryCodesRequest
+	20, // 68: nauthilus.identity.v1.IdentityBackendService.GetWebAuthnCredentials:input_type -> nauthilus.identity.v1.GetWebAuthnCredentialsRequest
+	22, // 69: nauthilus.identity.v1.IdentityBackendService.SaveWebAuthnCredential:input_type -> nauthilus.identity.v1.SaveWebAuthnCredentialRequest
+	23, // 70: nauthilus.identity.v1.IdentityBackendService.UpdateWebAuthnCredential:input_type -> nauthilus.identity.v1.UpdateWebAuthnCredentialRequest
+	24, // 71: nauthilus.identity.v1.IdentityBackendService.DeleteWebAuthnCredential:input_type -> nauthilus.identity.v1.DeleteWebAuthnCredentialRequest
+	6,  // 72: nauthilus.identity.v1.IdentityBackendService.ResolveUser:output_type -> nauthilus.identity.v1.UserSnapshotResponse
+	8,  // 73: nauthilus.identity.v1.IdentityBackendService.GetMFAState:output_type -> nauthilus.identity.v1.MFAStateResponse
+	10, // 74: nauthilus.identity.v1.IdentityBackendService.BeginTOTPRegistration:output_type -> nauthilus.identity.v1.BeginTOTPRegistrationResponse
+	25, // 75: nauthilus.identity.v1.IdentityBackendService.FinishTOTPRegistration:output_type -> nauthilus.identity.v1.MFAWriteResponse
+	13, // 76: nauthilus.identity.v1.IdentityBackendService.VerifyTOTP:output_type -> nauthilus.identity.v1.VerifyTOTPResponse
+	25, // 77: nauthilus.identity.v1.IdentityBackendService.DeleteTOTP:output_type -> nauthilus.identity.v1.MFAWriteResponse
+	16, // 78: nauthilus.identity.v1.IdentityBackendService.GenerateRecoveryCodes:output_type -> nauthilus.identity.v1.GenerateRecoveryCodesResponse
+	18, // 79: nauthilus.identity.v1.IdentityBackendService.UseRecoveryCode:output_type -> nauthilus.identity.v1.UseRecoveryCodeResponse
+	25, // 80: nauthilus.identity.v1.IdentityBackendService.DeleteRecoveryCodes:output_type -> nauthilus.identity.v1.MFAWriteResponse
+	21, // 81: nauthilus.identity.v1.IdentityBackendService.GetWebAuthnCredentials:output_type -> nauthilus.identity.v1.WebAuthnCredentialsResponse
+	25, // 82: nauthilus.identity.v1.IdentityBackendService.SaveWebAuthnCredential:output_type -> nauthilus.identity.v1.MFAWriteResponse
+	25, // 83: nauthilus.identity.v1.IdentityBackendService.UpdateWebAuthnCredential:output_type -> nauthilus.identity.v1.MFAWriteResponse
+	25, // 84: nauthilus.identity.v1.IdentityBackendService.DeleteWebAuthnCredential:output_type -> nauthilus.identity.v1.MFAWriteResponse
+	72, // [72:85] is the sub-list for method output_type
+	59, // [59:72] is the sub-list for method input_type
+	59, // [59:59] is the sub-list for extension type_name
+	59, // [59:59] is the sub-list for extension extendee
+	0,  // [0:59] is the sub-list for field type_name
 }
 
 func init() { file_api_identity_v1_identity_backend_proto_init() }

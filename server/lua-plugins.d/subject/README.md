@@ -113,7 +113,11 @@ flows (Authorization Code Grant, Device Code, Client Credentials).
 - `request.oidc_cid` — OIDC Client ID
 - `request.oidc_client_name` — Human-readable OIDC client name
 - `request.oidc_client_source` — Owner of the OIDC client: `file` (configuration file), `managed` (managed store),
-  or `dcr` (dynamic client registration); empty when the client is unknown
+  or `dcr` (dynamic client registration); empty when the client is unknown. The client fields are filled for
+  every client of the configuration file; for a managed or dynamically registered client they are filled on IdP
+  protocol paths and, on an authority, when the edge sent the facts. On an authority, the fields of a client
+  that its own file does not know are what the calling edge reported: `file` then means the file of the edge,
+  not a client configured on the authority
 - `request.redirect_uri` — Requested redirect URI
 - `request.mfa_completed` — Whether MFA was successfully completed (boolean)
 - `request.mfa_method` — MFA method used: `totp`, `webauthn`, or `recovery`

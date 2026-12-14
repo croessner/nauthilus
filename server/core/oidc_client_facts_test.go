@@ -192,3 +192,42 @@ func TestAuthInputHandsTheClientFactsToTheState(t *testing.T) {
 		t.Fatalf("state facts after an input without facts = %+v, want nil", auth.Runtime.OIDCClient)
 	}
 }
+
+// TestStructuredRequestFactsReachTheLuaRequest follows the facts of an edge through the authority: from the
+// structured request over the application input and the state into the request that Lua and plugins read.
+func TestStructuredRequestFactsReachTheLuaRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Request = httptest.NewRequest("POST", "/", nil)
+
+	tests := []struct {
+		name       string
+		clientID   string
+		wantName   string
+		wantSource string
+	}{
+		{name: "client only the edge knows", clientID: "dcr_app", wantName: "Registered", wantSource: "dcr"},
+		{name: "client of the authority's file", clientID: "portal", wantName: "Portal", wantSource: "file"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			auth := &AuthState{deps: AuthDeps{Cfg: clientFactsTestConfig()}, Request: AuthRequest{HTTPClientContext: ctx}}
+			auth.applyAuthInput(NewAuthInputFromStructuredRequest(definitions.ServGRPC, AuthModeAuthenticate, authdto.Request{
+				Username: "user@example.test", OIDCCID: test.clientID,
+				OIDCClient: &authdto.OIDCClientFacts{
+					ClientID: test.clientID, Name: "Registered", Source: "dcr", AllowedScopes: []string{"mail"},
+				},
+			}))
+
+			request := &lualib.CommonRequest{}
+			auth.fillIDPFields(request)
+
+			if request.OIDCClientName != test.wantName || request.OIDCClientSource != test.wantSource {
+				t.Fatalf("client fields = %q %q, want %q %q", request.OIDCClientName, request.OIDCClientSource,
+					test.wantName, test.wantSource)
+			}
+		})
+	}
+}
