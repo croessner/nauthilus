@@ -22,12 +22,14 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/croessner/nauthilus/v4/server/definitions"
 )
 
 const tenantsPath = "tenants"
 
-// tenantNamePattern restricts tenant names to safe Redis key segments.
-var tenantNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+// tenantNamePattern restricts tenant names to safe key segments.
+var tenantNamePattern = regexp.MustCompile(definitions.TenantNameExpression)
 
 // materializeTenants validates the tenants section and builds the tenant index. It runs after the global identity
 // defaults so every tenant starts from the validated global identity settings. The index is built without named

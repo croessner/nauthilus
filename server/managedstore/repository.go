@@ -1,0 +1,159 @@
+// Copyright (C) 2026 Christian Rößner
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+package managedstore
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"time"
+)
+
+// MaxValueBytes bounds the stored value of one record. etcd refuses a request above 1.5 MiB by default; the
+// bound leaves room for the key and the transaction around the value.
+const MaxValueBytes = 1 << 20
+
+const (
+	// DefaultDialTimeout bounds one attempt to connect to the store.
+	DefaultDialTimeout = 5 * time.Second
+
+	// DefaultRequestTimeout bounds one read or write of the store.
+	DefaultRequestTimeout = 5 * time.Second
+)
+
+var (
+	// ErrNotFound reports that the store holds no record under a key.
+	ErrNotFound = errors.New("managed resource not found")
+
+	// ErrExists reports that a record to create is already there.
+	ErrExists = errors.New("managed resource exists")
+
+	// ErrRevisionMismatch reports that a record changed since the revision the caller named.
+	ErrRevisionMismatch = errors.New("managed resource revision mismatch")
+
+	// ErrValueTooLarge reports a value above MaxValueBytes.
+	ErrValueTooLarge = errors.New("managed resource value too large")
+
+	// ErrUnavailable reports that the store could not answer: unreachable, without quorum, or refusing writes.
+	ErrUnavailable = errors.New("managed resource store unavailable")
+
+	// ErrCompacted ends a watch whose start revision the store no longer keeps. The reader starts over with a
+	// full read.
+	ErrCompacted = errors.New("managed resource store revision compacted")
+
+	// ErrStalled ends a watch that delivered nothing, not even progress, for longer than the store may stay
+	// silent. The reader starts over with a full read, which tells whether the store still answers.
+	ErrStalled = errors.New("managed resource watch went silent")
+)
+
+// AnyRevision lets Replace and Delete act on a record whatever its revision is.
+const AnyRevision int64 = 0
+
+// Record is one stored record as a repository read it. Location is where the store keeps it and is always set.
+// Key is the record key; it is the zero key and KeyError names the reason when the location is no record key,
+// which can only come from a write that bypassed the repository.
+type Record struct {
+	Value    []byte
+	Location string
+	KeyError string
+	Key      Key
+	Revision int64
+}
+
+// Listing is every record below the tenants prefix as of one store revision.
+type Listing struct {
+	Records  []Record
+	Revision int64
+}
+
+// Event is one change of a record: its new state, or its removal when Deleted is set. Revision is the store
+// revision of the change.
+type Event struct {
+	Record
+
+	Deleted bool
+}
+
+// Batch is one answer of a watch. With events, Revision is the revision of the last of them. Without events it
+// is a progress notification: every change up to Revision has been delivered. Err ends the watch; it matches
+// ErrCompacted or ErrStalled when the reader has to start over, and ErrUnavailable when the store went away.
+type Batch struct {
+	Err      error
+	Events   []Event
+	Revision int64
+}
+
+// Repository reads and writes the records of the store without exposing what the store is. Every method
+// answers ErrUnavailable, or an error that matches it, when the store cannot answer, and the error of the
+// context when the caller gave up. After either of them a write may or may not have happened: the answer was
+// lost, not necessarily the write. A caller that needs to know reads the record again.
+type Repository interface {
+	// Get returns the record under a key, or ErrNotFound. An invalid key answers ErrInvalidKey.
+	Get(ctx context.Context, key Key) (Record, error)
+
+	// List returns every record, all read at one revision. It answers ErrCompacted when the store forgot that
+	// revision while the read was under way.
+	List(ctx context.Context) (Listing, error)
+
+	// Create stores a new record and returns it with its revision, or ErrExists.
+	Create(ctx context.Context, key Key, value []byte) (Record, error)
+
+	// Replace stores a new value for an existing record and returns it with its new revision. It answers
+	// ErrNotFound when there is none, and ErrRevisionMismatch when revision is not AnyRevision and the record
+	// has another one.
+	Replace(ctx context.Context, key Key, value []byte, revision int64) (Record, error)
+
+	// Delete removes a record under the same conditions as Replace and returns the store revision of the
+	// removal.
+	Delete(ctx context.Context, key Key, revision int64) (int64, error)
+
+	// Watch delivers the changes after a revision in their order until the context ends or a batch carries an
+	// error; then the channel is closed. A watch from the oldest revision the store still keeps works; one from
+	// before it ends with ErrCompacted.
+	Watch(ctx context.Context, afterRevision int64) <-chan Batch
+}
+
+// NewRecord returns the record a store reports for a location, a value and a revision: with its key, or with
+// the reason why the location is no record key. Every store uses it, so that all of them judge a location
+// alike.
+func NewRecord(location string, value []byte, revision int64) Record {
+	record := Record{Value: bytes.Clone(value), Location: location, Revision: revision}
+
+	key, err := ParseLocation(location)
+	if err != nil {
+		record.KeyError = err.Error()
+
+		return record
+	}
+
+	record.Key = key
+
+	return record
+}
+
+// CheckWrite reports whether a repository may store a value under a key. Every store uses it, so that all of
+// them refuse the same writes.
+func CheckWrite(key Key, value []byte) error {
+	if err := key.Validate(); err != nil {
+		return err
+	}
+
+	if len(value) > MaxValueBytes {
+		return ErrValueTooLarge
+	}
+
+	return nil
+}
