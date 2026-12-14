@@ -177,6 +177,14 @@ scenarios:
   - listener-metrics-internal-only
   - legacy-edge-tenant-client-unknown
   - legacy-edge-single-listener-unchanged
+  - idp-site-root-opens-portal-login
+  - idp-public-metadata-documents
+  - oidc-required-mfa-registration-cancel-signs-out
+  - saml-metadata-published
+  - saml-slo-post-malformed-request-rejected
+  - mfa-self-service-webauthn-device-rename-step-up
+  - browser-page-answers-are-html-pages
+  - idp-route-coverage-complete
 
 commands:
   profile-check: "GOEXPERIMENT=runtimesecret go test ./contrib/identity-proxy-e2e"
@@ -191,6 +199,7 @@ notes:
   - "The profile check is intentionally local and fast; it asserts the split Redis, remote-only edge, mTLS, management-capable bearer scopes, and virtual authenticator harness."
   - "The Go smoke uses the supported generated OpenAPI management client with the authority security scope against the live authority management API."
   - "The browser smoke uses Playwright and must create a CDP virtual authenticator before WebAuthn registration or login."
+  - "Every browser context of the smoke runs under suite-wide guards: an IdP page navigation must answer an HTML page with content and must never become a download, and every route in route-inventory.json must be reached unless it names an exempt reason."
   - "The Compose topology keeps authority Redis and edge Redis on separate internal networks so neither Nauthilus role can address the other role's Redis."
   - "Edge-a runs named listeners (public IdP/auth/health/pprof on 38080, internal metrics/health on 38084) and serves the named tenant tenant-b on tenant-b.example.test; edge-b keeps the legacy single listener without tenants."
   - "The plugin reload instance runs the bundled clickhouse plugin; SIGHUP applies a changed flush_interval without a restart and reports a changed artifact path as restart_required."

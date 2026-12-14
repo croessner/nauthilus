@@ -17,6 +17,7 @@ package identityproxye2e
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -379,7 +380,30 @@ func requiredSmokePlanScenarios() []string {
 		failureSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
 		tenancySmokePlanScenarios(),
+		suiteGuardSmokePlanScenarios(),
+		routeCoverageSmokePlanScenarios(),
 	)
+}
+
+// routeCoverageSmokePlanScenarios returns the checks that reach routes no other scenario reached before the route
+// coverage gate existed.
+func routeCoverageSmokePlanScenarios() []string {
+	return []string{
+		"idp-site-root-opens-portal-login",
+		"idp-public-metadata-documents",
+		"oidc-required-mfa-registration-cancel-signs-out",
+		"saml-metadata-published",
+		"saml-slo-post-malformed-request-rejected",
+		"mfa-self-service-webauthn-device-rename-step-up",
+	}
+}
+
+// suiteGuardSmokePlanScenarios returns the checks that hold for every browser scenario at once.
+func suiteGuardSmokePlanScenarios() []string {
+	return []string{
+		"browser-page-answers-are-html-pages",
+		"idp-route-coverage-complete",
+	}
 }
 
 // grpcSmokePlanScenarios returns required gRPC and management checks.
@@ -622,6 +646,43 @@ func TestSmokeRunnerUsesGeneratedOpenAPIManagementClient(t *testing.T) {
 		`GetAsyncJobStatus`,
 		openAPIManagementScenario,
 	})
+}
+
+// TestBrowserContextsRunUnderSuiteWideGuards keeps every browser context of the smoke behind newBrowserContext, the
+// one place that attaches the page answer guard and the route coverage, and keeps both checks at the end of the run.
+func TestBrowserContextsRunUnderSuiteWideGuards(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(fixtureRoot(t), browserScript))
+	if err != nil {
+		t.Fatalf("read browser script: %v", err)
+	}
+
+	if count := strings.Count(string(raw), "browser.newContext("); count != 1 {
+		t.Fatalf("browser script opens %d contexts directly, want only the one inside newBrowserContext", count)
+	}
+
+	assertFileMarkers(t, filepath.Join(fixtureRoot(t), browserScript), "browser script", []string{
+		"pageAnswerGuard.attach(context)",
+		"routeCoverage.attach(context)",
+		"routeCoverage.record(init.method || 'GET', url, response.status)",
+		"await guardSelfTest",
+		"await assertSuiteWideGuards()",
+	})
+}
+
+// TestSuiteWideGuardsSelfTest runs the offline checks of the suite-wide guards, so the route matching and the page
+// answer guard are verified without the browser stack. It skips when Node.js is not installed.
+func TestSuiteWideGuardsSelfTest(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+
+	output, err := exec.CommandContext(
+		t.Context(), node, filepath.Join(fixtureRoot(t), "scripts", "e2e-guards-test.js"),
+	).CombinedOutput()
+	if err != nil {
+		t.Fatalf("suite-wide guard self-test failed: %v\n%s", err, output)
+	}
 }
 
 func TestBrowserAutomationUsesCDPVirtualAuthenticator(t *testing.T) {

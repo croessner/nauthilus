@@ -51,6 +51,9 @@ const (
 	contractMethodPut      = "put"
 	contractRouteAPIPrefix = "/api/v1/"
 
+	// languageAliasSuffix is the trailing segment of the localized alias of a browser route.
+	languageAliasSuffix = "/{languageTag}"
+
 	contractGateSyntheticName               = "synthetic"
 	contractPathAuthJSON                    = "/api/v1/auth/json"
 	contractPathConfigLoad                  = "/api/v1/config/load"
@@ -76,11 +79,16 @@ type routeExceptionList struct {
 	name         string
 }
 
+// routeDriftGate compares the registered Gin routes with the operations a document lists. source names that
+// document in failures; it defaults to the OpenAPI contract. A document with exactListing lists every route as the
+// router registers it, localized aliases and catch-alls included, so neither stands in for a route it does not list.
 type routeDriftGate struct {
-	routes     map[routeOperation]struct{}
-	documented map[routeOperation]struct{}
-	exceptions []routeExceptionList
-	name       string
+	routes       map[routeOperation]struct{}
+	documented   map[routeOperation]struct{}
+	exceptions   []routeExceptionList
+	name         string
+	source       string
+	exactListing bool
 }
 
 type routeContractDocument struct {
@@ -359,15 +367,7 @@ func managementRouteExceptions() []routeExceptionList {
 
 func idpRouteExceptions() []routeExceptionList {
 	return []routeExceptionList{
-		{
-			name: "Generated static asset routes",
-			exactPaths: map[string]string{
-				"/favicon.ico": "generated static asset route served by the browser frontend",
-			},
-			pathPrefixes: map[string]string{
-				"/static/": "generated static asset routes served by the browser frontend",
-			},
-		},
+		staticAssetRouteExceptions(),
 		{
 			name:        "Browser-only MFA self-service routes",
 			exactRoutes: browserOnlyMFARouteReasons(),
@@ -386,6 +386,19 @@ func idpRouteExceptions() []routeExceptionList {
 				"device verification error pages are browser-only flow pages, not stable protocol operations",
 				routeOperation{method: contractMethodGet, path: "/oidc/device/verify/failed"},
 			),
+		},
+	}
+}
+
+// staticAssetRouteExceptions exempts the generated static asset routes of the browser frontend from route gates.
+func staticAssetRouteExceptions() routeExceptionList {
+	return routeExceptionList{
+		name: "Generated static asset routes",
+		exactPaths: map[string]string{
+			"/favicon.ico": "generated static asset route served by the browser frontend",
+		},
+		pathPrefixes: map[string]string{
+			"/static/": "generated static asset routes served by the browser frontend",
 		},
 	}
 }
@@ -425,9 +438,18 @@ func (gate routeDriftGate) validate() error {
 	return fmt.Errorf(
 		"%s route contract drift detected%s%s",
 		gate.name,
-		formatRouteOperationList("\nundocumented Gin routes", missingCoverage),
-		formatRouteOperationList("\nstale OpenAPI operations", staleOperations),
+		formatRouteOperationList("\nGin routes missing from "+gate.sourceName(), missingCoverage),
+		formatRouteOperationList("\nstale "+gate.sourceName()+" operations", staleOperations),
 	)
+}
+
+// sourceName names the document the gate compares the routes with.
+func (gate routeDriftGate) sourceName() string {
+	if gate.source == "" {
+		return "OpenAPI"
+	}
+
+	return gate.source
 }
 
 func (gate routeDriftGate) routesMissingCoverage() []routeOperation {
@@ -458,7 +480,7 @@ func (gate routeDriftGate) documentedOperationsMissingRoutes() []routeOperation 
 			continue
 		}
 
-		if gate.hasWildcardRoute(operation) {
+		if !gate.exactListing && gate.hasWildcardRoute(operation) {
 			continue
 		}
 
@@ -494,7 +516,7 @@ func (gate routeDriftGate) isRouteException(route routeOperation) bool {
 
 func (gate routeDriftGate) isLocalizedAlias(route routeOperation) bool {
 	baseRoute, ok := route.withoutLanguageAlias()
-	if !ok {
+	if !ok || gate.exactListing {
 		return false
 	}
 
@@ -767,8 +789,6 @@ func sortRouteOperations(operations []routeOperation) {
 }
 
 func (operation routeOperation) withoutLanguageAlias() (routeOperation, bool) {
-	const languageAliasSuffix = "/{languageTag}"
-
 	if !strings.HasSuffix(operation.path, languageAliasSuffix) {
 		return routeOperation{}, false
 	}
@@ -777,6 +797,11 @@ func (operation routeOperation) withoutLanguageAlias() (routeOperation, bool) {
 		method: operation.method,
 		path:   strings.TrimSuffix(operation.path, languageAliasSuffix),
 	}, true
+}
+
+// withLanguageAlias returns the localized alias of the operation, the same route with a trailing language tag.
+func (operation routeOperation) withLanguageAlias() routeOperation {
+	return routeOperation{method: operation.method, path: strings.TrimSuffix(operation.path, "/") + languageAliasSuffix}
 }
 
 func (operation routeOperation) label() string {

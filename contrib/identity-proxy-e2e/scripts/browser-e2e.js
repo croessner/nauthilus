@@ -11,6 +11,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const path = require('node:path');
+const {PageAnswerGuard, RouteCoverage} = require('./e2e-guards');
+const guardSelfTest = require('./e2e-guards-test');
 
 let chromium;
 try {
@@ -57,6 +59,13 @@ const masterUserWithoutMFALogin = `${mfaUsername}*${masterWithoutMFAUsername}`;
 const masterOwnSecretUsername = `${username}.master-own-secret`;
 const masterOwnSecretPassword = `${password}-master-own-secret`;
 const masterOwnSecretLogin = `${mfaUsername}*${masterOwnSecretUsername}`;
+// idpOrigins are the origins under which the stack serves the IdP, to the browser and to Node-side requests.
+const idpOrigins = new Set([edgeA, edgeB, edgeAAPI, edgeBAPI, tenantB].map((base) => new URL(base).origin));
+const isIdPURL = (url) => idpOrigins.has(new URL(url).origin);
+// pageAnswerGuard and routeCoverage watch every browser context the E2E opens; see e2e-guards.js.
+const pageAnswerGuard = new PageAnswerGuard(isIdPURL);
+const routeCoverage = RouteCoverage.load(path.join(__dirname, '..', 'route-inventory.json'), isIdPURL);
+const routeCoverageReport = path.join(__dirname, '..', '.work', 'route-coverage.json');
 const defaultSAMLLoginURL = 'https://localhost:39095/saml/login';
 const samlLoginURL = Object.prototype.hasOwnProperty.call(process.env, 'NAUTHILUS_E2E_SAML_URL')
   ? process.env.NAUTHILUS_E2E_SAML_URL
@@ -110,6 +119,8 @@ const tenantBClient = {
 };
 
 async function main() {
+  await guardSelfTest;
+
   const browser = await chromium.launch({
     headless: process.env.NAUTHILUS_E2E_HEADED !== '1',
     args: [`--host-resolver-rules=${loopbackHosts.map((host) => `MAP ${host} 127.0.0.1`).join(',')}`],
@@ -121,29 +132,108 @@ async function main() {
     await runTenantIsolationChecks(browser);
     await runListenerRoleChecks();
     await runSessionlessLogout(browser);
+    await runSiteRootOpensPortalLogin(browser);
+    await runPublicMetadataChecks();
     await runDeviceCodeFlow(browser);
     await runRequiredMFADelayedResponseWrongPasswordWithoutEnrollment(browser);
+    await runRequiredMFARegistrationCancel(browser);
     await runRequiredMFAJourneyStateMachine(browser);
     const mfaWebAuthnCredentials = await runRequiredMFAFlows(browser);
     const webAuthnCredentials = await runPasswordlessLoginFlows(browser, mfaWebAuthnCredentials);
     await runMultiEdgeContinuity(browser);
     await runMultiEdgeWebAuthnContinuity(browser, webAuthnCredentials);
     await maybeRunSAMLFlow(browser);
+    await assertSuiteWideGuards();
   } finally {
     await browser.close();
   }
 }
 
-// runSessionlessLogout proves that logout is idempotent after browser state has already expired.
+// assertSuiteWideGuards fails the run when any page answer of any scenario was no HTML page or became a download,
+// and when a route of the IdP router was never reached. It waits for answers still being inspected and runs both
+// checks before it fails, so one run reports both.
+async function assertSuiteWideGuards() {
+  await pageAnswerGuard.settled();
+
+  const checks = [
+    ['browser-page-answers-are-html-pages', () => pageAnswerGuard.assertClean()],
+    ['idp-route-coverage-complete',
+      () => routeCoverage.assertComplete(routeCoverageReport, new Set(samlLoginURL === '' ? [] : ['saml']))],
+  ];
+  const failures = [];
+
+  for (const [name, check] of checks) {
+    try {
+      check();
+      console.log(`ok ${name}`);
+    } catch (error) {
+      failures.push(error.message);
+    }
+  }
+
+  if (failures.length > 0) {
+    throw new Error(failures.join('\n'));
+  }
+}
+
+// runSessionlessLogout proves that logout, under its OIDC path and its short alias, is idempotent after browser state
+// has already expired.
 async function runSessionlessLogout(browser) {
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
 
-  await page.goto(`${edgeA}/oidc/logout`);
-  await page.waitForURL(/\/logged_out(?:\/[A-Za-z-]+)?$/, {timeout: 15000});
+  for (const logoutPath of ['/oidc/logout', '/logout']) {
+    await page.goto(`${edgeA}${logoutPath}`);
+    await page.waitForURL(/\/logged_out(?:\/[A-Za-z-]+)?$/, {timeout: 15000});
+  }
 
   console.log('ok oidc-sessionless-logout-idempotent');
   await context.close();
+}
+
+// runPublicMetadataChecks reads the public metadata documents a client or an operator fetches: the RFC 8414
+// authorization server metadata, also under the path-insertion form for another issuer, and the IdP OpenAPI document.
+async function runPublicMetadataChecks() {
+  const metadata = await fetchJSON(`${edgeAAPI}/.well-known/oauth-authorization-server`);
+  assert.equal(metadata.issuer, edgeA, 'authorization server metadata must name the public issuer');
+  assert.ok(metadata.token_endpoint, 'authorization server metadata must name the token endpoint');
+
+  const foreignIssuer = await hostAwareFetch(`${edgeAAPI}/.well-known/oauth-authorization-server/foreign/issuer`);
+  assert.equal(foreignIssuer.status, 404, 'metadata of a foreign issuer path must not exist');
+
+  const openAPIJSON = await fetchJSON(`${edgeAAPI}/.well-known/openapi.json`);
+  assert.match(openAPIJSON.openapi || '', /^3\./, 'the IdP OpenAPI JSON document must name its OpenAPI version');
+
+  const openAPIYAML = await hostAwareFetch(`${edgeAAPI}/.well-known/openapi.yaml`);
+  assert.equal(openAPIYAML.status, 200, 'the IdP OpenAPI YAML document must be readable');
+  assert.match(await openAPIYAML.text(), /^openapi: ["']?3\./m, 'the IdP OpenAPI YAML document must name its version');
+
+  console.log('ok idp-public-metadata-documents');
+}
+
+// runSiteRootOpensPortalLogin proves that the site root of a browser without a session ends on the portal login page
+// after one restart, and that a request that is no page navigation, such as a monitoring probe, gets the portal
+// redirect without a session.
+async function runSiteRootOpensPortalLogin(browser) {
+  const context = await newBrowserContext(browser, edgeA);
+  const page = await context.newPage();
+
+  try {
+    await withPageState(page, 'site root', async () => {
+      await page.goto(`${edgeA}/`);
+      await page.waitForURL(/\/login\/[A-Za-z-]+\?/, {timeout: 15000});
+      await page.waitForSelector('input[name="username"]');
+    });
+
+    const probe = await hostAwareFetch(`${edgeAAPI}/`, {redirect: 'manual'});
+    assert.equal(probe.status, 302, 'a site-root probe must get the portal redirect');
+    assert.match(probe.headers.get('location') || '', /^\/mfa\/register\/home/);
+    assert.equal(probe.headers.get('set-cookie'), null, 'a site-root probe must not open a session');
+  } finally {
+    await context.close();
+  }
+
+  console.log('ok idp-site-root-opens-portal-login');
 }
 
 async function runAuthorizationCodeFlow(browser) {
@@ -456,19 +546,18 @@ async function runConsentDenied(browser) {
   const page = await context.newPage();
 
   await withPageState(page, 'consent denial check', async () =>
-    withCallbackServer('consent denial check', async (redirectURI) => {
-      await page.goto(buildAuthorizeURL(edgeA, consentClient.id, redirectURI, 'openid profile email'));
+    withCallbackServer('consent denial check', async (redirectURI, callbackPromise) => {
+      const authorizeURL = buildAuthorizeURL(edgeA, consentClient.id, redirectURI, 'openid profile email');
+      await page.goto(authorizeURL);
       await submitPasswordLogin(page, username, password);
       await page.waitForURL(/\/oidc\/consent/, {timeout: 15000});
-
-      const denyResponsePromise = page.waitForResponse((response) =>
-        response.url().includes('/oidc/consent') && response.request().method() === 'POST',
-      {timeout: 15000});
       await page.click('button[name="submit"][value="deny"]');
-      const denyResponse = await denyResponsePromise;
 
-      assert.equal(denyResponse.status(), 403, 'consent denial must return HTTP 403');
-      await expectPageText(page, /Consent denied/);
+      // RFC 6749 section 4.1.2.1: the application learns of the refusal, and no code is issued.
+      const callback = await callbackPromise;
+      assert.equal(callback.error, 'access_denied', 'consent denial must return access_denied to the client');
+      assert.equal(callback.code, '', 'consent denial must not issue an authorization code');
+      assert.equal(callback.state, new URL(authorizeURL).searchParams.get('state'), 'consent denial must keep state');
     }));
 
   console.log('ok oidc-consent-denied');
@@ -822,11 +911,11 @@ async function runIntrospectionAndMetadataFailures() {
     'oidc-introspect-unknown-kid-token-inactive',
   );
 
-  const revokeResponse = await fetch(`${edgeAAPI}/oidc/revoke`, {method: 'POST'});
+  const revokeResponse = await hostAwareFetch(`${edgeAAPI}/oidc/revoke`, {method: 'POST'});
   assert.equal(revokeResponse.status, 404, `unexpected revocation endpoint exposure: ${await revokeResponse.text()}`);
   console.log('ok oidc-revoke-endpoint-not-exposed');
 
-  const discoveryResponse = await fetch(`${edgeAAPI}/.well-known/openid-configuration`);
+  const discoveryResponse = await hostAwareFetch(`${edgeAAPI}/.well-known/openid-configuration`);
   const discovery = await discoveryResponse.json();
   assert.equal(discoveryResponse.status, 200, 'OIDC discovery must be readable');
   assert.equal(discovery.issuer, edgeA, 'discovery issuer must stay on the public edge URL');
@@ -971,9 +1060,42 @@ async function withPageState(page, label, run) {
   try {
     return await run();
   } catch (error) {
-    error.message = `${error.message}; ${label} ended at ${page.url()}`;
+    // A page the answer guard closed leaves the scenario with an unrelated error, so the guard's reason is added.
+    const guard = pageAnswerGuard.describe();
+    error.message = `${error.message}; ${label} ended at ${page.url()}${guard === '' ? '' : `\n${guard}`}`;
     throw error;
   }
+}
+
+// runRequiredMFARegistrationCancel proves that a user who declines the registration an application requires is
+// signed out: the cancel link ends on the logged-out page, the application gets no code, and the session is gone.
+async function runRequiredMFARegistrationCancel(browser) {
+  const context = await newBrowserContext(browser, edgeA);
+  const page = await context.newPage();
+
+  try {
+    await withPageState(page, 'required MFA registration cancel', async () =>
+      withCallbackServer('required MFA registration cancel', async (redirectURI, callbackPromise) => {
+        let callbackObserved = false;
+        callbackPromise.then(() => {
+          callbackObserved = true;
+        });
+
+        await page.goto(buildAuthorizeURL(edgeA, mfaClient.id, redirectURI, 'openid profile email'));
+        await submitPasswordLogin(page, `${username}.required-mfa-cancel`, password);
+        await page.waitForURL(/\/mfa\/totp\/register/, {timeout: 15000});
+        await page.locator('a[href*="/mfa/register/cancel"]').click();
+        await page.waitForURL(/\/logged_out(?:\/[A-Za-z-]+)?$/, {timeout: 15000});
+
+        await assertCallbackNotObserved(() => callbackObserved, 'required MFA registration cancel');
+        const session = (await context.cookies()).find((cookie) => cookie.name === secureDataCookieName);
+        assert.equal(session, undefined, 'declining the required registration must end the browser session');
+      }));
+  } finally {
+    await context.close();
+  }
+
+  console.log('ok oidc-required-mfa-registration-cancel-signs-out');
 }
 
 // runRequiredMFADelayedResponseWrongPasswordWithoutEnrollment proves that a
@@ -1180,10 +1302,14 @@ async function requestAuthorizeWithoutRedirect(context, authorizeURL, apiBase) {
   const target = new URL(authorizeURL);
   const apiTarget = new URL(`${target.pathname}/en${target.search}`, apiBase);
 
-  return context.request.get(apiTarget.toString(), {
+  const response = await context.request.get(apiTarget.toString(), {
     headers: {cookie: cookieHeader},
     maxRedirects: 0,
   });
+
+  routeCoverage.record('GET', apiTarget.toString(), response.status());
+
+  return response;
 }
 
 function assertRequiredMFAResumeResponse(response, baseURL, label) {
@@ -1462,7 +1588,7 @@ async function runMFASelfServiceStepUpChecks(browser) {
   await runMFASelfServiceMissingStepUpRejected(browser);
   await runMFASelfServiceLocalizedActionsAfterPortalStepUp(browser, registration);
 
-  let webAuthnCredentials = registration.webAuthnCredentials;
+  let webAuthnCredentials = await runMFASelfServiceDeviceRename(browser, registration.webAuthnCredentials);
   webAuthnCredentials = await runMFASelfServiceMutationAfterWebAuthnStepUp(browser, webAuthnCredentials, {
     label: 'recovery regeneration',
     openPath: '/mfa/register/home',
@@ -1515,6 +1641,39 @@ async function runMFASelfServiceStepUpChecks(browser) {
     console.log('ok mfa-self-service-totp-delete-step-up');
   } finally {
     await pendingTOTPDelete.close();
+  }
+}
+
+// runMFASelfServiceDeviceRename renames a security key through the portal form. An OIDC session holds no portal
+// assurance, so the rename asks for the key once and finishes through the step-up continuation, which applies the
+// name the form sent.
+async function runMFASelfServiceDeviceRename(browser, webAuthnCredentials) {
+  const context = await newBrowserContext(browser, edgeA);
+  const page = await context.newPage();
+  const authenticator = await installVirtualAuthenticator(page);
+  const deviceName = 'Renamed self-service key';
+  await importVirtualAuthenticatorCredentials(authenticator, webAuthnCredentials);
+
+  try {
+    await withPageState(page, 'self-service device rename', async () => {
+      await establishSelfServiceOIDCSession(page);
+      await page.goto(`${edgeA}/mfa/webauthn/devices/en`);
+
+      const form = page.locator('form[action^="/mfa/webauthn/device/"][action$="/name/en"]').first();
+      const continuation = page.waitForRequest((request) => request.url().includes('/mfa/self-service/continue'),
+        {timeout: 30000});
+      await form.locator('input[name="name"]').fill(deviceName);
+      await form.locator('button[type="submit"]').click();
+      await Promise.all([continuation, completeWebAuthnStepUp(page, edgeA, /\/mfa\/webauthn\/devices(?:\/en)?$/)]);
+
+      assert.equal(await page.locator(`input[name="name"][value="${deviceName}"]`).count(), 1,
+        'the portal must show the new device name after the step-up');
+    });
+    console.log('ok mfa-self-service-webauthn-device-rename-step-up');
+
+    return await exportVirtualAuthenticatorCredentials(authenticator);
+  } finally {
+    await context.close();
   }
 }
 
@@ -3072,13 +3231,14 @@ async function fetchJSON(url, init = {}) {
 }
 
 // hostAwareFetch is fetch for Node-side requests. Requests to a loopback host name go through loopbackFetch, so they
-// reach the published stack with their public Host header; Node's fetch ignores an explicit Host header.
-function hostAwareFetch(url, init = {}) {
-  if (loopbackHosts.includes(new URL(url).hostname)) {
-    return loopbackFetch(url, init);
-  }
+// reach the published stack with their public Host header; Node's fetch ignores an explicit Host header. Every answer
+// counts towards the route coverage.
+async function hostAwareFetch(url, init = {}) {
+  const response = loopbackHosts.includes(new URL(url).hostname) ? await loopbackFetch(url, init) : await fetch(url, init);
 
-  return fetch(url, init);
+  routeCoverage.record(init.method || 'GET', url, response.status);
+
+  return response;
 }
 
 // loopbackFetch sends one request with the method, headers and body of a fetch init, resolves the loopback host
@@ -3087,7 +3247,7 @@ function hostAwareFetch(url, init = {}) {
 async function loopbackFetch(url, init = {}, redirects = 0) {
   const target = new URL(url);
   const response = await loopbackRequest(target, init);
-  const location = response.headers.location;
+  const location = response.headers.get('location');
 
   if (!location || ![301, 302, 303, 307, 308].includes(response.status) || init.redirect === 'manual') {
     return response;
@@ -3121,7 +3281,8 @@ function loopbackRequest(target, init) {
         resolve({
           ok: response.statusCode >= 200 && response.statusCode < 300,
           status: response.statusCode,
-          headers: response.headers,
+          // Headers gives both transports the same header API as fetch.
+          headers: new Headers(Object.entries(response.headers).map(([name, value]) => [name, String(value)])),
           text: async () => text,
           json: async () => JSON.parse(text),
         });
@@ -3327,8 +3488,15 @@ async function totalVirtualSignCount(authenticator) {
   return credentials.reduce((total, credential) => total + credential.signCount, 0);
 }
 
-function newBrowserContext(browser, baseURL) {
-  return browser.newContext({baseURL, ignoreHTTPSErrors: true});
+// newBrowserContext opens a browser context under the suite-wide guards: every page answer is checked and every
+// request counts towards the route coverage.
+async function newBrowserContext(browser, baseURL) {
+  const context = await browser.newContext({baseURL, ignoreHTTPSErrors: true});
+
+  pageAnswerGuard.attach(context);
+  routeCoverage.attach(context);
+
+  return context;
 }
 
 // maybeRunSAMLFlow runs the SAML SSO, SLO, master-user and attack checks unless the SAML login URL is set empty.
@@ -3337,7 +3505,7 @@ async function maybeRunSAMLFlow(browser) {
     return;
   }
 
-  const context = await browser.newContext({ignoreHTTPSErrors: true});
+  const context = await newBrowserContext(browser);
   const page = await context.newPage();
   try {
     await page.goto(samlLoginURL);
@@ -3394,7 +3562,7 @@ async function runSAMLMasterUserWrongPassword(browser) {
 // withSAMLLoginPage opens the IdP login page of a fresh SAML SP login in its own browser context, runs run on it, and
 // closes the context afterwards.
 async function withSAMLLoginPage(browser, label, run) {
-  const context = await browser.newContext({ignoreHTTPSErrors: true});
+  const context = await newBrowserContext(browser);
 
   try {
     const page = await context.newPage();
@@ -3416,6 +3584,19 @@ async function runSAMLSPInitiatedSLO(page) {
 }
 
 async function runSAMLAttackFailures() {
+  const metadata = await hostAwareFetch(`${edgeAAPI}/saml/metadata`);
+  assert.equal(metadata.status, 200, 'SAML metadata must be readable');
+  assert.match(await metadata.text(), /<(?:md:)?EntityDescriptor[^>]+entityID=/, 'SAML metadata must describe the IdP');
+  console.log('ok saml-metadata-published');
+
+  const postedSLO = await hostAwareFetch(`${edgeAAPI}/saml/slo`, {
+    method: 'POST',
+    headers: {'content-type': 'application/x-www-form-urlencoded'},
+    body: new URLSearchParams({SAMLRequest: 'not-base64'}),
+  });
+  assert.equal(postedSLO.status, 400, `a malformed SAML logout request by HTTP-POST must be rejected: ${await postedSLO.text()}`);
+  console.log('ok saml-slo-post-malformed-request-rejected');
+
   await expectTextResponse(
     `${edgeAAPI}/saml/sso?SAMLRequest=not-base64`,
     400,
@@ -4402,5 +4583,9 @@ function delay(ms) {
 
 main().catch((error) => {
   console.error(error);
+
+  if (pageAnswerGuard.describe() !== '') {
+    console.error(pageAnswerGuard.describe());
+  }
   process.exitCode = 1;
 });
