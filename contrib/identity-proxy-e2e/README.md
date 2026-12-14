@@ -91,10 +91,22 @@ flowchart TB
     EdgeBGRPC["edge-b"]
   end
 
+  subgraph edge_config["edge-config network"]
+    EdgeEtcd["edge-etcd"]
+    EdgeAConfig["edge-a"]
+    EdgeBConfig["edge-b"]
+  end
+
   EdgeA -. "no route" .-> AuthorityRedis
   EdgeB -. "no route" .-> AuthorityRedis
   Authority -. "no route" .-> EdgeRedis
+  Authority -. "no route" .-> EdgeEtcd
+  EdgeRedis -. "no route" .-> EdgeEtcd
 ```
+
+Both edges follow the managed resource store in `edge-etcd` (`storage.etcd`, see
+[`server/docs/managed_resource_store.md`](../../server/docs/managed_resource_store.md)). The authority and the plugin
+reload instance carry no such section, so every run also proves that an instance without it needs no etcd.
 
 ## Communication Paths
 
@@ -181,9 +193,10 @@ sequenceDiagram
 |-------------------|----------------------------------------------------------|--------------------------------------|------------------------------------|
 | `authority`       | local backend owner, gRPC authority, caller-token issuer | `127.0.0.1:38081`, `127.0.0.1:39444` | `authority-data`, `authority-grpc` |
 | `authority-redis` | authority-owned state                                    | none                                 | `authority-data`                   |
-| `edge-a`          | public edge IdP instance; internal metrics listener      | `127.0.0.1:38080`, `127.0.0.1:38084` | `edge-data`, `authority-grpc`      |
-| `edge-b`          | second edge for continuity checks                        | `127.0.0.1:38082`                    | `edge-data`, `authority-grpc`      |
+| `edge-a`          | public edge IdP instance; internal metrics listener      | `127.0.0.1:38080`, `127.0.0.1:38084` | `edge-data`, `edge-config`, `authority-grpc` |
+| `edge-b`          | second edge for continuity checks                        | `127.0.0.1:38082`                    | `edge-data`, `edge-config`, `authority-grpc` |
 | `edge-redis`      | edge-owned flow/session/token-cache state                | none                                 | `edge-data`                        |
+| `edge-etcd`       | managed resource store of the edges; data in memory      | none                                 | `edge-config`                      |
 | `prometheus`      | disposable metrics store scraping all three instances    | `127.0.0.1:39090`                    | `edge-data`, `authority-grpc`      |
 
 The browser smoke maps `split.example.test`, `tenant-b.example.test` and `authority.example.test` to `127.0.0.1` with Chromium host resolver rules; its Node-side requests to these names connect to `127.0.0.1` and keep the public `Host` header. The WebAuthn RP ID of the default tenant is `split.example.test`, and the checked origins are `https://split.example.test:38080` and `https://split.example.test:38082`.
@@ -298,6 +311,7 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
 | `contrib/identity-proxy-e2e/scripts/run.sh redis-check`   | Prove Redis network separation with cross-network `redis-cli` probes.                      |
 | `contrib/identity-proxy-e2e/scripts/run.sh browser`       | Run the Playwright IdP/MFA/WebAuthn smoke against an already running stack.                |
 | `contrib/identity-proxy-e2e/scripts/run.sh diagnostics`   | Read the operational diagnostics of edge-a through the support API and assert its shape.   |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-store` | Prove the managed resource store on both edges; pauses etcd and restarts edge-b.           |
 | `contrib/identity-proxy-e2e/scripts/run.sh smoke`         | Reset the stack, then run profile, startup, gRPC, Redis, browser, and post-browser checks. |
 | `contrib/identity-proxy-e2e/scripts/run.sh down`          | Stop and remove containers, networks, and volumes.                                         |
 
@@ -307,7 +321,7 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
 
 1. `profile-check`: verifies the static split-profile invariants.
 2. `down -v`: removes any previous stack state for a clean run.
-3. `up`: starts the authority, edges, Prometheus, local SAML SP, and Redis services.
+3. `up`: starts the authority, edges, Prometheus, local SAML SP, Redis services, and the etcd of the edges.
 4. `rpc --mode pre-browser`: checks gRPC auth, generated OpenAPI management usage, and negative cases before browser state exists.
 5. `redis-check`: checks that authority Redis and edge Redis cannot reach each other.
 6. `browser`: drives positive and negative OIDC, device-code, TOTP, recovery-code, WebAuthn, SAML, and multi-edge flows.
@@ -323,7 +337,18 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    `diagnostics` fetches `POST /api/v1/support/operations/diagnostics` from edge-a with the synthetic support console
    (scope `nauthilus:operations_read`) and requires both sources: the runtime source for `edge-a` and the Prometheus
    source covering `authority`, `edge-a`, and `edge-b` with a finding per component and instance, never `unknown`.
-8. `plugin-reload`, then `config-control`: both use the separate plugin reload instance. `plugin-reload` proves with
+8. `managed-store`: reads the managed resource store of both edges and disturbs it on purpose, which is why it runs
+   after the browser. No managed resource kind exists yet, so the check reads the state of the store and no login.
+   A record that no instance accepts is written past the management API with `etcdctl`; both edges report it in
+   `managed_store_skipped_records`, and `GET /api/v1/config/status` of edge-a names its location and reason to the
+   synthetic config operator with `nauthilus:config_write` only. Then etcd is paused, which keeps its connections
+   open and answers nothing: both edges turn `managed_store_connected` to `0` after about 45 seconds, keep
+   `managed_store_synchronized 1` and keep serving, and Prometheus shows the age of their copy. Meanwhile edge-b is
+   restarted: it opens no listener and ends with an error after its start timeout of 20 seconds. After etcd returns,
+   edge-b starts and both edges follow the store again. The check takes about two minutes.
+   A check that failed halfway may leave etcd paused and edge-b stopped; the next `managed-store` run and `down`
+   undo both first.
+9. `plugin-reload`, then `config-control`: both use the separate plugin reload instance. `plugin-reload` proves with
    `SIGHUP` that a native plugin setting applies without a restart and that a changed artifact path is refused.
    `config-control` then drives `/api/v1/config/{status,validate,reload}` through the owner Python client
    (`contrib/client/nauthilus-admin.py config ...`) with a `nauthilus:config_read` and a `nauthilus:config_write`
@@ -331,7 +356,7 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    can neither validate nor reload and does not see the reasons of the last reload, a reload through the API
    advances the generation, a document that changes two restart-bound classes reports both by name, and a broken
    document is rejected.
-9. With `NAUTHILUS_E2E_PGO=1` (release gate): after these checks, `cmd/smoke --mode pgo-load`
+10. With `NAUTHILUS_E2E_PGO=1` (release gate): after these checks, `cmd/smoke --mode pgo-load`
    drives edge HTTP and authority gRPC authentication while the CPU profiles run; see [PGO.md](PGO.md).
 
 Expected successful output includes:
@@ -497,6 +522,13 @@ ok saml-slo-missing-payload-rejected
 ok saml-slo-ambiguous-payload-rejected
 ok saml-slo-duplicate-request-rejected
 ok authority-webauthn-sign-count
+ok managed-store-edges-synchronized
+ok managed-store-network-separation
+ok managed-store-invalid-record-reported
+ok managed-store-reasons-need-write-scope
+ok managed-store-outage-keeps-serving
+ok managed-store-start-gate
+ok managed-store-follows-after-outage
 ```
 
 ## Scenario Matrix
@@ -689,6 +721,13 @@ ok authority-webauthn-sign-count
 | `saml-slo-ambiguous-payload-rejected`                 | SAML SLO negative             | Payload parameter pollution sends both `SAMLRequest` and `SAMLResponse` in one SLO message.                                                                  | Protocol admission rejects the ambiguous payload with HTTP 400 before canonical state handling.                                                                                      |
 | `saml-slo-duplicate-request-rejected`                 | SAML SLO negative             | Duplicate `SAMLRequest` parameters attempt to exploit parser disagreement.                                                                                    | Protocol admission rejects the duplicated parameter with HTTP 400 before canonical state handling.                                                                                   |
 | `saml-slo-negative-fixtures`                          | Go handler guardrail          | Deeper SAML logout attacks cover replayed request IDs, RelayState tampering, unsigned-message downgrade, and SHA-1 signature downgrade.                      | Handler tests reject replayed logout request IDs, tampered RelayState signatures, unsigned requests when signatures are required, and SHA-1 signatures.                               |
+| `managed-store-edges-synchronized`                    | Managed store                 | Both edges start with `storage.etcd` and must hold a complete copy before they serve.                                                                        | Both edges report `managed_store_synchronized 1`, `managed_store_connected 1`, and no refused record.                                                                                 |
+| `managed-store-network-separation`                    | Compose topology              | Lateral movement from the authority side or from another edge-side service into the managed store is attempted.                                              | Neither `authority-redis` nor `edge-redis` can open a connection to `edge-etcd`; a probe of their own port shows that the tool works.                                                 |
+| `managed-store-invalid-record-reported`               | Managed store negative        | A record that no instance accepts is written past the management API with `etcdctl`.                                                                         | Both edges count it as refused and hold no record for it; the status of edge-a names its location and reason.                                                                         |
+| `managed-store-reasons-need-write-scope`              | Managed store negative        | A caller with `nauthilus:config_read` only asks for the status while a record is refused.                                                                    | The answer carries the count and neither the refused records nor the last error.                                                                                                      |
+| `managed-store-outage-keeps-serving`                  | Managed store outage          | etcd is paused: it keeps its connections open and answers nothing.                                                                                           | Both edges turn `managed_store_connected` to `0`, keep their copy and keep serving discovery; Prometheus shows the age of the copy on both.                                           |
+| `managed-store-start-gate`                            | Managed store outage          | edge-b is restarted while etcd does not answer.                                                                                                              | edge-b opens no listener and ends with an error that names the managed resource store.                                                                                                |
+| `managed-store-follows-after-outage`                  | Managed store outage          | etcd returns and a record is written and removed again.                                                                                                      | edge-b starts, and both edges report the record and its removal.                                                                                                                      |
 
 ## SAML
 
@@ -712,6 +751,7 @@ The browser smoke covers live malformed SSO and SLO payload-shape attacks. The G
 | `NAUTHILUS_E2E_IMAGE`                | `nauthilus:identity-proxy-e2e`     | Image used by Docker Compose.                                                  |
 | `NAUTHILUS_E2E_REDIS_IMAGE`          | `redis:7-alpine`                   | Redis image used by Docker Compose.                                            |
 | `NAUTHILUS_E2E_PROMETHEUS_IMAGE`     | `prom/prometheus:v3.5.0`           | Prometheus image used by Docker Compose.                                       |
+| `NAUTHILUS_E2E_ETCD_IMAGE`           | `gcr.io/etcd-development/etcd:v3.7.4` | etcd image of the managed resource store.                                   |
 | `NAUTHILUS_E2E_SKIP_BUILD`           | unset                              | Set to `1` to reuse the configured Nauthilus image.                            |
 | `NAUTHILUS_E2E_FORCE`                | unset                              | Set to `1` to regenerate `.work/` certificates and keys.                       |
 | `NAUTHILUS_E2E_EDGE_A`               | `https://split.example.test:38080` | Public browser URL for `edge-a`.                                               |

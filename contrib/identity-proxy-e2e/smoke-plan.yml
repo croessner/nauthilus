@@ -168,6 +168,13 @@ scenarios:
   - expired-backend-ref
   - authority-unavailable
   - idempotency-replay
+  - managed-store-edges-synchronized
+  - managed-store-network-separation
+  - managed-store-invalid-record-reported
+  - managed-store-reasons-need-write-scope
+  - managed-store-outage-keeps-serving
+  - managed-store-start-gate
+  - managed-store-follows-after-outage
   - plugin-config-reload-applied
   - plugin-artifact-change-restart-required
   - plugin-reload-without-restart
@@ -206,6 +213,7 @@ commands:
   redis-check: "contrib/identity-proxy-e2e/scripts/run.sh redis-check"
   smoke: "contrib/identity-proxy-e2e/scripts/run.sh smoke"
   browser: "npm --prefix contrib/identity-proxy-e2e run browser"
+  managed-store: "contrib/identity-proxy-e2e/scripts/run.sh managed-store"
   config-control: "contrib/identity-proxy-e2e/scripts/run.sh config-control"
   stack-down: "contrib/identity-proxy-e2e/scripts/run.sh down"
 
@@ -218,3 +226,4 @@ notes:
   - "Edge-a runs named listeners (public IdP/auth/health/pprof on 38080, internal metrics/health on 38084) and serves the named tenant tenant-b on tenant-b.example.test; edge-b keeps the legacy single listener without tenants."
   - "The plugin reload instance runs the bundled clickhouse plugin; SIGHUP applies a changed flush_interval without a restart and reports a changed artifact path as restart_required."
   - "The configuration control check drives /api/v1/config/{status,validate,reload} of the plugin reload instance through the owner Python client with two scoped Basic callers: a validation publishes nothing and counts as no plugin reload, the read scope can neither validate nor reload and does not see the reasons of the last reload, a reload through the API advances the generation, a document that changes two restart-bound classes reports both by name, and a broken document is rejected. The Go smoke proves with the generated client that the authority security scope does not open these routes."
+  - "Both edges follow the disposable etcd edge-etcd on a network no other service joins; the authority and the plugin reload instance run without it. The managed store check writes past the management API with etcdctl: a record no instance accepts is reported by both edges and its reason only to the write scope, a paused etcd leaves both edges serving from their copy with the age visible in Prometheus, edge-b started meanwhile opens no listener and ends with an error, and both edges follow the store again after it returns."

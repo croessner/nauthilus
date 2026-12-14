@@ -40,6 +40,14 @@ CLICKHOUSE_EXPECTED_EVENTS=(
 HISTORY_READER_PASSWORD="e2e-history-reader"
 HISTORY_CLIENT_ID="split-e2e-support"
 HISTORY_CLIENT_SECRET="split-e2e-support-secret"
+# Synthetic credentials of the managed store check (config/edge-a.yml); never real accounts.
+CONFIG_CLIENT_ID="split-e2e-config"
+CONFIG_CLIENT_SECRET="split-e2e-config-secret"
+# Metrics of the two edges: edge-a serves them on its internal listener only, edge-b on its single listener.
+EDGE_METRICS_URLS=("http://127.0.0.1:38084/metrics" "https://127.0.0.1:38082/metrics")
+# A record that no instance accepts, written past the management API, and where the status reports it.
+MANAGED_STORE_BROKEN_LOCATION="tenants/default/oidc/clients/e2e-broken"
+MANAGED_STORE_EVIDENCE="${ROOT_DIR}/.work/managed-store.json"
 
 usage() {
   cat <<'USAGE'
@@ -52,6 +60,8 @@ Commands:
   up             Prepare material, build the image unless skipped, and start the stack.
   rpc            Run gRPC and generated OpenAPI management checks against the running stack.
   redis-check    Prove authority and edge Redis are isolated at the Compose network layer.
+  managed-store  Prove the managed resource store on both edges: isolation of its etcd, an invalid record, an etcd
+                 outage, and the start gate. It restarts edge-b and pauses etcd, so it runs after the browser.
   browser        Run the Playwright browser smoke against the running stack.
   plugin-reload  Prove that SIGHUP applies native plugin config and refuses artifact changes.
   config-control Prove configuration status, validation, and reload through the management API and the owner
@@ -67,6 +77,7 @@ Commands:
 Environment:
   NAUTHILUS_E2E_SKIP_BUILD=1   Reuse NAUTHILUS_E2E_IMAGE instead of building.
   NAUTHILUS_E2E_IMAGE=...      Image used by docker-compose.
+  NAUTHILUS_E2E_ETCD_IMAGE=... etcd image of the managed resource store.
   NAUTHILUS_E2E_FORCE=1        Regenerate key material in prepare.
   NAUTHILUS_E2E_SAML_URL=...   Override the SAML SP login URL; set empty to skip SAML.
   NAUTHILUS_E2E_PGO=1          After the checks pass, run an authentication workload and merge its CPU profiles.
@@ -768,11 +779,16 @@ PY
   echo "ok clickhouse-history"
 }
 
+# Print a client-credentials access token of edge-a for a synthetic client, its secret and the given scopes.
+client_token() {
+  curl -ksSf -u "$1:$2" --data-urlencode "grant_type=client_credentials" \
+    --data-urlencode "scope=$3" "https://127.0.0.1:38080/oidc/token" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
+}
+
 # Print a client-credentials access token of the synthetic support console for the given scopes.
 support_token() {
-  curl -ksSf -u "${HISTORY_CLIENT_ID}:${HISTORY_CLIENT_SECRET}" --data-urlencode "grant_type=client_credentials" \
-    --data-urlencode "scope=$1" "https://127.0.0.1:38080/oidc/token" |
-    python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
+  client_token "${HISTORY_CLIENT_ID}" "${HISTORY_CLIENT_SECRET}" "$1"
 }
 
 # Ask the edge-a support API for the operational diagnostics and store the answer.
@@ -818,7 +834,238 @@ diagnostics_check() {
   echo "ok diagnostics"
 }
 
+# Run etcdctl inside the etcd container: the only way past the management API into the store.
+etcdctl() {
+  "${COMPOSE[@]}" exec -T edge-etcd etcdctl "$@" >/dev/null
+}
+
+# Print one managed store metric of an edge; nothing when the edge does not answer or lacks the metric.
+managed_store_metric() {
+  curl -kfsS --max-time 3 "$1" 2>/dev/null | awk -v name="managed_store_$2" '$1 == name { print $2 }' || true
+}
+
+# Report whether both edges show one value for a managed store metric.
+edges_report_managed_store() {
+  local name="$1" want="$2" url
+
+  for url in "${EDGE_METRICS_URLS[@]}"; do
+    if [[ "$(managed_store_metric "${url}" "${name}")" != "${want}" ]]; then
+      return 1
+    fi
+  done
+}
+
+# Wait until both edges show one value for a managed store metric. The limit covers the time an instance needs
+# to notice a silent etcd: three missed progress answers of 15 seconds each, then one failed read.
+wait_for_managed_store() {
+  local name="$1" want="$2" url
+
+  for _ in $(seq 1 120); do
+    if edges_report_managed_store "${name}" "${want}"; then
+      return
+    fi
+
+    sleep 1
+  done
+
+  echo "The edges never reported managed_store_${name} ${want}:" >&2
+
+  for url in "${EDGE_METRICS_URLS[@]}"; do
+    echo "  ${url}: '$(managed_store_metric "${url}" "${name}")'" >&2
+  done
+
+  return 1
+}
+
+# Fail when a service of the stack can open a connection to the etcd of the edges. The first probe shows that
+# the tool works at all, so that a missing tool cannot pass as isolation.
+expect_no_route_to_etcd() {
+  local service="$1"
+
+  if ! "${COMPOSE[@]}" exec -T "${service}" nc -z -w 2 127.0.0.1 6379 >/dev/null 2>&1; then
+    echo "${service} cannot probe a port, so its isolation from etcd is unproven." >&2
+    return 1
+  fi
+
+  if "${COMPOSE[@]}" exec -T "${service}" nc -z -w 2 edge-etcd 2379 >/dev/null 2>&1; then
+    echo "${service} can reach the etcd of the edges; expected isolation." >&2
+    return 1
+  fi
+}
+
+# Read the configuration status of edge-a with a token of the given scope and store the answer.
+managed_store_status() {
+  local token
+
+  token="$(client_token "${CONFIG_CLIENT_ID}" "${CONFIG_CLIENT_SECRET}" "$1")" || {
+    echo "The synthetic config operator received no token for $1." >&2
+    return 1
+  }
+
+  curl -ksSf -H "Authorization: Bearer ${token}" "https://127.0.0.1:38080/api/v1/config/status" \
+    >"${MANAGED_STORE_EVIDENCE}"
+}
+
+# Check the managed store part of the stored status answer against a Python expression over "store".
+expect_managed_store_status() {
+  if ! python3 -c '
+import json, sys
+
+store = json.load(open(sys.argv[1])).get("managed_store") or {}
+sys.exit(0 if eval(sys.argv[2]) else 1)
+' "${MANAGED_STORE_EVIDENCE}" "$1"; then
+    echo "The configuration status of edge-a does not satisfy: $1" >&2
+    cat "${MANAGED_STORE_EVIDENCE}" >&2
+    return 1
+  fi
+}
+
+# Ask the disposable Prometheus how many edges are cut off from the store with a copy that keeps ageing.
+edges_ageing_in_prometheus() {
+  curl -fsS --get --data-urlencode \
+    'query=count(managed_store_age_seconds > 10 and on(instance) managed_store_connected == 0)' \
+    "http://127.0.0.1:39090/api/v1/query" |
+    python3 -c 'import json,sys; r=json.load(sys.stdin)["data"]["result"]; print(r[0]["value"][1] if r else 0)'
+}
+
+# Print the container of edge-b, running or not.
+edge_b_container() {
+  "${COMPOSE[@]}" ps -aq edge-b
+}
+
+# Print the state and the exit code of the edge-b container.
+edge_b_state() {
+  docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$(edge_b_container)"
+}
+
+# Start the stopped edge-b container alone. Compose would start its dependencies with it and refuses a paused one.
+start_edge_b() {
+  docker start "$(edge_b_container)" >/dev/null
+}
+
+# Let a paused etcd answer again; nothing happens when it is not paused or not there.
+unpause_etcd() {
+  "${COMPOSE[@]}" unpause edge-etcd >/dev/null 2>&1 || true
+}
+
+# Undo what a failed managed store check may have left behind: a paused etcd and a stopped edge-b. A check that
+# ended in between would otherwise make the next one wait for a store that cannot answer.
+restore_managed_store_stack() {
+  unpause_etcd
+
+  if [[ "$(edge_b_state)" != running* ]]; then
+    start_edge_b
+    wait_for_http "https://127.0.0.1:38082/ping" "edge-b"
+  fi
+}
+
+# Start edge-b while etcd does not answer: it must open no listener and end with an error once its start timeout
+# of 20 seconds is over.
+expect_start_refused_without_etcd() {
+  local state="" logs=""
+
+  "${COMPOSE[@]}" stop edge-b >/dev/null
+  start_edge_b
+
+  for _ in $(seq 1 60); do
+    if curl -kfsS --max-time 2 "https://127.0.0.1:38082/ping" >/dev/null 2>&1; then
+      echo "edge-b serves requests although it never read the managed store." >&2
+      return 1
+    fi
+
+    state="$(edge_b_state)"
+    if [[ "${state}" == exited* ]]; then
+      break
+    fi
+
+    sleep 1
+  done
+
+  if [[ "${state}" != exited* || "${state}" == "exited 0" ]]; then
+    echo "edge-b did not end with an error without the managed store: ${state}" >&2
+    return 1
+  fi
+
+  # The log is read in full first: a grep that stops at its first match would end the pipeline with an error.
+  logs="$("${COMPOSE[@]}" logs --tail 200 edge-b 2>&1)"
+  if ! grep -q "the managed resource store gave no complete read" <<<"${logs}"; then
+    echo "edge-b ended without naming the managed resource store:" >&2
+    echo "${logs}" >&2
+    return 1
+  fi
+}
+
+# Prove the managed resource store on complete instances. Both edges follow one etcd that nothing else reaches;
+# a record no instance accepts is reported by both and served by none; with etcd silent the edges keep serving
+# from their copy and say so; an edge does not start without the store; and both follow it again afterwards.
+# No managed resource kind exists yet, so the checks read the state of the store, not a login.
+managed_store() {
+  mkdir -p "${ROOT_DIR}/.work"
+  restore_managed_store_stack
+
+  wait_for_managed_store synchronized 1
+  wait_for_managed_store connected 1
+  wait_for_managed_store skipped_records 0
+  echo "ok managed-store-edges-synchronized"
+
+  expect_no_route_to_etcd authority-redis
+  expect_no_route_to_etcd edge-redis
+  echo "ok managed-store-network-separation"
+
+  etcdctl put "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}" "{"
+  wait_for_managed_store skipped_records 1
+  wait_for_managed_store records 0
+  managed_store_status "nauthilus:config_write"
+  expect_managed_store_status "store['synchronized'] and store['skipped_records'] == 1 and store['records'] == 0 \
+    and store['skipped'][0]['location'] == '${MANAGED_STORE_BROKEN_LOCATION}' and store['skipped'][0]['reason']"
+  echo "ok managed-store-invalid-record-reported"
+
+  managed_store_status "nauthilus:config_read"
+  expect_managed_store_status "store['skipped_records'] == 1 and 'skipped' not in store and 'last_error' not in store"
+  echo "ok managed-store-reasons-need-write-scope"
+
+  etcdctl del "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}"
+  wait_for_managed_store skipped_records 0
+
+  # A paused etcd keeps its connections open and answers nothing, which is the outage a client notices last.
+  "${COMPOSE[@]}" pause edge-etcd >/dev/null
+  wait_for_managed_store connected 0
+  wait_for_managed_store synchronized 1
+  curl -kfsS "https://127.0.0.1:38080/.well-known/openid-configuration" >/dev/null
+  curl -kfsS "https://127.0.0.1:38082/.well-known/openid-configuration" >/dev/null
+
+  for _ in $(seq 1 30); do
+    if [[ "$(edges_ageing_in_prometheus)" == "2" ]]; then
+      break
+    fi
+
+    sleep 1
+  done
+
+  if [[ "$(edges_ageing_in_prometheus)" != "2" ]]; then
+    echo "Prometheus does not show both edges cut off from the store with an ageing copy." >&2
+    return 1
+  fi
+
+  echo "ok managed-store-outage-keeps-serving"
+
+  expect_start_refused_without_etcd
+  echo "ok managed-store-start-gate"
+
+  unpause_etcd
+  start_edge_b
+  wait_for_http "https://127.0.0.1:38082/ping" "edge-b"
+  wait_for_managed_store connected 1
+  etcdctl put "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}" "{"
+  wait_for_managed_store skipped_records 1
+  etcdctl del "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}"
+  wait_for_managed_store skipped_records 0
+  echo "ok managed-store-follows-after-outage"
+}
+
+# Remove the stack with its volumes. A paused container is released first, so that it can be stopped.
 reset_stack() {
+  unpause_etcd
   "${COMPOSE[@]}" down -v --remove-orphans
 }
 
@@ -838,6 +1085,7 @@ smoke() {
   clickhouse_history_check
   diagnostics_check
   rpc_post_browser
+  managed_store
   plugin_reload
   config_control
   pgo_workload
@@ -846,7 +1094,7 @@ smoke() {
 # Reap local capture processes before removing the isolated Compose stack.
 down() {
   cancel_pgo_capture
-  "${COMPOSE[@]}" down -v --remove-orphans
+  reset_stack
 }
 
 command="${1:-}"
@@ -871,6 +1119,9 @@ case "${command}" in
     ;;
   browser)
     browser
+    ;;
+  managed-store)
+    managed_store
     ;;
   plugin-reload)
     plugin_reload

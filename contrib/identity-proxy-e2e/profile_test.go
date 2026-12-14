@@ -46,6 +46,10 @@ const (
 	authorityGRPC             = "authority-grpc"
 	authorityRedisAddr        = "authority-redis:6379"
 	edgeData                  = "edge-data"
+	edgeConfig                = "edge-config"
+	edgeEtcdService           = "edge-etcd"
+	edgeEtcdAddr              = "edge-etcd:2379"
+	pluginReloadConfig        = "plugin-reload.yml"
 	edgeRedisAddr             = "edge-redis:6379"
 	edgeClusterID             = "edge-e2e"
 	samlSPPublic              = "saml-sp-public"
@@ -138,8 +142,8 @@ func TestComposeNetworksPreventDirectCrossRedisAccess(t *testing.T) {
 	assertServiceNetworks(t, compose, "authority-redis", []string{authorityData})
 	assertServiceNetworks(t, compose, "edge-redis", []string{edgeData})
 	assertServiceNetworks(t, compose, "authority", []string{authorityData, authorityGRPC})
-	assertServiceNetworks(t, compose, "edge-a", []string{edgeData, authorityGRPC})
-	assertServiceNetworks(t, compose, "edge-b", []string{edgeData, authorityGRPC})
+	assertServiceNetworks(t, compose, "edge-a", []string{edgeData, edgeConfig, authorityGRPC})
+	assertServiceNetworks(t, compose, "edge-b", []string{edgeData, edgeConfig, authorityGRPC})
 	assertServiceNetworks(t, compose, samlSPService, []string{edgeData, samlSPPublic})
 	assertServicePorts(t, compose, "authority", []string{"127.0.0.1:38081:38081", "127.0.0.1:39444:39444"})
 	assertServicePorts(t, compose, samlSPService, []string{"127.0.0.1:39095:39095"})
@@ -148,6 +152,45 @@ func TestComposeNetworksPreventDirectCrossRedisAccess(t *testing.T) {
 	assertServicePorts(t, compose, "plugin-reload", []string{"127.0.0.1:38083:38083"})
 	assertServiceNetworks(t, compose, prometheusService, []string{edgeData, authorityGRPC})
 	assertServicePorts(t, compose, prometheusService, []string{"127.0.0.1:39090:9090"})
+}
+
+// TestManagedStoreBelongsToTheEdgesOnly pins the topology of the managed resource store: its etcd sits on a
+// network of its own that only the two edges join, publishes no host port, and is configured on both edges and
+// on no other instance, so every run also proves that an instance without the section needs no etcd.
+func TestManagedStoreBelongsToTheEdgesOnly(t *testing.T) {
+	root := fixtureRoot(t)
+	compose := loadYAML(t, filepath.Join(root, composeFile))
+
+	assertServiceNetworks(t, compose, edgeEtcdService, []string{edgeConfig})
+
+	if ports := sequence(compose, "services", edgeEtcdService, "ports"); len(ports) != 0 {
+		t.Errorf("%s publishes %v, want no host port", edgeEtcdService, ports)
+	}
+
+	if !boolValue(mapping(compose, "networks", edgeConfig), "internal") {
+		t.Errorf("network %s must be internal", edgeConfig)
+	}
+
+	for name := range mapping(compose, "services") {
+		joins := slices.Contains(serviceNetworks(compose, name), edgeConfig)
+		if want := name == "edge-a" || name == "edge-b" || name == edgeEtcdService; joins != want {
+			t.Errorf("service %s on network %s = %v, want %v", name, edgeConfig, joins, want)
+		}
+	}
+
+	for _, name := range []string{edgeAConfig, edgeBConfig} {
+		etcd := mapping(loadYAML(t, filepath.Join(root, configDir, name)), storageSection, "etcd")
+		if endpoints := sequence(etcd, "endpoints"); !slices.Equal(endpoints, []string{edgeEtcdAddr}) {
+			t.Errorf("%s storage.etcd.endpoints = %v, want [%s]", name, endpoints, edgeEtcdAddr)
+		}
+	}
+
+	for _, name := range []string{authorityConfig, pluginReloadConfig} {
+		storage := mapping(loadYAML(t, filepath.Join(root, configDir, name)), storageSection)
+		if _, configured := storage["etcd"]; configured {
+			t.Errorf("%s configures storage.etcd, want an instance without managed resources", name)
+		}
+	}
 }
 
 // TestPrometheusDiagnosticsSourceIsWired pins the metrics half of the operational diagnostics check: Prometheus scrapes
@@ -401,6 +444,7 @@ func requiredSmokePlanScenarios() []string {
 		samlSmokePlanScenarios(),
 		continuitySmokePlanScenarios(),
 		failureSmokePlanScenarios(),
+		managedStoreSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
 		configControlSmokePlanScenarios(),
 		tenancySmokePlanScenarios(),
@@ -655,6 +699,19 @@ func tenancySmokePlanScenarios() []string {
 		"listener-metrics-internal-only",
 		"legacy-edge-tenant-client-unknown",
 		"legacy-edge-single-listener-unchanged",
+	}
+}
+
+// managedStoreSmokePlanScenarios returns the required checks of the managed resource store on both edges.
+func managedStoreSmokePlanScenarios() []string {
+	return []string{
+		"managed-store-edges-synchronized",
+		"managed-store-network-separation",
+		"managed-store-invalid-record-reported",
+		"managed-store-reasons-need-write-scope",
+		"managed-store-outage-keeps-serving",
+		"managed-store-start-gate",
+		"managed-store-follows-after-outage",
 	}
 }
 
@@ -1162,15 +1219,24 @@ func assertRequiredMFAJourneyClient(t *testing.T, cfg map[string]any, label stri
 	}
 }
 
+// serviceNetworks returns the sorted networks of a Compose service, whether it lists or maps them.
+func serviceNetworks(compose map[string]any, service string) []string {
+	networks := sequence(compose, "services", service, "networks")
+	if len(networks) == 0 {
+		networks = sortedMapKeys(mapping(compose, "services", service, "networks"))
+	}
+
+	sort.Strings(networks)
+
+	return networks
+}
+
+// assertServiceNetworks verifies that a Compose service joins exactly the given networks.
 func assertServiceNetworks(t *testing.T, compose map[string]any, service string, want []string) {
 	t.Helper()
 
-	got := sequence(compose, "services", service, "networks")
-	if len(got) == 0 {
-		got = sortedMapKeys(mapping(compose, "services", service, "networks"))
-	}
+	got := serviceNetworks(compose, service)
 
-	sort.Strings(got)
 	sort.Strings(want)
 
 	if !reflect.DeepEqual(got, want) {

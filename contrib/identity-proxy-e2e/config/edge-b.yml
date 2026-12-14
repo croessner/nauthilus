@@ -102,6 +102,14 @@ storage:
     encryption_secret: "edgeRedisSecret2026!"
     password_nonce: "edgeRedisNonce2026!"
 
+  # Managed resources: both edges follow the disposable etcd of the stack. The short time budgets keep the outage
+  # and start-gate checks of scripts/run.sh quick.
+  etcd:
+    endpoints: ["edge-etcd:2379"]
+    dial_timeout: 2s
+    request_timeout: 2s
+    start_timeout: 20s
+
 auth:
   backchannel:
     oidc_bearer:
