@@ -901,7 +901,7 @@ class ConfigCommandTest(unittest.TestCase):
 
 
 class ManagementCredentialTest(unittest.TestCase):
-    """Keep the management credentials intact on the wire."""
+    """Keep the management credentials intact on the wire and out of error messages."""
 
     def test_client_credentials_are_form_encoded_for_the_token_endpoint(self):
         # RFC 6749 section 2.3.1: the server form-decodes both Basic values, so ":", "+" and "%" travel encoded.
@@ -923,6 +923,17 @@ class ManagementCredentialTest(unittest.TestCase):
                     scheme, value = authorization.split(" ")
                     self.assertEqual((scheme, ADMIN.base64.b64decode(value).decode("ascii")), ("Basic", basic))
                 self.assertIn(body, send.call_args.kwargs["body"].decode("ascii"))
+
+    def test_an_invalid_env_file_line_is_named_by_its_number_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "env"
+            path.write_text("NAUTHILUS_URL=https://example.test\n# comment\nNAUTHILUS_CLIENT_SECRET synthetic-value\n",
+                            encoding="utf-8")
+            with self.assertRaises(ADMIN.ClientError) as raised:
+                ADMIN.load_env_file(str(path))
+
+        self.assertIn("line 3", str(raised.exception))
+        self.assertNotIn("synthetic-value", str(raised.exception))
 
 
 # The secret and its digest are the vector of the server tests (server/config/oidc_client_secret_test.go), so the

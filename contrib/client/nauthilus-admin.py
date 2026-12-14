@@ -532,13 +532,14 @@ def load_env_file(path: str | None) -> dict[str, str]:
     if not env_path.exists():
         raise ClientError(f"env file does not exist: {path}")
 
-    for line in env_path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(env_path.read_text(encoding="utf-8").splitlines(), start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
 
         if "=" not in stripped:
-            raise ClientError(f"invalid env file line: {line}")
+            # The line may hold a secret, so only its number is reported.
+            raise ClientError(f"invalid env file {path}: line {number} is not KEY=VALUE")
 
         key, value = stripped.split("=", 1)
         key = key.strip()
