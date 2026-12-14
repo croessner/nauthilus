@@ -30,11 +30,17 @@ import (
 // Collector aliases the config-independent OpenTelemetry test collector.
 type Collector = oteltest.Collector
 
-// Setup installs an always-sampled tracer provider and enables tracing in the test config.
+// Setup installs an always-sampled tracer provider and enables tracing in the test config. When the test ends,
+// the configuration that was loaded before is back, so a package that installs one for all its tests keeps it.
 func Setup(t *testing.T) *Collector {
 	t.Helper()
 
 	collector := oteltest.Setup(t)
+
+	var previous config.File
+	if config.IsFileLoaded() {
+		previous = config.GetFile()
+	}
 
 	cfg := &config.FileSettings{
 		Server: &config.ServerSection{},
@@ -43,7 +49,7 @@ func Setup(t *testing.T) *Collector {
 	config.SetTestFile(cfg)
 
 	t.Cleanup(func() {
-		config.SetTestFile(nil)
+		config.SetTestFile(previous)
 	})
 
 	return collector
