@@ -164,6 +164,66 @@ On the managed mailhost, the canonical installation is `/usr/local/sbin/auth-cli
 updating the client does not replace that wrapper, credentials or token cache.
 The new commands return 404 until the server-side reputation plugin is deployed.
 
+## Configuration state and control
+
+The `config` commands read the configuration state of one instance and make it
+check or reload its configuration document. They return no configuration
+content. Each command acts on the instance that answers the request: behind a
+load balancer, address every instance on its own.
+
+```sh
+# Active configuration generation and the result of the last reload
+./nauthilus-admin.py config status
+# Would a reload publish the document on disk? Nothing is changed.
+./nauthilus-admin.py config validate
+# Reload the document, like SIGHUP, and get the result
+./nauthilus-admin.py config reload
+```
+
+`config validate` and `config reload` need `nauthilus:config_write`.
+`config status` needs `nauthilus:config_read` or `nauthilus:config_write`; the
+reasons of the last reload (`errors`) are shown only with the write scope,
+because they are error text of the document, of plugins, and of components.
+`nauthilus:admin` includes both scopes, `nauthilus:security` neither. The
+unrestricted Basic credential (`auth.backchannel.basic_auth.username`) passes
+every management scope check and can therefore reload as well. An entry point
+that belongs to one tenant, through a pinned listener or a tenant host name,
+refuses the commands, because the configuration belongs to the whole process.
+
+`validate` runs every step of a reload up to the commit: the document is
+decoded and validated, compared with the configuration the process started
+with, checked by the reloadable native plugins, and the policy generation is
+prepared and discarded. It is no reload: nothing is published, the last reload
+result stays as it is, and native plugins count no reload for it.
+
+The report names every restart-bound configuration class of the restart
+baseline in which the document differs from the configuration the process
+started with, not only the first one; a restart-bound change that a native
+plugin declares appears in `errors` only. Such a document is not published.
+`restart required` means that every reason found is a restart-bound change. It
+does not promise that a restart accepts the document: a restart-bound document
+is refused before its policy is prepared, so check the document again after
+the restart-bound part is settled, or start the instance with it in a test
+environment. A document that is invalid and also changes restart-bound
+configuration is `rejected`, with the classes listed.
+
+`duration_seconds` is the time the instance held its operations gate. A
+validation holds it like a reload; reloads, restarts, and other validations
+wait for it. A reload runs to its end on the server even when the client gives
+up: with the default `--timeout`, a reload that takes longer ends the command
+with exit code 1, and `config status` shows its result afterwards.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The document is valid (`validate`) or is the active configuration (`reload`) |
+| 6 | Restart required; nothing was published (HTTP 409) |
+| 7 | Rejected: the document is invalid; nothing was published (HTTP 422) |
+| 8 | Applied with errors: the document is active, but a component failed to apply it |
+| 1 | Any other error |
+
+The report is printed on standard output for every one of these outcomes; the
+reasons are repeated as notes on standard error.
+
 ## Support history
 
 The `support` commands are read-only lookups in the recorded authentication

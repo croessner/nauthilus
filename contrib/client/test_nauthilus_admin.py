@@ -810,5 +810,89 @@ class SupportHistoryClientTest(unittest.TestCase):
                     self.assertIn(line, stdout.getvalue())
 
 
+def config_report(outcome, *, status=200, restart_classes=(), errors=()):
+    """Build the response of a configuration validation or reload with the given outcome."""
+    body = {"outcome": outcome, "generation": 3, "started_at": "2027-01-15T08:00:00Z", "duration_seconds": 0.25,
+            "restart_classes": list(restart_classes), "errors": list(errors)}
+    return ADMIN.Response(status, "", {"content-type": "application/json"}, json.dumps(body).encode(), body)
+
+
+class ConfigCommandTest(unittest.TestCase):
+    """Keep the configuration commands on their routes and their outcomes on documented exit codes."""
+
+    def run_config(self, command, *, responses):
+        """Run one config command through main with a mocked HTTP boundary."""
+        environment = {key: value for key, value in ADMIN.os.environ.items() if not key.startswith("NAUTHILUS_")}
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patch.dict(ADMIN.os.environ, environment, clear=True), \
+                patch.object(ADMIN.NauthilusClient, "_send", side_effect=list(responses)) as send, \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = ADMIN.main(["--bearer-token", "synthetic", "--token-cache", "off", "--output", "json", "config",
+                               command])
+        return code, stdout.getvalue(), stderr.getvalue(), send
+
+    def test_each_command_uses_its_route_without_a_body(self):
+        status = ADMIN.Response(200, "OK", {"content-type": "application/json"}, b'{"generation":3}', {"generation": 3})
+        cases = [("status", "GET", status), ("validate", "POST", config_report("valid")),
+                 ("reload", "POST", config_report("applied"))]
+        for command, method, response in cases:
+            with self.subTest(command=command):
+                code, stdout, stderr, send = self.run_config(command, responses=[response])
+                self.assertEqual((code, stderr), (0, ""))
+                self.assertEqual(json.loads(stdout), response.parsed)
+                self.assertEqual(send.call_args.args, (method, ADMIN.DEFAULT_URL + "/api/v1/config/" + command))
+                self.assertIsNone(send.call_args.kwargs["body"])
+
+    def test_reported_outcomes_map_to_exit_codes_and_keep_the_report_on_stdout(self):
+        cases = [
+            (config_report("restart_required", status=409, restart_classes=("backend order", "LDAP workers"),
+                           errors=("restart required: changed configuration classes: backend order; LDAP workers",)), 6,
+             ("configuration outcome: restart_required", "restart-bound class changed: backend order",
+              "restart-bound class changed: LDAP workers", "reason: restart required")),
+            (config_report("rejected", status=422, errors=("identity.oidc.issuer is required",)), 7,
+             ("configuration outcome: rejected", "reason: identity.oidc.issuer is required")),
+            (config_report("applied_with_errors", errors=("reloadable redis apply config failed",)), 8,
+             ("configuration outcome: applied_with_errors", "reason: reloadable redis apply config failed")),
+        ]
+        for command in ("validate", "reload"):
+            for response, expected, notes in cases:
+                with self.subTest(command=command, expected=expected):
+                    code, stdout, stderr, _ = self.run_config(command, responses=[response])
+                    self.assertEqual(code, expected)
+                    self.assertEqual(json.loads(stdout), response.parsed)
+                    for note in notes:
+                        self.assertIn(note, stderr)
+
+    def test_other_failures_are_plain_errors(self):
+        def error(status, message):
+            body = {"error": message}
+            return ADMIN.Response(status, "", {"content-type": "application/json"}, json.dumps(body).encode(), body)
+
+        unknown = ADMIN.Response(200, "OK", {"content-type": "application/json"}, b'{"outcome":"new"}', {"outcome": "new"})
+        proxy = ADMIN.Response(409, "Conflict", {"content-type": "text/html"}, b"<html/>", "<html/>")
+        cases = [
+            (error(403, "missing required scope: nauthilus:config_write or nauthilus:admin"), "nauthilus:config_write"),
+            (error(503, "configuration control is not available"), "configuration control is not available"),
+            (unknown, "returned no known outcome"),
+            (proxy, "returned no known outcome"),
+            (ConnectionRefusedError("refused"), "refused"),
+        ]
+        for response, message in cases:
+            with self.subTest(message=message):
+                code, stdout, stderr, _ = self.run_config("reload", responses=[response])
+                self.assertEqual((code, stdout), (1, ""))
+                self.assertIn(message, stderr)
+
+    def test_help_documents_the_exit_codes(self):
+        for argv in (["config", "--help"], ["config", "reload", "--help"]):
+            with self.subTest(argv=argv):
+                stdout = io.StringIO()
+                with self.assertRaises(SystemExit) as raised, contextlib.redirect_stdout(stdout):
+                    ADMIN.main(argv)
+                self.assertEqual(raised.exception.code, 0)
+                for line in ("6  restart required", "7  rejected", "8  applied with errors"):
+                    self.assertIn(line, stdout.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,29 @@ EXIT_FAILURE = 1
 EXIT_HISTORY_PARTIAL = 3
 EXIT_HISTORY_UNAVAILABLE = 4
 EXIT_QUERY_TOO_BROAD = 5
+EXIT_CONFIG_RESTART_REQUIRED = 6
+EXIT_CONFIG_REJECTED = 7
+EXIT_CONFIG_APPLIED_WITH_ERRORS = 8
+
+CONFIG_PATH = "/api/v1/config/"
+# A rejected candidate is a result the server reports in full, not a transport failure.
+CONFIG_REPORT_STATUSES = (409, 422)
+CONFIG_OUTCOME_EXIT_CODES = {
+    "applied": EXIT_OK,
+    "valid": EXIT_OK,
+    "restart_required": EXIT_CONFIG_RESTART_REQUIRED,
+    "rejected": EXIT_CONFIG_REJECTED,
+    "applied_with_errors": EXIT_CONFIG_APPLIED_WITH_ERRORS,
+}
+CONFIG_EXIT_HELP = """exit codes:
+  0  the candidate is valid (validate) or is the active configuration (reload)
+  6  restart required: the candidate changes configuration bound to the process start; nothing was published
+  7  rejected: the candidate is invalid; nothing was published
+  8  applied with errors: the candidate is active, but a component failed to apply it
+  1  any other error (HTTP 401/403/503, transport)
+  2  command-line usage error
+
+Each command acts on the instance that answers the request, not on a fleet."""
 
 SUPPORT_PATH = "/api/v1/support/"
 SUPPORT_SCHEMA_VERSION = "1"
@@ -1118,6 +1141,59 @@ def oidc_sessions_delete(client: NauthilusClient, args: argparse.Namespace) -> R
     return client.delete(f"/api/v1/oidc/sessions/{user_id}", query=tenant_query(args))
 
 
+def config_status(client: NauthilusClient, _args: argparse.Namespace) -> Response:
+    """Read the active configuration generation and the last reload result of the answering instance."""
+
+    return client.get(CONFIG_PATH + "status")
+
+
+def config_control(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Validate or reload the configuration document and map the reported outcome to the exit code."""
+
+    try:
+        response = client.post(CONFIG_PATH + args.config_command)
+    except HTTPClientError as exc:
+        if exc.status not in CONFIG_REPORT_STATUSES or exc.response is None:
+            raise
+        response = exc.response
+
+    report = response.parsed if isinstance(response.parsed, dict) else {}
+    outcome = report.get("outcome")
+    if outcome not in CONFIG_OUTCOME_EXIT_CODES:
+        raise ClientError(f"configuration {args.config_command} returned no known outcome (HTTP {response.status})")
+
+    return CommandOutcome(response, exit_code=CONFIG_OUTCOME_EXIT_CODES[outcome], notes=config_report_notes(report))
+
+
+def config_report_notes(report: dict[str, Any]) -> tuple[str, ...]:
+    """Render the reasons of a configuration report that is not a plain success as stderr notes."""
+
+    outcome = report.get("outcome")
+    if CONFIG_OUTCOME_EXIT_CODES.get(outcome) == EXIT_OK:
+        return ()
+
+    notes = [f"configuration outcome: {outcome}"]
+    notes += [f"restart-bound class changed: {name}" for name in list_field(report, "restart_classes")]
+    notes += [f"reason: {message}" for message in list_field(report, "errors")]
+
+    return tuple(notes)
+
+
+def add_config_commands(subcommands: Any) -> None:
+    """Register the configuration state and control commands."""
+
+    description = "configuration state and control of the answering instance"
+    config = subcommands.add_parser("config", help=description, description=description, epilog=CONFIG_EXIT_HELP,
+                                    formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = config.add_subparsers(dest="config_command", required=True)
+    commands.add_parser("status", help="show the active generation and the last reload result").set_defaults(
+        func=config_status)
+    for name, help_text in (("validate", "check the on-disk document without publishing it"),
+                            ("reload", "reload the on-disk document, like the reload signal")):
+        commands.add_parser(name, help=help_text, description=help_text, epilog=CONFIG_EXIT_HELP,
+                            formatter_class=argparse.RawDescriptionHelpFormatter).set_defaults(func=config_control)
+
+
 def webauthn_device_body(args: argparse.Namespace) -> dict[str, Any]:
     """Build the identity and backend selection shared by WebAuthn device requests."""
 
@@ -2099,6 +2175,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_reputation_commands(subcommands)
     add_support_commands(subcommands)
+    add_config_commands(subcommands)
 
     token = subcommands.add_parser("token", help="token cache helpers")
     token_sub = token.add_subparsers(dest="token_command", required=True)
