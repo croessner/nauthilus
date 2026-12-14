@@ -16,10 +16,13 @@
 package idp
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 )
 
@@ -113,5 +116,49 @@ func TestResourceRegistryFollowsAnUnboundConfiguration(t *testing.T) {
 
 	if _, ok := provider.ResourceRegistry().ResourceOwner(registryTestMailResource); !ok {
 		t.Fatal("the registry of an unbound configuration kept the state of its first use")
+	}
+}
+
+// resolverStub answers every client ID with one client and counts the questions.
+type resolverStub struct {
+	client *config.OIDCClient
+	asked  int
+}
+
+// Resolve returns the fixed client.
+func (r *resolverStub) Resolve(context.Context, string) (*config.OIDCClient, error) {
+	r.asked++
+
+	return r.client, nil
+}
+
+// TestResolveClientUsesTheResolverOfItsDependencies pins the seam of the client registry: providers over
+// dependencies that carry a resolver share it, and a provider without one resolves the file clients itself.
+func TestResolveClientUsesTheResolverOfItsDependencies(t *testing.T) {
+	settings := staticViewTestSettings()
+	shared := &resolverStub{client: &config.OIDCClient{ClientID: "managed", Source: config.OIDCClientSourceManaged}}
+	withResolver := &deps.Deps{Cfg: settings, ClientResolver: shared}
+
+	for range 2 {
+		client, err := NewNauthilusIDP(withResolver).ResolveClient(context.Background(), "managed")
+		if err != nil || client != shared.client {
+			t.Fatalf("ResolveClient() = %+v, %v; want the client of the shared resolver", client, err)
+		}
+	}
+
+	if shared.asked != 2 {
+		t.Fatalf("the shared resolver was asked %d times by two providers, want 2", shared.asked)
+	}
+
+	own := NewNauthilusIDP(&deps.Deps{Cfg: settings})
+
+	client, err := own.ResolveClient(context.Background(), "webmail")
+	if err != nil || client != &settings.IDP.OIDC.Clients[1] {
+		t.Fatalf("ResolveClient(webmail) = %+v, %v; want the file client", client, err)
+	}
+
+	if _, err = own.ResolveClient(context.Background(), "managed"); !errors.Is(err, clientregistry.ErrNotFound) ||
+		!errors.Is(err, dcr.ErrNotFound) {
+		t.Fatalf("ResolveClient(managed) error = %v, want a missing client", err)
 	}
 }

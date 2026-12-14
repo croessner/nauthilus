@@ -29,6 +29,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	"github.com/croessner/nauthilus/v4/server/idp/oidckeys"
 	"github.com/croessner/nauthilus/v4/server/idp/signing"
@@ -51,6 +52,8 @@ type NauthilusIDP struct {
 	tokenGen        TokenGenerator
 	dynamicClients  *dcr.Repository
 	authApplication *idpAuthApplicationBridge
+	// clients resolves a client from every owner; see NewClientResolver.
+	clients clientregistry.ClientResolver
 	// resources is the resource registry kept for dependencies bound to a configuration snapshot; see
 	// ResourceRegistry.
 	resources *ResourceRegistry
@@ -73,19 +76,50 @@ var (
 
 // NewNauthilusIDP creates a new instance of NauthilusIDP.
 func NewNauthilusIDP(d *deps.Deps) *NauthilusIDP {
-	prefix := config.IdentityKeyPrefix(d.Cfg)
-	dynamicPolicy := d.Cfg.GetIDP().OIDC.DynamicClientRegistration
+	dynamicClients := newDynamicClientRepository(d)
+
+	clients := d.ClientResolver
+	if clients == nil {
+		clients = newClientResolver(d, dynamicClients)
+	}
 
 	return &NauthilusIDP{
-		deps:            d,
-		storage:         NewRedisTokenStorageWithConfig(d.Redis, prefix, d.Cfg, dcr.NewSlogAuditor(d.Logger)),
+		deps: d,
+		storage: NewRedisTokenStorageWithConfig(
+			d.Redis, config.IdentityKeyPrefix(d.Cfg), d.Cfg, dcr.NewSlogAuditor(d.Logger),
+		),
 		tracer:          monittrace.New("nauthilus/idp"),
 		keyMgr:          oidckeys.NewManager(d),
 		tokenGen:        NewDefaultTokenGenerator(),
-		dynamicClients:  dcr.NewRepository(d.Redis, prefix, dynamicPolicy.GetLifecycle(), dcr.NewSlogAuditor(d.Logger)),
+		dynamicClients:  dynamicClients,
 		authApplication: newIDPAuthApplicationBridge(d),
+		clients:         clients,
 		keepResources:   d.FileViewsBound(),
 	}
+}
+
+// newDynamicClientRepository returns the repository of the dynamically registered clients of the configuration
+// the dependencies carry.
+func newDynamicClientRepository(d *deps.Deps) *dcr.Repository {
+	lifecycle := d.Cfg.GetIDP().OIDC.DynamicClientRegistration.GetLifecycle()
+
+	return dcr.NewRepository(d.Redis, config.IdentityKeyPrefix(d.Cfg), lifecycle, dcr.NewSlogAuditor(d.Logger))
+}
+
+// NewClientResolver returns the resolver over every owner of the OIDC clients of the configuration the
+// dependencies carry: the file first, then dynamic client registration. The composition root builds it once
+// per tenant and hands it to the dependencies, so the identity providers built per request share it.
+func NewClientResolver(d *deps.Deps) clientregistry.ClientResolver {
+	return newClientResolver(d, newDynamicClientRepository(d))
+}
+
+// newClientResolver builds the resolver over the file clients of the dependencies and a repository of
+// dynamically registered clients.
+func newClientResolver(d *deps.Deps, dynamicClients *dcr.Repository) clientregistry.ClientResolver {
+	return clientregistry.NewResolver(
+		clientregistry.LookupFunc(d.FindFileClient),
+		dcr.NewClientSource(dynamicClients, d.Cfg.GetIDP),
+	)
 }
 
 // GetKeyManager returns the OIDC key manager.
@@ -195,23 +229,11 @@ func (n *NauthilusIDP) FindClient(clientID string) (*config.OIDCClient, bool) {
 	return n.deps.FindFileClient(clientID)
 }
 
-// ResolveClient returns a static client or authoritatively resolves a dynamic client.
+// ResolveClient returns the client with the given ID from whichever owner knows it: the file, or dynamic
+// client registration, which is resolved authoritatively. An error that matches clientregistry.ErrNotFound
+// means that no owner knows the ID; any other error means that an owner could not answer.
 func (n *NauthilusIDP) ResolveClient(ctx context.Context, clientID string) (*config.OIDCClient, error) {
-	if client, ok := n.FindClient(clientID); ok {
-		return client, nil
-	}
-
-	registration := n.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration
-	if !registration.Enabled || !strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
-		return nil, dcr.ErrNotFound
-	}
-
-	record, err := n.dynamicClients.Get(ctx, clientID)
-	if err != nil {
-		return nil, err
-	}
-
-	return dcr.NewRuntimePolicy(registration, n.deps.Cfg.GetIDP().GetMFAPolicyLevels()).Resolve(record)
+	return n.clients.Resolve(ctx, clientID)
 }
 
 // TouchDynamicClient records activity after successful protocol validation.

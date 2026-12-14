@@ -178,6 +178,10 @@ type Deps struct {
 	// ConfigControl is the process-owned reload manager behind the configuration routes; nil when not wired.
 	ConfigControl *reloadfx.Manager
 
+	// ClientResolver resolves the OIDC clients of Cfg from every owner. The composition root sets it, so all
+	// identity providers over these dependencies share one; nil makes each provider build its own.
+	ClientResolver clientregistry.ClientResolver
+
 	// fileViews holds the views derived from the file clients of Cfg; BindFileViews sets it.
 	fileViews *clientregistry.FileViews
 }

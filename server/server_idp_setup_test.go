@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 	"testing"
@@ -115,6 +116,15 @@ func TestFrontendHandlerDepsReadTheClientsOfTheirOwnView(t *testing.T) {
 
 			if client, found := deps.FindFileClient("shared"); !found || client != test.want {
 				t.Fatalf("FindFileClient(shared) = %+v, %v; want the client of the view", client, found)
+			}
+
+			if deps.ClientResolver == nil {
+				t.Fatal("frontendHandlerDeps() built no client resolver")
+			}
+
+			resolved, err := deps.ClientResolver.Resolve(context.Background(), "shared")
+			if err != nil || resolved != test.want {
+				t.Fatalf("Resolve(shared) = %+v, %v; want the client of the view", resolved, err)
 			}
 		})
 	}

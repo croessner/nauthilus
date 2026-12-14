@@ -699,6 +699,10 @@ func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerde
 	deps.Svc = handlerdeps.NewDefaultServices(deps)
 	deps.BindFileViews()
 
+	if view != nil {
+		deps.ClientResolver = idp.NewClientResolver(deps)
+	}
+
 	return deps
 }
 

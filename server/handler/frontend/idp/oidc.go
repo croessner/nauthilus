@@ -39,6 +39,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/idp/clientauth"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	"github.com/croessner/nauthilus/v4/server/idp/signing"
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
@@ -502,7 +503,8 @@ func (h *OIDCHandler) findOIDCClient(ctx *gin.Context, clientID string) (*config
 		return client, true
 	}
 
-	if strings.HasPrefix(clientID, dcr.ClientIDPrefix) && !errors.Is(err, dcr.ErrNotFound) {
+	// Only a missing client is the caller's mistake; an owner that could not answer is ours.
+	if !errors.Is(err, clientregistry.ErrNotFound) {
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
 
 		return nil, false
