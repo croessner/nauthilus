@@ -17,6 +17,7 @@ package idp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -510,10 +511,11 @@ func (h *FrontendHandler) ContinueRequiredMFARegistration(ctx *gin.Context) {
 }
 
 // CancelRequiredMFARegistration is the GET handler for /mfa/register/cancel.
-// The user declined to register a required MFA method, so the entire session is
-// revoked together with the forced-registration state and the IDP flow, and the user is
-// logged out. The client of the flow then learns of the refusal; when its protocol has
-// no browser answer, the user lands on /logged_out.
+// The user declined to register a required MFA method for one login. Like a denied
+// consent, this ends only that login: its forced-registration state and IDP flow are
+// removed, while the single sign-on session of the other clients stays. The client of
+// the flow learns of the refusal; when no answer reaches it, a page says the login was
+// canceled.
 func (h *FrontendHandler) CancelRequiredMFARegistration(ctx *gin.Context) {
 	state, err := h.canonicalEnrollmentContinuation(ctx, false)
 	if err != nil {
@@ -522,10 +524,8 @@ func (h *FrontendHandler) CancelRequiredMFARegistration(ctx *gin.Context) {
 		return
 	}
 
-	// The whole login session ends with its parent flow and enrollment, not only its cookies, so a copied cookie
-	// cannot carry it on.
-	if err = state.session.Revoke(ctx.Request.Context(), ctx.Writer); err != nil {
-		ctx.AbortWithStatus(http.StatusServiceUnavailable)
+	if err = h.endCanceledLogin(ctx, state); err != nil {
+		h.abortLoginUnavailable(ctx, err)
 
 		return
 	}
@@ -534,5 +534,37 @@ func (h *FrontendHandler) CancelRequiredMFARegistration(ctx *gin.Context) {
 		return
 	}
 
-	ctx.Redirect(http.StatusSeeOther, "/logged_out")
+	h.renderFrontendError(ctx, frontendErrorPage{
+		code: "login_canceled", title: loginCanceledTitle, message: loginCanceledMessage, status: http.StatusOK,
+	})
+}
+
+// endCanceledLogin removes the parent flow of a canceled login, so it can never resume, and then releases its
+// forced-registration state. The browser session itself is left alone, so the other logins it carries continue.
+func (h *FrontendHandler) endCanceledLogin(ctx *gin.Context, state canonicalEnrollmentContinuationState) error {
+	parentStore := flowdomain.NewTypedStore(state.session.Stores, state.session.Handle, state.parent.Protocol, 0)
+	if err := parentStore.Delete(ctx.Request.Context(), state.parent.FlowID); err != nil {
+		return err
+	}
+
+	h.releaseCanceledEnrollment(ctx, state)
+
+	return nil
+}
+
+// releaseCanceledEnrollment deletes the enrollment of a canceled login with its pending TOTP setups. Without its
+// parent flow the enrollment can no longer continue, so a failure here is only logged: the client must still learn of
+// the refusal, and what is left expires with its TTL. A second cancel that finds the enrollment gone is routine.
+func (h *FrontendHandler) releaseCanceledEnrollment(ctx *gin.Context, state canonicalEnrollmentContinuationState) {
+	aggregate := mfastate.NewAggregate(state.session.Stores, state.session.Handle, 0)
+	enrollment := state.enrollment.Value.Handle
+
+	err := releasePendingTOTPSetups(ctx.Request.Context(), aggregate, state.session.Anchor.Value.TOTPRecovery, enrollment)
+	if err == nil {
+		err = aggregate.DeleteEnrollment(ctx.Request.Context(), enrollment)
+	}
+
+	if err != nil && !errors.Is(err, sessionstate.ErrNotFound) {
+		h.logInterruptedLoginStep(ctx, err)
+	}
 }

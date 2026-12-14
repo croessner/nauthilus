@@ -782,12 +782,18 @@ func TestCanonicalOIDCDeviceRefusalDeniesOnlyTheBoundDeviceCode(t *testing.T) {
 
 			tc.mutate(selection.state, deviceStore.request)
 
-			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			recorder := httptest.NewRecorder()
+			ctx, engine := gin.CreateTestContext(recorder)
+			engine.SetHTMLTemplate(template.Must(template.New("idp_device_verify_failed.html").Parse(
+				`{{ .DeviceVerifyFailedMessage }}`)))
 			ctx.Request = httptest.NewRequest(http.MethodGet, "/mfa/register/cancel", nil)
 			cookie.SetCanonicalSession(ctx, session)
 
-			if handler.AnswerRefusedDeviceLoginCanonical(ctx, selection.state) {
-				t.Fatal("device refusal claimed the browser response")
+			// Only a published denial answers the browser, with the denied device page; otherwise the caller answers.
+			answered := handler.AnswerRefusedDeviceLoginCanonical(ctx, selection.state)
+			if answered != (tc.wantUpdates == 1) ||
+				answered && !strings.Contains(recorder.Body.String(), "Authorization denied") {
+				t.Fatalf("device refusal answered = %t body %q", answered, recorder.Body.String())
 			}
 
 			if deviceStore.completed != tc.wantUpdates || deviceStore.request.Status != tc.wantStatus {

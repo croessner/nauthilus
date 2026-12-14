@@ -48,6 +48,10 @@ const (
 	loginExpiredTitle = "Login Expired"
 	// loginExpiredMessage explains a login step whose login is gone: only who started it can start it again.
 	loginExpiredMessage = "This login is no longer valid. If you started it from an application, please start the login there again."
+	// loginCanceledTitle titles the page of a login the user canceled when its client could not be told.
+	loginCanceledTitle = "Login Canceled"
+	// loginCanceledMessage explains a canceled login: the other sign-ins of the browser stay valid.
+	loginCanceledMessage = "The login was canceled. You can close this window; other applications you are signed in to are not affected."
 	// portalLoginActionLabel labels the link from an expired login step to the self-service portal login.
 	portalLoginActionLabel = "Sign in to the portal"
 )

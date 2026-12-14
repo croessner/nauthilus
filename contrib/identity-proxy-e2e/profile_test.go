@@ -392,6 +392,7 @@ func routeCoverageSmokePlanScenarios() []string {
 		"idp-site-root-opens-portal-login",
 		"idp-public-metadata-documents",
 		"oidc-required-mfa-registration-cancel-denies-client",
+		"oidc-required-mfa-registration-cancel-keeps-sign-on",
 		"saml-metadata-published",
 		"saml-slo-post-malformed-request-rejected",
 		"mfa-self-service-webauthn-device-rename-step-up",

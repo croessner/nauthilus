@@ -971,14 +971,25 @@ func (h *OIDCHandler) completeCanonicalOIDCDeviceVerification(
 }
 
 // AnswerRefusedDeviceLoginCanonical marks the device request of a refused device login denied, so the polling device
-// receives access_denied at once instead of polling until the code expires. The device has no browser answer, so it
-// always reports false and leaves the response to the caller.
+// receives access_denied at once instead of polling until the code expires, and shows the browser the denied device
+// page. A denial that could not be published leaves the response to the caller.
 func (h *OIDCHandler) AnswerRefusedDeviceLoginCanonical(ctx *gin.Context, parent *flowdomain.State) bool {
-	if err := h.denyCanonicalOIDCDeviceRequest(ctx, parent); err != nil && h.deps != nil && h.deps.Logger != nil {
-		h.deps.Logger.Warn("Canonical device refusal was not published", definitions.LogKeyError, err)
+	if h.deps == nil || h.deps.Cfg == nil {
+		return false
 	}
 
-	return false
+	if err := h.denyCanonicalOIDCDeviceRequest(ctx, parent); err != nil {
+		if h.deps.Logger != nil {
+			h.deps.Logger.Warn("Canonical device refusal was not published", definitions.LogKeyError, err)
+		}
+
+		return false
+	}
+
+	identity, _ := cookie.GetCanonicalSession(ctx).Identity()
+	h.renderCanonicalOIDCDeviceResult(ctx, identity, false)
+
+	return true
 }
 
 // denyCanonicalOIDCDeviceRequest publishes the denial of the live device request parent is bound to by client and

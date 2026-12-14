@@ -1107,8 +1107,12 @@ async function runDeviceRequiredMFAJourney(browser) {
   const canceled = await authorizeDevice(
     browser, deviceMFAClient, `${username}.device-required-mfa-cancel`, password, async (page) => {
       await page.waitForURL(/\/mfa\/totp\/register/, {timeout: 15000});
-      await page.locator('a[href*="/mfa/register/cancel"]').click();
-      await page.waitForURL(/\/logged_out(?:\/[A-Za-z-]+)?$/, {timeout: 15000});
+      await Promise.all([
+        page.waitForURL(/\/mfa\/register\/cancel/, {timeout: 15000}),
+        page.locator('a[href*="/mfa/register/cancel"]').click(),
+      ]);
+      // The browser stays signed in and sees the denied device page instead of a logout.
+      await expectPageText(page, /Authorization denied/);
     });
   await expectFormError(`${edgeAAPI}/oidc/token`, {
     grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
@@ -1141,13 +1145,21 @@ async function withPageState(page, label, run) {
 async function runRequiredMFARegistrationCancel(browser) {
   const context = await newBrowserContext(browser, edgeA);
   const page = await context.newPage();
+  const user = `${username}.required-mfa-cancel`;
 
   try {
+    // The user is signed in to an application that needs no further factor before refusing another one's.
+    await withPageState(page, 'required MFA registration cancel sign-in', async () =>
+      withCallbackServer('required MFA registration cancel sign-in', async (redirectURI, callbackPromise) => {
+        await page.goto(buildAuthorizeURL(edgeA, browserClient.id, redirectURI, 'openid'));
+        await submitPasswordLogin(page, user, password);
+        assert.ok((await callbackPromise).code, 'the first application must receive a code');
+      }));
+
     await withPageState(page, 'required MFA registration cancel', async () =>
       withCallbackServer('required MFA registration cancel', async (redirectURI, callbackPromise) => {
         const authorizeURL = buildAuthorizeURL(edgeA, mfaClient.id, redirectURI, 'openid profile email');
         await page.goto(authorizeURL);
-        await submitPasswordLogin(page, `${username}.required-mfa-cancel`, password);
         await page.waitForURL(/\/mfa\/totp\/register/, {timeout: 15000});
         await page.locator('a[href*="/mfa/register/cancel"]').click();
 
@@ -1156,14 +1168,23 @@ async function runRequiredMFARegistrationCancel(browser) {
         assert.equal(callback.error, 'access_denied', 'a declined registration must return access_denied');
         assert.equal(callback.code, '', 'a declined registration must not issue an authorization code');
         assert.equal(callback.state, new URL(authorizeURL).searchParams.get('state'), 'the refusal must keep state');
-        const session = (await context.cookies()).find((cookie) => cookie.name === secureDataCookieName);
-        assert.equal(session, undefined, 'declining the required registration must end the browser session');
       }));
+
+    // Like a denied consent, the refusal ends only that login: the first application signs in again silently.
+    const silent = await withPageState(page, 'required MFA registration cancel keeps sign-on', async () =>
+      withCallbackServer('required MFA registration cancel keeps sign-on', async (redirectURI, callbackPromise) => {
+        await page.goto(buildAuthorizeURL(edgeA, browserClient.id, redirectURI, 'openid', {prompt: 'none'}));
+
+        return callbackPromise;
+      }));
+    assert.equal(silent.error, '', 'a declined registration must not end the single sign-on session');
+    assert.ok(silent.code, 'the single sign-on session must still authorize the first application');
   } finally {
     await context.close();
   }
 
   console.log('ok oidc-required-mfa-registration-cancel-denies-client');
+  console.log('ok oidc-required-mfa-registration-cancel-keeps-sign-on');
 }
 
 // runRequiredMFADelayedResponseWrongPasswordWithoutEnrollment proves that a
