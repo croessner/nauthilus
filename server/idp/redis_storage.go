@@ -171,16 +171,20 @@ type OIDCSession struct {
 	DynamicUserEpoch     string   `json:"dynamic_user_epoch,omitempty"`
 	// DiagnosticFlowRef is the non-authorizing flow reference (flow.DiagnosticFlowRef) of the browser flow that issued
 	// an authorization code. Only code sessions carry it; the token endpoint removes it before token issuance.
-	DiagnosticFlowRef    string `json:"diagnostic_flow_ref,omitempty"`
-	staticRefreshData    string
-	IDTokenClaims        map[string]any `json:"id_token_claims"`
-	AccessTokenClaims    map[string]any `json:"access_token_claims"`
-	AuthTime             time.Time      `json:"auth_time"`
-	AccessTokenIssuedAt  time.Time      `json:"access_token_issued_at,omitzero"`
-	AccessTokenExpiresAt time.Time      `json:"access_token_expires_at,omitzero"`
-	RequiredMFALevel     int            `json:"required_mfa_level,omitempty"`
-	MFACompleted         bool           `json:"mfa_completed,omitempty"`
-	ServiceToken         bool           `json:"service_token,omitempty"`
+	DiagnosticFlowRef string `json:"diagnostic_flow_ref,omitempty"`
+	staticRefreshData string
+	IDTokenClaims     map[string]any `json:"id_token_claims"`
+	AccessTokenClaims map[string]any `json:"access_token_claims"`
+	AuthTime          time.Time      `json:"auth_time"`
+	// GrantedAt is when the authorization behind the session was given. Unlike AuthTime, which may lie long
+	// before it in a browser session that signs in to several clients, it tells whether the session belongs to
+	// the client that carries the identifier now; see config.OIDCClient.OwnsStateFrom. Refresh sessions keep it.
+	GrantedAt            time.Time `json:"granted_at,omitzero"`
+	AccessTokenIssuedAt  time.Time `json:"access_token_issued_at,omitzero"`
+	AccessTokenExpiresAt time.Time `json:"access_token_expires_at,omitzero"`
+	RequiredMFALevel     int       `json:"required_mfa_level,omitempty"`
+	MFACompleted         bool      `json:"mfa_completed,omitempty"`
+	ServiceToken         bool      `json:"service_token,omitempty"`
 }
 
 // RedisTokenStorage handles OIDC token/session persistence in Redis.

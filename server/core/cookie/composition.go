@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -54,19 +55,25 @@ type SessionAssurance struct {
 	ExpiresAt time.Time
 }
 
-// OIDCLogoutContext is the bounded typed identity/client projection used by logout.
+// OIDCLogoutContext is the bounded typed identity/client projection used by logout. RecordedAt tells when the
+// session last recorded a client; a client of an index without times is absent from it.
 type OIDCLogoutContext struct {
-	Identity  SessionIdentity
-	ClientIDs []string
+	RecordedAt map[string]time.Time
+	Identity   SessionIdentity
+	ClientIDs  []string
 }
 
-// RecordOIDCClient records one successfully issued OIDC client session without tokens.
+// RecordOIDCClient records one successfully issued OIDC client session without tokens, together with the time
+// of the recording. A client that is recorded already is left as it is, unless its recording is older than
+// since: an identifier that was handed out again since then belongs to another client now, and the caller
+// passes the time from which the current holder exists. The zero time never renews a recording.
 //
 //nolint:gocyclo,funlen // Bounded CAS retry keeps identity validation and index publication in one transaction boundary.
 func (s *CanonicalSession) RecordOIDCClient(
 	ctx context.Context,
 	identity SessionIdentity,
 	clientID string,
+	since time.Time,
 ) error {
 	currentIdentity, ok := s.Identity()
 
@@ -98,16 +105,21 @@ func (s *CanonicalSession) RecordOIDCClient(
 			return err
 		}
 
-		if slices.Contains(index.OIDCClientIDs, clientID) {
+		recorded := slices.Contains(index.OIDCClientIDs, clientID)
+		if recorded && !index.OIDCClientRecordedAt[clientID].Before(since) {
 			return nil
 		}
 
-		if len(index.OIDCClientIDs) >= 16 {
-			return sessionstate.ErrActiveFlowLimit
+		if !recorded {
+			if len(index.OIDCClientIDs) >= 16 {
+				return sessionstate.ErrActiveFlowLimit
+			}
+
+			index.OIDCClientIDs = append(index.OIDCClientIDs, clientID)
+			sort.Strings(index.OIDCClientIDs)
 		}
 
-		index.OIDCClientIDs = append(index.OIDCClientIDs, clientID)
-		sort.Strings(index.OIDCClientIDs)
+		index.OIDCClientRecordedAt = recordedOIDCClients(index.OIDCClientRecordedAt, clientID, s.EvaluationTime())
 
 		ttl := s.Anchor.Value.ExpiresAt.Sub(s.EvaluationTime())
 		if ttl <= 0 {
@@ -164,8 +176,20 @@ func (s *CanonicalSession) OIDCLogoutContext(ctx context.Context) (OIDCLogoutCon
 	result.Identity = identity
 
 	result.ClientIDs = append([]string(nil), index.Value.OIDCClientIDs...)
+	result.RecordedAt = maps.Clone(index.Value.OIDCClientRecordedAt)
 
 	return result, nil
+}
+
+// recordedOIDCClients returns the recording times with one client set to the given time. It copies the map,
+// because a retry starts again from the stored index.
+func recordedOIDCClients(recordedAt map[string]time.Time, clientID string, now time.Time) map[string]time.Time {
+	result := make(map[string]time.Time, len(recordedAt)+1)
+	maps.Copy(result, recordedAt)
+
+	result[clientID] = now
+
+	return result
 }
 
 // EvaluationTime returns the session runtime clock used for TTL and assurance decisions.

@@ -1139,7 +1139,7 @@ func (h *OIDCHandler) logTokenError(ctx *gin.Context, grantType, clientID string
 
 // sendTokenResponse writes the common OIDC token response JSON.
 func (h *OIDCHandler) sendTokenResponse(ctx *gin.Context, clientID, grantType string, resp *tokenResponse) {
-	stats.GetMetrics().GetIdpTokensIssuedTotal().WithLabelValues("oidc", oidcMetricClientID(clientID), grantType).Inc()
+	stats.GetMetrics().GetIdpTokensIssuedTotal().WithLabelValues("oidc", h.metricClientID(clientID), grantType).Inc()
 
 	result := gin.H{
 		oidcJSONFieldAccessToken: resp.accessToken,
@@ -1160,10 +1160,16 @@ func (h *OIDCHandler) sendTokenResponse(ctx *gin.Context, clientID, grantType st
 	ctx.JSON(http.StatusOK, result)
 }
 
-// oidcMetricClientID bounds metric cardinality for remotely created clients.
-func oidcMetricClientID(clientID string) string {
+// metricClientID bounds metric cardinality for clients that are created while the process runs: dynamically
+// registered clients share one label value per profile, managed clients share one value. A client of the
+// file keeps its identifier. Where managed clients exist, an identifier outside the file can only be theirs.
+func (h *OIDCHandler) metricClientID(clientID string) string {
 	if strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
 		return "dynamic/" + dcr.ProfileMailClientV1
+	}
+
+	if _, owned := h.deps.FindFileClient(clientID); !owned && h.deps.ManagedClientSource() != nil {
+		return definitions.MetricLabelManagedClients
 	}
 
 	return clientID
@@ -1210,9 +1216,11 @@ func (h *OIDCHandler) logOIDCTokenRequest(ctx *gin.Context, grantType string, cl
 	)
 }
 
-// dispatchOIDCTokenGrant routes a token request by grant type.
+// dispatchOIDCTokenGrant routes a token request by grant type. A client that somebody other than the operator
+// wrote, through dynamic registration or the management API, is held to the grants of its record first: those
+// are bounded by the file, and a grant outside them must not reach its handler.
 func (h *OIDCHandler) dispatchOIDCTokenGrant(ctx *gin.Context, client *config.OIDCClient, grantType string) {
-	if client.IsDynamic() && !client.SupportsGrantType(grantType) {
+	if !client.IsFileOwned() && !client.SupportsGrantType(grantType) {
 		ctx.JSON(http.StatusBadRequest, gin.H{definitions.LogKeyError: oidcErrorUnauthorizedClient})
 
 		return
@@ -1808,14 +1816,28 @@ func (h *OIDCHandler) applyCanonicalOIDCLogoutIDTokenHint(
 
 // oidcLogoutClientFromClaims resolves the client a logout hint was issued to. An ID token names it in its
 // single audience; an access token accepted as hint names it in azp, because a resource-bound access token
-// carries an audience array. A malformed azp or an array audience without azp resolves no client.
+// carries an audience array. A malformed azp or an array audience without azp resolves no client. Neither does
+// a hint that is older than the managed client under its identifier: it was issued to a deleted client, whose
+// logout must not use the redirect URIs of its successor.
 func (h *OIDCHandler) oidcLogoutClientFromClaims(claims map[string]any) *config.OIDCClient {
 	cid, ok := idp.AccessTokenIssuingClient(claims)
 	if !ok {
 		return nil
 	}
 
-	client, _ := h.idp.FindClient(cid)
+	client, found := h.idp.FindOperatorClient(cid)
+	if !found {
+		return nil
+	}
+
+	var issuedAt time.Time
+	if issued, err := jwt.MapClaims(claims).GetIssuedAt(); err == nil && issued != nil {
+		issuedAt = issued.Time
+	}
+
+	if !client.OwnsStateFrom(issuedAt) {
+		return nil
+	}
 
 	return client
 }
@@ -1856,15 +1878,47 @@ func (h *OIDCHandler) oidcFrontChannelLogoutTask(
 	}, true
 }
 
-// oidcFrontChannelLogoutTasks triggers back-channel logout and builds OIDC browser tasks.
-func (h *OIDCHandler) oidcFrontChannelLogoutTasks(ctx *gin.Context, clientIDs []string, userID string) []frontChannelLogoutTask {
-	frontChannelTasks := make([]frontChannelLogoutTask, 0)
+// oidcLogoutParticipants are the clients of a session at its logout: the identifiers the session counts as
+// its clients, and the operator clients among them that the logout calls.
+type oidcLogoutParticipants struct {
+	clientIDs []string
+	notified  []*config.OIDCClient
+}
 
-	for _, clientID := range clientIDs {
-		client, ok := h.idp.FindClient(clientID)
-		if !ok {
+// oidcLogoutParticipantOf makes the client an ID token hint names the only participant.
+func oidcLogoutParticipantOf(client *config.OIDCClient) oidcLogoutParticipants {
+	return oidcLogoutParticipants{clientIDs: []string{client.ClientID}, notified: []*config.OIDCClient{client}}
+}
+
+// oidcLogoutParticipants returns the clients of a session for its logout. A managed client is left out when
+// the session recorded its identifier before that client existed: the session then used a client that was
+// deleted since, and the one that holds the identifier now has no part in it. Each client is resolved once
+// here, so the call that follows reaches the client this decision was made for and no later one.
+func (h *OIDCHandler) oidcLogoutParticipants(logout cookie.OIDCLogoutContext) oidcLogoutParticipants {
+	participants := oidcLogoutParticipants{clientIDs: make([]string, 0, len(logout.ClientIDs))}
+
+	for _, clientID := range logout.ClientIDs {
+		client, found := h.idp.FindOperatorClient(clientID)
+		if found && !client.OwnsStateFrom(logout.RecordedAt[clientID]) {
 			continue
 		}
+
+		participants.clientIDs = append(participants.clientIDs, clientID)
+
+		if found {
+			participants.notified = append(participants.notified, client)
+		}
+	}
+
+	return participants
+}
+
+// oidcFrontChannelLogoutTasks triggers back-channel logout and builds OIDC browser tasks.
+func (h *OIDCHandler) oidcFrontChannelLogoutTasks(ctx *gin.Context, clients []*config.OIDCClient, userID string) []frontChannelLogoutTask {
+	frontChannelTasks := make([]frontChannelLogoutTask, 0)
+
+	for _, client := range clients {
+		clientID := client.ClientID
 
 		if client.BackChannelLogoutURI != "" && userID != "" {
 			go h.doBackChannelLogout(clientID, userID, client.BackChannelLogoutURI)
@@ -1938,7 +1992,7 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 	request := readOIDCLogoutRequest(ctx)
 	session := cookie.GetCanonicalSession(ctx)
 	identitySession := oidcLogoutSession{}
-	clientIDs := make([]string, 0)
+	participants := oidcLogoutParticipants{}
 
 	if session != nil {
 		logout, err := session.OIDCLogoutContext(ctx.Request.Context())
@@ -1954,7 +2008,7 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 			uniqueUserID: logout.Identity.Reference,
 			userID:       oidcLogoutUserID(logout.Identity.Account, logout.Identity.Reference),
 		}
-		clientIDs = logout.ClientIDs
+		participants = h.oidcLogoutParticipants(logout)
 	}
 
 	client, err := h.applyCanonicalOIDCLogoutIDTokenHint(ctx, request, &identitySession)
@@ -1965,8 +2019,8 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 		return
 	}
 
-	if client != nil && len(clientIDs) == 0 {
-		clientIDs = append(clientIDs, client.ClientID)
+	if client != nil && len(participants.clientIDs) == 0 {
+		participants = oidcLogoutParticipantOf(client)
 	}
 
 	if identitySession.userID != "" {
@@ -1978,12 +2032,12 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 		}
 	}
 
-	frontChannelTasks := h.oidcFrontChannelLogoutTasks(ctx, clientIDs, identitySession.userID)
+	frontChannelTasks := h.oidcFrontChannelLogoutTasks(ctx, participants.notified, identitySession.userID)
 	frontChannelTasks = append(
 		frontChannelTasks,
 		h.samlFrontChannelLogoutTasks(ctx.Request.Context(), identitySession.account)...,
 	)
-	logoutTarget := h.oidcLogoutTarget(client, clientIDs, request)
+	logoutTarget := h.oidcLogoutTarget(client, participants.clientIDs, request)
 
 	if err = revokeCanonicalLogoutSession(ctx, session); err != nil {
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})

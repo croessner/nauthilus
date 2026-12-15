@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Entry is one valid record of the index: its key, the store revision of its last change and the value its
@@ -34,6 +35,7 @@ type Entry struct {
 type Index struct {
 	entries map[Key]Entry
 	mu      sync.RWMutex
+	version atomic.Uint64
 }
 
 // newIndex returns an empty index.
@@ -70,6 +72,12 @@ func (i *Index) List(tenant, kind string) []Entry {
 	return entries
 }
 
+// Version returns a number that changes with every change of the index. A reader that derives a view from the
+// entries keeps the version it read first and builds the view again once the number differs.
+func (i *Index) Version() uint64 {
+	return i.version.Load()
+}
+
 // Len returns the number of entries.
 func (i *Index) Len() int {
 	i.mu.RLock()
@@ -84,6 +92,7 @@ func (i *Index) replace(entries map[Key]Entry) {
 	defer i.mu.Unlock()
 
 	i.entries = entries
+	i.version.Add(1)
 }
 
 // put stores one entry.
@@ -92,6 +101,7 @@ func (i *Index) put(entry Entry) {
 	defer i.mu.Unlock()
 
 	i.entries[entry.Key] = entry
+	i.version.Add(1)
 }
 
 // remove drops the entry under a key.
@@ -100,6 +110,7 @@ func (i *Index) remove(key Key) {
 	defer i.mu.Unlock()
 
 	delete(i.entries, key)
+	i.version.Add(1)
 }
 
 // revisions returns the revision of every entry, for the comparison with a full read.

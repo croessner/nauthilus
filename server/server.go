@@ -44,6 +44,7 @@ import (
 	handlermetrics "github.com/croessner/nauthilus/v4/server/handler/metrics"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
 	mdlimit "github.com/croessner/nauthilus/v4/server/middleware/limit"
@@ -116,6 +117,8 @@ type contextStore struct {
 	configControl *reloadfx.Manager
 	// managedStore is the process-owned copy of the managed resource store; it is off without etcd settings.
 	managedStore *managedstorefx.Service
+	// managedClients is the process-owned service of the managed OIDC clients of every tenant.
+	managedClients *managedclient.Service
 
 	// bruteForceTolerate is the explicitly constructed boot-lifetime tolerance owner.
 	bruteForceTolerate tolerate.Tolerate
@@ -698,6 +701,8 @@ func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerde
 		LDAPAuthQueue:  priorityqueue.LDAPAuthQueue,
 		// The IdP MFA handlers emit second-factor step events through the native plugin runner.
 		PluginRunner: runtime.store.pluginRunner,
+		// Set before the resolver is built, which takes the managed clients of the tenant from it.
+		ManagedClients: runtime.store.managedClients,
 	}
 	deps.AuthApplication = runtime.authApplication
 	deps.Svc = handlerdeps.NewDefaultServices(deps)
@@ -745,6 +750,7 @@ func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) 
 			SupportSegments:   runtime.store.supportSegments,
 			ConfigControl:     runtime.store.configControl,
 			ManagedStore:      runtime.store.managedStore,
+			ManagedClients:    runtime.store.managedClients,
 		}
 
 		if runtime.rateLimit != nil {

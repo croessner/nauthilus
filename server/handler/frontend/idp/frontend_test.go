@@ -259,7 +259,7 @@ func assertBasePageIDPClientName(
 		lm := &mockLangManager{}
 		ctx.Set(definitions.CtxLocalizedKey, i18n.NewLocalizer(lm.GetBundle(), "en"))
 		data := canonicalBasePageData(
-			ctx, cfg, lm, cookie.SessionIdentity{},
+			ctx, &deps.Deps{Cfg: cfg, LangManager: lm}, cookie.SessionIdentity{},
 			stringValue(sessionData[definitions.SessionKeyIDPFlowType]),
 			stringValue(sessionData[definitions.SessionKeyIDPClientID]),
 			stringValue(sessionData[definitions.SessionKeyIDPSAMLEntityID]),
@@ -1389,7 +1389,7 @@ func renderIDPHeader(t *testing.T, cfg config.File, sessionData map[string]any) 
 		lm := &mockLangManager{}
 		ctx.Set(definitions.CtxLocalizedKey, i18n.NewLocalizer(lm.GetBundle(), "en"))
 		data := canonicalBasePageData(
-			ctx, cfg, lm, cookie.SessionIdentity{},
+			ctx, &deps.Deps{Cfg: cfg, LangManager: lm}, cookie.SessionIdentity{},
 			stringValue(sessionData[definitions.SessionKeyIDPFlowType]),
 			stringValue(sessionData[definitions.SessionKeyIDPClientID]),
 			stringValue(sessionData[definitions.SessionKeyIDPSAMLEntityID]),
@@ -1403,8 +1403,8 @@ func renderIDPHeader(t *testing.T, cfg config.File, sessionData map[string]any) 
 	return output.String()
 }
 
-// TestResolveIDPClientNameReadsFileClients pins what login pages show today: the name of a file client or of a
-// SAML service provider, and nothing for a client ID no file client carries.
+// TestResolveIDPClientNameReadsFileClients pins what pages show without managed clients: the name of a file
+// client or of a SAML service provider, and nothing for a client ID no file client carries.
 func TestResolveIDPClientNameReadsFileClients(t *testing.T) {
 	cfg := &config.FileSettings{IDP: &config.IDPSection{
 		OIDC: config.OIDCConfig{Clients: []config.OIDCClient{
@@ -1425,7 +1425,12 @@ func TestResolveIDPClientNameReadsFileClients(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := resolveIDPClientName(cfg, test.flow, test.clientID, test.entityID); got != test.want {
+			sessionData := basePageSessionData{
+				flowType: test.flow, oidcClientID: test.clientID, samlEntityID: test.entityID,
+				operatorClient: (&deps.Deps{Cfg: cfg}).FindOperatorClient,
+			}
+
+			if got := resolveIDPClientName(cfg, sessionData); got != test.want {
 				t.Fatalf("resolveIDPClientName() = %q, want %q", got, test.want)
 			}
 		})

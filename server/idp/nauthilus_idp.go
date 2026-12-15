@@ -70,6 +70,9 @@ var (
 	ErrInvalidRefreshToken = errors.New("invalid refresh token")
 	// ErrRefreshTokenClientMismatch indicates the refresh token was not issued to the requesting client.
 	ErrRefreshTokenClientMismatch = errors.New("refresh token client mismatch")
+	// errStateOfFormerClient refuses a token or a session that no client owns any more: its client was deleted,
+	// or it is older than the client that carries the identifier now.
+	errStateOfFormerClient = errors.New("the client this was issued to no longer exists")
 	// errSelfServiceMasterUserLogin is the cause of a master-user login refused on the self-service portal.
 	errSelfServiceMasterUserLogin = errors.New("master-user login is not available on the self-service portal")
 )
@@ -107,8 +110,9 @@ func newDynamicClientRepository(d *deps.Deps) *dcr.Repository {
 }
 
 // NewClientResolver returns the resolver over every owner of the OIDC clients of the configuration the
-// dependencies carry: the file first, then dynamic client registration. The composition root builds it once
-// for the handler dependencies of a tenant, so the identity providers built per request over them share it.
+// dependencies carry: the file first, then the managed clients, then dynamic client registration. The
+// composition root builds it once for the handler dependencies of a tenant, so the identity providers built
+// per request over them share it.
 func NewClientResolver(d *deps.Deps) clientregistry.ClientResolver {
 	return newClientResolver(d, newDynamicClientRepository(d))
 }
@@ -118,10 +122,16 @@ func NewClientResolver(d *deps.Deps) clientregistry.ClientResolver {
 // of the dependencies on every resolution, so they agree when unbound dependencies are handed another one; the
 // repository keeps the key prefix and the lifecycle of its construction.
 func newClientResolver(d *deps.Deps, dynamicClients *dcr.Repository) clientregistry.ClientResolver {
-	return clientregistry.NewResolver(
-		clientregistry.LookupFunc(d.FindFileClient),
-		dcr.NewClientSource(dynamicClients, func() *config.IDPSection { return d.Cfg.GetIDP() }),
-	)
+	owners := make([]clientregistry.ClientResolver, 0, 2)
+
+	// The managed clients answer from memory, so they come before the owner that reads Redis.
+	if managed := d.ManagedClientSource(); managed != nil {
+		owners = append(owners, managed)
+	}
+
+	owners = append(owners, dcr.NewClientSource(dynamicClients, func() *config.IDPSection { return d.Cfg.GetIDP() }))
+
+	return clientregistry.NewResolver(clientregistry.LookupFunc(d.FindFileClient), owners...)
 }
 
 // GetKeyManager returns the OIDC key manager.
@@ -231,8 +241,14 @@ func (n *NauthilusIDP) FindClient(clientID string) (*config.OIDCClient, bool) {
 	return n.deps.FindFileClient(clientID)
 }
 
-// ResolveClient returns the client with the given ID from whichever owner knows it: the file, or dynamic
-// client registration, which is resolved authoritatively. An error that matches clientregistry.ErrNotFound
+// FindOperatorClient returns the OIDC client with the given ID that an operator set up, from the file or from
+// the managed clients. It costs no request to a store and never sees a dynamically registered client.
+func (n *NauthilusIDP) FindOperatorClient(clientID string) (*config.OIDCClient, bool) {
+	return n.deps.FindOperatorClient(clientID)
+}
+
+// ResolveClient returns the client with the given ID from whichever owner knows it: the file, the managed
+// clients, or dynamic client registration, which is resolved authoritatively. An error that matches clientregistry.ErrNotFound
 // means that no owner knows the ID; any other error means that an owner could not answer.
 func (n *NauthilusIDP) ResolveClient(ctx context.Context, clientID string) (*config.OIDCClient, error) {
 	return n.clients.Resolve(ctx, clientID)
@@ -709,6 +725,11 @@ func (n *NauthilusIDP) ExchangeRefreshTokenWithOptions(
 		return nil, "", "", "", 0, fmt.Errorf("client not found")
 	}
 
+	// A rotated refresh token inherits the time of the authorization it goes back to.
+	if !client.OwnsStateFrom(session.GrantedAt) {
+		return nil, "", "", "", 0, fmt.Errorf("%w: %w", ErrInvalidRefreshToken, errStateOfFormerClient)
+	}
+
 	accessResources, err := n.grantAccessTokenResources(client, session, options)
 	if err != nil {
 		return nil, "", "", "", 0, err
@@ -994,7 +1015,7 @@ func (n *NauthilusIDP) validateDynamicJWTAccessToken(ctx context.Context, claims
 	}
 
 	if !strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
-		return nil
+		return n.validateManagedJWTAccessToken(ctx, claims)
 	}
 
 	client, err := n.ResolveClient(ctx, clientID)
@@ -1014,6 +1035,58 @@ func (n *NauthilusIDP) validateDynamicJWTAccessToken(ctx context.Context, claims
 
 	if !issuedOK || !expiresOK || time.Duration(expiresAt-issuedAt)*time.Second > client.AccessTokenLifetime {
 		return fmt.Errorf("dynamic access token has invalid lifetime metadata")
+	}
+
+	return nil
+}
+
+// validateManagedJWTAccessToken applies the validity rule of managed clients to a JWT access token of a user.
+// Such a token names its client as the authorized party. A token without that claim is a service token, whose
+// audience is a resource and no client, or was issued before the claim existed; neither can belong to a managed
+// client, which never holds a service token.
+func (n *NauthilusIDP) validateManagedJWTAccessToken(ctx context.Context, claims jwt.MapClaims) error {
+	clientID, _ := claims[definitions.ClaimAuthorizedParty].(string)
+	if clientID == "" {
+		return nil
+	}
+
+	issuedAt, _ := claims[oidcClaimIssuedAt].(float64)
+
+	return n.validateManagedClientState(ctx, clientID, time.Unix(int64(issuedAt), 0))
+}
+
+// validateManagedSessionState applies the validity rule of managed clients to the session behind an opaque
+// access token. A service token belongs to a client of the file, the only owner that can hold one, so the rule
+// does not concern it.
+func (n *NauthilusIDP) validateManagedSessionState(ctx context.Context, session *OIDCSession) error {
+	if session.ServiceToken {
+		return nil
+	}
+
+	return n.validateManagedClientState(ctx, session.ClientID, session.AccessTokenIssuedAt)
+}
+
+// validateManagedClientState ends what was issued to a managed client that is gone. Where managed clients
+// exist, an identifier outside the file and outside dynamic registration can only be a managed one: its
+// client has to resolve, and it has to be the client the state was issued to and not a later one under the
+// same identifier. That rule replaces a sweep through the runtime state when a client is deleted. Providers
+// without managed clients keep accepting what they issued, as before.
+func (n *NauthilusIDP) validateManagedClientState(ctx context.Context, clientID string, issuedAt time.Time) error {
+	if n.deps.ManagedClientSource() == nil {
+		return nil
+	}
+
+	if _, owned := n.deps.FindFileClient(clientID); owned {
+		return nil
+	}
+
+	client, err := n.ResolveClient(ctx, clientID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errStateOfFormerClient, err)
+	}
+
+	if !client.OwnsStateFrom(issuedAt) {
+		return errStateOfFormerClient
 	}
 
 	return nil
@@ -1145,6 +1218,10 @@ func (n *NauthilusIDP) opaqueTokenClaims(
 			if lifetimeErr := validateDynamicAccessTokenLifetime(session, client.AccessTokenLifetime, time.Now()); lifetimeErr != nil {
 				return nil, lifetimeErr
 			}
+		} else if stateErr := n.validateManagedSessionState(ctx, session); stateErr != nil {
+			parentSpan.RecordError(stateErr)
+
+			return nil, stateErr
 		}
 
 		if validateSession != nil {

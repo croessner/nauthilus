@@ -317,7 +317,7 @@ func (h *OIDCHandler) renderCanonicalOIDCDeviceResult(
 	success bool,
 ) {
 	data := canonicalBasePageData(
-		ctx, h.deps.Cfg, h.deps.LangManager, identity, definitions.ProtoOIDC, "", "",
+		ctx, h.deps, identity, definitions.ProtoOIDC, "", "",
 	)
 	if success {
 		data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Device Authorized")
@@ -434,7 +434,7 @@ func (h *OIDCHandler) canonicalOIDCDeviceFailureStatus(err error) int {
 
 func (h *OIDCHandler) canonicalDeviceVerifyPageData(ctx *gin.Context) gin.H {
 	data := canonicalBasePageData(
-		ctx, h.deps.Cfg, h.deps.LangManager, cookie.SessionIdentity{}, definitions.ProtoOIDC, "", "",
+		ctx, h.deps, cookie.SessionIdentity{}, definitions.ProtoOIDC, "", "",
 	)
 	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Device Authorization")
 	data["DeviceVerifyDescription"] = frontend.GetLocalized(
@@ -888,7 +888,7 @@ func (h *OIDCHandler) publishCanonicalOIDCDeviceTerminal(
 ) error {
 	if approved {
 		if err := selection.session.RecordOIDCClient(
-			ctx, identity, selection.client.ClientID,
+			ctx, identity, selection.client.ClientID, selection.client.ManagedSince,
 		); err != nil {
 			return err
 		}

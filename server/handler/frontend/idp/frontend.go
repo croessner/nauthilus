@@ -36,7 +36,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/frontend"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
-	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/idp/mfastate"
 	"github.com/croessner/nauthilus/v4/server/log/level"
@@ -713,16 +712,16 @@ func BasePageData(ctx *gin.Context, cfg config.File, langManager corelang.Manage
 
 func canonicalBasePageData(
 	ctx *gin.Context,
-	cfg config.File,
-	langManager corelang.Manager,
+	d *deps.Deps,
 	identity cookie.SessionIdentity,
 	flowType string,
 	oidcClientID string,
 	samlEntityID string,
 ) gin.H {
-	return basePageDataForSession(ctx, cfg, langManager, basePageSessionData{
+	return basePageDataForSession(ctx, d.Cfg, d.LangManager, basePageSessionData{
 		username: identity.Account, flowType: flowType,
 		oidcClientID: oidcClientID, samlEntityID: samlEntityID,
+		operatorClient: d.FindOperatorClient,
 	})
 }
 
@@ -733,12 +732,7 @@ func basePageDataForSession(
 	sessionData basePageSessionData,
 ) gin.H {
 	languageData := basePageLanguageDataFromContext(ctx, langManager)
-	idpClientName := resolveIDPClientName(
-		cfg,
-		sessionData.flowType,
-		sessionData.oidcClientID,
-		sessionData.samlEntityID,
-	)
+	idpClientName := resolveIDPClientName(cfg, sessionData)
 	data := gin.H{
 		templateDataLanguageTag:         languageData.tag,
 		templateDataLanguageCurrentName: languageData.currentName,
@@ -765,10 +759,12 @@ func basePageDataForSession(
 }
 
 type basePageSessionData struct {
-	username     string
-	flowType     string
-	oidcClientID string
-	samlEntityID string
+	// operatorClient looks an OIDC client up among those an operator set up; nil when the page names no client.
+	operatorClient func(clientID string) (*config.OIDCClient, bool)
+	username       string
+	flowType       string
+	oidcClientID   string
+	samlEntityID   string
 }
 
 type basePageLanguageData struct {
@@ -873,18 +869,19 @@ func setLegalLinksData(ctx *gin.Context, cfg config.File, data gin.H) {
 	data["PasswordForgottenLabel"] = frontend.GetLocalized(ctx, cfg, nil, "Forgot password?")
 }
 
-// resolveIDPClientName returns the display name of the relying party of a flow: the name of the file-owned
-// OIDC client or of the SAML service provider, and nothing for a party the file does not name.
-func resolveIDPClientName(cfg config.File, flowType string, oidcClientID string, samlEntityID string) string {
-	if flowType == definitions.ProtoOIDC && oidcClientID != "" {
-		if client, ok := clientregistry.Find(cfg.GetIDP().OIDC.Clients, oidcClientID); ok {
+// resolveIDPClientName returns the display name of the relying party of a flow: the name of an OIDC client an
+// operator set up, in the file or as a managed client, or of the SAML service provider. A dynamically
+// registered client chose its name itself, so a page never shows it.
+func resolveIDPClientName(cfg config.File, sessionData basePageSessionData) string {
+	if sessionData.flowType == definitions.ProtoOIDC && sessionData.oidcClientID != "" && sessionData.operatorClient != nil {
+		if client, ok := sessionData.operatorClient(sessionData.oidcClientID); ok {
 			return client.Name
 		}
 	}
 
-	if flowType == definitions.ProtoSAML && samlEntityID != "" {
+	if sessionData.flowType == definitions.ProtoSAML && sessionData.samlEntityID != "" {
 		for _, sp := range cfg.GetIDP().SAML2.ServiceProviders {
-			if sp.EntityID == samlEntityID {
+			if sp.EntityID == sessionData.samlEntityID {
 				return sp.Name
 			}
 		}

@@ -96,3 +96,45 @@ func TestLogoutIndexIsSessionBoundBoundedAndRevokedWithAnchor(t *testing.T) {
 		t.Fatalf("logout revocation Redis keys = %d, want tombstone only", got)
 	}
 }
+
+// TestLogoutIndexKeepsRecordingTimesOfItsClients covers the times beside the client list: they survive the
+// round trip through Redis, and a time for a client the index does not list is refused.
+func TestLogoutIndexKeepsRecordingTimesOfItsClients(t *testing.T) {
+	t.Parallel()
+
+	fixture := newRedisStoresFixture(t)
+	ctx := context.Background()
+	session := Handle("OOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOOO")
+	reference := Reference{Session: session, Record: Handle("PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP")}
+	recordedAt := time.Date(2026, time.December, 15, 9, 30, 0, 0, time.UTC)
+
+	commitTestAnchor(t, fixture, session)
+
+	commit := func(times map[string]time.Time) error {
+		_, err := fixture.stores.CommitLogoutIndex(ctx, CommitRequest[LogoutIndex]{
+			Reference: reference,
+			Value: LogoutIndex{
+				Record: Record{Handle: reference.Record}, Session: session,
+				IdentityReference: "identity-42", Account: "alice",
+				OIDCClientIDs: []string{"client-a"}, OIDCClientRecordedAt: times,
+			},
+			TTL: 30 * time.Minute,
+		})
+
+		return err
+	}
+
+	if err := commit(map[string]time.Time{"client-b": recordedAt}); !errors.Is(err, ErrBindingMismatch) {
+		t.Fatalf("a time for a client outside the index: error = %v, want binding mismatch", err)
+	}
+
+	if err := commit(map[string]time.Time{"client-a": recordedAt}); err != nil {
+		t.Fatalf("commit logout index with a recording time: %v", err)
+	}
+
+	loaded, err := fixture.stores.Logout.Load(ctx, reference)
+	if err != nil || len(loaded.Value.OIDCClientRecordedAt) != 1 ||
+		!loaded.Value.OIDCClientRecordedAt["client-a"].Equal(recordedAt) {
+		t.Fatalf("loaded recording times = %v, err = %v", loaded.Value.OIDCClientRecordedAt, err)
+	}
+}

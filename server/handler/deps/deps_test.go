@@ -8,10 +8,13 @@
 package deps
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 )
 
 type mutableConfigProvider struct {
@@ -70,5 +73,90 @@ func TestBindFileViewsWithoutAConfigurationStaysUnbound(t *testing.T) {
 
 	if deps.FileViewsBound() {
 		t.Fatal("dependencies without a configuration are bound to a snapshot")
+	}
+}
+
+// managedViews are dependencies over a file with one native client and a service of managed clients.
+type managedViews struct {
+	bound    *Deps
+	settings *config.FileSettings
+	service  *managedclient.Service
+	store    *managedclienttest.Store
+}
+
+// newManagedViews binds the file views of a configuration whose file holds the client "native-file".
+func newManagedViews(t *testing.T) *managedViews {
+	t.Helper()
+
+	file := config.OIDCClient{ClientID: "native-file", RedirectURIs: []string{"http://localhost/callback"}}
+	settings := &config.FileSettings{IDP: managedclienttest.Identity(file)}
+	settings.IDP.OIDC.ManagedClients.AllowedRedirectURIs = append(settings.IDP.OIDC.ManagedClients.AllowedRedirectURIs, "http://localhost:*/callback")
+
+	service, store := managedclienttest.Start(t, settings, nil)
+	bound := &Deps{Cfg: settings, ManagedClients: service}
+	bound.BindFileViews()
+
+	return &managedViews{bound: bound, settings: settings, service: service, store: store}
+}
+
+// createNativeClients stores the managed public clients "native-a" and "native-b" on two loopback hosts.
+func (v *managedViews) createNativeClients(t *testing.T) {
+	t.Helper()
+
+	for clientID, redirect := range map[string]string{"native-a": "http://127.0.0.1:4000/callback", "native-b": "http://localhost:4001/callback"} {
+		input := managedclienttest.Confidential()
+		input.Resource.TokenEndpointAuthMethod = managedclient.AuthMethodNone
+		input.Resource.RedirectURIs = []string{redirect}
+
+		managedclienttest.Create(t, v.service, v.store, config.DefaultTenantName, clientID, input)
+	}
+}
+
+// TestManagedClientsJoinTheFormActionSources covers that the form-action sources of both owners are merged per
+// call without changing the list the file views keep.
+func TestManagedClientsJoinTheFormActionSources(t *testing.T) {
+	views := newManagedViews(t)
+	bound := views.bound
+
+	fileSources := bound.fileFormActionSources()
+	if len(fileSources) != 1 || len(bound.FormActionSources()) != 1 {
+		t.Fatalf("sources without a managed client = %v", bound.FormActionSources())
+	}
+
+	views.createNativeClients(t)
+
+	merged := bound.FormActionSources()
+	if !slices.Equal(merged, []string{"http://localhost:*", "http://127.0.0.1:*"}) {
+		t.Fatalf("merged sources = %v", merged)
+	}
+
+	if kept := bound.fileFormActionSources(); len(kept) != 1 || &kept[0] != &fileSources[0] {
+		t.Fatalf("merging changed the list of the file views: %v", kept)
+	}
+}
+
+// TestOperatorLookupFindsBothOwners covers that the operator lookup finds a client of either owner, and that
+// dependencies without the service know file clients only.
+func TestOperatorLookupFindsBothOwners(t *testing.T) {
+	views := newManagedViews(t)
+	views.createNativeClients(t)
+
+	for clientID, managed := range map[string]bool{"native-a": true, "native-file": false} {
+		if client, ok := views.bound.FindOperatorClient(clientID); !ok || client.IsManaged() != managed {
+			t.Fatalf("FindOperatorClient(%s) = %+v, %v", clientID, client, ok)
+		}
+	}
+
+	if _, ok := views.bound.FindOperatorClient("unknown"); ok {
+		t.Fatal("FindOperatorClient found a client nobody holds")
+	}
+
+	without := &Deps{Cfg: views.settings}
+	if without.ManagedClientSource() != nil || len(without.FormActionSources()) != 1 {
+		t.Fatal("dependencies without the service add managed clients")
+	}
+
+	if _, ok := without.FindOperatorClient("native-a"); ok {
+		t.Fatal("dependencies without the service find a managed client")
 	}
 }

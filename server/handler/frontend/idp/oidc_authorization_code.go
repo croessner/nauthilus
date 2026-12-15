@@ -197,7 +197,7 @@ func (h *OIDCHandler) handleAuthorizationCodeTokenExchange(ctx *gin.Context, cli
 
 	redemption := h.newOIDCCodeRedemption(ctx, session)
 
-	if rejection, rejected := authorizationCodeRequestMismatch(ctx, clientID, session); rejected {
+	if rejection, rejected := authorizationCodeRequestMismatch(ctx, client, session); rejected {
 		redemption.report(rejection)
 		ctx.JSON(http.StatusBadRequest, gin.H{definitions.LogKeyError: oidcErrorInvalidGrant})
 

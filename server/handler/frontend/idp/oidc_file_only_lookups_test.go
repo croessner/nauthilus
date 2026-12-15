@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/clientauth"
 	"github.com/croessner/nauthilus/v4/server/secret"
@@ -143,7 +144,9 @@ func lookUpFrontChannelLogout(f *oidcIntrospectionTest) string {
 	ctx, _ := fileOnlyLookupContext(nil)
 	urls := make([]string, 0, 1)
 
-	for _, task := range f.handler.oidcFrontChannelLogoutTasks(ctx, []string{fileOnlyLookupClientID}, "") {
+	participants := f.handler.oidcLogoutParticipants(cookie.OIDCLogoutContext{ClientIDs: []string{fileOnlyLookupClientID}})
+
+	for _, task := range f.handler.oidcFrontChannelLogoutTasks(ctx, participants.notified, "") {
 		urls = append(urls, task.URL)
 	}
 

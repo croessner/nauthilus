@@ -18,6 +18,7 @@ package deps
 
 import (
 	"log/slog"
+	"slices"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
@@ -32,6 +33,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core/localization"
 	"github.com/croessner/nauthilus/v4/server/handler/policyhttp"
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
@@ -88,14 +90,78 @@ func (d *Deps) FindFileClient(clientID string) (*config.OIDCClient, bool) {
 	return clientregistry.Find(d.Cfg.GetIDP().OIDC.Clients, clientID)
 }
 
+// FindOperatorClient returns the OIDC client with the given ID that an operator set up: a client of the file
+// or a managed one. Both owners answer from memory. A dynamically registered client is never returned; paths
+// that serve those resolve the client through ClientResolver.
+func (d *Deps) FindOperatorClient(clientID string) (*config.OIDCClient, bool) {
+	if client, ok := d.FindFileClient(clientID); ok {
+		return client, true
+	}
+
+	managed := d.ManagedClientSource()
+	if managed == nil {
+		return nil, false
+	}
+
+	entry, found := managed.Lookup(clientID)
+	if !found || entry.IsTombstone() {
+		return nil, false
+	}
+
+	return entry.Client, true
+}
+
 // FormActionSources returns the extra CSP form-action sources of Cfg: computed once for bound dependencies and
-// on every call for unbound ones.
+// on every call for unbound ones. The sources of the managed clients are added on every call, because those
+// clients change while the process runs; their owner computes them once per state of its store copy. Callers
+// must not modify the result.
 func (d *Deps) FormActionSources() []string {
+	sources := d.fileFormActionSources()
+
+	managed := d.ManagedClientSource()
+	if managed == nil {
+		return sources
+	}
+
+	return mergeSources(sources, managed.FormActionSources())
+}
+
+// fileFormActionSources returns the form-action sources the file-owned parts of Cfg ask for.
+func (d *Deps) fileFormActionSources() []string {
 	if d.fileViews != nil {
 		return d.fileViews.FormActionSources()
 	}
 
 	return d.Cfg.GetIDP().NativeLoopbackFormActionSources()
+}
+
+// mergeSources returns the sources of both lists, each once, without modifying either list.
+func mergeSources(base, added []string) []string {
+	merged := base
+
+	for _, source := range added {
+		if slices.Contains(merged, source) {
+			continue
+		}
+
+		if len(merged) == len(base) {
+			merged = slices.Clone(base)
+		}
+
+		merged = append(merged, source)
+	}
+
+	return merged
+}
+
+// ManagedClientSource returns the owner of the managed OIDC clients of the tenant Cfg belongs to, or nil when
+// the dependencies carry no managed clients or the tenant has them off.
+func (d *Deps) ManagedClientSource() *managedclient.Source {
+	if d.ManagedClients == nil || d.Cfg == nil {
+		return nil
+	}
+
+	return d.ManagedClients.Source(d.Cfg.GetIDP().TenantName())
 }
 
 // Auth provides the exported Auth method.
@@ -181,6 +247,9 @@ type Deps struct {
 	// ManagedStore is the process-owned copy of the managed resource store; it reports no state when managed
 	// resources are off.
 	ManagedStore *managedstorefx.Service
+	// ManagedClients is the process-owned service of the managed OIDC clients; nil where no caller can hold a
+	// token or a session of such a client.
+	ManagedClients *managedclient.Service
 
 	// ClientResolver resolves the OIDC clients of Cfg from every owner. The composition root sets it, so all
 	// identity providers over these dependencies share one; nil makes each provider build its own.

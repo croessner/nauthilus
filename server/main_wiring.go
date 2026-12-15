@@ -50,6 +50,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
@@ -557,9 +558,11 @@ func newContextStoreForRuntime(
 	policyDecision *decisionservice.DecisionService,
 	routeArtifacts *core.RouteArtifacts,
 	managedStore *managedstorefx.Service,
+	managedClients *managedclient.Service,
 ) *contextStore {
 	store := &contextStore{
 		managedStore:       managedStore,
+		managedClients:     managedClients,
 		cfgProvider:        cfgProvider,
 		env:                env,
 		logger:             logger,

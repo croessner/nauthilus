@@ -17,10 +17,10 @@ package idp
 
 import (
 	"errors"
-	"time"
 
 	pluginapi "github.com/croessner/nauthilus/v4/pluginapi/v1"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
@@ -31,7 +31,7 @@ import (
 // canonicalOIDCAuthorizationCodeTTL is the lifetime of one stored authorization code. Version 1 of the
 // oidc.code_issuance event contract pins it to ten minutes after the observed issuance; a change requires a new
 // pluginapi.AuthEventOIDCCodeVersion.
-const canonicalOIDCAuthorizationCodeTTL = 10 * time.Minute
+const canonicalOIDCAuthorizationCodeTTL = definitions.OIDCAuthorizationCodeLifetime
 
 const (
 	// oidcCompletionProtocol is the protocol of every OIDC completion event.
@@ -166,14 +166,16 @@ func (r oidcCodeRedemption) report(outcome oidcCodeRedemptionOutcome) {
 }
 
 // authorizationCodeRequestMismatch checks the token request against the consumed code session in the order the
-// token endpoint always did; it reports the rejection outcome of the first mismatch.
+// token endpoint always did; it reports the rejection outcome of the first mismatch. A code whose authorization
+// is older than the managed client that presents it was issued to a deleted client with the same identifier and
+// counts as a code of another client.
 func authorizationCodeRequestMismatch(
 	ctx *gin.Context,
-	clientID string,
+	client *config.OIDCClient,
 	session *idp.OIDCSession,
 ) (oidcCodeRedemptionOutcome, bool) {
 	switch {
-	case session.ClientID != clientID:
+	case session.ClientID != client.ClientID, !client.OwnsStateFrom(session.GrantedAt):
 		return oidcRedemptionClientMismatch, true
 	case formValue(ctx, oidcParamRedirectURI) != session.RedirectURI:
 		return oidcRedemptionRedirectMismatch, true
