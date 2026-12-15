@@ -110,6 +110,8 @@ type SupportedManagementClient interface {
 	ReplaceOIDCClient(context.Context, string, *management.ReplaceOIDCClientParams, management.ReplaceOIDCClientJSONRequestBody, ...management.RequestEditorFn) (*management.ReplaceOIDCClientResponse, error)
 	DeleteOIDCClient(context.Context, string, *management.DeleteOIDCClientParams, ...management.RequestEditorFn) (*management.DeleteOIDCClientResponse, error)
 	SetOIDCClientSecret(context.Context, string, *management.SetOIDCClientSecretParams, management.SetOIDCClientSecretJSONRequestBody, ...management.RequestEditorFn) (*management.SetOIDCClientSecretResponse, error)
+	ExportOIDCClients(context.Context, *management.ExportOIDCClientsParams, ...management.RequestEditorFn) (*management.ExportOIDCClientsResponse, error)
+	ImportOIDCClients(context.Context, *management.ImportOIDCClientsParams, management.ImportOIDCClientsJSONRequestBody, ...management.RequestEditorFn) (*management.ImportOIDCClientsResponse, error)
 	LookupReputation(context.Context, management.LookupReputationJSONRequestBody, ...management.RequestEditorFn) (*management.LookupReputationResponse, error)
 	PutReputationOverride(context.Context, management.PutReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.PutReputationOverrideResponse, error)
 	DeleteReputationOverride(context.Context, management.DeleteReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.DeleteReputationOverrideResponse, error)
@@ -516,6 +518,39 @@ func (client *ManagementClient) SetOIDCClientSecret(
 	}
 
 	return generated.SetOIDCClientSecretWithResponse(ctx, clientID, params, body, requestEditors...)
+}
+
+// ExportOIDCClients returns the managed OIDC clients of a tenant as a document in the syntax of the
+// configuration file. Body holds the document as the server wrote it; it carries the digests of the client
+// secrets.
+func (client *ManagementClient) ExportOIDCClients(
+	ctx context.Context,
+	params *management.ExportOIDCClientsParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ExportOIDCClientsResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ExportOIDCClientsWithResponse(ctx, params, requestEditors...)
+}
+
+// ImportOIDCClients brings the managed OIDC clients of a tenant to the state of a document. JSON200 carries
+// the report of a complete import; an import that did not finish answers 409 or 503 with the problem
+// import-incomplete, which carries the report as well.
+func (client *ManagementClient) ImportOIDCClients(
+	ctx context.Context,
+	params *management.ImportOIDCClientsParams,
+	body management.ImportOIDCClientsJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ImportOIDCClientsResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ImportOIDCClientsWithResponse(ctx, params, body, requestEditors...)
 }
 
 func (client *ManagementClient) generatedClient() (generatedManagementClient, error) {

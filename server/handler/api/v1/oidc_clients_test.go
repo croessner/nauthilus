@@ -30,6 +30,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/testing/testpki"
@@ -40,9 +41,10 @@ const oidcClientsTestPath = definitions.APIV1PathPrefix + OIDCClientsPath
 
 // oidcClientsFixture is the client API over the real service and a store in memory.
 type oidcClientsFixture struct {
-	router *gin.Engine
-	store  *managedclienttest.Store
-	clock  *managedclienttest.Clock
+	router  *gin.Engine
+	service *managedclient.Service
+	store   *managedclienttest.Store
+	clock   *managedclienttest.Clock
 }
 
 // newOIDCClientsFixture builds the protected route shape of the client API for a caller with the given scopes.
@@ -67,18 +69,20 @@ func newOIDCClientsFixture(t *testing.T, scopes ...string) *oidcClientsFixture {
 	group.Use(oidcbearer.Middleware(newOIDCSessionsTokenValidator(scopes...), d.Cfg, d.Logger))
 	NewOIDCClientsAPI(d).Register(group)
 
-	return &oidcClientsFixture{router: router, store: store, clock: clock}
+	return &oidcClientsFixture{router: router, service: service, store: store, clock: clock}
 }
 
 // oidcClientsAnswer is what a request of a test returned.
 type oidcClientsAnswer struct {
-	header http.Header
-	client oidcClientResponse
-	list   oidcClientListResponse
-	gone   oidcClientDeletedResponse
-	fault  problemDetails
-	body   string
-	status int
+	header   http.Header
+	client   oidcClientResponse
+	list     oidcClientListResponse
+	gone     oidcClientDeletedResponse
+	report   oidcClientImportResponse
+	document oidcClientDocument
+	fault    problemDetails
+	body     string
+	status   int
 }
 
 // expect fails the test when one of the statements about the answer does not hold.
@@ -142,7 +146,7 @@ func (f *oidcClientsFixture) do(t *testing.T, method, path string, body any, hea
 
 	answer := oidcClientsAnswer{header: recorder.Header(), body: recorder.Body.String(), status: recorder.Code}
 
-	for _, target := range []any{&answer.client, &answer.list, &answer.gone, &answer.fault} {
+	for _, target := range []any{&answer.client, &answer.list, &answer.gone, &answer.report, &answer.document, &answer.fault} {
 		_ = json.Unmarshal(recorder.Body.Bytes(), target)
 	}
 
@@ -239,6 +243,10 @@ type oidcClientRefusal struct {
 	method  string
 	path    string
 	problem string
+	// field is the one field the problem names, when the refusal is about one.
+	field string
+	// detail is the detail of the problem, when the refusal pins it.
+	detail  string
 	headers []string
 	status  int
 }
@@ -258,6 +266,13 @@ func oidcClientRefusals() []oidcClientRefusal {
 		{name: "secret of a missing client", method: http.MethodPost, path: "/missing/secret", status: http.StatusNotFound, problem: "client-not-found"},
 		{name: "body that is no object", method: http.MethodPost, body: `["` + refusalMarker + `"]`, status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "wrong type", method: http.MethodPost, body: `{"client_id":"x","scopes":"` + refusalMarker + `"}`, status: http.StatusBadRequest, problem: problemBadRequest},
+		{name: "field that is named twice", method: http.MethodPost, body: `{"client_id":"app-two","client_id":"app-three"}`, status: http.StatusBadRequest, problem: problemBadRequest},
+		{name: "field that is named twice in two spellings", method: http.MethodPost, body: `{"client_id":"app-two","Client_ID":"app-three"}`, status: http.StatusBadRequest, problem: problemBadRequest},
+		{name: "body that is no object", method: http.MethodPost, body: `null`, status: http.StatusBadRequest, problem: problemBadRequest},
+		{name: "space after the object that is none of JSON", method: http.MethodPost, body: "{\"client_id\":\"x\"}\f", status: http.StatusBadRequest, problem: problemBadRequest},
+		{name: "element of a list with the wrong type", method: http.MethodPost, body: `{"client_id":"x","redirect_uris":["https://app.example.test/cb",5]}`, status: http.StatusBadRequest, problem: problemBadRequest, detail: "redirect_uris[1] has the wrong type"},
+		{name: "list in another spelling with an element of the wrong type", method: http.MethodPost, body: `{"client_id":"x","Redirect_URIs":[5]}`, status: http.StatusBadRequest, problem: problemBadRequest, detail: "Redirect_URIs[0] has the wrong type"},
+		{name: "data after the object", method: http.MethodPost, body: `{"client_id":"x"}}`, status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "two objects", method: http.MethodPost, body: `{"client_id":"x"}{"client_id":"y"}`, status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "weak tag", method: http.MethodDelete, path: "/app-one", headers: []string{headerIfMatch, `W/"3"`}, status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "tag that is no revision", method: http.MethodDelete, path: "/app-one", headers: []string{headerIfMatch, `"abc"`}, status: http.StatusBadRequest, problem: problemBadRequest},
@@ -285,6 +300,7 @@ func TestOIDCClientsAPIRefusals(t *testing.T) {
 			answer := f.do(t, test.method, test.path, test.body, test.headers...)
 			requireProblem(t, answer, test.status, test.problem)
 			answer.expect(t, "a problem that repeats no value of the request", !strings.Contains(answer.body, refusalMarker))
+			answer.expect(t, "the detail "+test.detail+", got "+answer.fault.Detail, test.detail == "" || answer.fault.Detail == test.detail)
 		})
 	}
 

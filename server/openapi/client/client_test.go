@@ -1263,3 +1263,42 @@ func TestSupportedManagementClientDeletesOIDCClients(t *testing.T) {
 		t.Fatalf("problem = %+v, %v", refused, err)
 	}
 }
+
+// TestSupportedManagementClientMovesOIDCClientDocuments sends an export and an import through the supported
+// client and parses the document, the report, and the problem of an import that did not finish, which
+// carries its report.
+func TestSupportedManagementClientMovesOIDCClientDocuments(t *testing.T) {
+	ctx := context.Background()
+	exportPath, importPath := oidcClientTestCollection+"-export", oidcClientTestCollection+"-import"
+
+	var document management.OIDCClientDocument
+
+	document.Identity.Oidc.Clients = []management.OIDCClientDocumentEntry{{ClientId: oidcClientTestID}}
+
+	exported, err := oidcClientRoute(t, http.MethodGet, exportPath, http.StatusOK, document, nil).ExportOIDCClients(ctx, nil)
+	if err != nil || exported.JSON200 == nil || len(exported.JSON200.Identity.Oidc.Clients) != 1 {
+		t.Fatalf("export = %+v, %v", exported, err)
+	}
+
+	report := management.OIDCClientImportReport{Complete: true, Revision: 9}
+	report.Summary.Created = 1
+
+	imported, err := oidcClientRoute(t, http.MethodPost, importPath, http.StatusOK, report, nil).
+		ImportOIDCClients(ctx, &management.ImportOIDCClientsParams{Prune: new(true)}, document)
+	if err != nil || imported.JSON200 == nil || imported.JSON200.Summary.Created != 1 || imported.JSON200.Revision != 9 {
+		t.Fatalf("import = %+v, %v", imported, err)
+	}
+
+	incomplete := management.OIDCClientImportIncomplete{
+		Type: "urn:nauthilus:problem:import-incomplete", Title: "The import is incomplete", Status: http.StatusConflict,
+	}
+	incomplete.Summary.Failed = 1
+
+	stopped, err := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Method: http.MethodPost, Path: importPath, Status: http.StatusConflict, ContentType: "application/problem+json", Response: incomplete,
+	}).ImportOIDCClients(ctx, nil, document)
+	if err != nil || stopped.ApplicationproblemJSON409 == nil || stopped.ApplicationproblemJSON409.Summary.Failed != 1 ||
+		stopped.ApplicationproblemJSON409.Complete {
+		t.Fatalf("incomplete import = %+v, %v", stopped, err)
+	}
+}

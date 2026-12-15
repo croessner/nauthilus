@@ -31,6 +31,8 @@ Management API:
 - `ManagementClient.ReplaceOIDCClient`
 - `ManagementClient.DeleteOIDCClient`
 - `ManagementClient.SetOIDCClientSecret`
+- `ManagementClient.ExportOIDCClients`
+- `ManagementClient.ImportOIDCClients`
 - `ManagementClient.ManageReputationAllocation`
 - `ManagementClient.LookupReputation`
 - `ManagementClient.PutReputationOverride`

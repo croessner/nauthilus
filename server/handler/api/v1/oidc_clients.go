@@ -16,6 +16,7 @@
 package v1
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +33,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/jsonstrict"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
@@ -114,6 +116,10 @@ func (a *OIDCClientsAPI) Register(router gin.IRouter) {
 	group.PUT(one, write, a.guard, a.Replace)
 	group.DELETE(one, write, a.guard, a.Delete)
 	group.POST(one+"/secret", write, a.guard, a.SetSecret)
+
+	// A document carries the digests of the client secrets, so reading one needs the write scope as well.
+	router.GET(OIDCClientsExportPath, write, a.guard, a.Export)
+	router.POST(OIDCClientsImportPath, write, a.guard, a.Import)
 }
 
 // guard keeps answers out of caches, because a write can return a secret, and ends requests of an instance
@@ -307,16 +313,12 @@ func (a *OIDCClientsAPI) writeOf(ctx *gin.Context, clientID string, needsRevisio
 		Revision: managedstore.AnyRevision,
 	}
 
-	if raw := ctx.Query(oidcClientQueryDryRun); raw != "" {
-		dryRun, err := strconv.ParseBool(raw)
-		if err != nil {
-			badRequest("dry_run must be true or false").respond(ctx)
-
-			return write, false
-		}
-
-		write.DryRun = dryRun
+	dryRun, ok := querySwitch(ctx, oidcClientQueryDryRun)
+	if !ok {
+		return write, false
 	}
+
+	write.DryRun = dryRun
 
 	tag := strings.TrimSpace(ctx.GetHeader(headerIfMatch))
 
@@ -380,6 +382,23 @@ func (a *OIDCClientsAPI) awaitRevision(ctx *gin.Context) bool {
 	return false
 }
 
+// querySwitch reads a switch of the query, which is off without the parameter.
+func querySwitch(ctx *gin.Context, name string) (bool, bool) {
+	raw := ctx.Query(name)
+	if raw == "" {
+		return false, true
+	}
+
+	enabled, err := strconv.ParseBool(raw)
+	if err != nil {
+		badRequest(name + " must be true or false").respond(ctx)
+
+		return false, false
+	}
+
+	return enabled, true
+}
+
 // queryNumber reads a whole number of the query. An absent parameter yields the fallback; maximum zero means
 // no upper bound.
 func queryNumber(ctx *gin.Context, name string, fallback, minimum, maximum int64) (int64, bool) {
@@ -409,12 +428,14 @@ func setRevisionTag(ctx *gin.Context, revision int64) {
 // misspelled setting does not silently fall back to its default. The answer to a body that cannot be read
 // names what is wrong and repeats nothing of it but a field name. optional admits a request without a body.
 func readOIDCClientBody(ctx *gin.Context, target any, optional bool) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(ctx.Writer, ctx.Request.Body, oidcClientMaxBodyBytes))
-	decoder.DisallowUnknownFields()
+	return readBoundedOIDCClientBody(ctx, target, oidcClientMaxBodyBytes, optional)
+}
 
-	err := decoder.Decode(target)
-	if err == nil && decoder.More() {
-		err = errors.New("trailing data")
+// readBoundedOIDCClientBody reads a body as readOIDCClientBody does, up to a size of its own.
+func readBoundedOIDCClientBody(ctx *gin.Context, target any, limit int64, optional bool) bool {
+	body, err := io.ReadAll(http.MaxBytesReader(ctx.Writer, ctx.Request.Body, limit))
+	if err == nil {
+		err = decodeOIDCClientBody(body, target)
 	}
 
 	if err == nil || (optional && errors.Is(err, io.EOF)) {
@@ -422,17 +443,22 @@ func readOIDCClientBody(ctx *gin.Context, target any, optional bool) bool {
 	}
 
 	var (
-		mismatch *json.UnmarshalTypeError
-		tooLarge *http.MaxBytesError
+		mismatch  *json.UnmarshalTypeError
+		tooLarge  *http.MaxBytesError
+		wrongType *wrongTypeError
 	)
 
 	detail := "the body must be one JSON object"
 
 	switch {
 	case errors.As(err, &tooLarge):
-		detail = fmt.Sprintf("the body must be at most %d bytes", oidcClientMaxBodyBytes)
+		detail = fmt.Sprintf("the body must be at most %d bytes", limit)
+	case errors.Is(err, errRepeatedField):
+		detail = "the body names a field more than once"
+	case errors.As(err, &wrongType):
+		detail = wrongType.Error()
 	case errors.As(err, &mismatch) && mismatch.Field != "":
-		detail = mismatch.Field + " has the wrong type"
+		detail = fieldPlace(mismatch.Field) + " has the wrong type"
 	case strings.HasPrefix(err.Error(), unknownFieldPrefix):
 		detail = unknownFieldDetail(strings.TrimPrefix(err.Error(), unknownFieldPrefix))
 	}
@@ -440,6 +466,72 @@ func readOIDCClientBody(ctx *gin.Context, target any, optional bool) bool {
 	badRequest(detail).respond(ctx)
 
 	return false
+}
+
+// errRepeatedField refuses a body in which an object names a field twice.
+var errRepeatedField = errors.New("repeated field")
+
+// wrongTypeError names the place of a value of the wrong type and nothing of the value.
+type wrongTypeError struct {
+	place string
+}
+
+// Error names the place.
+func (e *wrongTypeError) Error() string {
+	return e.place + " has the wrong type"
+}
+
+// errNoObject refuses a body that holds a JSON value other than an object, such as null.
+var errNoObject = errors.New("no object")
+
+// jsonSpace is the white space JSON allows between tokens; other space after a body is data.
+const jsonSpace = " \t\r\n"
+
+// fieldPlace writes the place of a field as the decoder names it (redirect_uris.1) the way the problems of
+// the API name places (redirect_uris[1]).
+func fieldPlace(field string) string {
+	var place strings.Builder
+
+	for index, part := range strings.Split(field, ".") {
+		switch {
+		case index == 0:
+			place.WriteString(part)
+		case part != "" && strings.Trim(part, "0123456789") == "":
+			place.WriteString("[" + part + "]")
+		default:
+			place.WriteString("." + part)
+		}
+	}
+
+	return place.String()
+}
+
+// decodeOIDCClientBody reads one JSON object into target. It refuses a field the target does not know, data
+// after the object, and a field that is named twice, also in two spellings that differ only in case: the
+// decoder takes those for one field and keeps the last or merges the two, while other readers of the same
+// text see something else, so the body would not mean one thing.
+func decodeOIDCClientBody(body []byte, target any) error {
+	value := bytes.TrimLeft(body, jsonSpace)
+	if len(value) > 0 && value[0] != '{' {
+		return errNoObject
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(target); err != nil {
+		return err
+	}
+
+	if len(bytes.TrimLeft(body[decoder.InputOffset():], jsonSpace)) > 0 {
+		return errors.New("trailing data")
+	}
+
+	if jsonstrict.HasDuplicateNamesFold(body) {
+		return errRepeatedField
+	}
+
+	return nil
 }
 
 // unknownFieldDetail names an unknown field of a body when it reads like a field name, and only says that there

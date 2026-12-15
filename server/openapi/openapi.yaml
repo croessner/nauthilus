@@ -1449,6 +1449,117 @@ paths:
           $ref: "#/components/responses/OIDCClientProblem"
         "503":
           $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients-export:
+    get:
+      tags:
+        - OIDCClients
+      operationId: exportOIDCClients
+      summary: Export the managed OIDC clients of a tenant as a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client
+        secrets, which are what a secret is checked against, so a read scope does not open it. The body is the
+        document and nothing else: the managed clients in the order of their identifiers, in the syntax of the
+        configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or
+        included by a configuration file to hand a client over to the file (the client list of the file is
+        read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads
+        it as it is. Clients of the configuration file, deleted clients and
+        dynamically registered clients are no part of it. Every export writes an audit line that names the
+        caller. The answer comes from the copy of the managed resource store this instance holds; min_revision
+        makes it wait for a write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientDocument"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients-import:
+    post:
+      tags:
+        - OIDCClients
+      operationId: importOIDCClients
+      summary: Bring the managed OIDC clients of a tenant to the state of a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most
+        8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and
+        keeps its creation time, one that is stored as the document names it is left alone; prune=true also
+        deletes every managed client the document does not name. The document decides: the import asks for no
+        revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422
+        (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing
+        is written; that includes a document without the client list, an identifier a client of the
+        configuration file holds, and a client_secret, because a document carries digests only. A digest is
+        taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot
+        take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is
+        named twice. The writes are single changes, each with its audit line, and not one
+        transaction. An import that could not finish answers with the problem import-incomplete, which carries
+        the report: 409 when a client failed for a reason of its own (such as the identifier of a client that
+        was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or
+        the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every
+        write only moves a client towards the document. A created client is a new client: what was issued to
+        a client of the same identifier before does not belong to it. dry_run=true reports what the import
+        would do and stores nothing; it holds the document against the copy of the store this instance
+        holds and does not ask the store. Every import also decides by that copy which clients need no write
+        and which ones to prune: a change another instance stored a moment before, and a record this instance
+        refuses as invalid, can escape it. A second run shows the first, the configuration status the
+        second.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - name: prune
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: >-
+            Deletes the managed clients the document does not name. With an empty client list that is every
+            managed client of the tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientDocument"
+      responses:
+        "200":
+          description: The import is complete, or the dry run found nothing that would fail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientImportReport"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientImportIncomplete"
+        "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientImportIncomplete"
   /api/v1/oidc/sessions/{user_id}:
     get:
       tags:
@@ -2285,7 +2396,8 @@ components:
         bad-request (400), managed-clients-disabled and client-not-found (404), client-owned, client-exists and
         client-deleted (409), revision-mismatch and revision-not-applied (412), invalid-client (422),
         revision-required (428), store-unavailable (503). After store-unavailable a write may or may not have
-        happened.
+        happened. An import that did not finish answers with import-incomplete instead, see
+        OIDCClientImportIncomplete.
       headers:
         Retry-After:
           schema:
@@ -2295,6 +2407,21 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    OIDCClientImportIncomplete:
+      description: >-
+        The import did not finish. The body is an RFC 9457 problem of the type import-incomplete with the
+        report of the import as extension members: 409 when a client failed for a reason of its own, 503 when
+        the store stopped answering or the import used up its time. An import that left clients untried and
+        also has a client that failed answers 409; repeating it gets to the untried ones.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the import; sent with 503.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/OIDCClientImportIncomplete"
     SupportHistoryBadRequest:
       description: Malformed request, window above 31 days, foreign cursor, malformed attempt id, or query parameters.
       content:
@@ -5226,10 +5353,42 @@ components:
               type: boolean
               description: The write was checked and not stored.
     OIDCClientSettings:
-      type: object
       description: >-
         The settings of a managed client and what a read adds to them. They are shared by what a caller writes
         and what the server returns.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientCommonSettings"
+        - type: object
+          properties:
+            access_token_lifetime:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+            refresh_token_lifetime:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+            source:
+              type: string
+              enum: [file, managed]
+              description: The owner of the client.
+            revision:
+              type: integer
+              format: int64
+              description: The revision of the record of a managed client; also its ETag.
+            has_secret:
+              type: boolean
+              description: Whether a managed client holds a secret. The secret and its digest are never returned.
+            created_at:
+              type: string
+              format: date-time
+    OIDCClientCommonSettings:
+      type: object
+      description: >-
+        The settings of a managed client that read alike in the API and in a document: everything but the
+        lifetimes, which the API counts in seconds and a document writes as the configuration file does.
       properties:
         name:
           type: string
@@ -5291,16 +5450,6 @@ components:
         access_token_type:
           type: string
           enum: [jwt, opaque]
-        access_token_lifetime:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
-        refresh_token_lifetime:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
         require_pkce:
           type: boolean
           description: >-
@@ -5317,20 +5466,118 @@ components:
         required_mfa_level:
           type: integer
           minimum: 0
-        source:
-          type: string
-          enum: [file, managed]
-          description: The owner of the client.
+    OIDCClientDocument:
+      type: object
+      description: >-
+        The managed clients of a tenant in the syntax of the configuration file. An import refuses a document
+        without the client list; an empty list names no client.
+      required: [identity]
+      properties:
+        identity:
+          type: object
+          required: [oidc]
+          properties:
+            oidc:
+              type: object
+              required: [clients]
+              properties:
+                clients:
+                  type: array
+                  maxItems: 10000
+                  items:
+                    $ref: "#/components/schemas/OIDCClientDocumentEntry"
+    OIDCClientDocumentEntry:
+      description: >-
+        One client of a document, with the keys of identity.oidc.clients in the configuration file. An export
+        writes every switch out and leaves out a lifetime of zero. An import gives a key the document leaves
+        out the default of a create. A key the API does not know is refused.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientCommonSettings"
+        - type: object
+          required: [client_id]
+          properties:
+            client_id:
+              type: string
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$"
+            client_secret_digest:
+              type: string
+              pattern: "^sha256:[0-9A-Fa-f]{64}$"
+              description: >-
+                The digest of the secret of a client that signs in with one: sha256: and the SHA-256 of the
+                secret in hexadecimal digits. An export writes them as they are stored: in lower case for a
+                secret the API digested, as the document wrote them for a digest an import stored. An import takes
+                either case, and a digest that differs only in case is the same digest. It is what a secret is checked against; treat a document like a secret store. A
+                document never carries client_secret, with no value at all.
+            access_token_lifetime:
+              type: string
+              description: >-
+                A duration of whole seconds as the configuration file writes it, such as 1h0m0s or 3600s.
+                Absent selects the default of the provider. Bounded by maximum_access_token_lifetime.
+            refresh_token_lifetime:
+              type: string
+              description: >-
+                A duration of whole seconds as the configuration file writes it. Absent selects the default
+                of the provider. Bounded by maximum_refresh_token_lifetime.
+    OIDCClientImportReport:
+      type: object
+      description: What an import did, or with dry_run would do.
+      required: [clients, summary, revision, complete]
+      properties:
+        clients:
+          type: array
+          description: Every client of the document in its order, then the clients pruning removed.
+          items:
+            type: object
+            required: [client_id, outcome]
+            properties:
+              client_id:
+                type: string
+              outcome:
+                type: string
+                enum: [created, replaced, unchanged, deleted, failed, skipped]
+                description: >-
+                  failed carries the reason in problem. skipped marks a client the import did not get to,
+                  because the store stopped answering or the time of the import was used up.
+              revision:
+                type: integer
+                format: int64
+                description: The store revision of the write of this client.
+              problem:
+                $ref: "#/components/schemas/Problem"
+        summary:
+          type: object
+          description: The number of clients by outcome.
+          required: [created, replaced, unchanged, deleted, failed, skipped]
+          properties:
+            created:
+              type: integer
+            replaced:
+              type: integer
+            unchanged:
+              type: integer
+            deleted:
+              type: integer
+            failed:
+              type: integer
+            skipped:
+              type: integer
         revision:
           type: integer
           format: int64
-          description: The revision of the record of a managed client; also its ETag.
-        has_secret:
+          description: >-
+            The highest store revision the import wrote; 0 when it wrote nothing. Pass it as min_revision to
+            another instance.
+        complete:
           type: boolean
-          description: Whether a managed client holds a secret. The secret and its digest are never returned.
-        created_at:
-          type: string
-          format: date-time
+          description: Whether every client is in the state of the document; false when one failed or was skipped.
+        dry_run:
+          type: boolean
+          description: The import was checked and not stored.
+    OIDCClientImportIncomplete:
+      description: The problem import-incomplete with the report of the import as extension members.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - $ref: "#/components/schemas/OIDCClientImportReport"
     OIDCClientList:
       type: object
       required: [clients]

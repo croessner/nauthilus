@@ -1,0 +1,67 @@
+{
+  "identity": {
+    "oidc": {
+      "clients": [
+        {
+          "client_id": "app-keyed",
+          "require_pkce": true,
+          "name": "Example application",
+          "token_endpoint_auth_method": "private_key_jwt",
+          "client_public_key": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw=\n-----END PUBLIC KEY-----\n",
+          "client_public_key_algorithm": "EdDSA",
+          "redirect_uris": [
+            "https://app.example.test/callback"
+          ],
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "grant_types": [
+            "authorization_code",
+            "refresh_token"
+          ]
+        },
+        {
+          "client_id": "app-public",
+          "require_pkce": true,
+          "name": "Example application",
+          "token_endpoint_auth_method": "none",
+          "redirect_uris": [
+            "https://app.example.test/callback"
+          ],
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "grant_types": [
+            "authorization_code",
+            "refresh_token"
+          ]
+        },
+        {
+          "client_id": "app-secret",
+          "client_secret_digest": "sha256:0ebe1091ff6d2ecd2dd0d4a38a457273c3d77a29643393a4d7f5107765c8fa4d",
+          "access_token_lifetime": "30m0s",
+          "refresh_token_lifetime": "24h0m0s",
+          "require_pkce": false,
+          "name": "Example application",
+          "token_endpoint_auth_method": "client_secret_basic",
+          "redirect_uris": [
+            "https://app.example.test/callback"
+          ],
+          "post_logout_redirect_uris": [
+            "https://app.example.test/bye"
+          ],
+          "scopes": [
+            "openid",
+            "profile"
+          ],
+          "grant_types": [
+            "authorization_code",
+            "refresh_token"
+          ]
+        }
+      ]
+    }
+  }
+}

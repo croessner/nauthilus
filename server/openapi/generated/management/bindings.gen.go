@@ -199,6 +199,222 @@ func (e OIDCClientTokenEndpointAuthMethod) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientCommonSettingsAccessTokenType.
+const (
+	OIDCClientCommonSettingsAccessTokenTypeJwt    OIDCClientCommonSettingsAccessTokenType = "jwt"
+	OIDCClientCommonSettingsAccessTokenTypeOpaque OIDCClientCommonSettingsAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsAccessTokenType enum.
+func (e OIDCClientCommonSettingsAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsAccessTokenTypeJwt:
+		return true
+	case OIDCClientCommonSettingsAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientCommonSettingsClientPublicKeyAlgorithm.
+const (
+	OIDCClientCommonSettingsClientPublicKeyAlgorithmEdDSA OIDCClientCommonSettingsClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientCommonSettingsClientPublicKeyAlgorithmRS256 OIDCClientCommonSettingsClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsClientPublicKeyAlgorithm enum.
+func (e OIDCClientCommonSettingsClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientCommonSettingsClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientCommonSettingsGrantTypes.
+const (
+	OIDCClientCommonSettingsGrantTypesAuthorizationCode OIDCClientCommonSettingsGrantTypes = "authorization_code"
+	OIDCClientCommonSettingsGrantTypesRefreshToken      OIDCClientCommonSettingsGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsGrantTypes enum.
+func (e OIDCClientCommonSettingsGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientCommonSettingsGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientCommonSettingsTokenEndpointAuthMethod.
+const (
+	OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretBasic OIDCClientCommonSettingsTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretPost  OIDCClientCommonSettingsTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientCommonSettingsTokenEndpointAuthMethodNone              OIDCClientCommonSettingsTokenEndpointAuthMethod = "none"
+	OIDCClientCommonSettingsTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientCommonSettingsTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsTokenEndpointAuthMethod enum.
+func (e OIDCClientCommonSettingsTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryAccessTokenType.
+const (
+	OIDCClientDocumentEntryAccessTokenTypeJwt    OIDCClientDocumentEntryAccessTokenType = "jwt"
+	OIDCClientDocumentEntryAccessTokenTypeOpaque OIDCClientDocumentEntryAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryAccessTokenType enum.
+func (e OIDCClientDocumentEntryAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryAccessTokenTypeJwt:
+		return true
+	case OIDCClientDocumentEntryAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryClientPublicKeyAlgorithm.
+const (
+	OIDCClientDocumentEntryClientPublicKeyAlgorithmEdDSA OIDCClientDocumentEntryClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientDocumentEntryClientPublicKeyAlgorithmRS256 OIDCClientDocumentEntryClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryClientPublicKeyAlgorithm enum.
+func (e OIDCClientDocumentEntryClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientDocumentEntryClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryGrantTypes.
+const (
+	OIDCClientDocumentEntryGrantTypesAuthorizationCode OIDCClientDocumentEntryGrantTypes = "authorization_code"
+	OIDCClientDocumentEntryGrantTypesRefreshToken      OIDCClientDocumentEntryGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryGrantTypes enum.
+func (e OIDCClientDocumentEntryGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientDocumentEntryGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryTokenEndpointAuthMethod.
+const (
+	OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretBasic OIDCClientDocumentEntryTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretPost  OIDCClientDocumentEntryTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientDocumentEntryTokenEndpointAuthMethodNone              OIDCClientDocumentEntryTokenEndpointAuthMethod = "none"
+	OIDCClientDocumentEntryTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientDocumentEntryTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryTokenEndpointAuthMethod enum.
+func (e OIDCClientDocumentEntryTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientImportIncompleteClientsOutcome.
+const (
+	OIDCClientImportIncompleteClientsOutcomeCreated   OIDCClientImportIncompleteClientsOutcome = "created"
+	OIDCClientImportIncompleteClientsOutcomeDeleted   OIDCClientImportIncompleteClientsOutcome = "deleted"
+	OIDCClientImportIncompleteClientsOutcomeFailed    OIDCClientImportIncompleteClientsOutcome = "failed"
+	OIDCClientImportIncompleteClientsOutcomeReplaced  OIDCClientImportIncompleteClientsOutcome = "replaced"
+	OIDCClientImportIncompleteClientsOutcomeSkipped   OIDCClientImportIncompleteClientsOutcome = "skipped"
+	OIDCClientImportIncompleteClientsOutcomeUnchanged OIDCClientImportIncompleteClientsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientImportIncompleteClientsOutcome enum.
+func (e OIDCClientImportIncompleteClientsOutcome) Valid() bool {
+	switch e {
+	case OIDCClientImportIncompleteClientsOutcomeCreated:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeDeleted:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeFailed:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeReplaced:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeSkipped:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientImportReportClientsOutcome.
+const (
+	OIDCClientImportReportClientsOutcomeCreated   OIDCClientImportReportClientsOutcome = "created"
+	OIDCClientImportReportClientsOutcomeDeleted   OIDCClientImportReportClientsOutcome = "deleted"
+	OIDCClientImportReportClientsOutcomeFailed    OIDCClientImportReportClientsOutcome = "failed"
+	OIDCClientImportReportClientsOutcomeReplaced  OIDCClientImportReportClientsOutcome = "replaced"
+	OIDCClientImportReportClientsOutcomeSkipped   OIDCClientImportReportClientsOutcome = "skipped"
+	OIDCClientImportReportClientsOutcomeUnchanged OIDCClientImportReportClientsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientImportReportClientsOutcome enum.
+func (e OIDCClientImportReportClientsOutcome) Valid() bool {
+	switch e {
+	case OIDCClientImportReportClientsOutcomeCreated:
+		return true
+	case OIDCClientImportReportClientsOutcomeDeleted:
+		return true
+	case OIDCClientImportReportClientsOutcomeFailed:
+		return true
+	case OIDCClientImportReportClientsOutcomeReplaced:
+		return true
+	case OIDCClientImportReportClientsOutcomeSkipped:
+		return true
+	case OIDCClientImportReportClientsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientSettingsAccessTokenType.
 const (
 	OIDCClientSettingsAccessTokenTypeJwt    OIDCClientSettingsAccessTokenType = "jwt"
@@ -2403,6 +2619,56 @@ type OIDCClientSource string
 // OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 type OIDCClientTokenEndpointAuthMethod string
 
+// OIDCClientCommonSettings The settings of a managed client that read alike in the API and in a document: everything but the lifetimes, which the API counts in seconds and a document writes as the configuration file does.
+type OIDCClientCommonSettings struct {
+	AccessTokenType *OIDCClientCommonSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm          *OIDCClientCommonSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+	FrontchannelLogoutSessionRequired *bool                                             `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string                                           `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientCommonSettingsGrantTypes `json:"grant_types,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+	RequireMfa   *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes       *[]string `json:"scopes,omitempty"`
+	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientCommonSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientCommonSettingsAccessTokenType defines model for OIDCClientCommonSettings.AccessTokenType.
+type OIDCClientCommonSettingsAccessTokenType string
+
+// OIDCClientCommonSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientCommonSettingsClientPublicKeyAlgorithm string
+
+// OIDCClientCommonSettingsGrantTypes defines model for OIDCClientCommonSettings.GrantTypes.
+type OIDCClientCommonSettingsGrantTypes string
+
+// OIDCClientCommonSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientCommonSettingsTokenEndpointAuthMethod string
+
 // OIDCClientDeleted defines model for OIDCClientDeleted.
 type OIDCClientDeleted struct {
 	DryRun *bool `json:"dry_run,omitempty"`
@@ -2410,6 +2676,170 @@ type OIDCClientDeleted struct {
 	// Revision The store revision of the delete; 0 for a dry run. Pass it as min_revision to another instance.
 	Revision int64 `json:"revision"`
 }
+
+// OIDCClientDocument The managed clients of a tenant in the syntax of the configuration file. An import refuses a document without the client list; an empty list names no client.
+type OIDCClientDocument struct {
+	Identity struct {
+		Oidc struct {
+			Clients []OIDCClientDocumentEntry `json:"clients"`
+		} `json:"oidc"`
+	} `json:"identity"`
+}
+
+// OIDCClientDocumentEntry One client of a document, with the keys of identity.oidc.clients in the configuration file. An export writes every switch out and leaves out a lifetime of zero. An import gives a key the document leaves out the default of a create. A key the API does not know is refused.
+type OIDCClientDocumentEntry struct {
+	// AccessTokenLifetime A duration of whole seconds as the configuration file writes it, such as 1h0m0s or 3600s. Absent selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *string                                 `json:"access_token_lifetime,omitempty"`
+	AccessTokenType     *OIDCClientDocumentEntryAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+	ClientId             string  `json:"client_id"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm *OIDCClientDocumentEntryClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+
+	// ClientSecretDigest The digest of the secret of a client that signs in with one: sha256: and the SHA-256 of the secret in hexadecimal digits. An export writes them as they are stored: in lower case for a secret the API digested, as the document wrote them for a digest an import stored. An import takes either case, and a digest that differs only in case is the same digest. It is what a secret is checked against; treat a document like a secret store. A document never carries client_secret, with no value at all.
+	ClientSecretDigest                *string `json:"client_secret_digest,omitempty"`
+	FrontchannelLogoutSessionRequired *bool   `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientDocumentEntryGrantTypes `json:"grant_types,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+	// RefreshTokenLifetime A duration of whole seconds as the configuration file writes it. Absent selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *string   `json:"refresh_token_lifetime,omitempty"`
+	RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes       *[]string `json:"scopes,omitempty"`
+	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientDocumentEntryTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientDocumentEntryAccessTokenType defines model for OIDCClientDocumentEntry.AccessTokenType.
+type OIDCClientDocumentEntryAccessTokenType string
+
+// OIDCClientDocumentEntryClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientDocumentEntryClientPublicKeyAlgorithm string
+
+// OIDCClientDocumentEntryGrantTypes defines model for OIDCClientDocumentEntry.GrantTypes.
+type OIDCClientDocumentEntryGrantTypes string
+
+// OIDCClientDocumentEntryTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientDocumentEntryTokenEndpointAuthMethod string
+
+// OIDCClientImportIncomplete The problem import-incomplete with the report of the import as extension members.
+type OIDCClientImportIncomplete struct {
+	// Clients Every client of the document in its order, then the clients pruning removed.
+	Clients []struct {
+		ClientId string `json:"client_id"`
+
+		// Outcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+		Outcome OIDCClientImportIncompleteClientsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem *Problem `json:"problem,omitempty"`
+
+		// Revision The store revision of the write of this client.
+		Revision *int64 `json:"revision,omitempty"`
+	} `json:"clients"`
+
+	// Complete Whether every client is in the state of the document; false when one failed or was skipped.
+	Complete bool    `json:"complete"`
+	Detail   *string `json:"detail,omitempty"`
+
+	// DryRun The import was checked and not stored.
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// Errors The fields that broke a rule. A detail names the rule and never a value of the request.
+	Errors *[]struct {
+		Detail string `json:"detail"`
+		Field  string `json:"field"`
+	} `json:"errors,omitempty"`
+
+	// FreeAt When the identifier of a deleted client can be used again.
+	FreeAt *time.Time `json:"free_at,omitempty"`
+
+	// Owner The owner of a client the caller may not change.
+	Owner *string `json:"owner,omitempty"`
+
+	// Revision The highest store revision the import wrote; 0 when it wrote nothing. Pass it as min_revision to another instance.
+	Revision int64 `json:"revision"`
+	Status   int   `json:"status"`
+
+	// Summary The number of clients by outcome.
+	Summary struct {
+		Created   int `json:"created"`
+		Deleted   int `json:"deleted"`
+		Failed    int `json:"failed"`
+		Replaced  int `json:"replaced"`
+		Skipped   int `json:"skipped"`
+		Unchanged int `json:"unchanged"`
+	} `json:"summary"`
+	Title string `json:"title"`
+
+	// Type A name of the form urn:nauthilus:problem:<case>.
+	Type string `json:"type"`
+}
+
+// OIDCClientImportIncompleteClientsOutcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+type OIDCClientImportIncompleteClientsOutcome string
+
+// OIDCClientImportReport What an import did, or with dry_run would do.
+type OIDCClientImportReport struct {
+	// Clients Every client of the document in its order, then the clients pruning removed.
+	Clients []struct {
+		ClientId string `json:"client_id"`
+
+		// Outcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+		Outcome OIDCClientImportReportClientsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem *Problem `json:"problem,omitempty"`
+
+		// Revision The store revision of the write of this client.
+		Revision *int64 `json:"revision,omitempty"`
+	} `json:"clients"`
+
+	// Complete Whether every client is in the state of the document; false when one failed or was skipped.
+	Complete bool `json:"complete"`
+
+	// DryRun The import was checked and not stored.
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// Revision The highest store revision the import wrote; 0 when it wrote nothing. Pass it as min_revision to another instance.
+	Revision int64 `json:"revision"`
+
+	// Summary The number of clients by outcome.
+	Summary struct {
+		Created   int `json:"created"`
+		Deleted   int `json:"deleted"`
+		Failed    int `json:"failed"`
+		Replaced  int `json:"replaced"`
+		Skipped   int `json:"skipped"`
+		Unchanged int `json:"unchanged"`
+	} `json:"summary"`
+}
+
+// OIDCClientImportReportClientsOutcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+type OIDCClientImportReportClientsOutcome string
 
 // OIDCClientList defines model for OIDCClientList.
 type OIDCClientList struct {
@@ -4021,6 +4451,27 @@ type CreateOIDCClientParams struct {
 	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
 }
 
+// ExportOIDCClientsParams defines parameters for ExportOIDCClients.
+type ExportOIDCClientsParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ImportOIDCClientsParams defines parameters for ImportOIDCClients.
+type ImportOIDCClientsParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// Prune Deletes the managed clients the document does not name. With an empty client list that is every managed client of the tenant.
+	Prune *bool `form:"prune,omitempty" json:"prune,omitempty"`
+}
+
 // DeleteOIDCClientParams defines parameters for DeleteOIDCClient.
 type DeleteOIDCClientParams struct {
 	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
@@ -4110,6 +4561,9 @@ type PutReputationOverrideJSONRequestBody = ReputationOverridePutRequest
 
 // CreateOIDCClientJSONRequestBody defines body for CreateOIDCClient for application/json ContentType.
 type CreateOIDCClientJSONRequestBody = OIDCClientWrite
+
+// ImportOIDCClientsJSONRequestBody defines body for ImportOIDCClients for application/json ContentType.
+type ImportOIDCClientsJSONRequestBody = OIDCClientDocument
 
 // ReplaceOIDCClientJSONRequestBody defines body for ReplaceOIDCClient for application/json ContentType.
 type ReplaceOIDCClientJSONRequestBody = OIDCClientWrite
@@ -5191,6 +5645,31 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
 	CreateOIDCClient(ctx context.Context, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ExportOIDCClients Export the managed OIDC clients of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+	ExportOIDCClients(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportOIDCClientsWithBody Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClientsWithBody(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportOIDCClients Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClients(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteOIDCClient Delete a managed OIDC client.
 	//
 	// Needs nauthilus:config_write or nauthilus:admin. The client stops resolving on every instance as soon as the change arrives there, which ends its tokens, refresh tokens and remembered consent: nothing that was issued to it is accepted again, also not for a later client with the same identifier. That identifier stays unusable for the grace period of identity.oidc.managed_clients.deletion_grace_period. If-Match is required, as for a replace.
@@ -5823,6 +6302,61 @@ func (c *Client) CreateOIDCClientWithBody(ctx context.Context, params *CreateOID
 // Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
 func (c *Client) CreateOIDCClient(ctx context.Context, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateOIDCClientRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportOIDCClients Export the managed OIDC clients of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+func (c *Client) ExportOIDCClients(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportOIDCClientsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportOIDCClientsWithBody Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *Client) ImportOIDCClientsWithBody(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportOIDCClientsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportOIDCClients Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *Client) ImportOIDCClients(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportOIDCClientsRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7007,6 +7541,163 @@ func NewCreateOIDCClientRequestWithBody(server string, params *CreateOIDCClientP
 	return req, nil
 }
 
+// NewExportOIDCClientsRequest constructs an http.Request for the ExportOIDCClients method
+func NewExportOIDCClientsRequest(server string, params *ExportOIDCClientsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients-export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportOIDCClientsRequest calls the generic ImportOIDCClients builder with application/json body
+func NewImportOIDCClientsRequest(server string, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportOIDCClientsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewImportOIDCClientsRequestWithBody constructs an http.Request for the ImportOIDCClients method, with any body, and a specified content type
+func NewImportOIDCClientsRequestWithBody(server string, params *ImportOIDCClientsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients-import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Prune != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "prune", *params.Prune, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDeleteOIDCClientRequest constructs an http.Request for the DeleteOIDCClient method
 func NewDeleteOIDCClientRequest(server string, clientId OIDCClientID, params *DeleteOIDCClientParams) (*http.Request, error) {
 	var err error
@@ -8095,6 +8786,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
 	CreateOIDCClientWithResponse(ctx context.Context, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOIDCClientResponse, error)
+
+	// ExportOIDCClientsWithResponse Export the managed OIDC clients of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+	ExportOIDCClientsWithResponse(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*ExportOIDCClientsResponse, error)
+
+	// ImportOIDCClientsWithBodyWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClientsWithBodyWithResponse(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error)
+
+	// ImportOIDCClientsWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClientsWithResponse(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error)
 
 	// DeleteOIDCClientWithResponse Delete a managed OIDC client.
 	//
@@ -9673,6 +10391,228 @@ func (r CreateOIDCClientResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateOIDCClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportOIDCClientsResponse400Headers the declared response headers of an HTTP 400 response for ExportOIDCClients
+type ExportOIDCClientsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ExportOIDCClientsResponse404Headers the declared response headers of an HTTP 404 response for ExportOIDCClients
+type ExportOIDCClientsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ExportOIDCClientsResponse412Headers the declared response headers of an HTTP 412 response for ExportOIDCClients
+type ExportOIDCClientsResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ExportOIDCClientsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientDocument
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ExportOIDCClientsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ExportOIDCClientsResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ExportOIDCClientsResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportOIDCClientsResponse) GetJSON200() *OIDCClientDocument {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportOIDCClientsResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ExportOIDCClientsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ExportOIDCClientsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportOIDCClientsResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ExportOIDCClientsResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportOIDCClientsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportOIDCClientsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportOIDCClientsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportOIDCClientsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportOIDCClientsResponse400Headers the declared response headers of an HTTP 400 response for ImportOIDCClients
+type ImportOIDCClientsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse404Headers the declared response headers of an HTTP 404 response for ImportOIDCClients
+type ImportOIDCClientsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse409Headers the declared response headers of an HTTP 409 response for ImportOIDCClients
+type ImportOIDCClientsResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse422Headers the declared response headers of an HTTP 422 response for ImportOIDCClients
+type ImportOIDCClientsResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse503Headers the declared response headers of an HTTP 503 response for ImportOIDCClients
+type ImportOIDCClientsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ImportOIDCClientsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientImportReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientImportIncomplete
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientImportIncomplete
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ImportOIDCClientsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ImportOIDCClientsResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ImportOIDCClientsResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ImportOIDCClientsResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ImportOIDCClientsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ImportOIDCClientsResponse) GetJSON200() *OIDCClientImportReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ImportOIDCClientsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ImportOIDCClientsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON409() *OIDCClientImportIncomplete {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON422() *OIDCClientProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON503() *OIDCClientImportIncomplete {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportOIDCClientsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportOIDCClientsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportOIDCClientsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportOIDCClientsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11395,6 +12335,51 @@ func (c *ClientWithResponses) CreateOIDCClientWithResponse(ctx context.Context, 
 	return ParseCreateOIDCClientResponse(rsp)
 }
 
+// ExportOIDCClientsWithResponse Export the managed OIDC clients of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+func (c *ClientWithResponses) ExportOIDCClientsWithResponse(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*ExportOIDCClientsResponse, error) {
+	rsp, err := c.ExportOIDCClients(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportOIDCClientsResponse(rsp)
+}
+
+// ImportOIDCClientsWithBodyWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *ClientWithResponses) ImportOIDCClientsWithBodyWithResponse(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error) {
+	rsp, err := c.ImportOIDCClientsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportOIDCClientsResponse(rsp)
+}
+
+// ImportOIDCClientsWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *ClientWithResponses) ImportOIDCClientsWithResponse(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error) {
+	rsp, err := c.ImportOIDCClients(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportOIDCClientsResponse(rsp)
+}
+
 // DeleteOIDCClientWithResponse Delete a managed OIDC client.
 //
 // Needs nauthilus:config_write or nauthilus:admin. The client stops resolving on every instance as soon as the change arrives there, which ends its tokens, refresh tokens and remembered consent: nothing that was issued to it is accepted again, also not for a later client with the same identifier. That identifier stays unusable for the grace period of identity.oidc.managed_clients.deletion_grace_period. If-Match is required, as for a replace.
@@ -12919,6 +13904,228 @@ func ParseCreateOIDCClientResponse(rsp *http.Response) (*CreateOIDCClientRespons
 		response.Headers422 = &headers
 	case rsp.StatusCode == 503:
 		var headers CreateOIDCClientResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportOIDCClientsResponse parses an HTTP response from a ExportOIDCClientsWithResponse call
+func ParseExportOIDCClientsResponse(rsp *http.Response) (*ExportOIDCClientsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportOIDCClientsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientDocument
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ExportOIDCClientsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ExportOIDCClientsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ExportOIDCClientsResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportOIDCClientsResponse parses an HTTP response from a ImportOIDCClientsWithResponse call
+func ParseImportOIDCClientsResponse(rsp *http.Response) (*ImportOIDCClientsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportOIDCClientsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientImportReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ImportOIDCClientsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ImportOIDCClientsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ImportOIDCClientsResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers ImportOIDCClientsResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers ImportOIDCClientsResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
