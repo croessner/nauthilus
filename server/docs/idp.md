@@ -713,9 +713,10 @@ the user access tokens that other clients present to it. Two explicitly configur
 the `token_introspection` block of the resource server's client entry (see
 [Resource servers introspecting user tokens](#resource-servers-introspecting-user-tokens)):
 
-- **Allowlist.** `clients` names static clients and `dynamic_client_profiles` names dynamic client registration
-  profiles (currently `mail-client-v1`). Plain user tokens of these issuers, obtained without a resource indicator,
-  are visible to the resource server.
+- **Allowlist.** `clients` names static clients, `dynamic_client_profiles` names dynamic client registration
+  profiles (currently `mail-client-v1`), and `managed_clients: true` admits every managed client of the tenant
+  (see [Managed OIDC clients](managed_oidc_clients.md)). Plain user tokens of these issuers, obtained without a
+  resource indicator, are visible to the resource server.
 - **Resource indicators.** `resources` lists the RFC 8707 resource indicators the resource server owns. A resource
   has exactly one owner across all clients. The same allowlist decides which clients may request the resource.
 
@@ -761,9 +762,10 @@ service tokens. For a caller with a valid `token_introspection` block, a user ac
 2. The resource audiences are the audience entries other than the issuing client.
 3. With resource audiences, the caller must own at least one of them. The allowlist does not apply, so a resource
    token for another resource server stays inactive even if its issuer is allowlisted.
-4. Without resource audiences, the issuing static client must be listed in `clients`, or the issuing dynamic client
-   (resolved authoritatively) must have a profile listed in `dynamic_client_profiles`. An issuing client that
-   cannot be resolved denies the request.
+4. Without resource audiences, the issuing static client must be listed in `clients`, the issuing dynamic client
+   (resolved authoritatively) must have a profile listed in `dynamic_client_profiles`, or the issuing client must
+   be a managed client while `managed_clients` is on. A managed client is never matched by `clients`. An issuing
+   client that cannot be resolved, such as a deleted managed client, denies the request.
 
 Everything else answers `{"active": false}`. The response is unchanged apart from the new claims (`azp`, array `aud`).
 JWT access tokens of dynamic clients are revalidated against their client through `azp`, so an array audience
@@ -922,6 +924,15 @@ code:
   tokens are
   outside the rule (`validateManagedJWTAccessToken`, `validateManagedSessionState`): they name a resource as
   audience and no client, and only a file client can hold one.
+- A managed client may sign in with `private_key_jwt`. Its record carries the public key inline
+  (`Resource.ClientPublicKey`); `parsePrivateKeyJWTClientAuthRequest` looks the client up with
+  `FindOperatorClient`, so file and managed clients share the assertion path and a dynamic client never reaches
+  it. `signing.NewPublicKeyVerifier` is the one mapping from an algorithm name to a verifier: the configuration
+  check, the rules of managed clients and the token endpoint all use it. Introspection stays closed to such a
+  client, because `authenticateIntrospectionClient` admits file clients only.
+- A resource server of the file accepts user tokens of managed clients through
+  `token_introspection.managed_clients` (`OIDCTokenIntrospection.AllowsIssuingClient`), never through its
+  `clients` list. The decision stays in the file: the API has no field for it.
 - `dispatchOIDCTokenGrant` holds every client that is not file-owned to the grant types of its record. A
   managed client never passes `client.SupportsGrantType` for `client_credentials`, so it cannot become a
   caller of the management API or an authority, and `Rules.checkScopes` ties `offline_access` to the refresh
@@ -2088,13 +2099,19 @@ identity:
           resources: ["https://mail.example.org/jmap"]
           clients: ["roundcube-app"]
           dynamic_client_profiles: ["mail-client-v1"]
+          managed_clients: true
 ```
 
 Configuration validation rejects the block for public, dynamic, or incompletely authenticated clients; resources
 that are not absolute URIs, contain a fragment or whitespace, use the reserved `nauthilus:` scheme, equal a
 configured `client_id`, or are already owned by another client; `clients` entries that are unknown or name the
 client itself; `dynamic_client_profiles` entries other than the configured registration profile or while dynamic
-client registration is disabled; and `resources` without any `clients` or `dynamic_client_profiles` entry.
+client registration is disabled; `managed_clients` while `identity.oidc.managed_clients.enabled` is off; and
+`resources` without any entry in `clients` or `dynamic_client_profiles` and without `managed_clients`.
+
+`managed_clients` is a statement of trust in whoever may create clients: with it, a caller that holds
+`nauthilus:config_write` can create a client whose user tokens this resource server accepts and which may ask
+for its resources. Turn it on for resource servers that are meant to serve every application of the tenant.
 
 #### Client with client_secret authentication for client_credentials
 
@@ -2169,6 +2186,7 @@ oidc:
 | `token_introspection.resources`               | `[]string` | `[]`                   | RFC 8707 resource indicators this client owns; each has exactly one owner                    |
 | `token_introspection.clients`                 | `[]string` | `[]`                   | Static clients whose plain user tokens it may introspect and which may request its resources |
 | `token_introspection.dynamic_client_profiles` | `[]string` | `[]`                   | Dynamic client registration profiles treated like `clients` (`mail-client-v1`)               |
+| `token_introspection.managed_clients`         | `bool`     | `false`                | Treat every managed client of the tenant like an entry of `clients`                          |
 
 ### 8.5 Token Response
 

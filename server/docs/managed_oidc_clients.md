@@ -24,11 +24,21 @@ an automation adds without a restart. It can never become a service caller:
   for it with `unauthorized_client`. The `client_credentials` grant is not available, so a managed client never
   holds a token for the management API, the support API or an authority. The scope `offline_access` needs the
   grant `refresh_token`: a client without that grant gets no refresh token.
-- Its tokens cannot be introspected by a resource server: `token_introspection.clients` of a file client names
-  file clients only.
+- A resource server sees its user tokens only if the operator said so in the file: `token_introspection.clients`
+  of a file client names file clients only, and `token_introspection.managed_clients: true` on the client of
+  the resource server admits every managed client of the tenant, for introspection and for the resources that
+  resource server owns. The API cannot grant this, and it cannot be granted for a single managed client.
 - It may not ask for a scope of Nauthilus itself (`nauthilus:...`).
-- It authenticates with `client_secret_basic` or `client_secret_post`, or not at all (`none`) as a public client,
-  which then must use PKCE. `private_key_jwt` is not available.
+- It authenticates with a secret (`client_secret_basic` or `client_secret_post`), with an assertion it signs
+  with its private key (`private_key_jwt`), or not at all (`none`) as a public client. A client without a
+  secret, public or key based, must use PKCE.
+- A `private_key_jwt` client stores one public key inline in `client_public_key`: an RSA key of 2048 to 8192
+  bits with the public exponent 65537 (`RS256`, the default of `client_public_key_algorithm`) or an Ed25519
+  key (`EdDSA`). The field takes exactly one PEM block of type `PUBLIC KEY`, at most 8192 bytes, and nothing
+  else: no text around it, no PEM headers, no certificate and no second block. Every read returns the field,
+  so a file that also holds the private key is refused instead of stored. A managed client names no key file
+  of the server and no JWKS URI. A replace with another key changes the key; the previous one stops working
+  on every instance as soon as the change arrives there.
 - It brings no claim mappings. Every managed client gets the mappings of `identity.oidc.managed_clients`,
   because a mapping releases backend attributes.
 - It has no `skip_consent`: a user is asked before a managed client receives data.
@@ -116,7 +126,7 @@ a listener that is pinned to a tenant ignores the parameter.
 | `GET /{client_id}` | Read one client. |
 | `PUT /{client_id}` | Replace the settings of a managed client. Needs `If-Match`. |
 | `DELETE /{client_id}` | Delete a managed client. Needs `If-Match`. |
-| `POST /{client_id}/secret` | Give a confidential client a new secret: generated, or supplied in the body. |
+| `POST /{client_id}/secret` | Give a client that signs in with a secret a new one: generated, or supplied in the body. |
 
 - **No configuration content.** A client of the file is listed and read with its identifier and its owner only.
   The API never returns a secret or a digest of one, of any owner.
@@ -129,9 +139,14 @@ a listener that is pinned to a tenant ignores the parameter.
   `?min_revision=<n>` on another instance waits up to two seconds until that instance has applied the revision
   and answers `412` with `Retry-After` otherwise.
 - **Dry run.** `?dry_run=true` runs every check of a create, replace or delete and changes nothing.
-- **Secrets.** A confidential client that is created without `client_secret` gets a generated secret, which the
-  answer carries once. A supplied secret has at least 32 characters. Nauthilus stores the SHA-256 digest of a
-  secret, never the secret. A replace keeps the secret; only the secret route changes it.
+- **Secrets.** A client that signs in with a secret and is created without `client_secret` gets a generated
+  secret, which the answer carries once. A supplied secret has at least 32 characters. Nauthilus stores the
+  SHA-256 digest of a secret, never the secret. A replace keeps the secret; only the secret route changes it.
+  A `private_key_jwt` client and a public client hold no secret: a supplied one is refused, and so is the
+  secret route. A replace that moves a client from a key to a secret generates a secret and returns it once; a
+  replace that moves it to a key drops the secret.
+- **Public keys.** `client_public_key` is not secret and is part of what a read returns. It travels through
+  create and replace like every other setting.
 - **Problems.** An error is an RFC 9457 problem document (`application/problem+json`) whose `type` is
   `urn:nauthilus:problem:<name>`. A refused client names the fields it breaks under `errors`. A problem names
   fields and rules and never repeats a value of the request, which may be a secret.
@@ -150,7 +165,8 @@ a listener that is pinned to a tenant ignores the parameter.
 | `store-unavailable` | 503 | etcd did not answer in time. The write is usually not applied, but an answer that got lost after the commit looks the same: read the client before repeating a write that is not conditional. |
 
 The operator client `contrib/client/nauthilus-admin.py` covers the API with `oidc clients list | show | create |
-replace | delete` and `oidc clients secret rotate | set`; see its README.
+replace | delete` and `oidc clients secret rotate | set`; `--public-key-file` on create and replace reads the
+public key of a `private_key_jwt` client from a PEM file. See its README.
 
 ## Deleting a client
 
