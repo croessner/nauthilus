@@ -271,33 +271,86 @@ func managedView(clientID string, resource *Resource, revision int64) View {
 // generated one.
 func (s *Service) Create(ctx context.Context, write Write, input Input) (Result, error) {
 	return s.run(ctx, operationCreate, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
-		if _, owned := rules.FileClient(write.ClientID); owned {
-			return Result{}, &Problem{Kind: ProblemOwned, Owner: config.OIDCClientSourceFile}
-		}
-
 		resource := input.resource()
-		resource.CreatedAt = s.now().UTC().Truncate(time.Second)
 
 		generated, err := assignSecret(&resource, input.ClientSecret, "")
 		if err != nil {
 			return Result{}, err
 		}
 
-		if found := rules.Check(write.ClientID, &resource); len(found) > 0 {
-			return Result{}, invalid(found...)
+		result, err := s.createResource(ctx, rules, repository, write, &resource)
+		if err == nil && !write.DryRun {
+			result.GeneratedSecret = generated
 		}
 
-		if write.DryRun {
-			return Result{View: managedView(write.ClientID, &resource, 0)}, nil
-		}
+		return result, err
+	})
+}
 
-		record, err := s.storeNew(ctx, rules, repository, write.ClientID, &resource)
-		if err != nil {
+// createResource stores a resource as a new client created now. The resource carries the digest of its secret
+// already. A dry run answers as the create would, without storing anything.
+func (s *Service) createResource(
+	ctx context.Context, rules *Rules, repository managedstore.Repository, write Write, resource *Resource,
+) (Result, error) {
+	if _, owned := rules.FileClient(write.ClientID); owned {
+		return Result{}, &Problem{Kind: ProblemOwned, Owner: config.OIDCClientSourceFile}
+	}
+
+	resource.CreatedAt = s.now().UTC().Truncate(time.Second)
+
+	if found := rules.Check(write.ClientID, resource); len(found) > 0 {
+		return Result{}, invalid(found...)
+	}
+
+	if write.DryRun {
+		if err := s.checkFree(ctx, rules, repository, write.ClientID); err != nil {
 			return Result{}, err
 		}
 
-		return Result{View: managedView(write.ClientID, &resource, record.Revision), StoreRevision: record.Revision, GeneratedSecret: generated}, nil
-	})
+		return Result{View: managedView(write.ClientID, resource, 0)}, nil
+	}
+
+	record, err := s.storeNew(ctx, rules, repository, write.ClientID, resource)
+	if err != nil {
+		return Result{}, err
+	}
+
+	return Result{View: managedView(write.ClientID, resource, record.Revision), StoreRevision: record.Revision}, nil
+}
+
+// checkFree reports what a create would find under an identifier: nothing, the tombstone of a client whose
+// grace period is over, or a problem.
+func (s *Service) checkFree(ctx context.Context, rules *Rules, repository managedstore.Repository, clientID string) error {
+	existing, err := repository.Get(ctx, Key(rules.tenant, clientID))
+	if errors.Is(err, managedstore.ErrNotFound) {
+		return nil
+	}
+
+	if err != nil {
+		return storeProblem(err)
+	}
+
+	return s.checkTakeover(rules, existing)
+}
+
+// checkTakeover reports whether a new client may take the place of a stored record: only that of a tombstone
+// whose grace period is over.
+func (s *Service) checkTakeover(rules *Rules, existing managedstore.Record) error {
+	stored, readable := decodeStored(existing.Value)
+	if !readable || !stored.IsTombstone() {
+		return problem(ProblemExists)
+	}
+
+	return s.checkGrace(rules, stored.DeletedAt)
+}
+
+// checkGrace reports whether the identifier of a client that was deleted at a time is free again.
+func (s *Service) checkGrace(rules *Rules, deletedAt time.Time) error {
+	if freeAt := deletedAt.Add(rules.GracePeriod()); s.now().Before(freeAt) {
+		return &Problem{Kind: ProblemDeleted, FreeAt: freeAt}
+	}
+
+	return nil
 }
 
 // storeNew creates the record, or takes the place of a tombstone whose grace period is over. Another writer may
@@ -342,13 +395,8 @@ func (s *Service) tryStoreNew(
 		return managedstore.Record{}, true, storeProblem(err)
 	}
 
-	stored, readable := decodeStored(existing.Value)
-	if !readable || !stored.IsTombstone() {
-		return managedstore.Record{}, true, problem(ProblemExists)
-	}
-
-	if freeAt := stored.DeletedAt.Add(rules.GracePeriod()); s.now().Before(freeAt) {
-		return managedstore.Record{}, true, &Problem{Kind: ProblemDeleted, FreeAt: freeAt}
+	if err = s.checkTakeover(rules, existing); err != nil {
+		return managedstore.Record{}, true, err
 	}
 
 	record, err = repository.Replace(ctx, key, value, existing.Revision)

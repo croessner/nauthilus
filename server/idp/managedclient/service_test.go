@@ -780,3 +780,39 @@ func TestCreateSettlesARaceForAFreeIdentifier(t *testing.T) {
 		})
 	}
 }
+
+// TestDryRunOfACreateSeesWhatHoldsTheIdentifier pins that the check of a create answers as the create would:
+// an identifier a client holds, and one a deleted client still blocks, are refused; a free one passes and
+// stores nothing.
+func TestDryRunOfACreateSeesWhatHoldsTheIdentifier(t *testing.T) {
+	f := newFixture(t, testConfig())
+	ctx := context.Background()
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, managedclienttest.Confidential())
+
+	dry := write(testClientID)
+	dry.DryRun = true
+
+	if _, err := f.service.Create(ctx, dry, managedclienttest.Confidential()); problemKind(t, err) != managedclient.ProblemExists {
+		t.Fatalf("the check of a create over a live client: %v", err)
+	}
+
+	if _, err := f.service.Delete(ctx, write(testClientID)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := f.service.Create(ctx, dry, managedclienttest.Confidential()); problemKind(t, err) != managedclient.ProblemDeleted {
+		t.Fatalf("the check of a create within the grace period: %v", err)
+	}
+
+	free := write("app-two")
+	free.DryRun = true
+
+	if _, err := f.service.Create(ctx, free, managedclienttest.Confidential()); err != nil {
+		t.Fatalf("the check of a create under a free identifier: %v", err)
+	}
+
+	if _, err := f.resolve(t, "app-two"); err == nil {
+		t.Fatal("a checked create stored a client")
+	}
+}
