@@ -387,6 +387,7 @@ func registerAuthenticatedBackchannelRoutes(
 		approuter.RegisterManagementOpenAPI(groups.base)
 		registerManagementModules(groups, deps)
 		registerOIDCSessionManagement(groups.scoped, deps)
+		handlerapiv1.NewOIDCClientsAPI(deps).Register(groups.scoped)
 		registerConfigControl(groups.scoped, deps)
 	})
 

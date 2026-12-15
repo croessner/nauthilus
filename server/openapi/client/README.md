@@ -25,6 +25,12 @@ Management API:
 - `ManagementClient.GetConfigStatus`
 - `ManagementClient.ValidateConfig`
 - `ManagementClient.ReloadConfig`
+- `ManagementClient.ListOIDCClients`
+- `ManagementClient.CreateOIDCClient`
+- `ManagementClient.GetOIDCClient`
+- `ManagementClient.ReplaceOIDCClient`
+- `ManagementClient.DeleteOIDCClient`
+- `ManagementClient.SetOIDCClientSecret`
 - `ManagementClient.ManageReputationAllocation`
 - `ManagementClient.LookupReputation`
 - `ManagementClient.PutReputationOverride`

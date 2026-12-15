@@ -104,6 +104,12 @@ type SupportedManagementClient interface {
 	GetConfigStatus(context.Context, ...management.RequestEditorFn) (*management.GetConfigStatusResponse, error)
 	ValidateConfig(context.Context, ...management.RequestEditorFn) (*management.ValidateConfigResponse, error)
 	ReloadConfig(context.Context, ...management.RequestEditorFn) (*management.ReloadConfigResponse, error)
+	ListOIDCClients(context.Context, *management.ListOIDCClientsParams, ...management.RequestEditorFn) (*management.ListOIDCClientsResponse, error)
+	CreateOIDCClient(context.Context, *management.CreateOIDCClientParams, management.CreateOIDCClientJSONRequestBody, ...management.RequestEditorFn) (*management.CreateOIDCClientResponse, error)
+	GetOIDCClient(context.Context, string, *management.GetOIDCClientParams, ...management.RequestEditorFn) (*management.GetOIDCClientResponse, error)
+	ReplaceOIDCClient(context.Context, string, *management.ReplaceOIDCClientParams, management.ReplaceOIDCClientJSONRequestBody, ...management.RequestEditorFn) (*management.ReplaceOIDCClientResponse, error)
+	DeleteOIDCClient(context.Context, string, *management.DeleteOIDCClientParams, ...management.RequestEditorFn) (*management.DeleteOIDCClientResponse, error)
+	SetOIDCClientSecret(context.Context, string, *management.SetOIDCClientSecretParams, management.SetOIDCClientSecretJSONRequestBody, ...management.RequestEditorFn) (*management.SetOIDCClientSecretResponse, error)
 	LookupReputation(context.Context, management.LookupReputationJSONRequestBody, ...management.RequestEditorFn) (*management.LookupReputationResponse, error)
 	PutReputationOverride(context.Context, management.PutReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.PutReputationOverrideResponse, error)
 	DeleteReputationOverride(context.Context, management.DeleteReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.DeleteReputationOverrideResponse, error)
@@ -415,6 +421,101 @@ func (client *ManagementClient) ReloadConfig(
 	}
 
 	return generated.ReloadConfigWithResponse(ctx, requestEditors...)
+}
+
+// ListOIDCClients lists the OIDC clients of a tenant: those of the configuration file by identifier and owner,
+// the managed ones with their settings. A problem is in the ApplicationproblemJSON field of its status.
+func (client *ManagementClient) ListOIDCClients(
+	ctx context.Context,
+	params *management.ListOIDCClientsParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ListOIDCClientsResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ListOIDCClientsWithResponse(ctx, params, requestEditors...)
+}
+
+// CreateOIDCClient creates a managed OIDC client. JSON201 carries the secret when the server generated it;
+// it is returned this once.
+func (client *ManagementClient) CreateOIDCClient(
+	ctx context.Context,
+	params *management.CreateOIDCClientParams,
+	body management.CreateOIDCClientJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.CreateOIDCClientResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.CreateOIDCClientWithResponse(ctx, params, body, requestEditors...)
+}
+
+// GetOIDCClient reads one OIDC client. The ETag of the answer goes into IfMatch of a replace or a delete.
+func (client *ManagementClient) GetOIDCClient(
+	ctx context.Context,
+	clientID string,
+	params *management.GetOIDCClientParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.GetOIDCClientResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.GetOIDCClientWithResponse(ctx, clientID, params, requestEditors...)
+}
+
+// ReplaceOIDCClient replaces the settings of a managed OIDC client. IfMatch of the parameters is required.
+func (client *ManagementClient) ReplaceOIDCClient(
+	ctx context.Context,
+	clientID string,
+	params *management.ReplaceOIDCClientParams,
+	body management.ReplaceOIDCClientJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ReplaceOIDCClientResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ReplaceOIDCClientWithResponse(ctx, clientID, params, body, requestEditors...)
+}
+
+// DeleteOIDCClient deletes a managed OIDC client. IfMatch of the parameters is required. JSON200 carries the
+// store revision of the delete.
+func (client *ManagementClient) DeleteOIDCClient(
+	ctx context.Context,
+	clientID string,
+	params *management.DeleteOIDCClientParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.DeleteOIDCClientResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.DeleteOIDCClientWithResponse(ctx, clientID, params, requestEditors...)
+}
+
+// SetOIDCClientSecret gives a managed OIDC client a new secret: the one of the body, or one the server
+// generates and returns this once in JSON200.
+func (client *ManagementClient) SetOIDCClientSecret(
+	ctx context.Context,
+	clientID string,
+	params *management.SetOIDCClientSecretParams,
+	body management.SetOIDCClientSecretJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.SetOIDCClientSecretResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.SetOIDCClientSecretWithResponse(ctx, clientID, params, body, requestEditors...)
 }
 
 func (client *ManagementClient) generatedClient() (generatedManagementClient, error) {

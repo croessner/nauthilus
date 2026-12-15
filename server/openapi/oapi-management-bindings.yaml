@@ -9,6 +9,7 @@ output-options:
     - Cache
     - BruteForce
     - Config
+    - OIDCClients
     - OIDCSessions
     - Policy
     - Reputation

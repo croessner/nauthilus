@@ -1169,3 +1169,97 @@ func requireJobStatusPointer(
 		t.Fatalf("%s = %q, want %q", field, *got, want)
 	}
 }
+
+const (
+	oidcClientTestID         = "app-one"
+	oidcClientTestCollection = "/api/v1/identity/oidc/clients"
+	oidcClientTestPath       = oidcClientTestCollection + "/" + oidcClientTestID
+	oidcClientTestTag        = `"7"`
+	oidcClientTestSecret     = "generated-once"
+	oidcClientTestProblem    = "urn:nauthilus:problem:revision-mismatch"
+)
+
+// oidcClientRoute returns a supported client whose server answers exactly one client operation.
+func oidcClientRoute(t *testing.T, method, path string, status int, response any, headers map[string]string) *ManagementClient {
+	t.Helper()
+
+	return newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Method: method, Path: path, Status: status, Response: response, Headers: headers,
+	})
+}
+
+// storedOIDCClient returns the managed test client as the server answers it, with or without a secret.
+func storedOIDCClient(withSecret bool) management.OIDCClient {
+	stored := management.OIDCClient{ClientId: oidcClientTestID, Source: management.OIDCClientSourceManaged}
+	if withSecret {
+		stored.ClientSecret = new(oidcClientTestSecret)
+	}
+
+	return stored
+}
+
+// TestSupportedManagementClientReadsOIDCClients sends the reads of the client API through the supported
+// client: the paths it builds and the answers it parses.
+func TestSupportedManagementClientReadsOIDCClients(t *testing.T) {
+	ctx := context.Background()
+
+	listed, err := oidcClientRoute(t, http.MethodGet, oidcClientTestCollection, http.StatusOK,
+		management.OIDCClientList{Clients: []management.OIDCClient{storedOIDCClient(false)}}, nil).ListOIDCClients(ctx, nil)
+	if err != nil || listed.JSON200 == nil || len(listed.JSON200.Clients) != 1 {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+
+	read, err := oidcClientRoute(t, http.MethodGet, oidcClientTestPath, http.StatusOK, storedOIDCClient(false), nil).
+		GetOIDCClient(ctx, oidcClientTestID, nil)
+	if err != nil || read.JSON200 == nil || read.JSON200.ClientId != oidcClientTestID {
+		t.Fatalf("read = %+v, %v", read, err)
+	}
+}
+
+// TestSupportedManagementClientWritesOIDCClients sends create, replace and the secret operation through the
+// supported client: the If-Match header of a replace, and the secret an answer carries once.
+func TestSupportedManagementClientWritesOIDCClients(t *testing.T) {
+	ctx := context.Background()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+	body := management.OIDCClientWrite{ClientId: new(oidcClientTestID), RedirectUris: &[]string{"https://app.example.test/callback"}}
+
+	created, err := oidcClientRoute(t, http.MethodPost, oidcClientTestCollection, http.StatusCreated, storedOIDCClient(true), nil).
+		CreateOIDCClient(ctx, nil, body)
+	if err != nil || created.JSON201 == nil || created.JSON201.ClientSecret == nil || *created.JSON201.ClientSecret != oidcClientTestSecret {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+
+	replaced, err := oidcClientRoute(t, http.MethodPut, oidcClientTestPath, http.StatusOK, storedOIDCClient(false), conditional).
+		ReplaceOIDCClient(ctx, oidcClientTestID, &management.ReplaceOIDCClientParams{IfMatch: new(oidcClientTestTag)}, body)
+	if err != nil || replaced.JSON200 == nil {
+		t.Fatalf("replace = %+v, %v", replaced, err)
+	}
+
+	rotated, err := oidcClientRoute(t, http.MethodPost, oidcClientTestPath+"/secret", http.StatusOK, storedOIDCClient(true), nil).
+		SetOIDCClientSecret(ctx, oidcClientTestID, nil, management.OIDCClientSecret{})
+	if err != nil || rotated.JSON200 == nil || rotated.JSON200.ClientSecret == nil {
+		t.Fatalf("secret = %+v, %v", rotated, err)
+	}
+}
+
+// TestSupportedManagementClientDeletesOIDCClients sends a delete through the supported client and parses both
+// of its answers: the revision of the store, and the problem of a revision that is no longer current.
+func TestSupportedManagementClientDeletesOIDCClients(t *testing.T) {
+	ctx := context.Background()
+	params := &management.DeleteOIDCClientParams{IfMatch: new(oidcClientTestTag)}
+
+	deleted, err := oidcClientRoute(t, http.MethodDelete, oidcClientTestPath, http.StatusOK,
+		management.OIDCClientDeleted{Revision: 9}, map[string]string{"If-Match": oidcClientTestTag}).
+		DeleteOIDCClient(ctx, oidcClientTestID, params)
+	if err != nil || deleted.JSON200 == nil || deleted.JSON200.Revision != 9 {
+		t.Fatalf("delete = %+v, %v", deleted, err)
+	}
+
+	refused, err := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Method: http.MethodDelete, Path: oidcClientTestPath, Status: http.StatusPreconditionFailed, ContentType: "application/problem+json",
+		Response: management.Problem{Type: oidcClientTestProblem, Title: "The client changed", Status: http.StatusPreconditionFailed},
+	}).DeleteOIDCClient(ctx, oidcClientTestID, params)
+	if err != nil || refused.ApplicationproblemJSON412 == nil || refused.ApplicationproblemJSON412.Type != oidcClientTestProblem {
+		t.Fatalf("problem = %+v, %v", refused, err)
+	}
+}
