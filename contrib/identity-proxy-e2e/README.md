@@ -323,6 +323,7 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
 | `contrib/identity-proxy-e2e/scripts/run.sh diagnostics`   | Read the operational diagnostics of edge-a through the support API and assert its shape.   |
 | `contrib/identity-proxy-e2e/scripts/run.sh managed-clients` | Run one managed OIDC client through the owner Python client against edge-a.              |
 | `contrib/identity-proxy-e2e/scripts/run.sh managed-store` | Prove the managed resource store on both edges; pauses etcd and restarts edge-b.           |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-transfer` | Export the managed clients, empty the etcd of the edges, and import them again.         |
 | `contrib/identity-proxy-e2e/scripts/run.sh smoke`         | Reset the stack, then run profile, startup, gRPC, Redis, browser, and post-browser checks. |
 | `contrib/identity-proxy-e2e/scripts/run.sh down`          | Stop and remove containers, networks, and volumes.                                         |
 
@@ -356,7 +357,7 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    `diagnostics` fetches `POST /api/v1/support/operations/diagnostics` from edge-a with the synthetic support console
    (scope `nauthilus:operations_read`) and requires both sources: the runtime source for `edge-a` and the Prometheus
    source covering `authority`, `edge-a`, and `edge-b` with a finding per component and instance, never `unknown`.
-8. `managed-clients`, then `managed-store`. `managed-clients` runs one client through the owner Python client
+8. `managed-clients`, then `managed-store`, then `managed-transfer`. `managed-clients` runs one client through the owner Python client
    (`contrib/client/nauthilus-admin.py oidc clients ...`) against edge-a: a dry run, a create with a secret read
    from a file, a replace at the revision the client reads itself, a rotation, a delete at a stale revision that
    is refused, and the delete. After every step both edges are asked at the token endpoint whether the secret
@@ -377,6 +378,17 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    The check takes about two minutes.
    A check that failed halfway may leave etcd paused and edge-b stopped; the next `managed-store` run and `down`
    undo both first.
+   `managed-transfer` carries the managed clients through a loss of the store with the owner Python client
+   (`oidc clients export | import`). It creates a client with a secret read from a file and exports every
+   managed client to a document, which carries the digest of that secret, no secret, and is readable by its
+   owner only; a caller with `nauthilus:config_read` is refused the export. Then every record of the store is
+   removed with `etcdctl`, as a lost etcd would leave it, and both edges stop accepting the secret. A dry run
+   of the import announces the client and stores nothing; the import brings it back, and both edges accept the
+   unchanged secret again. The same import a second time writes nothing, and a new export equals the document
+   byte for byte. At the end an import of a document without the client leaves it alone, the same import with
+   `--prune` deletes it, and the import of the first document, whose identifier is now taken for the grace
+   period, ends with exit status 9 and names the client. The check removes every managed client other checks
+   left behind and brings them back as new clients, so it runs last among the managed client checks.
 9. `plugin-reload`, then `config-control`: both use the separate plugin reload instance. `plugin-reload` proves with
    `SIGHUP` that a native plugin setting applies without a restart and that a changed artifact path is refused.
    `config-control` then drives `/api/v1/config/{status,validate,reload}` through the owner Python client
@@ -577,6 +589,9 @@ ok managed-client-outage-keeps-serving-clients
 ok managed-client-outage-refuses-writes
 ok managed-store-start-gate
 ok managed-store-follows-after-outage
+ok managed-client-export-carries-digests
+ok managed-client-import-restores-after-reset
+ok managed-client-import-prune-reconciles
 ```
 
 ## Scenario Matrix
@@ -795,6 +810,9 @@ ok managed-store-follows-after-outage
 | `managed-store-outage-keeps-serving`                  | Managed store outage          | etcd is paused: it keeps its connections open and answers nothing.                                                                                           | Both edges turn `managed_store_connected` to `0`, keep their copy and keep serving discovery; Prometheus shows the age of the copy on both.                                           |
 | `managed-store-start-gate`                            | Managed store outage          | edge-b is restarted while etcd does not answer.                                                                                                              | edge-b opens no listener and ends with an error that names the managed resource store.                                                                                                |
 | `managed-store-follows-after-outage`                  | Managed store outage          | etcd returns and a record is written and removed again.                                                                                                      | edge-b starts, and both edges report the record and its removal.                                                                                                                      |
+| `managed-client-export-carries-digests` | Owner Python client | Every managed client is exported with `nauthilus-admin.py oidc clients export --file`; a caller with the read scope asks for the export. | The document is readable by its owner only and names the client with the digest of its secret and no secret; the read scope gets 403. |
+| `managed-client-import-restores-after-reset` | Managed store loss | Every record of the store is removed with `etcdctl`, then the document is imported, first as a dry run. | Both edges refuse the secret after the loss; the dry run announces the client and stores nothing; after the import both edges accept the unchanged secret; a second import writes nothing and a new export equals the document. |
+| `managed-client-import-prune-reconciles` | Owner Python client | A document without the client is imported without and with `--prune`; then the first document is imported again. | Without `--prune` the client stays; with it the client is deleted on both edges; the import over the deleted identifier exits with status 9 and names the client and the time its identifier is free. |
 
 ## SAML
 

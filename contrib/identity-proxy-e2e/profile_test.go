@@ -476,6 +476,7 @@ func requiredSmokePlanScenarios() []string {
 		failureSmokePlanScenarios(),
 		managedClientSmokePlanScenarios(),
 		managedStoreSmokePlanScenarios(),
+		managedTransferSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
 		configControlSmokePlanScenarios(),
 		tenancySmokePlanScenarios(),
@@ -769,6 +770,16 @@ func managedStoreSmokePlanScenarios() []string {
 		"managed-store-outage-keeps-serving",
 		"managed-store-start-gate",
 		"managed-store-follows-after-outage",
+	}
+}
+
+// managedTransferSmokePlanScenarios returns the required checks of the export and the import of managed OIDC
+// clients, which empty the store and therefore run after every other check of managed clients.
+func managedTransferSmokePlanScenarios() []string {
+	return []string{
+		"managed-client-export-carries-digests",
+		"managed-client-import-restores-after-reset",
+		"managed-client-import-prune-reconciles",
 	}
 }
 

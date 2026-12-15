@@ -194,6 +194,9 @@ scenarios:
   - managed-store-outage-keeps-serving
   - managed-store-start-gate
   - managed-store-follows-after-outage
+  - managed-client-export-carries-digests
+  - managed-client-import-restores-after-reset
+  - managed-client-import-prune-reconciles
   - plugin-config-reload-applied
   - plugin-artifact-change-restart-required
   - plugin-reload-without-restart
@@ -234,6 +237,7 @@ commands:
   browser: "npm --prefix contrib/identity-proxy-e2e run browser"
   managed-clients: "contrib/identity-proxy-e2e/scripts/run.sh managed-clients"
   managed-store: "contrib/identity-proxy-e2e/scripts/run.sh managed-store"
+  managed-transfer: "contrib/identity-proxy-e2e/scripts/run.sh managed-transfer"
   config-control: "contrib/identity-proxy-e2e/scripts/run.sh config-control"
   stack-down: "contrib/identity-proxy-e2e/scripts/run.sh down"
 

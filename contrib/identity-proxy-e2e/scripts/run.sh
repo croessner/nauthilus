@@ -70,6 +70,9 @@ Commands:
   managed-store  Prove the managed resource store on both edges: isolation of its etcd, an invalid record, an etcd
                  outage with a managed client that keeps working, and the start gate. It restarts edge-b and
                  pauses etcd, so it runs after the browser.
+  managed-transfer Carry the managed clients through a loss of the store with the owner Python client: export,
+                 empty the etcd of the edges, import, and a pruning import. It removes every record of the
+                 store, so it runs after every other check of managed clients.
   browser        Run the Playwright browser smoke against the running stack.
   plugin-reload  Prove that SIGHUP applies native plugin config and refuses artifact changes.
   config-control Prove configuration status, validation, and reload through the management API and the owner
@@ -847,42 +850,47 @@ etcdctl() {
   "${COMPOSE[@]}" exec -T edge-etcd etcdctl "$@" >/dev/null
 }
 
-# Print one managed store metric of an edge; nothing when the edge does not answer or lacks the metric.
-managed_store_metric() {
-  curl -kfsS --max-time 3 "$1" 2>/dev/null | awk -v name="managed_store_$2" '$1 == name { print $2 }' || true
+# Print one metric without labels of an edge; nothing when the edge does not answer or lacks the metric.
+edge_metric() {
+  curl -kfsS --max-time 3 "$1" 2>/dev/null | awk -v name="$2" '$1 == name { print $2 }' || true
 }
 
-# Report whether both edges show one value for a managed store metric.
-edges_report_managed_store() {
+# Report whether both edges show one value for a metric.
+edges_report_metric() {
   local name="$1" want="$2" url
 
   for url in "${EDGE_METRICS_URLS[@]}"; do
-    if [[ "$(managed_store_metric "${url}" "${name}")" != "${want}" ]]; then
+    if [[ "$(edge_metric "${url}" "${name}")" != "${want}" ]]; then
       return 1
     fi
   done
 }
 
-# Wait until both edges show one value for a managed store metric. The limit covers the time an instance needs
-# to notice a silent etcd: three missed progress answers of 15 seconds each, then one failed read.
-wait_for_managed_store() {
+# Wait until both edges show one value for a metric. The limit covers the time an instance needs to notice a
+# silent etcd: three missed progress answers of 15 seconds each, then one failed read.
+wait_for_edges_metric() {
   local name="$1" want="$2" url
 
   for _ in $(seq 1 120); do
-    if edges_report_managed_store "${name}" "${want}"; then
+    if edges_report_metric "${name}" "${want}"; then
       return
     fi
 
     sleep 1
   done
 
-  echo "The edges never reported managed_store_${name} ${want}:" >&2
+  echo "The edges never reported ${name} ${want}:" >&2
 
   for url in "${EDGE_METRICS_URLS[@]}"; do
-    echo "  ${url}: '$(managed_store_metric "${url}" "${name}")'" >&2
+    echo "  ${url}: '$(edge_metric "${url}" "${name}")'" >&2
   done
 
   return 1
+}
+
+# Wait until both edges show one value for a managed store metric.
+wait_for_managed_store() {
+  wait_for_edges_metric "managed_store_$1" "$2"
 }
 
 # Fail when a service of the stack can open a connection to the etcd of the edges. The first probe shows that
@@ -1168,13 +1176,13 @@ expect_authority_decided_managed_login() {
   echo "ok managed-client-reaches-authority"
 }
 
-# Create the managed client of the outage check with a secret of its own and wait until both edges hold it.
-create_outage_client() {
+# Create a managed client with the given identifier, secret and name, and wait until both edges hold it.
+create_secret_client() {
   local work
   work="$(mktemp -d)"
 
   printf '%s\n' "$2" >"${work}/secret"
-  write_managed_client_settings "${work}/client.json" "Managed outage client"
+  write_managed_client_settings "${work}/client.json" "$3"
   clients_client create "$1" --data-file "${work}/client.json" --secret-file "${work}/secret" ||
     { show_managed_client_evidence; return 1; }
   rm -rf "${work}"
@@ -1272,7 +1280,7 @@ managed_store() {
 
   etcdctl del "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}"
   wait_for_managed_store skipped_records 0
-  create_outage_client "${outage_client}" "${outage_secret}"
+  create_secret_client "${outage_client}" "${outage_secret}" "Managed outage client"
 
   # A paused etcd keeps its connections open and answers nothing, which is the outage a client notices last.
   "${COMPOSE[@]}" pause edge-etcd >/dev/null
@@ -1314,6 +1322,134 @@ managed_store() {
   echo "ok managed-store-follows-after-outage"
 }
 
+# Check a document of managed clients against a Python expression over "document", the list "clients" and the
+# file mode "mode".
+expect_client_document() {
+  if ! python3 -c '
+import json, os, stat, sys
+
+document = json.load(open(sys.argv[1]))
+clients = {client["client_id"]: client for client in document["identity"]["oidc"]["clients"]}
+mode = stat.S_IMODE(os.stat(sys.argv[1]).st_mode)
+sys.exit(0 if eval(sys.argv[2]) else 1)
+' "$1" "$2"; then
+    echo "The exported document does not satisfy: $2" >&2
+    return 1
+  fi
+}
+
+# Print the outcome an import reported for one client; nothing when the report does not name it.
+imported_client_outcome() {
+  python3 -c '
+import json, sys
+
+for client in json.load(open(sys.argv[1]))["clients"]:
+    if client["client_id"] == sys.argv[2]:
+        print(client["outcome"])
+' "${MANAGED_CLIENTS_EVIDENCE}" "$1"
+}
+
+# Carry the managed clients through a loss of the store with the owner Python client. A client with a supplied
+# secret is exported with every other managed client, the etcd of the edges is emptied past the management
+# API, and the import of the document brings the client back: it signs in with the secret it had on both
+# edges. A pruning import of a document without the client then removes it, and the identifier stays taken
+# for the grace period.
+managed_transfer() {
+  local id work document secret digest token status code=0
+  id="e2e-managed-transfer-$(date +%s)"
+  work="$(mktemp -d)"
+  document="${work}/clients.json"
+  secret="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+  digest="sha256:$(printf '%s' "${secret}" | python3 -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
+
+  mkdir -p "${ROOT_DIR}/.work"
+  wait_for_managed_store connected 1
+  create_secret_client "${id}" "${secret}" "Managed transfer client"
+
+  clients_client export --file "${document}" || { show_managed_client_evidence; return 1; }
+  expect_client_document "${document}" "mode == 0o600 and clients['${id}']['client_secret_digest'] == '${digest}' \
+    and 'client_secret' not in clients['${id}'] and 'created_at' not in clients['${id}']"
+  if grep -q "${secret}" "${document}" "${MANAGED_CLIENTS_EVIDENCE}" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The export carries a client secret." >&2
+    return 1
+  fi
+
+  token="$(client_token "${CONFIG_CLIENT_ID}" "${CONFIG_CLIENT_SECRET}" "nauthilus:config_read")"
+  status="$(client_api_status "${token}" GET "${EDGE_API_URLS[0]}/api/v1/identity/oidc/clients-export")"
+  if [[ "${status}" != "403" ]]; then
+    echo "A caller with the read scope got ${status} for the export, which carries digests; expected 403." >&2
+    return 1
+  fi
+
+  echo "ok managed-client-export-carries-digests"
+
+  # What a lost etcd leaves behind: no record at all, and instances that notice it through their watch.
+  etcdctl del --prefix "/nauthilus/tenants/"
+  wait_for_edges_metric managed_oidc_clients 0
+  wait_for_client_secret "${id}" "${secret}" invalid_client
+
+  clients_client import "${document}" --dry-run || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['dry_run'] is True and answer['complete'] is True and answer['revision'] == 0"
+  if [[ "$(imported_client_outcome "${id}")" != "created" || "$(client_secret_answer "${EDGE_API_URLS[0]}" "${id}" "${secret}")" != "invalid_client" ]]; then
+    echo "The dry run of the import does not announce ${id} as created, or it created the client:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  clients_client import "${document}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['complete'] is True and answer['summary']['failed'] == 0 \
+    and answer['summary']['created'] == len(answer['clients']) and answer['revision'] > 0"
+  wait_for_client_secret "${id}" "${secret}" unauthorized_client
+
+  clients_client import "${document}" --prune || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['complete'] is True and answer['revision'] == 0 \
+    and answer['summary']['unchanged'] == len(answer['clients'])"
+  clients_client export --file "${work}/again.json" || { show_managed_client_evidence; return 1; }
+  if ! cmp -s "${document}" "${work}/again.json"; then
+    echo "The export after the import differs from the document that was imported." >&2
+    return 1
+  fi
+
+  echo "ok managed-client-import-restores-after-reset"
+
+  python3 -c '
+import json, sys
+
+document = json.load(open(sys.argv[1]))
+clients = document["identity"]["oidc"]["clients"]
+document["identity"]["oidc"]["clients"] = [client for client in clients if client["client_id"] != sys.argv[3]]
+json.dump(document, open(sys.argv[2], "w"))
+' "${document}" "${work}/without.json" "${id}"
+
+  clients_client import "${work}/without.json" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['summary']['deleted'] == 0"
+  if [[ "$(client_secret_answer "${EDGE_API_URLS[0]}" "${id}" "${secret}")" != "unauthorized_client" ]]; then
+    echo "An import without --prune removed ${id}." >&2
+    return 1
+  fi
+
+  clients_client import "${work}/without.json" --prune || { show_managed_client_evidence; return 1; }
+  if [[ "$(imported_client_outcome "${id}")" != "deleted" ]]; then
+    echo "The pruning import did not delete ${id}:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  wait_for_client_secret "${id}" "${secret}" invalid_client
+
+  # The identifier is taken for the grace period: the import of the first document stores the others and says so.
+  clients_client import "${document}" || code=$?
+  if [[ "${code}" != "9" || "$(imported_client_outcome "${id}")" != "failed" ]] ||
+    ! grep -q "${id}: .*free at" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The import over a deleted client ended with ${code} and does not name ${id} as failed:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  rm -rf "${work}"
+  echo "ok managed-client-import-prune-reconciles"
+}
+
 # Remove the stack with its volumes. A paused container is released first, so that it can be stopped.
 reset_stack() {
   unpause_etcd
@@ -1338,6 +1474,7 @@ smoke() {
   rpc_post_browser
   managed_clients
   managed_store
+  managed_transfer
   plugin_reload
   config_control
   pgo_workload
@@ -1377,6 +1514,9 @@ case "${command}" in
     ;;
   managed-store)
     managed_store
+    ;;
+  managed-transfer)
+    managed_transfer
     ;;
   plugin-reload)
     plugin_reload
