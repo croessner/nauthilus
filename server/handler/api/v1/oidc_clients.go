@@ -116,6 +116,8 @@ func (a *OIDCClientsAPI) Register(router gin.IRouter) {
 	group.PUT(one, write, a.guard, a.Replace)
 	group.DELETE(one, write, a.guard, a.Delete)
 	group.POST(one+"/secret", write, a.guard, a.SetSecret)
+	group.GET(one+oidcClientHistorySuffix, read, a.guard, a.History)
+	group.POST(one+oidcClientRollbackSuffix, write, a.guard, a.Rollback)
 
 	// A document carries the digests of the client secrets, so reading one needs the write scope as well.
 	router.GET(OIDCClientsExportPath, write, a.guard, a.Export)

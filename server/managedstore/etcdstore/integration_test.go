@@ -21,10 +21,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -405,5 +407,98 @@ func TestAnOutageIsSeenAndSurvived(t *testing.T) {
 	entry, found := followed.synchronizer.Index().Lookup(storetest.Key("during-the-outage"))
 	if !found || entry.Revision != created.Revision {
 		t.Fatalf("Lookup() = %+v, %v, want the record written during the outage", entry, found)
+	}
+}
+
+// TestAWriteRequiresTheHistoryItRead covers an entry that appears between the history read of a write and its
+// transaction, once per write: a replace at the bound and a create both start over and keep their bound and
+// their fresh history. Only the first attempt meets the change.
+func TestAWriteRequiresTheHistoryItRead(t *testing.T) {
+	repository := openTestRepository(t, 0)
+	ctx := t.Context()
+	full, fresh := storetest.Key("full"), storetest.Key("fresh")
+
+	record, err := repository.Create(ctx, full, []byte("v"), managedstore.WithHistory([]byte("h")))
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	for index := 1; index < managedstore.HistoryVersions; index++ {
+		if record, err = repository.Replace(ctx, full, []byte("v"), record.Revision, managedstore.WithHistory([]byte("h"))); err != nil {
+			t.Fatalf("Replace(%d) error = %v", index, err)
+		}
+	}
+
+	raceWrite(t, repository, full, managedstore.HistoryVersions, "last", func() (managedstore.Record, error) {
+		return repository.Replace(ctx, full, []byte("last"), record.Revision, managedstore.WithHistory([]byte("last")))
+	})
+
+	raceWrite(t, repository, fresh, 1, "new", func() (managedstore.Record, error) {
+		return repository.Create(ctx, fresh, []byte("new"), managedstore.WithHistory([]byte("new")))
+	})
+}
+
+// raceWrite runs a write that meets an entry planted in the history of its key before its first commit, and
+// expects it to succeed with want entries, the newest holding value at the revision of the write, and the
+// planted one gone.
+func raceWrite(t *testing.T, repository *Repository, key managedstore.Key, want int, value string, write func() (managedstore.Record, error)) {
+	t.Helper()
+
+	planted := false
+	repository.beforeCommit = func() {
+		if planted {
+			return
+		}
+
+		planted = true
+
+		if _, err := repository.client.Put(t.Context(), repository.root+managedstore.HistoryLocation(key, 1), "planted"); err != nil {
+			t.Errorf("out-of-band put error = %v", err)
+		}
+	}
+
+	written, err := write()
+	repository.beforeCommit = nil
+
+	versions, historyErr := repository.History(t.Context(), key)
+	if err != nil || historyErr != nil || !planted || len(versions) != want || string(versions[want-1].Value) != value ||
+		versions[want-1].Revision != written.Revision ||
+		slices.ContainsFunc(versions, func(version managedstore.Version) bool { return string(version.Value) == "planted" }) {
+		t.Fatalf("write of %s with an entry planted in between: %v; history %d versions, want %d ending in %q, %v",
+			key, err, len(versions), want, value, historyErr)
+	}
+}
+
+// TestAWriteGivesUpOnAHistoryThatKeepsChanging covers a history that changes before every attempt of a write:
+// the write fails as unavailable, not as a conflict of its record, and stores nothing.
+func TestAWriteGivesUpOnAHistoryThatKeepsChanging(t *testing.T) {
+	repository := openTestRepository(t, 0)
+	ctx := t.Context()
+	key := storetest.Key("busy")
+
+	created, err := repository.Create(ctx, key, []byte("v"), managedstore.WithHistory([]byte("h")))
+	if err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	planted := int64(0)
+	repository.beforeCommit = func() {
+		planted++
+
+		if _, err := repository.client.Put(ctx, repository.root+managedstore.HistoryLocation(key, planted), "planted"); err != nil {
+			t.Errorf("out-of-band put error = %v", err)
+		}
+	}
+
+	_, err = repository.Replace(ctx, key, []byte("w"), created.Revision, managedstore.WithHistory([]byte("w")))
+	if !errors.Is(err, managedstore.ErrUnavailable) || planted != historyAttempts {
+		t.Fatalf("Replace() under a history that keeps changing = %v after %d attempts, want unavailable after %d",
+			err, planted, historyAttempts)
+	}
+
+	repository.beforeCommit = nil
+
+	if record, err := repository.Get(ctx, key); err != nil || record.Revision != created.Revision {
+		t.Fatalf("Get() after the refused write = %+v, %v, want the record as created", record, err)
 	}
 }

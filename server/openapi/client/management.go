@@ -110,6 +110,8 @@ type SupportedManagementClient interface {
 	ReplaceOIDCClient(context.Context, string, *management.ReplaceOIDCClientParams, management.ReplaceOIDCClientJSONRequestBody, ...management.RequestEditorFn) (*management.ReplaceOIDCClientResponse, error)
 	DeleteOIDCClient(context.Context, string, *management.DeleteOIDCClientParams, ...management.RequestEditorFn) (*management.DeleteOIDCClientResponse, error)
 	SetOIDCClientSecret(context.Context, string, *management.SetOIDCClientSecretParams, management.SetOIDCClientSecretJSONRequestBody, ...management.RequestEditorFn) (*management.SetOIDCClientSecretResponse, error)
+	GetOIDCClientHistory(context.Context, string, *management.GetOIDCClientHistoryParams, ...management.RequestEditorFn) (*management.GetOIDCClientHistoryResponse, error)
+	RollbackOIDCClient(context.Context, string, *management.RollbackOIDCClientParams, management.RollbackOIDCClientJSONRequestBody, ...management.RequestEditorFn) (*management.RollbackOIDCClientResponse, error)
 	ExportOIDCClients(context.Context, *management.ExportOIDCClientsParams, ...management.RequestEditorFn) (*management.ExportOIDCClientsResponse, error)
 	ImportOIDCClients(context.Context, *management.ImportOIDCClientsParams, management.ImportOIDCClientsJSONRequestBody, ...management.RequestEditorFn) (*management.ImportOIDCClientsResponse, error)
 	LookupReputation(context.Context, management.LookupReputationJSONRequestBody, ...management.RequestEditorFn) (*management.LookupReputationResponse, error)
@@ -518,6 +520,40 @@ func (client *ManagementClient) SetOIDCClientSecret(
 	}
 
 	return generated.SetOIDCClientSecretWithResponse(ctx, clientID, params, body, requestEditors...)
+}
+
+// GetOIDCClientHistory lists the versions the store keeps of a managed OIDC client, oldest first. No version
+// carries a secret or its digest.
+func (client *ManagementClient) GetOIDCClientHistory(
+	ctx context.Context,
+	clientID string,
+	params *management.GetOIDCClientHistoryParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.GetOIDCClientHistoryResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.GetOIDCClientHistoryWithResponse(ctx, clientID, params, requestEditors...)
+}
+
+// RollbackOIDCClient restores the settings of an earlier version of a managed OIDC client, named by its
+// revision in the body. IfMatch of the parameters is required. JSON200 carries the client, and the secret when
+// the server generated one.
+func (client *ManagementClient) RollbackOIDCClient(
+	ctx context.Context,
+	clientID string,
+	params *management.RollbackOIDCClientParams,
+	body management.RollbackOIDCClientJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.RollbackOIDCClientResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.RollbackOIDCClientWithResponse(ctx, clientID, params, body, requestEditors...)
 }
 
 // ExportOIDCClients returns the managed OIDC clients of a tenant as a document in the syntax of the

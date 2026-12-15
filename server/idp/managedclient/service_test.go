@@ -795,14 +795,16 @@ func (r racingRepository) Get(ctx context.Context, key managedstore.Key) (manage
 }
 
 // Replace lets the other writer in and replaces the record.
-func (r racingRepository) Replace(ctx context.Context, key managedstore.Key, value []byte, revision int64) (managedstore.Record, error) {
+func (r racingRepository) Replace(
+	ctx context.Context, key managedstore.Key, value []byte, revision int64, options ...managedstore.WriteOption,
+) (managedstore.Record, error) {
 	if hook := r.store.beforeReplace; hook != nil {
 		r.store.beforeReplace = nil
 
 		hook()
 	}
 
-	return r.Repository.Replace(ctx, key, value, revision)
+	return r.Repository.Replace(ctx, key, value, revision, options...)
 }
 
 // TestCreateSettlesARaceForAFreeIdentifier covers a create that meets a tombstone whose grace period is over

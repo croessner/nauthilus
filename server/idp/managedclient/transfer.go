@@ -21,7 +21,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -381,25 +380,41 @@ func (r *importRun) isCurrent(clientID string, desired *Resource) bool {
 	return found && !entry.IsTombstone() && desired.describes(&entry.Resource)
 }
 
-// write returns the write of one client of the run. It names no revision: the document decides.
+// write returns the write of one client of the run. It names no revision: the document decides. The history
+// of the client names the import as the operation.
 func (r *importRun) write(clientID string) Write {
-	return Write{Tenant: r.options.Tenant, ClientID: clientID, Actor: r.options.Actor, Revision: managedstore.AnyRevision}
+	return Write{
+		Tenant: r.options.Tenant, ClientID: clientID, Actor: r.options.Actor, Revision: managedstore.AnyRevision,
+		operation: operationImport,
+	}
 }
 
 // preview enters what the run would do with a client that is not stored as the document names it, as the
 // copy of this instance shows it: replace a live client, or create one, unless a deleted client still holds
-// the identifier.
-func (r *importRun) preview(clientID string) {
+// the identifier. It prepares the write as the run would make it, so that it also refuses a client the store
+// cannot take.
+func (r *importRun) preview(clientID string, desired *Resource) {
 	entry, _, found := r.source.lookup(clientID)
+	resource := desired.clone()
+	write := r.write(clientID)
+	key := Key(r.rules.tenant, clientID)
 
-	switch {
-	case !found:
-		r.add(clientID, ImportCreated, Result{}, nil)
-	case entry.IsTombstone():
-		r.add(clientID, ImportCreated, Result{}, r.service.checkGrace(r.rules, entry.Resource.DeletedAt))
-	default:
-		r.add(clientID, ImportReplaced, Result{}, nil)
+	if found && !entry.IsTombstone() {
+		resource.CreatedAt = entry.Resource.CreatedAt
+		_, err := r.service.prepare(key, write, &resource, &resource, entry.Resource.ClientSecretDigest, false)
+		r.add(clientID, ImportReplaced, Result{}, err)
+
+		return
 	}
+
+	resource.CreatedAt = r.service.now().UTC().Truncate(time.Second)
+
+	_, err := r.service.prepare(key, write, &resource, &resource, "", true)
+	if err == nil && found {
+		err = r.service.checkGrace(r.rules, entry.Resource.DeletedAt)
+	}
+
+	r.add(clientID, ImportCreated, Result{}, err)
 }
 
 // reconcile brings one client to the state the document names. A stored client keeps its creation time, so
@@ -412,7 +427,7 @@ func (r *importRun) reconcile(ctx context.Context, clientID string, desired *Res
 	}
 
 	if r.options.DryRun {
-		r.preview(clientID)
+		r.preview(clientID, desired)
 
 		return
 	}
@@ -466,7 +481,8 @@ func (r *importRun) prune(ctx context.Context, entries []ImportEntry) {
 
 	for _, clientID := range surplus {
 		if r.options.DryRun {
-			r.add(clientID, ImportDeleted, Result{}, nil)
+			_, err := r.service.prepareRemoval(Key(r.rules.tenant, clientID), r.write(clientID))
+			r.add(clientID, ImportDeleted, Result{}, err)
 
 			continue
 		}
@@ -547,8 +563,7 @@ func (r *Resource) describes(stored *Resource) bool {
 	wanted := r.clone()
 	wanted.CreatedAt = stored.CreatedAt
 
-	// The hexadecimal digits of a digest may be written in either case; both spellings are one digest.
-	if strings.EqualFold(wanted.ClientSecretDigest, stored.ClientSecretDigest) {
+	if sameDigest(wanted.ClientSecretDigest, stored.ClientSecretDigest) {
 		wanted.ClientSecretDigest = stored.ClientSecretDigest
 	}
 

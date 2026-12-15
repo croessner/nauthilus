@@ -74,3 +74,26 @@ func TestMemoryRepositoryOutage(t *testing.T) {
 		t.Fatalf("Get() after the outage = %+v, %v, want the untouched record", read, err)
 	}
 }
+
+// TestMemoryRepositoryDeletesAHistoryEntryOutOfBand verifies that an entry planted in a history can be taken
+// away again past the repository, as from a store a tool edits.
+func TestMemoryRepositoryDeletesAHistoryEntryOutOfBand(t *testing.T) {
+	repository := managedstore.NewMemoryRepository()
+	key := storetest.Key("planted")
+	location := managedstore.HistoryLocation(key, 7)
+
+	if _, err := repository.Create(t.Context(), key, []byte("v"), managedstore.WithHistory([]byte("h"))); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	planted := repository.PutOutOfBand(location, []byte("planted"))
+
+	if removed := repository.DeleteOutOfBand(location); removed <= planted {
+		t.Fatalf("DeleteOutOfBand() = revision %d, want one after %d", removed, planted)
+	}
+
+	versions, err := repository.History(t.Context(), key)
+	if err != nil || len(versions) != 1 || string(versions[0].Value) != "h" {
+		t.Fatalf("History() after the delete = %+v, %v, want the entry of the create alone", versions, err)
+	}
+}

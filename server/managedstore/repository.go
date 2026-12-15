@@ -19,12 +19,19 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"time"
 )
 
-// MaxValueBytes bounds the stored value of one record. etcd refuses a request above 1.5 MiB by default; the
-// bound leaves room for the key and the transaction around the value.
+// MaxValueBytes bounds the stored value of one record together with the history entry its write carries. etcd
+// refuses a request above 1.5 MiB by default; the bound leaves room for the keys and the transaction around the
+// values.
 const MaxValueBytes = 1 << 20
+
+// HistoryVersions is how many history entries a store keeps of one record. A write that adds one more drops the
+// oldest in the same transaction.
+const HistoryVersions = 20
 
 const (
 	// DefaultDialTimeout bounds one attempt to connect to the store.
@@ -57,6 +64,10 @@ var (
 	// ErrStalled ends a watch that delivered nothing, not even progress, for longer than the store may stay
 	// silent. The reader starts over with a full read, which tells whether the store still answers.
 	ErrStalled = errors.New("managed resource watch went silent")
+
+	// ErrHistoryNeedsRevision refuses a replace that carries a history entry but names no revision: an entry is
+	// named by the revision its write replaced.
+	ErrHistoryNeedsRevision = errors.New("managed resource history entry needs the revision it replaces")
 )
 
 // AnyRevision lets Replace and Delete act on a record whatever its revision is.
@@ -96,6 +107,51 @@ type Batch struct {
 	Revision int64
 }
 
+// Version is one history entry of a record: what the writer recorded about the version it stored, and the
+// revision of that version.
+type Version struct {
+	Value    []byte
+	Revision int64
+}
+
+// WriteOptions is what a write carries besides the record.
+type WriteOptions struct {
+	// History is the entry the write adds to the history of the record, in the transaction of the record.
+	History []byte
+
+	// NewHistory makes the entry the first one: the write drops every older entry.
+	NewHistory bool
+}
+
+// WriteOption sets one of the WriteOptions.
+type WriteOption func(*WriteOptions)
+
+// WithHistory adds an entry to the history of the record a write stores.
+func WithHistory(entry []byte) WriteOption {
+	return func(options *WriteOptions) {
+		options.History = entry
+	}
+}
+
+// WithNewHistory starts the history of the record a write stores with an entry, as a record that takes the place
+// of another one does.
+func WithNewHistory(entry []byte) WriteOption {
+	return func(options *WriteOptions) {
+		options.History, options.NewHistory = entry, true
+	}
+}
+
+// ResolveWriteOptions returns the options a write was given. Every store uses it.
+func ResolveWriteOptions(options []WriteOption) WriteOptions {
+	var resolved WriteOptions
+
+	for _, option := range options {
+		option(&resolved)
+	}
+
+	return resolved
+}
+
 // Repository reads and writes the records of the store without exposing what the store is. Every method
 // answers ErrUnavailable, or an error that matches it, when the store cannot answer, and the error of the
 // context when the caller gave up. After either of them a write may or may not have happened: the answer was
@@ -108,17 +164,22 @@ type Repository interface {
 	// revision while the read was under way.
 	List(ctx context.Context) (Listing, error)
 
-	// Create stores a new record and returns it with its revision, or ErrExists.
-	Create(ctx context.Context, key Key, value []byte) (Record, error)
+	// Create stores a new record and returns it with its revision, or ErrExists. The record starts a history of
+	// its own: entries left under the key are dropped, and the entry of the write, if any, is the first one.
+	Create(ctx context.Context, key Key, value []byte, options ...WriteOption) (Record, error)
 
 	// Replace stores a new value for an existing record and returns it with its new revision. It answers
 	// ErrNotFound when there is none, and ErrRevisionMismatch when revision is not AnyRevision and the record
-	// has another one.
-	Replace(ctx context.Context, key Key, value []byte, revision int64) (Record, error)
+	// has another one. A history entry needs a named revision.
+	Replace(ctx context.Context, key Key, value []byte, revision int64, options ...WriteOption) (Record, error)
 
-	// Delete removes a record under the same conditions as Replace and returns the store revision of the
-	// removal.
+	// Delete removes a record and its history under the same conditions as Replace and returns the store
+	// revision of the removal.
 	Delete(ctx context.Context, key Key, revision int64) (int64, error)
+
+	// History returns the history entries of a record, oldest first; a key without any has an empty history.
+	// An invalid key answers ErrInvalidKey.
+	History(ctx context.Context, key Key) ([]Version, error)
 
 	// Watch delivers the changes after a revision in their order until the context ends or a batch carries an
 	// error; then the channel is closed. A watch from the oldest revision the store still keeps works; one from
@@ -144,16 +205,53 @@ func NewRecord(location string, value []byte, revision int64) Record {
 	return record
 }
 
-// CheckWrite reports whether a repository may store a value under a key. Every store uses it, so that all of
-// them refuse the same writes.
-func CheckWrite(key Key, value []byte) error {
+// CheckWrite reports whether a repository may store a value under a key with the options of the write. named
+// tells whether the write knows the revision it replaces, as a create and a replace at a named revision do.
+// Every store uses it, so that all of them refuse the same writes.
+func CheckWrite(key Key, value []byte, options WriteOptions, named bool) error {
 	if err := key.Validate(); err != nil {
 		return err
 	}
 
-	if len(value) > MaxValueBytes {
+	if len(value)+len(options.History) > MaxValueBytes {
 		return ErrValueTooLarge
 	}
 
+	if options.History != nil && !named {
+		return ErrHistoryNeedsRevision
+	}
+
 	return nil
+}
+
+// HistoryPrefix returns where a store keeps the history of a record, relative to the root of the store:
+// "history/", the location of the record and a segment that starts with historyEntryMark. No tenant, kind or
+// identifier starts with it, so neither a record whose identifier begins like this one nor a record of a kind
+// that continues below this identifier reaches into the history.
+func HistoryPrefix(key Key) string {
+	return HistorySegment + key.Location() + locationSeparator + historyEntryMark
+}
+
+// HistoryLocation returns where a store keeps the entry of the write that replaced a revision of a record; a
+// create replaces revision zero. The number is padded, so that the entries of a record sort by it.
+func HistoryLocation(key Key, replaces int64) string {
+	return HistoryPrefix(key) + fmt.Sprintf("%020d", replaces)
+}
+
+// HistoryChanges returns where a write puts its entry and which of the stored entries it drops, from the
+// locations of the stored entries in their order. It drops all of them for a new history, and otherwise the
+// oldest beyond HistoryVersions. A write without an entry changes nothing. Every store uses it.
+func HistoryChanges(key Key, options WriteOptions, replaces int64, stored []string) (string, []string) {
+	if options.History == nil {
+		return "", nil
+	}
+
+	location := HistoryLocation(key, replaces)
+	kept := slices.DeleteFunc(slices.Clone(stored), func(other string) bool { return other == location })
+
+	if options.NewHistory {
+		return location, kept
+	}
+
+	return location, kept[:max(0, len(kept)-(HistoryVersions-1))]
 }

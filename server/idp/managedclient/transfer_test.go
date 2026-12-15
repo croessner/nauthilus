@@ -503,14 +503,16 @@ type failingRepository struct {
 }
 
 // Create stores a record until the creates are used up; then the store stops answering.
-func (r *failingRepository) Create(ctx context.Context, key managedstore.Key, value []byte) (managedstore.Record, error) {
+func (r *failingRepository) Create(
+	ctx context.Context, key managedstore.Key, value []byte, options ...managedstore.WriteOption,
+) (managedstore.Record, error) {
 	if r.creates == 0 {
 		r.SetUnavailable(true)
 	}
 
 	r.creates--
 
-	return r.MemoryRepository.Create(ctx, key, value)
+	return r.MemoryRepository.Create(ctx, key, value, options...)
 }
 
 // TestImportStopsWhenTheStoreStopsAnswering lets the store go away after the first write of an import: the

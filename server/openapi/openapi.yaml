@@ -1322,7 +1322,7 @@ paths:
         - $ref: "#/components/parameters/OIDCClientID"
         - $ref: "#/components/parameters/OIDCClientTenant"
         - $ref: "#/components/parameters/OIDCClientDryRun"
-        - $ref: "#/components/parameters/OIDCClientIfMatch"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
       requestBody:
         required: true
         content:
@@ -1375,7 +1375,7 @@ paths:
         - $ref: "#/components/parameters/OIDCClientID"
         - $ref: "#/components/parameters/OIDCClientTenant"
         - $ref: "#/components/parameters/OIDCClientDryRun"
-        - $ref: "#/components/parameters/OIDCClientIfMatch"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
       responses:
         "200":
           description: The client was deleted, or a dry run found that it can be.
@@ -1440,6 +1440,95 @@ paths:
         "412":
           $ref: "#/components/responses/OIDCClientProblem"
         "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients/{client_id}/history:
+    get:
+      tags:
+        - OIDCClients
+      operationId: getOIDCClientHistory
+      summary: List the versions the store keeps of a managed OIDC client.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client
+        stores a version in the same transaction as the client: the store keeps the newest 20. No version
+        carries a secret or its digest. A deleted client keeps its history until its identifier is free again;
+        a new client under the identifier starts a history of its own. The history is read from the store, so
+        the instance needs to reach it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+      responses:
+        "200":
+          description: The versions of the client, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientHistory"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients/{client_id}/rollback:
+    post:
+      tags:
+        - OIDCClients
+      operationId: rollbackOIDCClient
+      summary: Restore the settings of an earlier version of a managed OIDC client.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version,
+        as a replace with them would: the client keeps its secret and its creation time, a version without a
+        secret drops the secret, and a version that signs in with a secret while the client holds none gives the
+        client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a
+        new client. If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientRollback"
+      responses:
+        "200":
+          description: The client as stored, or as checked by a dry run, and the secret when the server generated one.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClient"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "428":
           $ref: "#/components/responses/OIDCClientProblem"
         "401":
           $ref: "#/components/responses/Unauthorized"
@@ -2116,6 +2205,15 @@ components:
       schema:
         type: string
       description: The ETag of the client as a read returned it, or * for any revision.
+    OIDCClientIfMatchRequired:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+      description: >-
+        The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428
+        revision-required.
     SessionTenant:
       name: tenant
       in: query
@@ -5358,18 +5456,9 @@ components:
         and what the server returns.
       allOf:
         - $ref: "#/components/schemas/OIDCClientCommonSettings"
+        - $ref: "#/components/schemas/OIDCClientLifetimes"
         - type: object
           properties:
-            access_token_lifetime:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
-            refresh_token_lifetime:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
             source:
               type: string
               enum: [file, managed]
@@ -5384,6 +5473,76 @@ components:
             created_at:
               type: string
               format: date-time
+    OIDCClientLifetimes:
+      type: object
+      description: The lifetimes of the tokens of a managed client, in seconds.
+      properties:
+        access_token_lifetime:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+        refresh_token_lifetime:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+    OIDCClientHistory:
+      type: object
+      required: [client_id, versions]
+      properties:
+        client_id:
+          type: string
+        versions:
+          type: array
+          description: The versions, oldest first.
+          items:
+            $ref: "#/components/schemas/OIDCClientVersion"
+    OIDCClientVersion:
+      type: object
+      description: >-
+        One version of a managed client: when it was stored, by whom and by which operation, what the write did
+        to the secret, and the settings it stored. No version carries a secret or its digest. The version of a
+        deletion carries no settings.
+      required: [revision, time, operation]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The store revision of the version; name it to roll back to the version.
+        time:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The caller that wrote the version, as the audit line names it.
+        operation:
+          type: string
+          enum: [create, replace, secret, delete, import, rollback]
+        secret:
+          type: string
+          enum: [set, kept, none]
+          description: >-
+            set when the write gave the client a new secret, kept when the client kept its secret, none when the
+            client holds no secret. Absent for a deletion.
+        deleted:
+          type: boolean
+          description: The version records the deletion of the client.
+        settings:
+          description: The settings the version stored.
+          allOf:
+            - $ref: "#/components/schemas/OIDCClientCommonSettings"
+            - $ref: "#/components/schemas/OIDCClientLifetimes"
+    OIDCClientRollback:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The revision of the version to restore, from the history of the client.
     OIDCClientCommonSettings:
       type: object
       description: >-

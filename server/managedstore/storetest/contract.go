@@ -78,6 +78,10 @@ func RunContract(t *testing.T, open func(t *testing.T) Store) {
 		"tenants do not reach into another": testTenantPrefixes,
 	}
 
+	for name, test := range historyTests() {
+		tests[name] = test
+	}
+
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) { test(t, open(t)) })
 	}

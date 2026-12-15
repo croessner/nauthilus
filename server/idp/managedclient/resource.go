@@ -109,9 +109,10 @@ func (r *Resource) encode() ([]byte, error) {
 	return json.Marshal(managedstore.Envelope{SchemaVersion: SchemaVersion, Resource: resource})
 }
 
-// tombstone returns the record that replaces a deleted client.
+// tombstone returns the record that replaces a deleted client. Its time is held in whole seconds, as that of
+// a creation, so that the size of the record does not follow the clock.
 func tombstone(deletedAt time.Time) *Resource {
-	return &Resource{DeletedAt: deletedAt.UTC()}
+	return &Resource{DeletedAt: deletedAt.UTC().Truncate(time.Second)}
 }
 
 // Entry is what the index keeps for one record of the kind: the client as the protocol paths use it and the

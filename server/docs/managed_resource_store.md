@@ -33,7 +33,7 @@ storage:
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `endpoints` | none | Client addresses of the cluster members: all as `host:port`, or all as `http://host:port`, or all as `https://host:port`. A path, a user, a fragment, a missing port or a mix of the forms is refused. Setting it turns managed resources on. |
-| `root` | `/nauthilus/` | Key prefix of this installation. An absolute path of segments made of letters, digits and `._~-`, without the segments `.`, `..` and `tenants`. Two installations that share one cluster need roots of which neither lies inside the other. |
+| `root` | `/nauthilus/` | Key prefix of this installation. An absolute path of segments made of letters, digits and `._~-`, without the segments `.`, `..`, `tenants` and `history`. Two installations that share one cluster need roots of which neither lies inside the other. |
 | `username`, `password` | none | etcd user for password authentication. Both or neither. |
 | `tls` | off | Transport settings as for the other outbound connections: `ca_file`, `cert` and `key`, minimum version, cipher suites. A client certificate and a user can be combined. TLS settings without `tls.enabled` are refused, and so is an `http://` endpoint with it. |
 | `dial_timeout` | `5s` | Time budget of one connection attempt, at most one minute. |
@@ -77,8 +77,24 @@ The default tenant uses the segment `default`. Identifiers are restricted to
 key. A record is at most 1 MiB. The revision of a record is the etcd modification revision of its key; the
 revision of the store is the etcd revision.
 
-Each instance needs read and write access to the prefix `<root>tenants/` and nothing else. With etcd role-based
-access control, grant the role of the Nauthilus user exactly that prefix.
+Beside the records, the store keeps the history of each record: the newest 20 versions, written in the same
+transaction as the record, below
+
+```
+<root>history/tenants/<tenant>/<kind>/<identifier>/.<revision the write replaced, 20 digits>
+```
+
+No instance follows these keys or loads them into its copy. A write reads the keys of the history it changes
+and commits only if none of them changed since; the history routes of the management API read the entries. A delete of a
+record removes its history, and so does a new record under the same key. A write that finds the history changed
+under it starts over; after three attempts it fails with `503 store-unavailable`. A root must therefore have neither a
+segment `tenants` nor a segment `history`.
+
+Each instance needs read and write access to the prefixes `<root>tenants/` and `<root>history/` and nothing
+else. With etcd role-based access control, grant the role of the Nauthilus user exactly those two prefixes. A
+role without `<root>history/` makes every write of a managed OIDC client and every read of a history fail with
+`503 store-unavailable`, since each such write records a history entry; the records themselves are still read,
+followed and served.
 
 ## Start
 
@@ -209,13 +225,14 @@ run.
 ### Space: compaction, defragmentation and the quota
 
 etcd keeps every revision of every key until it is compacted, and the file of its database never shrinks by
-itself. The data of Nauthilus is small, a record per managed resource, but every write adds a revision, so a
-cluster that is never maintained fills up over time.
+itself. The data of Nauthilus is small, a record and up to 20 versions of it per managed resource, but every
+write adds a revision, so a cluster that is never maintained fills up over time.
 
 - **Compaction** removes old revisions. Turn it on at the server:
   `--auto-compaction-mode=periodic --auto-compaction-retention=1h` keeps about one hour of history;
   `--auto-compaction-mode=revision --auto-compaction-retention=1000` keeps the last thousand revisions.
-  Nauthilus needs no history: it reads the latest state and follows it. A watch that fell behind a compaction
+  Nauthilus needs no old revisions: it reads the latest state and follows it, and keeps the versions of its
+  history as keys of their own. A watch that fell behind a compaction
   is replaced by a full read and logged at INFO (`Managed resources are read again because ...`), which is no
   failure. To compact by hand, read the current revision from
   `etcdctl endpoint status --write-out=json` and run `etcdctl compact <revision>`.

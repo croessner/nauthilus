@@ -32,7 +32,14 @@ const (
 	// TenantsSegment starts every record location. A store watches and reads everything below it.
 	TenantsSegment = "tenants/"
 
+	// HistorySegment starts the location of every history entry. It lies beside the records, so that a store
+	// neither lists nor watches the entries.
+	HistorySegment = "history/"
+
 	locationSeparator = "/"
+
+	// historyEntryMark starts the last segment of every history entry. No key segment may start with it.
+	historyEntryMark = "."
 
 	// minLocationSegments is the tenant, at least one kind segment and the identifier.
 	minLocationSegments = 3
@@ -130,9 +137,14 @@ func NormalizeRoot(root string) (string, error) {
 		return "", fmt.Errorf("managed resource root %q must be an absolute path of segments made of letters, digits and \"._~-\", none of them \".\" or \"..\"", root)
 	}
 
-	// A root below the tenants of another root would put its records among the records of that installation.
-	if slices.Contains(strings.Split(root, locationSeparator), strings.TrimSuffix(TenantsSegment, locationSeparator)) {
-		return "", fmt.Errorf("managed resource root %q must not have a segment %q", root, strings.TrimSuffix(TenantsSegment, locationSeparator))
+	// A root below the tenants or the history of another root would put its records among those of that
+	// installation.
+	for _, reserved := range []string{TenantsSegment, HistorySegment} {
+		segment := strings.TrimSuffix(reserved, locationSeparator)
+
+		if slices.Contains(strings.Split(root, locationSeparator), segment) {
+			return "", fmt.Errorf("managed resource root %q must not have a segment %q", root, segment)
+		}
 	}
 
 	if !strings.HasSuffix(root, locationSeparator) {

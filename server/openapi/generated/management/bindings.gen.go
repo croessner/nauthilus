@@ -511,6 +511,135 @@ func (e OIDCClientSettingsTokenEndpointAuthMethod) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientVersionOperation.
+const (
+	Create   OIDCClientVersionOperation = "create"
+	Delete   OIDCClientVersionOperation = "delete"
+	Import   OIDCClientVersionOperation = "import"
+	Replace  OIDCClientVersionOperation = "replace"
+	Rollback OIDCClientVersionOperation = "rollback"
+	Secret   OIDCClientVersionOperation = "secret"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionOperation enum.
+func (e OIDCClientVersionOperation) Valid() bool {
+	switch e {
+	case Create:
+		return true
+	case Delete:
+		return true
+	case Import:
+		return true
+	case Replace:
+		return true
+	case Rollback:
+		return true
+	case Secret:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSecret.
+const (
+	OIDCClientVersionSecretKept OIDCClientVersionSecret = "kept"
+	OIDCClientVersionSecretNone OIDCClientVersionSecret = "none"
+	OIDCClientVersionSecretSet  OIDCClientVersionSecret = "set"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSecret enum.
+func (e OIDCClientVersionSecret) Valid() bool {
+	switch e {
+	case OIDCClientVersionSecretKept:
+		return true
+	case OIDCClientVersionSecretNone:
+		return true
+	case OIDCClientVersionSecretSet:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsAccessTokenType.
+const (
+	OIDCClientVersionSettingsAccessTokenTypeJwt    OIDCClientVersionSettingsAccessTokenType = "jwt"
+	OIDCClientVersionSettingsAccessTokenTypeOpaque OIDCClientVersionSettingsAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsAccessTokenType enum.
+func (e OIDCClientVersionSettingsAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsAccessTokenTypeJwt:
+		return true
+	case OIDCClientVersionSettingsAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsClientPublicKeyAlgorithm.
+const (
+	OIDCClientVersionSettingsClientPublicKeyAlgorithmEdDSA OIDCClientVersionSettingsClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientVersionSettingsClientPublicKeyAlgorithmRS256 OIDCClientVersionSettingsClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsClientPublicKeyAlgorithm enum.
+func (e OIDCClientVersionSettingsClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientVersionSettingsClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsGrantTypes.
+const (
+	OIDCClientVersionSettingsGrantTypesAuthorizationCode OIDCClientVersionSettingsGrantTypes = "authorization_code"
+	OIDCClientVersionSettingsGrantTypesRefreshToken      OIDCClientVersionSettingsGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsGrantTypes enum.
+func (e OIDCClientVersionSettingsGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientVersionSettingsGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsTokenEndpointAuthMethod.
+const (
+	OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretBasic OIDCClientVersionSettingsTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretPost  OIDCClientVersionSettingsTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientVersionSettingsTokenEndpointAuthMethodNone              OIDCClientVersionSettingsTokenEndpointAuthMethod = "none"
+	OIDCClientVersionSettingsTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientVersionSettingsTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsTokenEndpointAuthMethod enum.
+func (e OIDCClientVersionSettingsTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientWriteAccessTokenType.
 const (
 	OIDCClientWriteAccessTokenTypeJwt    OIDCClientWriteAccessTokenType = "jwt"
@@ -2745,6 +2874,14 @@ type OIDCClientDocumentEntryGrantTypes string
 // OIDCClientDocumentEntryTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 type OIDCClientDocumentEntryTokenEndpointAuthMethod string
 
+// OIDCClientHistory defines model for OIDCClientHistory.
+type OIDCClientHistory struct {
+	ClientId string `json:"client_id"`
+
+	// Versions The versions, oldest first.
+	Versions []OIDCClientVersion `json:"versions"`
+}
+
 // OIDCClientImportIncomplete The problem import-incomplete with the report of the import as extension members.
 type OIDCClientImportIncomplete struct {
 	// Clients Every client of the document in its order, then the clients pruning removed.
@@ -2841,12 +2978,27 @@ type OIDCClientImportReport struct {
 // OIDCClientImportReportClientsOutcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
 type OIDCClientImportReportClientsOutcome string
 
+// OIDCClientLifetimes The lifetimes of the tokens of a managed client, in seconds.
+type OIDCClientLifetimes struct {
+	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *int64 `json:"access_token_lifetime,omitempty"`
+
+	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *int64 `json:"refresh_token_lifetime,omitempty"`
+}
+
 // OIDCClientList defines model for OIDCClientList.
 type OIDCClientList struct {
 	Clients []OIDCClient `json:"clients"`
 
 	// Next Present when there are more clients; pass it as after.
 	Next *string `json:"next,omitempty"`
+}
+
+// OIDCClientRollback defines model for OIDCClientRollback.
+type OIDCClientRollback struct {
+	// Revision The revision of the version to restore, from the history of the client.
+	Revision int64 `json:"revision"`
 }
 
 // OIDCClientSecret defines model for OIDCClientSecret.
@@ -2922,6 +3074,84 @@ type OIDCClientSettingsSource string
 
 // OIDCClientSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 type OIDCClientSettingsTokenEndpointAuthMethod string
+
+// OIDCClientVersion One version of a managed client: when it was stored, by whom and by which operation, what the write did to the secret, and the settings it stored. No version carries a secret or its digest. The version of a deletion carries no settings.
+type OIDCClientVersion struct {
+	// Actor The caller that wrote the version, as the audit line names it.
+	Actor *string `json:"actor,omitempty"`
+
+	// Deleted The version records the deletion of the client.
+	Deleted   *bool                      `json:"deleted,omitempty"`
+	Operation OIDCClientVersionOperation `json:"operation"`
+
+	// Revision The store revision of the version; name it to roll back to the version.
+	Revision int64 `json:"revision"`
+
+	// Secret set when the write gave the client a new secret, kept when the client kept its secret, none when the client holds no secret. Absent for a deletion.
+	Secret *OIDCClientVersionSecret `json:"secret,omitempty"`
+
+	// Settings The settings the version stored.
+	Settings *struct {
+		// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+		AccessTokenLifetime *int64                                    `json:"access_token_lifetime,omitempty"`
+		AccessTokenType     *OIDCClientVersionSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+		// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+		BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+
+		// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+		ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+		// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+		ClientPublicKeyAlgorithm          *OIDCClientVersionSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+		FrontchannelLogoutSessionRequired *bool                                              `json:"frontchannel_logout_session_required,omitempty"`
+		FrontchannelLogoutUri             *string                                            `json:"frontchannel_logout_uri,omitempty"`
+
+		// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+		GrantTypes *[]OIDCClientVersionSettingsGrantTypes `json:"grant_types,omitempty"`
+
+		// Name Display name of the application.
+		Name                   *string   `json:"name,omitempty"`
+		PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+		// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+		RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+		// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+		RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
+		RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+		// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+		RequirePkce      *bool `json:"require_pkce,omitempty"`
+		RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+		// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+		Scopes       *[]string `json:"scopes,omitempty"`
+		SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+
+		// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+		TokenEndpointAuthMethod *OIDCClientVersionSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+	} `json:"settings,omitempty"`
+	Time time.Time `json:"time"`
+}
+
+// OIDCClientVersionOperation defines model for OIDCClientVersion.Operation.
+type OIDCClientVersionOperation string
+
+// OIDCClientVersionSecret set when the write gave the client a new secret, kept when the client kept its secret, none when the client holds no secret. Absent for a deletion.
+type OIDCClientVersionSecret string
+
+// OIDCClientVersionSettingsAccessTokenType defines model for OIDCClientVersion.Settings.AccessTokenType.
+type OIDCClientVersionSettingsAccessTokenType string
+
+// OIDCClientVersionSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientVersionSettingsClientPublicKeyAlgorithm string
+
+// OIDCClientVersionSettingsGrantTypes defines model for OIDCClientVersion.Settings.GrantTypes.
+type OIDCClientVersionSettingsGrantTypes string
+
+// OIDCClientVersionSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientVersionSettingsTokenEndpointAuthMethod string
 
 // OIDCClientWrite The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back what it read; client_id has to name the client of the path. A field the API does not know is refused.
 type OIDCClientWrite struct {
@@ -4319,6 +4549,9 @@ type OIDCClientID = string
 // OIDCClientIfMatch defines model for OIDCClientIfMatch.
 type OIDCClientIfMatch = string
 
+// OIDCClientIfMatchRequired defines model for OIDCClientIfMatchRequired.
+type OIDCClientIfMatchRequired = string
+
 // OIDCClientMinRevision defines model for OIDCClientMinRevision.
 type OIDCClientMinRevision = int64
 
@@ -4480,8 +4713,8 @@ type DeleteOIDCClientParams struct {
 	// DryRun Checks the request with every rule and stores nothing.
 	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
 
-	// IfMatch The ETag of the client as a read returned it, or * for any revision.
-	IfMatch *OIDCClientIfMatch `json:"If-Match,omitempty"`
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
 }
 
 // GetOIDCClientParams defines parameters for GetOIDCClient.
@@ -4501,8 +4734,26 @@ type ReplaceOIDCClientParams struct {
 	// DryRun Checks the request with every rule and stores nothing.
 	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
 
-	// IfMatch The ETag of the client as a read returned it, or * for any revision.
-	IfMatch *OIDCClientIfMatch `json:"If-Match,omitempty"`
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetOIDCClientHistoryParams defines parameters for GetOIDCClientHistory.
+type GetOIDCClientHistoryParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+}
+
+// RollbackOIDCClientParams defines parameters for RollbackOIDCClient.
+type RollbackOIDCClientParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
 }
 
 // SetOIDCClientSecretParams defines parameters for SetOIDCClientSecret.
@@ -4567,6 +4818,9 @@ type ImportOIDCClientsJSONRequestBody = OIDCClientDocument
 
 // ReplaceOIDCClientJSONRequestBody defines body for ReplaceOIDCClient for application/json ContentType.
 type ReplaceOIDCClientJSONRequestBody = OIDCClientWrite
+
+// RollbackOIDCClientJSONRequestBody defines body for RollbackOIDCClient for application/json ContentType.
+type RollbackOIDCClientJSONRequestBody = OIDCClientRollback
 
 // SetOIDCClientSecretJSONRequestBody defines body for SetOIDCClientSecret for application/json ContentType.
 type SetOIDCClientSecretJSONRequestBody = OIDCClientSecret
@@ -5702,6 +5956,31 @@ type ClientInterface interface {
 	// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
 	ReplaceOIDCClient(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetOIDCClientHistory List the versions the store keeps of a managed OIDC client.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+	GetOIDCClientHistory(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackOIDCClientWithBody Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClientWithBody(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackOIDCClient Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClient(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SetOIDCClientSecretWithBody Give a managed OIDC client a new secret.
 	//
 	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
@@ -6429,6 +6708,61 @@ func (c *Client) ReplaceOIDCClientWithBody(ctx context.Context, clientId OIDCCli
 // Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
 func (c *Client) ReplaceOIDCClient(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReplaceOIDCClientRequest(c.Server, clientId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOIDCClientHistory List the versions the store keeps of a managed OIDC client.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+//
+// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+func (c *Client) GetOIDCClientHistory(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOIDCClientHistoryRequest(c.Server, clientId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackOIDCClientWithBody Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *Client) RollbackOIDCClientWithBody(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackOIDCClientRequestWithBody(c.Server, clientId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackOIDCClient Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *Client) RollbackOIDCClient(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackOIDCClientRequest(c.Server, clientId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7770,16 +8104,14 @@ func NewDeleteOIDCClientRequest(server string, clientId OIDCClientID, params *De
 
 	if params != nil {
 
-		if params.IfMatch != nil {
-			var headerParam0 string
+		var headerParam0 string
 
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("If-Match", headerParam0)
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
 		}
+
+		req.Header.Set("If-Match", headerParam0)
 
 	}
 
@@ -7944,16 +8276,174 @@ func NewReplaceOIDCClientRequestWithBody(server string, clientId OIDCClientID, p
 
 	if params != nil {
 
-		if params.IfMatch != nil {
-			var headerParam0 string
+		var headerParam0 string
 
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetOIDCClientHistoryRequest constructs an http.Request for the GetOIDCClientHistory method
+func NewGetOIDCClientHistoryRequest(server string, clientId OIDCClientID, params *GetOIDCClientHistoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s/history", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
 			}
 
-			req.Header.Set("If-Match", headerParam0)
 		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRollbackOIDCClientRequest calls the generic RollbackOIDCClient builder with application/json body
+func NewRollbackOIDCClientRequest(server string, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRollbackOIDCClientRequestWithBody(server, clientId, params, "application/json", bodyReader)
+}
+
+// NewRollbackOIDCClientRequestWithBody constructs an http.Request for the RollbackOIDCClient method, with any body, and a specified content type
+func NewRollbackOIDCClientRequestWithBody(server string, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s/rollback", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
 
 	}
 
@@ -8849,6 +9339,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
 	ReplaceOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceOIDCClientResponse, error)
+
+	// GetOIDCClientHistoryWithResponse List the versions the store keeps of a managed OIDC client.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+	GetOIDCClientHistoryWithResponse(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*GetOIDCClientHistoryResponse, error)
+
+	// RollbackOIDCClientWithBodyWithResponse Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClientWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error)
+
+	// RollbackOIDCClientWithResponse Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error)
 
 	// SetOIDCClientSecretWithBodyWithResponse Give a managed OIDC client a new secret.
 	//
@@ -11022,6 +11539,263 @@ func (r ReplaceOIDCClientResponse) ContentType() string {
 	return ""
 }
 
+// GetOIDCClientHistoryResponse404Headers the declared response headers of an HTTP 404 response for GetOIDCClientHistory
+type GetOIDCClientHistoryResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetOIDCClientHistoryResponse409Headers the declared response headers of an HTTP 409 response for GetOIDCClientHistory
+type GetOIDCClientHistoryResponse409Headers struct {
+	RetryAfter *int
+}
+
+// GetOIDCClientHistoryResponse503Headers the declared response headers of an HTTP 503 response for GetOIDCClientHistory
+type GetOIDCClientHistoryResponse503Headers struct {
+	RetryAfter *int
+}
+
+type GetOIDCClientHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientHistory
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetOIDCClientHistoryResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *GetOIDCClientHistoryResponse409Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetOIDCClientHistoryResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOIDCClientHistoryResponse) GetJSON200() *OIDCClientHistory {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetOIDCClientHistoryResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetOIDCClientHistoryResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOIDCClientHistoryResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetOIDCClientHistoryResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetOIDCClientHistoryResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOIDCClientHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOIDCClientHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOIDCClientHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOIDCClientHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RollbackOIDCClientResponse200Headers the declared response headers of an HTTP 200 response for RollbackOIDCClient
+type RollbackOIDCClientResponse200Headers struct {
+	ETag *string
+}
+
+// RollbackOIDCClientResponse400Headers the declared response headers of an HTTP 400 response for RollbackOIDCClient
+type RollbackOIDCClientResponse400Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse404Headers the declared response headers of an HTTP 404 response for RollbackOIDCClient
+type RollbackOIDCClientResponse404Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse409Headers the declared response headers of an HTTP 409 response for RollbackOIDCClient
+type RollbackOIDCClientResponse409Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse412Headers the declared response headers of an HTTP 412 response for RollbackOIDCClient
+type RollbackOIDCClientResponse412Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse422Headers the declared response headers of an HTTP 422 response for RollbackOIDCClient
+type RollbackOIDCClientResponse422Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse428Headers the declared response headers of an HTTP 428 response for RollbackOIDCClient
+type RollbackOIDCClientResponse428Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse503Headers the declared response headers of an HTTP 503 response for RollbackOIDCClient
+type RollbackOIDCClientResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RollbackOIDCClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClient
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *OIDCClientProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RollbackOIDCClientResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *RollbackOIDCClientResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RollbackOIDCClientResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *RollbackOIDCClientResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *RollbackOIDCClientResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *RollbackOIDCClientResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *RollbackOIDCClientResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RollbackOIDCClientResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RollbackOIDCClientResponse) GetJSON200() *OIDCClient {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RollbackOIDCClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RollbackOIDCClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON422() *OIDCClientProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON428() *OIDCClientProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RollbackOIDCClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackOIDCClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackOIDCClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RollbackOIDCClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // SetOIDCClientSecretResponse200Headers the declared response headers of an HTTP 200 response for SetOIDCClientSecret
 type SetOIDCClientSecretResponse200Headers struct {
 	ETag *string
@@ -12438,6 +13212,51 @@ func (c *ClientWithResponses) ReplaceOIDCClientWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseReplaceOIDCClientResponse(rsp)
+}
+
+// GetOIDCClientHistoryWithResponse List the versions the store keeps of a managed OIDC client.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+func (c *ClientWithResponses) GetOIDCClientHistoryWithResponse(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*GetOIDCClientHistoryResponse, error) {
+	rsp, err := c.GetOIDCClientHistory(ctx, clientId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOIDCClientHistoryResponse(rsp)
+}
+
+// RollbackOIDCClientWithBodyWithResponse Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *ClientWithResponses) RollbackOIDCClientWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error) {
+	rsp, err := c.RollbackOIDCClientWithBody(ctx, clientId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackOIDCClientResponse(rsp)
+}
+
+// RollbackOIDCClientWithResponse Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *ClientWithResponses) RollbackOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error) {
+	rsp, err := c.RollbackOIDCClient(ctx, clientId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackOIDCClientResponse(rsp)
 }
 
 // SetOIDCClientSecretWithBodyWithResponse Give a managed OIDC client a new secret.
@@ -14547,6 +15366,272 @@ func ParseReplaceOIDCClientResponse(rsp *http.Response) (*ReplaceOIDCClientRespo
 		response.Headers428 = &headers
 	case rsp.StatusCode == 503:
 		var headers ReplaceOIDCClientResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetOIDCClientHistoryResponse parses an HTTP response from a GetOIDCClientHistoryWithResponse call
+func ParseGetOIDCClientHistoryResponse(rsp *http.Response) (*GetOIDCClientHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOIDCClientHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientHistory
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 404:
+		var headers GetOIDCClientHistoryResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers GetOIDCClientHistoryResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetOIDCClientHistoryResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRollbackOIDCClientResponse parses an HTTP response from a RollbackOIDCClientWithResponse call
+func ParseRollbackOIDCClientResponse(rsp *http.Response) (*RollbackOIDCClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackOIDCClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RollbackOIDCClientResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers RollbackOIDCClientResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers RollbackOIDCClientResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers RollbackOIDCClientResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers RollbackOIDCClientResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers RollbackOIDCClientResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers RollbackOIDCClientResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers RollbackOIDCClientResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

@@ -152,6 +152,15 @@ type oidcClientDeletedResponse struct {
 	DryRun   bool  `json:"dry_run,omitempty"`
 }
 
+// newOIDCClientSettings returns the settings of a stored client as the API shows them.
+func newOIDCClientSettings(resource *managedclient.Resource) oidcClientSettings {
+	return oidcClientSettings{
+		oidcClientCommonSettings: newOIDCClientCommonSettings(resource),
+		AccessTokenLifetime:      resource.AccessTokenLifetime,
+		RefreshTokenLifetime:     resource.RefreshTokenLifetime,
+	}
+}
+
 // newOIDCClientResponse returns the response form of a client.
 func newOIDCClientResponse(view managedclient.View) oidcClientResponse {
 	response := oidcClientResponse{ClientID: view.ClientID, Source: string(view.Source)}
@@ -162,11 +171,7 @@ func newOIDCClientResponse(view managedclient.View) oidcClientResponse {
 	resource := view.Resource
 
 	response.HasSecret = &view.HasSecret
-	response.oidcClientSettings = oidcClientSettings{
-		oidcClientCommonSettings: newOIDCClientCommonSettings(&resource),
-		AccessTokenLifetime:      resource.AccessTokenLifetime,
-		RefreshTokenLifetime:     resource.RefreshTokenLifetime,
-	}
+	response.oidcClientSettings = newOIDCClientSettings(&resource)
 
 	if !resource.CreatedAt.IsZero() {
 		response.CreatedAt = &resource.CreatedAt

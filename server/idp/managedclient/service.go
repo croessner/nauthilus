@@ -93,6 +93,10 @@ type Write struct {
 	Tenant   string
 	ClientID string
 	Actor    string
+
+	// operation names the change in the history of the client; the service sets it.
+	operation string
+
 	Revision int64
 	DryRun   bool
 }
@@ -282,7 +286,7 @@ func managedView(clientID string, resource *Resource, revision int64) View {
 // Create stores a new client. A client that signs in with a secret gets the one the caller supplied or a
 // generated one.
 func (s *Service) Create(ctx context.Context, write Write, input Input) (Result, error) {
-	return s.run(ctx, operationCreate, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
+	return s.run(ctx, operationCreate, write, func(write Write, rules *Rules, repository managedstore.Repository) (Result, error) {
 		resource := input.resource()
 
 		generated, err := assignSecret(&resource, input.ClientSecret, "")
@@ -314,15 +318,22 @@ func (s *Service) createResource(
 		return Result{}, invalid(found...)
 	}
 
+	key := Key(rules.tenant, write.ClientID)
+
+	prepared, err := s.prepare(key, write, resource, resource, "", true)
+	if err != nil {
+		return Result{}, err
+	}
+
 	if write.DryRun {
-		if err := s.checkFree(ctx, rules, repository, write.ClientID); err != nil {
+		if err = s.checkFree(ctx, rules, repository, write.ClientID); err != nil {
 			return Result{}, err
 		}
 
 		return Result{View: managedView(write.ClientID, resource, 0)}, nil
 	}
 
-	record, err := s.storeNew(ctx, rules, repository, write.ClientID, resource)
+	record, err := s.storeNew(ctx, rules, repository, key, prepared)
 	if err != nil {
 		return Result{}, err
 	}
@@ -367,19 +378,13 @@ func (s *Service) checkGrace(rules *Rules, deletedAt time.Time) error {
 
 // storeNew creates the record, or takes the place of a tombstone whose grace period is over. Another writer may
 // touch the record between two steps: the sweeper that removes the tombstone, or a second create. The create
-// then starts over, so that it answers as if it had come after that writer.
+// then starts over, so that it answers as if it had come after that writer. The new client starts a history
+// of its own.
 func (s *Service) storeNew(
-	ctx context.Context, rules *Rules, repository managedstore.Repository, clientID string, resource *Resource,
+	ctx context.Context, rules *Rules, repository managedstore.Repository, key managedstore.Key, prepared preparedWrite,
 ) (managedstore.Record, error) {
-	value, err := resource.encode()
-	if err != nil {
-		return managedstore.Record{}, err
-	}
-
-	key := Key(rules.tenant, clientID)
-
 	for range writeAttempts {
-		record, settled, err := s.tryStoreNew(ctx, rules, repository, key, value)
+		record, settled, err := s.tryStoreNew(ctx, rules, repository, key, prepared)
 		if settled {
 			return record, err
 		}
@@ -391,9 +396,9 @@ func (s *Service) storeNew(
 // tryStoreNew makes one attempt to store a new record. It reports false when the record changed under it and
 // the attempt says nothing about the state it would meet now.
 func (s *Service) tryStoreNew(
-	ctx context.Context, rules *Rules, repository managedstore.Repository, key managedstore.Key, value []byte,
+	ctx context.Context, rules *Rules, repository managedstore.Repository, key managedstore.Key, prepared preparedWrite,
 ) (record managedstore.Record, settled bool, err error) {
-	record, err = repository.Create(ctx, key, value)
+	record, err = repository.Create(ctx, key, prepared.value, prepared.history)
 	if !errors.Is(err, managedstore.ErrExists) {
 		return record, true, storeProblem(err)
 	}
@@ -411,7 +416,7 @@ func (s *Service) tryStoreNew(
 		return managedstore.Record{}, true, err
 	}
 
-	record, err = repository.Replace(ctx, key, value, existing.Revision)
+	record, err = repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.history)
 	if errors.Is(err, managedstore.ErrRevisionMismatch) || errors.Is(err, managedstore.ErrNotFound) {
 		return managedstore.Record{}, false, nil
 	}
@@ -421,22 +426,28 @@ func (s *Service) tryStoreNew(
 
 // Replace stores new settings for a client. The secret and the creation time stay as they are.
 func (s *Service) Replace(ctx context.Context, write Write, input Input) (Result, error) {
-	return s.run(ctx, operationUpdate, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
-		return s.change(ctx, rules, repository, write, func(stored *Resource) (Resource, string, error) {
-			resource := input.resource()
-			resource.CreatedAt = stored.CreatedAt
-
-			generated, err := assignSecret(&resource, input.ClientSecret, stored.ClientSecretDigest)
-
-			return resource, generated, err
-		})
+	return s.run(ctx, operationUpdate, write, func(write Write, rules *Rules, repository managedstore.Repository) (Result, error) {
+		return s.change(ctx, rules, repository, write, replacement(input.resource(), input.ClientSecret))
 	})
+}
+
+// replacement returns how a replace builds the successor of a stored client from new settings: the client
+// keeps its creation time, and its secret as assignSecret settles it.
+func replacement(settings Resource, supplied string) func(stored *Resource) (Resource, string, error) {
+	return func(stored *Resource) (Resource, string, error) {
+		resource := settings.clone()
+		resource.CreatedAt = stored.CreatedAt
+
+		generated, err := assignSecret(&resource, supplied, stored.ClientSecretDigest)
+
+		return resource, generated, err
+	}
 }
 
 // SetSecret gives a client that signs in with a secret a new one: the one the caller supplied, or a
 // generated one.
 func (s *Service) SetSecret(ctx context.Context, write Write, supplied string) (Result, error) {
-	return s.run(ctx, operationSecret, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
+	return s.run(ctx, operationSecret, write, func(write Write, rules *Rules, repository managedstore.Repository) (Result, error) {
 		return s.change(ctx, rules, repository, write, func(stored *Resource) (Resource, string, error) {
 			resource := stored.clone()
 			if !resource.NeedsSecret() {
@@ -451,7 +462,8 @@ func (s *Service) SetSecret(ctx context.Context, write Write, supplied string) (
 }
 
 // change reads the record of a client, lets alter build its successor, and stores that at the revision it
-// read. A caller that named no revision starts over when the record changed in between.
+// read, with an entry in the history of the client. A caller that named no revision starts over when the
+// record changed in between.
 func (s *Service) change(
 	ctx context.Context, rules *Rules, repository managedstore.Repository, write Write,
 	alter func(stored *Resource) (Resource, string, error),
@@ -477,16 +489,16 @@ func (s *Service) change(
 			return Result{}, invalid(found...)
 		}
 
-		if write.DryRun {
-			return Result{View: managedView(write.ClientID, &resource, existing.Revision)}, nil
-		}
-
-		value, err := resource.encode()
+		prepared, err := s.prepare(key, write, &resource, &resource, stored.ClientSecretDigest, false)
 		if err != nil {
 			return Result{}, err
 		}
 
-		record, err := repository.Replace(ctx, key, value, existing.Revision)
+		if write.DryRun {
+			return Result{View: managedView(write.ClientID, &resource, existing.Revision)}, nil
+		}
+
+		record, err := repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.history)
 		if errors.Is(err, managedstore.ErrRevisionMismatch) && write.Revision == managedstore.AnyRevision && attempt < writeAttempts {
 			continue
 		}
@@ -530,7 +542,7 @@ func readClient(
 // period, also when the file of this instance holds the identifier: another instance may have served the
 // record meanwhile. Only a record that cannot be read is removed at once, because it was a client nowhere.
 func (s *Service) Delete(ctx context.Context, write Write) (Result, error) {
-	return s.run(ctx, operationDelete, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
+	return s.run(ctx, operationDelete, write, func(write Write, rules *Rules, repository managedstore.Repository) (Result, error) {
 		return s.remove(ctx, rules, repository, write)
 	})
 }
@@ -556,7 +568,7 @@ func (s *Service) remove(ctx context.Context, rules *Rules, repository managedst
 		return Result{}, problem(ProblemNotFound)
 	case write.Revision != managedstore.AnyRevision && write.Revision != existing.Revision:
 		return Result{}, problem(ProblemStale)
-	case write.DryRun:
+	case !readable && write.DryRun:
 		return Result{}, nil
 	case !readable:
 		revision, deleteErr := repository.Delete(ctx, key, existing.Revision)
@@ -564,23 +576,26 @@ func (s *Service) remove(ctx context.Context, rules *Rules, repository managedst
 		return Result{StoreRevision: revision}, storeProblem(deleteErr)
 	}
 
-	value, err := tombstone(s.now()).encode()
-	if err != nil {
+	prepared, err := s.prepareRemoval(key, write)
+	if err != nil || write.DryRun {
 		return Result{}, err
 	}
 
-	record, err := repository.Replace(ctx, key, value, existing.Revision)
+	record, err := repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.history)
 
 	return Result{StoreRevision: record.Revision}, storeProblem(err)
 }
 
 // run performs one write under the rules of its tenant: it refuses a tenant without managed clients and an
 // instance without a store, records the outcome, and lets the copy of this instance catch up with a write
-// that happened, so that the caller reads its own write from this instance.
+// that happened, so that the caller reads its own write from this instance. perform gets the write with its
+// operation named for the history.
 func (s *Service) run(
 	ctx context.Context, operation string, write Write,
-	perform func(rules *Rules, repository managedstore.Repository) (Result, error),
+	perform func(write Write, rules *Rules, repository managedstore.Repository) (Result, error),
 ) (Result, error) {
+	write.operation = operation
+
 	ctx, span := s.tracer.Start(ctx, "managedclient."+operation)
 	defer span.End()
 
@@ -589,7 +604,7 @@ func (s *Service) run(
 		return Result{}, err
 	}
 
-	result, err := perform(rules, repository)
+	result, err := perform(write, rules, repository)
 	s.record(operation, write, result, err)
 
 	if err == nil && result.StoreRevision > 0 {

@@ -127,6 +127,8 @@ a listener that is pinned to a tenant ignores the parameter.
 | `PUT /{client_id}` | Replace the settings of a managed client. Needs `If-Match`. |
 | `DELETE /{client_id}` | Delete a managed client. Needs `If-Match`. |
 | `POST /{client_id}/secret` | Give a client that signs in with a secret a new one: generated, or supplied in the body. |
+| `GET /{client_id}/history` | List the versions the store keeps of a managed client; see [Change history and rollback](#change-history-and-rollback). |
+| `POST /{client_id}/rollback` | Restore the settings of an earlier version. Needs `If-Match`. |
 
 Two routes beside the collection move all managed clients of a tenant at once; see
 [Export and import](#export-and-import).
@@ -135,7 +137,7 @@ Two routes beside the collection move all managed clients of a tenant at once; s
   No route returns a stored secret; only a secret the server generates is shown, once, in the answer to the
   write that made it. The routes above return no digest of one either; the export returns the digests
   of the managed clients, never anything of a file client, and needs the write scope for it.
-- **Revisions.** The `ETag` of a managed client is its revision in the store. `PUT` and `DELETE` need
+- **Revisions.** The `ETag` of a managed client is its revision in the store. `PUT`, `DELETE` and a rollback need
   `If-Match` with that tag, or `*` for an unconditional write; without the header the answer is `428`, with a
   tag that is no longer current `412`. A write therefore never overwrites a change its caller has not seen.
   The secret route takes `If-Match` and does not need it: of two rotations at the same time both succeed, and
@@ -143,7 +145,7 @@ Two routes beside the collection move all managed clients of a tenant at once; s
 - **Read your write.** Every write returns the revision of the store after it. A read with
   `?min_revision=<n>` on another instance waits up to two seconds until that instance has applied the revision
   and answers `412` with `Retry-After` otherwise.
-- **Dry run.** `?dry_run=true` runs every check of a create, replace or delete and changes nothing.
+- **Dry run.** `?dry_run=true` runs every check of a create, replace, rollback or delete and changes nothing.
 - **Secrets.** A client that signs in with a secret and is created without `client_secret` gets a generated
   secret, which the answer carries once. A supplied secret has at least 32 characters. Nauthilus stores the
   SHA-256 digest of a secret, never the secret. A replace keeps the secret; only the secret route changes it.
@@ -171,8 +173,36 @@ Two routes beside the collection move all managed clients of a tenant at once; s
 | `import-incomplete` | 409, 503 | An import left clients failed or skipped. The problem carries the report; see below. |
 
 The operator client `contrib/client/nauthilus-admin.py` covers the API with `oidc clients list | show | create |
-replace | delete | export | import` and `oidc clients secret rotate | set`; `--public-key-file` on create and
+replace | delete | history | rollback | export | import` and `oidc clients secret rotate | set`; `--public-key-file` on create and
 replace reads the public key of a `private_key_jwt` client from a PEM file. See its README.
+
+## Change history and rollback
+
+Every write of a managed client stores a version of it in etcd, in the same transaction as the client, so that
+no change is stored without its version and no version without its change. The store keeps the newest 20
+versions of each client.
+
+- **What a version holds.** The time, the caller (`actor`, as the audit line names it), the operation
+  (`create`, `replace`, `secret`, `delete`, `import` or `rollback`), what the write did to the secret (`set` for
+  a new secret, `kept`, or `none` for a client without one) and the settings it stored. A version holds no
+  secret and no digest of one; the version of a deletion holds no settings.
+- **Reading it.** `GET /{client_id}/history` lists the versions oldest first, each with its `revision`, and
+  needs the read scope. The history is read from etcd, so the instance needs to reach the store. `oidc clients
+  history <client_id>` shows the same.
+- **Rollback.** `POST /{client_id}/rollback` with `{"revision": <n>}` stores the settings of that version as
+  the newest version, as a replace with them would: the client keeps its secret and its creation time, so
+  what was issued to it stays valid. A version without a secret (a public client or a `private_key_jwt`
+  client) drops the secret; a version that signs in with a secret while the client holds none gives it a
+  generated secret, returned once. `If-Match` is required as for a replace, and `?dry_run=true` checks the
+  rollback. The settings are checked against the bounds that apply now: a version that breaks them is refused
+  with the fields it breaks. `oidc clients rollback <client_id> --to <n>` reads the current revision itself.
+- **Deleted clients.** A deleted client keeps its history while its identifier is blocked, so the history
+  shows who deleted it. It cannot be rolled back: a client comes back as a new client, by a create or an
+  import. A new client under the identifier starts a history of its own, and the sweep that frees the
+  identifier removes the history of the deleted client. The audit lines keep the record of what happened
+  before.
+- **What the history is not.** It is the short memory of each client, not an archive. For a record of every
+  change kept as long as you like, keep exports in a repository (see below); the audit lines name every write.
 
 ## Export and import
 
@@ -344,7 +374,7 @@ with `Retry-After`.
 |---|---|
 | `managed_oidc_clients` | Managed clients in the copy of this instance. |
 | `managed_oidc_client_tombstones` | Deleted clients whose identifier is not free yet. |
-| `managed_oidc_client_writes_total{operation,outcome}` | Writes this instance handled. `operation` is `create`, `replace`, `secret`, `delete` or `import`; `outcome` is `applied`, `dry_run`, the kind of a refusal such as `invalid`, `stale` or `unavailable`, or `error`. An import counts once as `import` (with `incomplete` when clients were left, `dry_run` for a dry run of a document that passed the rules, `invalid` for a refused document) and once for every client it wrote or failed to write. `incomplete` counts every request that left clients, also one that only used up its five seconds and that the Python client then repeats; a client write the store did not take is counted under its own operation with the outcome `unavailable`. |
+| `managed_oidc_client_writes_total{operation,outcome}` | Writes this instance handled. `operation` is `create`, `replace`, `secret`, `delete`, `rollback` or `import`; `outcome` is `applied`, `dry_run`, the kind of a refusal such as `invalid`, `stale` or `unavailable`, or `error`. An import counts once as `import` (with `incomplete` when clients were left, `dry_run` for a dry run of a document that passed the rules, `invalid` for a refused document) and once for every client it wrote or failed to write. `incomplete` counts every request that left clients, also one that only used up its five seconds and that the Python client then repeats; a client write the store did not take is counted under its own operation with the outcome `unavailable`. |
 
 Request metrics of the identity provider label every managed client as `managed`, so that the number of clients
 does not become the number of time series.

@@ -285,6 +285,27 @@ func oidcClientRefusals() []oidcClientRefusal {
 		{name: "unknown owner filter", method: http.MethodGet, path: "?source=dynamic", status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "limit out of range", method: http.MethodGet, path: "?limit=501", status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "unknown tenant", method: http.MethodGet, path: "?tenant=elsewhere", status: http.StatusNotFound, problem: "managed-clients-disabled"},
+		{name: "history of a missing client", method: http.MethodGet, path: "/missing/history", status: http.StatusNotFound, problem: "client-not-found"},
+		{name: "history of a file client", method: http.MethodGet, path: "/portal/history", status: http.StatusConflict, problem: "client-owned"},
+		{name: "rollback without If-Match", method: http.MethodPost, path: "/app-one/rollback", body: `{"revision":1}`, status: http.StatusPreconditionRequired, problem: "revision-required"},
+		{name: "rollback of a file client", method: http.MethodPost, path: "/portal/rollback", body: `{"revision":1}`, headers: anyRevision, status: http.StatusConflict, problem: "client-owned"},
+		{name: "rollback of a missing client", method: http.MethodPost, path: "/missing/rollback", body: `{"revision":1}`, headers: anyRevision, status: http.StatusNotFound, problem: "client-not-found"},
+		{name: "rollback without a revision", method: http.MethodPost, path: "/app-one/rollback", body: `{}`, headers: anyRevision, status: http.StatusUnprocessableEntity, problem: "invalid-client", field: "revision"},
+		{name: "rollback to revision zero", method: http.MethodPost, path: "/app-one/rollback", body: `{"revision":0}`, headers: anyRevision, status: http.StatusUnprocessableEntity, problem: "invalid-client", field: "revision"},
+		{name: "rollback of a missing client to a negative revision", method: http.MethodPost, path: "/missing/rollback", body: `{"revision":-1}`, headers: anyRevision, status: http.StatusUnprocessableEntity, problem: "invalid-client", field: "revision"},
+		{name: "rollback to revision zero without If-Match", method: http.MethodPost, path: "/app-one/rollback", body: `{"revision":0}`, status: http.StatusUnprocessableEntity, problem: "invalid-client", field: "revision"},
+		{name: "rollback to a revision the history does not keep", method: http.MethodPost, path: "/app-one/rollback", body: `{"revision":999999}`, headers: anyRevision, status: http.StatusUnprocessableEntity, problem: "invalid-client", field: "revision"},
+		{name: "rollback to a revision of the wrong type", method: http.MethodPost, path: "/app-one/rollback", body: `{"revision":"` + refusalMarker + `"}`, headers: anyRevision, status: http.StatusBadRequest, problem: problemBadRequest, detail: "revision has the wrong type"},
+		{name: "rollback without a body", method: http.MethodPost, path: "/app-one/rollback", headers: anyRevision, status: http.StatusBadRequest, problem: problemBadRequest},
+	}
+}
+
+// expectRefusalField checks that a problem names exactly the field of a refusal, when the refusal names one.
+func expectRefusalField(t *testing.T, answer oidcClientsAnswer, field string) {
+	t.Helper()
+
+	if field != "" && (len(answer.fault.Errors) != 1 || answer.fault.Errors[0].Field != field) {
+		t.Fatalf("the problem names %+v, want the field %q", answer.fault.Errors, field)
 	}
 }
 
@@ -301,6 +322,7 @@ func TestOIDCClientsAPIRefusals(t *testing.T) {
 			requireProblem(t, answer, test.status, test.problem)
 			answer.expect(t, "a problem that repeats no value of the request", !strings.Contains(answer.body, refusalMarker))
 			answer.expect(t, "the detail "+test.detail+", got "+answer.fault.Detail, test.detail == "" || answer.fault.Detail == test.detail)
+			expectRefusalField(t, answer, test.field)
 		})
 	}
 
@@ -425,6 +447,7 @@ func TestOIDCClientsAPIScopesAndState(t *testing.T) {
 
 	for _, request := range []struct{ method, path string }{
 		{http.MethodPost, ""}, {http.MethodPut, "/app-one"}, {http.MethodDelete, "/app-one"}, {http.MethodPost, "/app-one/secret"},
+		{http.MethodPost, "/app-one/rollback"},
 	} {
 		if answer := reader.do(t, request.method, request.path, confidentialBody("app-one"), headerIfMatch, "*"); answer.status != http.StatusForbidden {
 			t.Errorf("a reader may %s %s: %d", request.method, request.path, answer.status)

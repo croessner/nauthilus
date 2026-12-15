@@ -143,8 +143,9 @@ Evidence:
       the hybrid post-quantum key exchange (X25519MLKEM768) that Go enables by default.
 - [ ] Redis ACLs follow least privilege.
 - [ ] Where the managed resource store is used (`storage.etcd`), etcd is reachable only from the Nauthilus
-      instances, uses TLS and authentication, and the role of the Nauthilus user is limited to the prefix
-      `<root>tenants/`. Whoever can write that prefix can create OIDC clients within the bounds of the file. See
+      instances, uses TLS and authentication, and the role of the Nauthilus user is limited to the prefixes
+      `<root>tenants/` and `<root>history/`. Whoever can write the first can create OIDC clients within the
+      bounds of the file; whoever can write the second can plant versions a rollback restores. See
       [`managed_resource_store.md`](managed_resource_store.md).
 - [ ] `runtime.servers.http.trusted_proxies` is explicitly configured (no broad trust).
 

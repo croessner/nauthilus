@@ -1230,7 +1230,7 @@ func TestSupportedManagementClientWritesOIDCClients(t *testing.T) {
 	}
 
 	replaced, err := oidcClientRoute(t, http.MethodPut, oidcClientTestPath, http.StatusOK, storedOIDCClient(false), conditional).
-		ReplaceOIDCClient(ctx, oidcClientTestID, &management.ReplaceOIDCClientParams{IfMatch: new(oidcClientTestTag)}, body)
+		ReplaceOIDCClient(ctx, oidcClientTestID, &management.ReplaceOIDCClientParams{IfMatch: oidcClientTestTag}, body)
 	if err != nil || replaced.JSON200 == nil {
 		t.Fatalf("replace = %+v, %v", replaced, err)
 	}
@@ -1240,13 +1240,28 @@ func TestSupportedManagementClientWritesOIDCClients(t *testing.T) {
 	if err != nil || rotated.JSON200 == nil || rotated.JSON200.ClientSecret == nil {
 		t.Fatalf("secret = %+v, %v", rotated, err)
 	}
+
+	history, err := oidcClientRoute(t, http.MethodGet, oidcClientTestPath+"/history", http.StatusOK, management.OIDCClientHistory{
+		ClientId: oidcClientTestID,
+		Versions: []management.OIDCClientVersion{{Revision: 7, Operation: management.Create}},
+	}, nil).GetOIDCClientHistory(ctx, oidcClientTestID, nil)
+	if err != nil || history.JSON200 == nil || len(history.JSON200.Versions) != 1 || history.JSON200.Versions[0].Revision != 7 {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+
+	rolled, err := oidcClientRoute(t, http.MethodPost, oidcClientTestPath+"/rollback", http.StatusOK, storedOIDCClient(false), conditional).
+		RollbackOIDCClient(ctx, oidcClientTestID, &management.RollbackOIDCClientParams{IfMatch: oidcClientTestTag},
+			management.OIDCClientRollback{Revision: 7})
+	if err != nil || rolled.JSON200 == nil {
+		t.Fatalf("rollback = %+v, %v", rolled, err)
+	}
 }
 
 // TestSupportedManagementClientDeletesOIDCClients sends a delete through the supported client and parses both
 // of its answers: the revision of the store, and the problem of a revision that is no longer current.
 func TestSupportedManagementClientDeletesOIDCClients(t *testing.T) {
 	ctx := context.Background()
-	params := &management.DeleteOIDCClientParams{IfMatch: new(oidcClientTestTag)}
+	params := &management.DeleteOIDCClientParams{IfMatch: oidcClientTestTag}
 
 	deleted, err := oidcClientRoute(t, http.MethodDelete, oidcClientTestPath, http.StatusOK,
 		management.OIDCClientDeleted{Revision: 9}, map[string]string{"If-Match": oidcClientTestTag}).

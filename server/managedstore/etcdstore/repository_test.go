@@ -389,3 +389,34 @@ func TestAClosedWatchEndsTheRelay(t *testing.T) {
 		t.Fatal("the relay kept running after the watch closed")
 	}
 }
+
+// TestOnlyHistoryChangedReadsTheRecordOfTheRefusal pins how a refused write tells a history that moved from a
+// record that moved: a create whose record is still absent, and a replace whose record is still at the revision
+// it replaces, start over; any other record state ends the write.
+func TestOnlyHistoryChangedReadsTheRecordOfTheRefusal(t *testing.T) {
+	refused := func(kvs ...*mvccpb.KeyValue) *clientv3.TxnResponse {
+		return &clientv3.TxnResponse{Responses: []*etcdserverpb.ResponseOp{{
+			Response: &etcdserverpb.ResponseOp_ResponseRange{ResponseRange: &etcdserverpb.RangeResponse{Kvs: kvs}},
+		}}}
+	}
+
+	tests := []struct {
+		response *clientv3.TxnResponse
+		name     string
+		write    recordWrite
+		want     bool
+	}{
+		{name: "create of a record still absent", write: recordWrite{fresh: true}, response: refused(), want: true},
+		{name: "create of a record that appeared", write: recordWrite{fresh: true}, response: refused(&mvccpb.KeyValue{ModRevision: 7})},
+		{name: "replace of a record at its revision", write: recordWrite{replaces: 7}, response: refused(&mvccpb.KeyValue{ModRevision: 7}), want: true},
+		{name: "replace of a record that moved", write: recordWrite{replaces: 7}, response: refused(&mvccpb.KeyValue{ModRevision: 8})},
+		{name: "replace of a record that went away", write: recordWrite{replaces: 7}, response: refused()},
+		{name: "answer without a read", write: recordWrite{fresh: true}, response: &clientv3.TxnResponse{}},
+	}
+
+	for _, test := range tests {
+		if got := test.write.onlyHistoryChanged(test.response); got != test.want {
+			t.Errorf("%s: onlyHistoryChanged() = %v, want %v", test.name, got, test.want)
+		}
+	}
+}

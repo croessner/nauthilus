@@ -33,6 +33,9 @@ import (
 )
 
 const (
+	// historyAttempts bounds how often a write starts over when only the history of its record changed under it.
+	historyAttempts = 3
+
 	// DefaultProgressInterval is how often a watch asks the store for its current revision while nothing
 	// changes. etcd reports progress on its own only every ten minutes, which is too coarse for the age that
 	// an instance reports.
@@ -77,7 +80,12 @@ type Config struct {
 
 // Repository reads and writes managed resources in etcd.
 type Repository struct {
-	client           *clientv3.Client
+	client *clientv3.Client
+
+	// beforeCommit runs between the history read of a write and its transaction. Only tests set it, to change
+	// the store in between.
+	beforeCommit func()
+
 	root             string
 	requestTimeout   time.Duration
 	progressInterval time.Duration
@@ -213,16 +221,19 @@ func (r *Repository) listPage(ctx context.Context, from, end string, revision in
 	return response, nil
 }
 
-// Create stores a new record in a transaction that requires the key to be absent.
-func (r *Repository) Create(ctx context.Context, key managedstore.Key, value []byte) (managedstore.Record, error) {
-	if err := managedstore.CheckWrite(key, value); err != nil {
+// Create stores a new record in a transaction that requires the key to be absent. The same transaction drops
+// the history entries left under the key and adds the entry of the write.
+func (r *Repository) Create(ctx context.Context, key managedstore.Key, value []byte, options ...managedstore.WriteOption) (managedstore.Record, error) {
+	resolved := managedstore.ResolveWriteOptions(options)
+	resolved.NewHistory = true
+
+	if err := managedstore.CheckWrite(key, value, resolved, true); err != nil {
 		return managedstore.Record{}, err
 	}
 
 	storeKey := r.storeKey(key)
 
-	response, err := r.commit(ctx, clientv3.Compare(clientv3.CreateRevision(storeKey), "=", 0),
-		clientv3.OpPut(storeKey, string(value)), storeKey)
+	response, err := r.writeRecord(ctx, key, value, resolved, recordWrite{fresh: true}, clientv3.Compare(clientv3.CreateRevision(storeKey), "=", 0))
 	if err != nil {
 		return managedstore.Record{}, err
 	}
@@ -235,15 +246,18 @@ func (r *Repository) Create(ctx context.Context, key managedstore.Key, value []b
 }
 
 // Replace stores a new value in a transaction that requires the record to exist, at the named revision when
-// the caller names one.
-func (r *Repository) Replace(ctx context.Context, key managedstore.Key, value []byte, revision int64) (managedstore.Record, error) {
-	if err := managedstore.CheckWrite(key, value); err != nil {
+// the caller names one. The same transaction adds the history entry of the write and drops the entries it
+// replaces.
+func (r *Repository) Replace(
+	ctx context.Context, key managedstore.Key, value []byte, revision int64, options ...managedstore.WriteOption,
+) (managedstore.Record, error) {
+	resolved := managedstore.ResolveWriteOptions(options)
+
+	if err := managedstore.CheckWrite(key, value, resolved, revision != managedstore.AnyRevision); err != nil {
 		return managedstore.Record{}, err
 	}
 
-	storeKey := r.storeKey(key)
-
-	response, err := r.commit(ctx, existing(storeKey, revision), clientv3.OpPut(storeKey, string(value)), storeKey)
+	response, err := r.writeRecord(ctx, key, value, resolved, recordWrite{replaces: revision}, existing(r.storeKey(key), revision))
 	if err != nil {
 		return managedstore.Record{}, err
 	}
@@ -255,15 +269,18 @@ func (r *Repository) Replace(ctx context.Context, key managedstore.Key, value []
 	return managedstore.NewRecord(key.Location(), value, response.Header.GetRevision()), nil
 }
 
-// Delete removes a record under the same conditions as Replace.
+// Delete removes a record and its history under the same conditions as Replace.
 func (r *Repository) Delete(ctx context.Context, key managedstore.Key, revision int64) (int64, error) {
 	if err := key.Validate(); err != nil {
 		return 0, err
 	}
 
 	storeKey := r.storeKey(key)
+	removal := []clientv3.Op{
+		clientv3.OpDelete(storeKey), clientv3.OpDelete(r.root+managedstore.HistoryPrefix(key), clientv3.WithPrefix()),
+	}
 
-	response, err := r.commit(ctx, existing(storeKey, revision), clientv3.OpDelete(storeKey), storeKey)
+	response, err := r.commit(ctx, []clientv3.Cmp{existing(storeKey, revision)}, removal, storeKey)
 	if err != nil {
 		return 0, err
 	}
@@ -273,6 +290,137 @@ func (r *Repository) Delete(ctx context.Context, key managedstore.Key, revision 
 	}
 
 	return response.Header.GetRevision(), nil
+}
+
+// History returns the history entries of a record, oldest first. The revision of an entry is that of the
+// write that stored it, which is the revision of the version it describes.
+func (r *Repository) History(ctx context.Context, key managedstore.Key) ([]managedstore.Version, error) {
+	if err := key.Validate(); err != nil {
+		return nil, err
+	}
+
+	response, err := r.historyRead(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+
+	versions := make([]managedstore.Version, 0, len(response.Kvs))
+	for _, pair := range response.Kvs {
+		versions = append(versions, managedstore.Version{Value: pair.Value, Revision: pair.ModRevision})
+	}
+
+	return versions, nil
+}
+
+// historyRead reads the history entries of a record in the order of their locations, or their keys alone.
+func (r *Repository) historyRead(ctx context.Context, key managedstore.Key, options ...clientv3.OpOption) (*clientv3.GetResponse, error) {
+	bounded, cancel := r.bounded(ctx)
+	defer cancel()
+
+	options = append(options, clientv3.WithPrefix(), clientv3.WithSort(clientv3.SortByKey, clientv3.SortAscend))
+
+	response, err := r.client.Get(bounded, r.root+managedstore.HistoryPrefix(key), options...)
+	if err != nil {
+		return nil, unavailable(ctx, err)
+	}
+
+	return response, nil
+}
+
+// writeRecord puts a record under a condition, together with the changes of its history, in one transaction.
+// The history is read before the transaction, so the transaction also requires that no entry changed since:
+// otherwise a write could keep more entries than the bound, or a fresh history an entry of the record before.
+// A write whose record condition held while only the history changed starts over a bounded number of times,
+// and then fails as unavailable.
+func (r *Repository) writeRecord(
+	ctx context.Context, key managedstore.Key, value []byte, options managedstore.WriteOptions, write recordWrite, condition clientv3.Cmp,
+) (*clientv3.TxnResponse, error) {
+	storeKey := r.storeKey(key)
+
+	for range historyAttempts {
+		history, guard, err := r.historyOps(ctx, key, options, write)
+		if err != nil {
+			return nil, err
+		}
+
+		if r.beforeCommit != nil {
+			r.beforeCommit()
+		}
+
+		response, err := r.commit(ctx, append([]clientv3.Cmp{condition}, guard...),
+			append([]clientv3.Op{clientv3.OpPut(storeKey, string(value))}, history...), storeKey)
+		if err != nil || response.Succeeded || len(guard) == 0 || !write.onlyHistoryChanged(response) {
+			return response, err
+		}
+	}
+
+	// The record is as the write expected; telling the caller it changed would be wrong.
+	return nil, fmt.Errorf("%w: the history of the record kept changing", managedstore.ErrUnavailable)
+}
+
+// recordWrite says what a write of a record expects: a create, which starts a fresh history, or a replace of
+// a revision (managedstore.AnyRevision for none).
+type recordWrite struct {
+	replaces int64
+	fresh    bool
+}
+
+// onlyHistoryChanged reports whether a transaction failed although its record was still as the write expected:
+// absent for a create, at the replaced revision otherwise. The transaction read the record key when it failed.
+func (w recordWrite) onlyHistoryChanged(response *clientv3.TxnResponse) bool {
+	for _, answer := range response.Responses {
+		if ranged := answer.GetResponseRange(); ranged != nil {
+			if len(ranged.Kvs) == 0 {
+				return w.fresh
+			}
+
+			return !w.fresh && ranged.Kvs[0].ModRevision == w.replaces
+		}
+	}
+
+	return false
+}
+
+// historyOps returns the operations a write adds to its transaction for the history of the record, the entry
+// of the write and the removal of the entries it drops, and the condition that the history is still as read. A
+// create starts a fresh history, which drops every stored entry, also when the write carries none. A write that
+// neither carries an entry nor is a create reads nothing and adds nothing.
+func (r *Repository) historyOps(
+	ctx context.Context, key managedstore.Key, options managedstore.WriteOptions, write recordWrite,
+) ([]clientv3.Op, []clientv3.Cmp, error) {
+	if options.History == nil && !write.fresh {
+		return nil, nil, nil
+	}
+
+	response, err := r.historyRead(ctx, key, clientv3.WithKeysOnly())
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// Every entry of the range must be older than the read; an empty range passes.
+	guard := clientv3.Compare(clientv3.ModRevision(r.root+managedstore.HistoryPrefix(key)), "<", response.Header.GetRevision()+1).
+		WithPrefix()
+
+	stored := make([]string, 0, len(response.Kvs))
+	for _, pair := range response.Kvs {
+		stored = append(stored, strings.TrimPrefix(string(pair.Key), r.root))
+	}
+
+	location, dropped := managedstore.HistoryChanges(key, options, write.replaces, stored)
+	if location == "" {
+		dropped = stored
+	}
+
+	ops := make([]clientv3.Op, 0, len(dropped)+1)
+	for _, old := range dropped {
+		ops = append(ops, clientv3.OpDelete(r.root+old))
+	}
+
+	if location != "" {
+		ops = append(ops, clientv3.OpPut(r.root+location, string(options.History)))
+	}
+
+	return ops, []clientv3.Cmp{guard}, nil
 }
 
 // Watch follows the tenants prefix after a revision. It requires a leader, so that a member that lost its
@@ -436,13 +584,13 @@ func (r *Repository) batch(response clientv3.WatchResponse, afterRevision int64)
 	return batch, len(batch.Events) > 0
 }
 
-// commit runs a transaction with one condition and one write. When the condition fails, the transaction reads
-// the key instead, so that the caller can tell a missing record from a changed one.
-func (r *Repository) commit(ctx context.Context, condition clientv3.Cmp, write clientv3.Op, storeKey string) (*clientv3.TxnResponse, error) {
+// commit runs a transaction with the conditions and the writes of one record. When a condition fails, the
+// transaction reads the key instead, so that the caller can tell a missing record from a changed one.
+func (r *Repository) commit(ctx context.Context, conditions []clientv3.Cmp, writes []clientv3.Op, storeKey string) (*clientv3.TxnResponse, error) {
 	bounded, cancel := r.bounded(ctx)
 	defer cancel()
 
-	response, err := r.client.Txn(bounded).If(condition).Then(write).Else(clientv3.OpGet(storeKey, clientv3.WithKeysOnly())).Commit()
+	response, err := r.client.Txn(bounded).If(conditions...).Then(writes...).Else(clientv3.OpGet(storeKey, clientv3.WithKeysOnly())).Commit()
 	if err != nil {
 		return nil, unavailable(ctx, err)
 	}

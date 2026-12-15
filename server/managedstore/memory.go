@@ -28,6 +28,7 @@ import (
 // outages. Its extra methods stand for what happens to a store from outside.
 type MemoryRepository struct {
 	records     map[string]Record
+	history     map[string][]memoryEntry
 	changed     chan struct{}
 	log         []Event
 	revision    int64
@@ -39,7 +40,15 @@ type MemoryRepository struct {
 
 // NewMemoryRepository returns an empty repository at revision one, like a new store.
 func NewMemoryRepository() *MemoryRepository {
-	return &MemoryRepository{records: map[string]Record{}, changed: make(chan struct{}), revision: 1}
+	return &MemoryRepository{
+		records: map[string]Record{}, history: map[string][]memoryEntry{}, changed: make(chan struct{}), revision: 1,
+	}
+}
+
+// memoryEntry is one history entry with its location.
+type memoryEntry struct {
+	location string
+	version  Version
 }
 
 // Get returns the record under a key.
@@ -82,9 +91,12 @@ func (r *MemoryRepository) List(ctx context.Context) (Listing, error) {
 	return listing, nil
 }
 
-// Create stores a new record.
-func (r *MemoryRepository) Create(ctx context.Context, key Key, value []byte) (Record, error) {
-	if err := CheckWrite(key, value); err != nil {
+// Create stores a new record with a history of its own.
+func (r *MemoryRepository) Create(ctx context.Context, key Key, value []byte, options ...WriteOption) (Record, error) {
+	resolved := ResolveWriteOptions(options)
+	resolved.NewHistory = true
+
+	if err := CheckWrite(key, value, resolved, true); err != nil {
 		return Record{}, err
 	}
 
@@ -99,12 +111,16 @@ func (r *MemoryRepository) Create(ctx context.Context, key Key, value []byte) (R
 		return Record{}, ErrExists
 	}
 
-	return r.store(key.Location(), value), nil
+	delete(r.history, HistoryPrefix(key))
+
+	return r.storeWithHistory(key, value, resolved, 0), nil
 }
 
 // Replace stores a new value for an existing record.
-func (r *MemoryRepository) Replace(ctx context.Context, key Key, value []byte, revision int64) (Record, error) {
-	if err := CheckWrite(key, value); err != nil {
+func (r *MemoryRepository) Replace(ctx context.Context, key Key, value []byte, revision int64, options ...WriteOption) (Record, error) {
+	resolved := ResolveWriteOptions(options)
+
+	if err := CheckWrite(key, value, resolved, revision != AnyRevision); err != nil {
 		return Record{}, err
 	}
 
@@ -115,10 +131,56 @@ func (r *MemoryRepository) Replace(ctx context.Context, key Key, value []byte, r
 		return Record{}, err
 	}
 
-	return r.store(key.Location(), value), nil
+	return r.storeWithHistory(key, value, resolved, revision), nil
 }
 
-// Delete removes a record and returns the revision of the removal.
+// History returns the history entries of a record, oldest first.
+func (r *MemoryRepository) History(ctx context.Context, key Key) ([]Version, error) {
+	if err := key.Validate(); err != nil {
+		return nil, err
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if err := r.refused(ctx); err != nil {
+		return nil, err
+	}
+
+	entries := r.history[HistoryPrefix(key)]
+	versions := make([]Version, 0, len(entries))
+
+	for _, entry := range entries {
+		versions = append(versions, Version{Value: bytes.Clone(entry.version.Value), Revision: entry.version.Revision})
+	}
+
+	return versions, nil
+}
+
+// storeWithHistory writes a record and the history entry of the write at one revision. The caller holds the
+// lock.
+func (r *MemoryRepository) storeWithHistory(key Key, value []byte, options WriteOptions, replaces int64) Record {
+	record := r.store(key.Location(), value)
+	prefix := HistoryPrefix(key)
+	entries := r.history[prefix]
+
+	locations := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		locations = append(locations, entry.location)
+	}
+
+	location, dropped := HistoryChanges(key, options, replaces, locations)
+	if location == "" {
+		return record
+	}
+
+	entries = slices.DeleteFunc(entries, func(entry memoryEntry) bool { return slices.Contains(dropped, entry.location) })
+	r.history[prefix] = putEntry(entries, memoryEntry{location: location, version: Version{Value: bytes.Clone(options.History), Revision: record.Revision}})
+
+	return record
+}
+
+// Delete removes a record with its history and returns the revision of the removal.
 func (r *MemoryRepository) Delete(ctx context.Context, key Key, revision int64) (int64, error) {
 	if err := key.Validate(); err != nil {
 		return 0, err
@@ -130,6 +192,8 @@ func (r *MemoryRepository) Delete(ctx context.Context, key Key, revision int64) 
 	if err := r.checkExisting(ctx, key, revision); err != nil {
 		return 0, err
 	}
+
+	delete(r.history, HistoryPrefix(key))
 
 	return r.drop(key.Location()), nil
 }
@@ -173,20 +237,66 @@ func (r *MemoryRepository) Watch(ctx context.Context, afterRevision int64) <-cha
 }
 
 // PutOutOfBand writes a value to any location below the root, as a tool that bypasses the repository would,
-// and returns the revision of the write.
+// and returns the revision of the write. A location below HistorySegment becomes a history entry.
 func (r *MemoryRepository) PutOutOfBand(location string, value []byte) int64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.store(location, value).Revision
+	prefix, isHistory := historyPrefixOf(location)
+	if !isHistory {
+		return r.store(location, value).Revision
+	}
+
+	r.revision++
+	r.history[prefix] = putEntry(r.history[prefix], memoryEntry{location: location, version: Version{Value: bytes.Clone(value), Revision: r.revision}})
+	r.wake()
+
+	return r.revision
 }
 
-// DeleteOutOfBand removes whatever a location holds and returns the revision of the removal.
+// historyPrefixOf returns the history prefix of a location below HistorySegment, and false for any other.
+func historyPrefixOf(location string) (string, bool) {
+	mark := locationSeparator + historyEntryMark
+	if !strings.HasPrefix(location, HistorySegment) || !strings.Contains(location, mark) {
+		return "", false
+	}
+
+	return location[:strings.LastIndex(location, mark)+len(mark)], true
+}
+
+// putEntry returns the entries of a history with one entry put in place of any at its location, in the order
+// of their locations.
+func putEntry(entries []memoryEntry, entry memoryEntry) []memoryEntry {
+	entries = slices.DeleteFunc(entries, func(other memoryEntry) bool { return other.location == entry.location })
+	entries = append(entries, entry)
+	slices.SortFunc(entries, func(a, b memoryEntry) int { return strings.Compare(a.location, b.location) })
+
+	return entries
+}
+
+// DeleteOutOfBand removes whatever a location holds, a record or a history entry, and returns the revision of
+// the removal.
 func (r *MemoryRepository) DeleteOutOfBand(location string) int64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return r.drop(location)
+	prefix, isHistory := historyPrefixOf(location)
+	if !isHistory {
+		return r.drop(location)
+	}
+
+	entries := r.history[prefix]
+	kept := slices.DeleteFunc(slices.Clone(entries), func(entry memoryEntry) bool { return entry.location == location })
+
+	if len(kept) == len(entries) {
+		return r.revision
+	}
+
+	r.revision++
+	r.history[prefix] = kept
+	r.wake()
+
+	return r.revision
 }
 
 // SetUnavailable turns an outage of the store on or off. An outage ends every running watch.
