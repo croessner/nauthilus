@@ -1016,6 +1016,7 @@ type OIDCWireConfig struct {
 	Logout                            OIDCLogoutSection                   `mapstructure:"logout" validate:"omitempty"`
 	DeviceFlow                        OIDCDeviceFlow                      `mapstructure:"device_flow" validate:"omitempty"`
 	DynamicClientRegistration         OIDCDynamicClientRegistrationConfig `mapstructure:"dynamic_client_registration" validate:"omitempty"`
+	ManagedClients                    OIDCManagedClientsConfig            `mapstructure:"managed_clients" validate:"omitempty"`
 	HostedResources                   []OIDCHostedResource                `mapstructure:"hosted_resources"`
 }
 
@@ -1415,6 +1416,7 @@ func (o OIDCWireConfig) Materialize() OIDCConfig {
 		DeviceCodePollingInterval:          o.DeviceFlow.PollingInterval,
 		DeviceCodeUserCodeLength:           o.DeviceFlow.UserCodeLength,
 		DynamicClientRegistration:          o.DynamicClientRegistration,
+		ManagedClients:                     o.ManagedClients,
 		HostedResources:                    cloneHostedResources(o.HostedResources),
 	}
 }

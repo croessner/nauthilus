@@ -288,30 +288,39 @@ func (i *IDPSection) NativeLoopbackFormActionSources() []string {
 		return nil
 	}
 
-	sources := make([]string, 0, 2)
-	addSource := func(host string) {
-		if source := "http://" + host + ":*"; !slices.Contains(sources, source) {
+	var sources []string
+
+	if i.OIDC.DynamicClientRegistration.Enabled {
+		sources = append(sources, nativeLoopbackFormActionSource(oidcLoopbackIPv4))
+	}
+
+	for index := range i.OIDC.Clients {
+		sources = AppendNativeLoopbackFormActionSources(sources, i.OIDC.Clients[index].RedirectURIs)
+	}
+
+	return sources
+}
+
+// AppendNativeLoopbackFormActionSources adds the CSP form-action sources that the loopback redirect URIs of
+// one client ask for to a list, each source once.
+func AppendNativeLoopbackFormActionSources(sources []string, redirectURIs []string) []string {
+	for _, redirectURI := range redirectURIs {
+		host, ok := nativeLoopbackRedirectHost(redirectURI)
+		if !ok {
+			continue
+		}
+
+		if source := nativeLoopbackFormActionSource(host); !slices.Contains(sources, source) {
 			sources = append(sources, source)
 		}
 	}
 
-	if i.OIDC.DynamicClientRegistration.Enabled {
-		addSource(oidcLoopbackIPv4)
-	}
-
-	for index := range i.OIDC.Clients {
-		for _, redirectURI := range i.OIDC.Clients[index].RedirectURIs {
-			if host, ok := nativeLoopbackRedirectHost(redirectURI); ok {
-				addSource(host)
-			}
-		}
-	}
-
-	if len(sources) == 0 {
-		return nil
-	}
-
 	return sources
+}
+
+// nativeLoopbackFormActionSource returns the CSP source that admits every port of a loopback host.
+func nativeLoopbackFormActionSource(host string) string {
+	return "http://" + host + ":*"
 }
 
 // nativeLoopbackRedirectHost returns the CSP-expressible host of an http loopback redirect URI.
@@ -475,14 +484,7 @@ func validateOIDCDCRScopes(oidc *OIDCConfig, registration OIDCDynamicClientRegis
 		return NewValidationProblem(oidcDCRPath+"optional_scopes", "offline_access must be present exactly when refresh tokens are enabled")
 	}
 
-	supported := make(map[string]bool, len(oidc.GetScopesSupported())+len(oidc.CustomScopes))
-	for _, scope := range oidc.GetScopesSupported() {
-		supported[scope] = true
-	}
-
-	for index := range oidc.CustomScopes {
-		supported[oidc.CustomScopes[index].Name] = true
-	}
+	supported := oidc.supportedScopeSet()
 
 	for scope := range required {
 		if !supported[scope] {

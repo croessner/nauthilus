@@ -1052,6 +1052,7 @@ func configDumpDefaultProviders() map[string]configDumpValueProvider {
 	addConfigDumpDefaultProviders(providers, configDumpRedisDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpIdentityDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpDynamicClientRegistrationDefaults())
+	addConfigDumpDefaultProviders(providers, configDumpManagedClientDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpPluginDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBruteForceDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBackendHealthCheckDefaults())
@@ -1177,6 +1178,25 @@ func configDumpRedisDefaults() map[string]configDumpValueProvider {
 		"storage.redis.account_local_cache.shards":           func() any { return 32 },
 		"storage.redis.account_local_cache.cleanup_interval": func() any { return 10 * time.Minute },
 	}
+}
+
+// configDumpManagedClientDefaults derives the defaults of managed clients from the runtime getters.
+func configDumpManagedClientDefaults() map[string]configDumpValueProvider {
+	managed := OIDCManagedClientsConfig{}
+	values := map[string]any{
+		"enabled":                                 managed.Enabled,
+		"allowed_grant_types":                     managed.GetAllowedGrantTypes(),
+		oidcManagedKeyMaximumAccessTokenLifetime:  managed.GetMaximumAccessTokenLifetime(),
+		oidcManagedKeyMaximumRefreshTokenLifetime: managed.GetMaximumRefreshTokenLifetime(),
+		oidcManagedKeyDeletionGracePeriod:         managed.GetDeletionGracePeriod(),
+	}
+
+	providers := make(map[string]configDumpValueProvider, len(values))
+	for key, value := range values {
+		providers[oidcManagedClientsPath+key] = func() any { return value }
+	}
+
+	return providers
 }
 
 // configDumpDynamicClientRegistrationDefaults derives dynamic-registration defaults from the runtime getters.

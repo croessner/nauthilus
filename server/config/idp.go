@@ -168,6 +168,26 @@ func ValidateRequiredMFALevel(path string, requiredLevel int, supportedMFA []str
 	return NewValidationProblem(path, "must be satisfiable by at least one method allowed by supported_mfa")
 }
 
+// ValidateClientMFA checks the MFA settings of one client of the section: its method lists, its level policy and
+// the level it requires. pathPrefix names the client in the error. Every owner of clients uses it, so that a
+// client the file would refuse cannot arrive another way.
+func (i *IDPSection) ValidateClientMFA(pathPrefix string, client *OIDCClient) error {
+	if err := validateMFAMethodLists(pathPrefix, client.RequireMFA, client.SupportedMFA); err != nil {
+		return err
+	}
+
+	if err := validateMFAPolicy(pathPrefix+"mfa_policy", client.MFAPolicy); err != nil {
+		return err
+	}
+
+	return ValidateRequiredMFALevel(
+		pathPrefix+"required_mfa_level",
+		client.RequiredMFALevel,
+		client.SupportedMFA,
+		client.GetMFAPolicyLevels(i.GetMFAPolicyLevels()),
+	)
+}
+
 // validateIDPMFASettings validates IDP MFA enrollment, challenge, and level policy settings.
 func (f *FileSettings) validateIDPMFASettings() error {
 	if f == nil || f.IDP == nil {
@@ -180,23 +200,9 @@ func (f *FileSettings) validateIDPMFASettings() error {
 
 	globalLevels := f.IDP.GetMFAPolicyLevels()
 
-	for _, client := range f.IDP.OIDC.Clients {
-		if err := validateMFAMethodLists(
-			fmt.Sprintf("identity.oidc.clients[%s].", client.ClientID), client.RequireMFA, client.SupportedMFA,
-		); err != nil {
-			return err
-		}
-
-		if err := validateMFAPolicy(fmt.Sprintf("identity.oidc.clients[%s].mfa_policy", client.ClientID), client.MFAPolicy); err != nil {
-			return err
-		}
-
-		if err := ValidateRequiredMFALevel(
-			fmt.Sprintf("identity.oidc.clients[%s].required_mfa_level", client.ClientID),
-			client.RequiredMFALevel,
-			client.SupportedMFA,
-			client.GetMFAPolicyLevels(globalLevels),
-		); err != nil {
+	for index := range f.IDP.OIDC.Clients {
+		client := &f.IDP.OIDC.Clients[index]
+		if err := f.IDP.ValidateClientMFA(fmt.Sprintf("identity.oidc.clients[%s].", client.ClientID), client); err != nil {
 			return err
 		}
 	}
@@ -633,6 +639,8 @@ type OIDCConfig struct {
 	DeviceCodePollingInterval          int                                 `mapstructure:"device_code_polling_interval"`
 	DeviceCodeUserCodeLength           int                                 `mapstructure:"device_code_user_code_length"`
 	DynamicClientRegistration          OIDCDynamicClientRegistrationConfig `mapstructure:"dynamic_client_registration"`
+	// ManagedClients switches managed clients on and bounds what the management API may create.
+	ManagedClients OIDCManagedClientsConfig `mapstructure:"managed_clients"`
 	// HostedResources lists the protected resources Nauthilus serves itself, such as the MCP support endpoint.
 	HostedResources []OIDCHostedResource `mapstructure:"hosted_resources"`
 }
@@ -1091,6 +1099,9 @@ type OIDCClient struct {
 	// Source names the owner of the client. The configuration file cannot set it; a client loaded from the file
 	// carries the zero value, which GetSource reports as the file.
 	Source OIDCClientSource `mapstructure:"-" validate:"-"`
+	// ManagedSince is when a managed client was created. Nothing issued before it belongs to the client; see
+	// OwnsStateFrom.
+	ManagedSince time.Time `mapstructure:"-" validate:"-"`
 }
 
 // OIDCClientSource names the owner of an OIDC client: the one place that may create, change, and remove it.
@@ -1115,6 +1126,24 @@ func (c *OIDCClient) GetSource() OIDCClientSource {
 	}
 
 	return c.Source
+}
+
+// IsManaged reports whether the client is kept as a managed resource.
+func (c *OIDCClient) IsManaged() bool {
+	return c != nil && c.Source == OIDCClientSourceManaged
+}
+
+// OwnsStateFrom reports whether a token, a consent or other state issued at the given time belongs to this
+// client. A managed client can be deleted and another one created under its identifier; what was issued for
+// the first must not serve the second, so state older than a managed client is not its own. The comparison
+// leaves room for the clocks of two instances to differ. State without an issue time belongs to no managed
+// client. For every other owner the answer is yes: their identifiers are not handed out again at run time.
+func (c *OIDCClient) OwnsStateFrom(issuedAt time.Time) bool {
+	if !c.IsManaged() {
+		return c != nil
+	}
+
+	return !issuedAt.IsZero() && !issuedAt.Before(c.ManagedSince.Add(-definitions.ManagedClientClockTolerance))
 }
 
 // IsFileOwned reports whether the configuration file owns the client. Privileges only the file can grant,

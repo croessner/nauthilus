@@ -34,6 +34,7 @@ func (f *FileSettings) identityProtocolValidators() []func() error {
 		f.validateIDPOIDCIntrospectionSettings,
 		f.validateIDPOIDCTokenIntrospectionSettings,
 		f.validateIDPOIDCDynamicClientRegistration,
+		f.validateIDPOIDCManagedClients,
 		f.validateIDPSAMLSigningSettings,
 		f.validateIDPSAML2SLOSettings,
 	}
@@ -52,7 +53,7 @@ func (f *FileSettings) validateIdentityProtocols() error {
 
 // validateTenantIdentity runs the shared identity checks on a tenant section and the tenant-only rules.
 func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error {
-	probe := &FileSettings{Server: f.Server, IDP: tenant.identity, developerMode: f.developerMode}
+	probe := &FileSettings{Server: f.Server, Storage: f.Storage, IDP: tenant.identity, developerMode: f.developerMode}
 
 	if err := probe.validateIdentityProtocols(); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
