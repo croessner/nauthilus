@@ -128,8 +128,13 @@ a listener that is pinned to a tenant ignores the parameter.
 | `DELETE /{client_id}` | Delete a managed client. Needs `If-Match`. |
 | `POST /{client_id}/secret` | Give a client that signs in with a secret a new one: generated, or supplied in the body. |
 
+Two routes beside the collection move all managed clients of a tenant at once; see
+[Export and import](#export-and-import).
+
 - **No configuration content.** A client of the file is listed and read with its identifier and its owner only.
-  The API never returns a secret or a digest of one, of any owner.
+  No route returns a stored secret; only a secret the server generates is shown, once, in the answer to the
+  write that made it. The routes above return no digest of one either; the export returns the digests
+  of the managed clients, never anything of a file client, and needs the write scope for it.
 - **Revisions.** The `ETag` of a managed client is its revision in the store. `PUT` and `DELETE` need
   `If-Match` with that tag, or `*` for an unconditional write; without the header the answer is `428`, with a
   tag that is no longer current `412`. A write therefore never overwrites a change its caller has not seen.
@@ -163,10 +168,133 @@ a listener that is pinned to a tenant ignores the parameter.
 | `revision-mismatch` | 412 | The client changed since the revision of `If-Match`. |
 | `revision-not-applied` | 412 | The instance has not applied `min_revision` yet. |
 | `store-unavailable` | 503 | etcd did not answer in time. The write is usually not applied, but an answer that got lost after the commit looks the same: read the client before repeating a write that is not conditional. |
+| `import-incomplete` | 409, 503 | An import left clients failed or skipped. The problem carries the report; see below. |
 
 The operator client `contrib/client/nauthilus-admin.py` covers the API with `oidc clients list | show | create |
-replace | delete` and `oidc clients secret rotate | set`; `--public-key-file` on create and replace reads the
-public key of a `private_key_jwt` client from a PEM file. See its README.
+replace | delete | export | import` and `oidc clients secret rotate | set`; `--public-key-file` on create and
+replace reads the public key of a `private_key_jwt` client from a PEM file. See its README.
+
+## Export and import
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/identity/oidc/clients-export` | The managed clients of a tenant as one document. |
+| `POST /api/v1/identity/oidc/clients-import` | Bring the managed clients of a tenant to the state of a document. |
+
+Both need `nauthilus:config_write` (or `nauthilus:admin`): the document carries the digests of the client
+secrets, which are what a secret is checked against. Every export leaves an audit line with the caller.
+
+**The document** is JSON in the syntax of the configuration file, with the clients where the file lists its
+own:
+
+```json
+{
+  "identity": {
+    "oidc": {
+      "clients": [
+        {
+          "client_id": "app-one",
+          "name": "Example application",
+          "client_secret_digest": "sha256:0ebe1091ff6d2ecd2dd0d4a38a457273c3d77a29643393a4d7f5107765c8fa4d",
+          "token_endpoint_auth_method": "client_secret_basic",
+          "redirect_uris": ["https://app.example.test/callback"],
+          "scopes": ["openid", "profile"],
+          "grant_types": ["authorization_code", "refresh_token"],
+          "access_token_lifetime": "30m0s",
+          "require_pkce": false
+        }
+      ]
+    }
+  }
+}
+```
+
+- The keys are those of `identity.oidc.clients`. A secret appears as `client_secret_digest` and never as
+  `client_secret`; a `private_key_jwt` client carries its `client_public_key`; a lifetime is a duration as the
+  file writes it and is left out when the provider default applies. The document holds no revision and no
+  creation time, so two exports of the same state are the same text and can be compared.
+- It contains the managed clients only, in the order of their identifiers: no client of the file, no deleted
+  client, no dynamically registered client.
+- The export is lossless for every kind of client: the import of an export stores the same clients, and a
+  confidential client keeps signing in with the secret it had.
+- JSON is YAML, so the loader of the configuration file reads the document as it is. That is how a client moves
+  to the file: put its entry into the client list of the configuration and restart the instances; the client
+  list of the file is read at start, and a reload does not apply it. The file then owns the identifier and the managed record under it is no longer served; delete it when the file is in place. Mind
+  that a list in the configuration replaces a list from an included file as a whole: a document that is
+  included provides the client list only when no other part of the configuration sets one.
+- Keep a document like the configuration file. A digest does not reveal a generated secret, but it is what an
+  attacker needs to test guesses for a weak one offline.
+
+**An import** takes such a document (at most 8 MiB and 10000 clients) and compares it with the store client by
+client. The server reads a request for at most ten seconds, so a document of several MiB needs a connection
+that delivers it in that time.
+
+| Outcome | When |
+|---|---|
+| `created` | The store did not hold the client. It is a new client with a creation time of now. |
+| `replaced` | Settings or digest differed. The client keeps its creation time, so its tokens stay valid. |
+| `unchanged` | The client is stored as the document names it; nothing is written. |
+| `deleted` | Only with `?prune=true`: a managed client the document does not name. It leaves a tombstone like every delete. |
+| `failed` | The client could not be brought to the state of the document; `problem` says why. |
+| `skipped` | The import did not get to the client. |
+
+- **The document decides.** An import sends no revision: it overwrites what another caller stored in the
+  meantime. Use it where the document is the source of truth, and the single-client routes where two writers
+  may meet.
+- **All or nothing for the rules.** The whole document is checked before the first write. One that breaks a
+  rule anywhere answers `422 invalid-client` with the broken fields by their place (at most a hundred), for example
+  `identity.oidc.clients[3].redirect_uris[0]`, and nothing is written. That covers a document without the
+  client list (an empty list is a list), an identifier listed twice or held by a client of the file, and a
+  `client_secret`. A document the reader cannot take answers `400`: a key of the file a managed client cannot
+  have, such as `skip_consent`, a value of the wrong type, or a key that is named twice. Every refused
+  document is counted and leaves the audit line of an import, except one that answers `400`.
+- **A digest is taken as it is.** The rules of a client apply to a document as they do to the single-client
+  routes, with one exception: the minimum length of a secret cannot be checked on its digest. A digest has
+  the form `sha256:` followed by 64 hexadecimal digits; an import takes them in either case and holds a digest
+  that differs only in case for the same. `client_secret` is refused with any value, also an empty string or
+  `null`.
+- **Not one transaction.** The writes are single changes, each with its audit line. etcd bounds the size of a
+  transaction, and a document may name more clients than fit. An import that stops half way has moved some
+  clients and not others; it says which.
+- **Repeating finishes it.** Every write only moves a client towards the document, so the same import can run
+  again at any time and ends where the first one would have. An import starts writes for five seconds and
+  then answers `503 import-incomplete` with `Retry-After` and the rest as `skipped`; the Python client repeats
+  it by itself as long as clients were skipped and the last run stored something, in at most 100 requests. The same answer follows when etcd stops answering, and the log of the instance then says
+  what etcd answered. A client that fails for a reason of its own, in practice an identifier that a deleted
+  client still holds, makes the answer `409 import-incomplete`; the other clients of the document are stored
+  all the same, in a large import after another run or two.
+- **Pruning** brings the managed clients down to the document: `?prune=true` deletes every managed client the
+  document does not name, and with an empty list all of them. Without it an import never deletes.
+- **Dry run.** `?dry_run=true` reports what the import would do, from the copy of the store this instance
+  holds, and changes nothing. It works while etcd is away. A dry run of a document that passes the rules is
+  counted and audited as a dry run whatever it found; a refused document counts as `invalid` either way.
+- **The copy of the instance decides what needs a write.** A client the instance holds as the document names
+  it is `unchanged` without a look at the store, and pruning removes the clients the instance serves. Two
+  things can therefore escape one run. A change that another instance stored a moment before, which this
+  instance has not applied yet: the next run sees it. And a record the instance refuses as invalid (see
+  `managed_resource_store.md`): it is neither exported nor pruned, a dry run announces its identifier as
+  `created`, and the import then replaces it. A record that cannot be read as a client at all makes the
+  import report the client as `failed` with `invalid-client`: delete it with the single-client route and
+  import again. `GET /api/v1/config/status` shows such records.
+- **Restoring is not undeleting.** A client that an import creates is a new client. Tokens and consents that
+  were issued to a client of the same identifier before, also to the one the document was exported from, are
+  not accepted for it (see [Deleting a client](#deleting-a-client)); the secret keeps working, the users sign in
+  again. The one exception is the clock tolerance of that rule: what was issued up to a minute before the import
+  still passes. Through the API that cannot happen, because the grace period of a delete is longer; after the
+  loss of etcd, with Redis and the signing keys kept, it can. Import only when at least two minutes have passed
+  since the store was lost, which leaves room for clocks that differ between instances. After a delete the identifier is free only when the grace period has passed; an import in that time
+  reports the client as `failed` with `client-deleted` and can be repeated later.
+
+Typical uses:
+
+- **Backup.** `nauthilus-admin.py oidc clients export --file clients.json` on a schedule, kept like the
+  configuration. After a loss of the etcd data: `oidc clients import clients.json`. A snapshot of etcd restores
+  more (creation times, and with them tokens and consents) and is the first choice for a disaster; see
+  `managed_resource_store.md`.
+- **Promotion.** Export from one environment and import into another. The bounds of the target apply: a
+  redirect URI the target does not allow refuses the document.
+- **Git as the source of truth.** Keep the document in a repository and run `oidc clients import --prune` in
+  the pipeline; `--dry-run` shows the change of a merge request.
 
 ## Deleting a client
 
@@ -216,7 +344,7 @@ with `Retry-After`.
 |---|---|
 | `managed_oidc_clients` | Managed clients in the copy of this instance. |
 | `managed_oidc_client_tombstones` | Deleted clients whose identifier is not free yet. |
-| `managed_oidc_client_writes_total{operation,outcome}` | Writes this instance handled. `operation` is `create`, `replace`, `secret` or `delete`; `outcome` is `applied`, `dry_run`, the kind of a refusal such as `invalid`, `stale` or `unavailable`, or `error`. |
+| `managed_oidc_client_writes_total{operation,outcome}` | Writes this instance handled. `operation` is `create`, `replace`, `secret`, `delete` or `import`; `outcome` is `applied`, `dry_run`, the kind of a refusal such as `invalid`, `stale` or `unavailable`, or `error`. An import counts once as `import` (with `incomplete` when clients were left, `dry_run` for a dry run of a document that passed the rules, `invalid` for a refused document) and once for every client it wrote or failed to write. `incomplete` counts every request that left clients, also one that only used up its five seconds and that the Python client then repeats; a client write the store did not take is counted under its own operation with the outcome `unavailable`. |
 
 Request metrics of the identity provider label every managed client as `managed`, so that the number of clients
 does not become the number of time series.
@@ -228,6 +356,11 @@ and the revision of the store after it. The line carries no setting of the clien
 an identifier that has not the form of one. The counter follows the same writes. A request that is refused
 before that (a body that cannot be read, a missing `If-Match`, an unknown tenant, a missing scope) is no write
 and shows in the access log only.
+
+An import leaves such a line for every client it wrote or failed to write, and one line `Managed OIDC client
+import` with the caller, the pruning and dry-run switches, the outcome and the number of clients by outcome. A
+dry run and a refused document leave the summary line only. When the store stops answering during an import,
+a line at level `warn` carries what the store said; an instance without a store says so in that line instead. An export leaves one line `Managed OIDC client export` with the caller and the number of clients.
 
 A record that an instance refuses, for example because it was written past the API or because the bounds of the
 instance are narrower, is not served and shows in `managed_store_skipped_records` and in

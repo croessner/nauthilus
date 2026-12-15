@@ -163,6 +163,12 @@ The metrics exist only on instances with managed resources on. A scrape configur
 has to admit the family `managed_store_.*`. Suggested alerts: `managed_store_age_seconds > 120`,
 `managed_store_skipped_records > 0`, and any increase of `managed_store_divergences_total`.
 
+Instances converge when they report the same `managed_store_applied_revision`. The difference
+`max(managed_store_applied_revision) - min(managed_store_applied_revision)` over all instances is `0` at rest,
+rises for a moment with a write, and names a stuck instance when it stays above `0`. The dashboard
+`contrib/grafana/nauthilus.json` shows it in the row `Managed resource store`, with the distance of each
+instance to the newest one, the age of each copy, and the counters above.
+
 ### Status
 
 `GET /api/v1/config/status` carries the object `managed_store` with the same numbers, `last_contact`, and, for a
@@ -195,11 +201,92 @@ never text of the record.
   instance therefore already needs etcd to open the connection, and tries again within `start_timeout`.
 - Password authentication and TLS are not part of the automated tests yet; they run against a cluster without
   both. Check them in your environment before you rely on them.
-- Turn on automatic compaction and defragment regularly; watch the database size against the backend quota.
-  Without that the database grows until etcd raises a space alarm and rejects writes, while reads and watches
-  continue.
-- Nauthilus recovers from compaction by itself: a watch that fell behind the compacted revision is replaced by a
-  full read.
+
+The commands below are those of the etcd operations guide for the version this store is tested against. Run
+them with the endpoints and credentials of your cluster, and check them against the guide of the version you
+run.
+
+### Space: compaction, defragmentation and the quota
+
+etcd keeps every revision of every key until it is compacted, and the file of its database never shrinks by
+itself. The data of Nauthilus is small, a record per managed resource, but every write adds a revision, so a
+cluster that is never maintained fills up over time.
+
+- **Compaction** removes old revisions. Turn it on at the server:
+  `--auto-compaction-mode=periodic --auto-compaction-retention=1h` keeps about one hour of history;
+  `--auto-compaction-mode=revision --auto-compaction-retention=1000` keeps the last thousand revisions.
+  Nauthilus needs no history: it reads the latest state and follows it. A watch that fell behind a compaction
+  is replaced by a full read and logged at INFO (`Managed resources are read again because ...`), which is no
+  failure. To compact by hand, read the current revision from
+  `etcdctl endpoint status --write-out=json` and run `etcdctl compact <revision>`.
+- **Defragmentation** gives the space that compaction freed back to the file system. `etcdctl defrag` works on
+  the member it is sent to, and that member neither reads nor writes while it runs. Defragment one member
+  after the other and the leader last; `etcdctl defrag --cluster` goes through all members by itself. An
+  instance of Nauthilus that is connected to the member under work sees a pause, keeps answering from its copy
+  and carries on afterwards: `managed_store_age_seconds` rises meanwhile, and a pause of more than 45 seconds
+  makes the instance read the store again, which it logs at INFO. `managed_store_connected` turns `0` only
+  when that read fails as well. Schedule it, for example weekly, at a quiet hour.
+- **The quota** (`--quota-backend-bytes`) bounds the size of the database file. When a member exceeds it,
+  etcd raises the alarm `NOSPACE` for the whole cluster and accepts only reads and deletes from then on. For
+  Nauthilus that is an outage of writes only: every instance keeps serving from its copy and follows the
+  store, the management API answers a write with `503 store-unavailable`, and deletes of expired tombstones
+  still pass. The alarm does not end by itself. To recover:
+
+  ```sh
+  etcdctl alarm list                                  # alarm:NOSPACE
+  etcdctl endpoint status --write-out=table           # DB SIZE per member
+  etcdctl compact <current revision>
+  etcdctl defrag --cluster
+  etcdctl alarm disarm
+  ```
+
+  Then send a write through the management API, for example a dry run followed by a real change, and check
+  that every instance reports the new `managed_store_applied_revision`.
+- **Watch the size.** `etcd_mvcc_db_total_size_in_bytes` is the size of the file, including space that waits
+  for a defragmentation; `etcd_mvcc_db_total_size_in_use_in_bytes` is what the data needs after compaction.
+  Alert well before the file reaches the quota, and treat a growing gap between the two as a missing
+  defragmentation. `etcd_server_has_leader`, `etcd_server_proposals_failed_total`,
+  `etcd_disk_wal_fsync_duration_seconds` and `etcd_disk_backend_commit_duration_seconds` tell whether the
+  cluster itself is healthy; Nauthilus shows only what it sees of it (`managed_store_connected`,
+  `managed_store_age_seconds`, `managed_store_failures_total`).
+
+### Backup and restore
+
+Managed resources exist in etcd only. Two backups complement each other:
+
+- **A snapshot of etcd** (`etcdctl snapshot save <file>`, checked with `etcdutl snapshot status <file>`) holds
+  every record as it is, creation times and tombstones included. It is the backup for a lost cluster: after
+  `etcdutl snapshot restore` on every member, from the same file, the clients are the same clients, and what
+  was issued to them is still accepted. Take it on a schedule and keep it like the configuration; it contains
+  the digests of the client secrets.
+- **An export** (`nauthilus-admin.py oidc clients export`, see `managed_oidc_clients.md`) is a document that
+  can be read, compared and kept in a repository. An import of it brings the clients back as new clients: the
+  secrets work, the users sign in again (import only two minutes after the loss or later, see
+  `managed_oidc_clients.md`). It needs no access to etcd and also moves clients to another cluster.
+
+A restore starts a new logical cluster whose revisions begin where the snapshot ended, so the revision the
+instances of Nauthilus saw last is higher than what the store answers now. A running instance then waits for
+changes at a revision the store has not reached yet and hears nothing. It notices the silence after 45
+seconds, reads the store again, replaces its copy and counts one divergence (see above). Until it has done
+so it serves the state from before the restore, does not see what is written, and answers a read with
+`min_revision` as if it had caught up. Close that window in one of two ways:
+
+- Restore with `etcdutl snapshot restore ... --bump-revision <n> --mark-compacted`, with a number above the
+  writes that happened since the snapshot (etcd 3.5.10 or later). The revisions then continue above everything
+  an instance has seen, every watch ends as compacted, and each instance reads the store again at once.
+- Or restart the instances of Nauthilus after the restore. A starting instance reads the store before it
+  serves.
+
+Either way, write through the management API only when every instance reports the revision of the restored
+store.
+
+After a restore, check on every instance that `managed_store_synchronized` and `managed_store_connected` are
+`1`, that `managed_store_applied_revision` is the same everywhere, and that `managed_store_records` is what
+you expect. What was written after the snapshot is gone: a client created since no longer exists, a client
+deleted since exists again, and a secret rotated since is the old one. Repeat those changes, or import an
+export that is newer than the snapshot with `--prune`: without it a client deleted since the snapshot stays.
+The import brings back settings and secrets; a client it deletes or creates counts from the time of the
+import, not from the time of the original change.
 
 ## Tests
 
