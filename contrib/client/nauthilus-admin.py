@@ -58,6 +58,8 @@ OIDC_CLIENT_PUBLIC_KEY_FIELD = "client_public_key"
 OIDC_CLIENT_AUTH_METHOD_FIELD = "token_endpoint_auth_method"
 OIDC_CLIENT_KEY_AUTH_METHOD = "private_key_jwt"
 OIDC_CLIENT_PAGE_SIZE = 500
+OIDC_CLIENT_HISTORY_SUFFIX = "/history"
+OIDC_CLIENT_ROLLBACK_SUFFIX = "/rollback"
 OIDC_CLIENTS_EXPORT_PATH = OIDC_CLIENTS_PATH + "-export"
 OIDC_CLIENTS_IMPORT_PATH = OIDC_CLIENTS_PATH + "-import"
 OIDC_CLIENTS_IMPORT_INCOMPLETE = "import-incomplete"
@@ -1462,6 +1464,21 @@ def oidc_clients_secret_set(client: NauthilusClient, args: argparse.Namespace) -
                                                 body={OIDC_CLIENT_SECRET_FIELD: secret}), notes)
 
 
+def oidc_clients_history(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Show the versions the store keeps of a managed client, oldest first. No version carries a secret."""
+
+    return send_oidc_client(client, "GET", oidc_client_path(args.managed_client_id, OIDC_CLIENT_HISTORY_SUFFIX), args)
+
+
+def oidc_clients_rollback(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Restore the settings of the version --to names, at the revision named or read. The client keeps its secret;
+    a version that needs one while the client holds none brings a generated secret, shown once."""
+
+    return oidc_client_outcome(send_oidc_client(
+        client, "POST", oidc_client_path(args.managed_client_id, OIDC_CLIENT_ROLLBACK_SUFFIX), args,
+        body={"revision": args.to}, revision=oidc_client_revision(client, args)))
+
+
 def oidc_document_clients(document: Any) -> list[Any]:
     """Return the client list of a document, or fail when the text is no document as export writes it."""
 
@@ -1665,6 +1682,22 @@ def add_managed_client_commands(commands: Any) -> None:
     delete = command(commands, "delete", oidc_clients_delete,
                      "delete a managed client; its tokens and consents end with it")
     add_write_args(delete, settings=False, revision=True)
+
+    command(commands, "history", oidc_clients_history, "show the versions the store keeps of a managed client",
+            description="Show the newest versions of a managed client, oldest first: when, by whom and by which "
+                        "operation each was stored, what it did to the secret, and its settings. No version carries "
+                        "a secret or its digest. The revision of a version is what rollback --to takes.")
+
+    rollback = command(commands, "rollback", oidc_clients_rollback,
+                       "restore the settings of an earlier version of a managed client",
+                       description="Store the settings of the version --to names as the newest version, as a "
+                                   "replace with them would. The client keeps its secret and its creation time; a "
+                                   "version without a secret drops it, and one that needs a secret while the client "
+                                   "holds none brings a generated secret, shown once. A deleted client cannot be "
+                                   "rolled back.")
+    rollback.add_argument("--to", type=bounded_int(1, sys.maxsize), metavar="REVISION", required=True,
+                          help="the revision of the version to restore, as history shows it")
+    add_write_args(rollback, settings=False, revision=True)
 
     secret = commands.add_parser("secret", help="change the secret of a managed client that signs in with one")
     secrets = secret.add_subparsers(dest="secret_command", required=True)

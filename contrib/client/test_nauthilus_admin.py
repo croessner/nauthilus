@@ -1073,6 +1073,32 @@ class ManagedClientCommandTest(unittest.TestCase):
             0, [("POST", self.CLIENTS + "/app-one/secret?tenant=acme", {"client_secret": "k" * 32}, None)]))
         self.assertNotIn("k" * 32, stdout + stderr)
 
+    def test_history_and_rollback_name_the_version(self):
+        history = self.answer({"client_id": "app-one", "versions": [{"revision": 5, "operation": "create"}]})
+        code, stdout, _, requests = self.run_command(["history", "app-one", "--tenant", "acme"], history)
+        self.assertEqual((code, requests), (0, [("GET", self.CLIENTS + "/app-one/history?tenant=acme", None, None)]))
+        self.assertEqual(json.loads(stdout)["versions"][0]["revision"], 5)
+
+        current = self.answer({"client_id": "app-one"}, headers={"etag": '"7"'})
+        code, _, stderr, requests = self.run_command(
+            ["rollback", "app-one", "--to", "5"], current, self.answer({"client_id": "app-one"}))
+        self.assertEqual((code, requests), (0, [
+            ("GET", self.CLIENTS + "/app-one", None, None),
+            ("POST", self.CLIENTS + "/app-one/rollback", {"revision": 5}, '"7"'),
+        ]))
+        self.assertNotIn("shown this once", stderr)
+
+        code, _, stderr, requests = self.run_command(
+            ["rollback", "app-one", "--to", "5", "--revision", "9", "--dry-run"],
+            self.answer({"client_id": "app-one", "client_secret": "generated-once"}))
+        self.assertEqual((code, requests), (0, [
+            ("POST", self.CLIENTS + "/app-one/rollback?dry_run=true", {"revision": 5}, '"9"')]))
+        self.assertIn("shown this once", stderr)
+
+        for argv in (["rollback", "app-one"], ["rollback", "app-one", "--to", "0"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                ADMIN.main(["--bearer-token", "synthetic", "oidc", "clients", *argv])
+
     def test_conditional_writes_send_the_revision_they_read_or_were_given(self):
         current = self.answer({"client_id": "app-one"}, headers={"etag": '"7"'})
 
