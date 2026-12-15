@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 )
@@ -308,4 +309,49 @@ func TestParsePEM_WrongKeyType(t *testing.T) {
 
 	_, err = NewEdDSASignerFromPEM(rsaPEM, "wrong")
 	assert.Error(t, err)
+}
+
+// TestNewPublicKeyVerifier covers the mapping from an algorithm name to the verifier of a public key: the
+// spellings that are accepted, the default, and a key that does not belong to the algorithm.
+func TestNewPublicKeyVerifier(t *testing.T) {
+	rsaKey := generateRSAKey(t)
+	rsaPEM := testpki.PublicKeyPEM(&rsaKey.PublicKey)
+	edPEM := testpki.PublicKeyPEM(generateEd25519Key(t).Public())
+
+	cases := []struct {
+		name      string
+		pem       string
+		algorithm string
+		want      string
+	}{
+		{name: "default", pem: rsaPEM, want: AlgorithmRS256},
+		{name: "RS256", pem: rsaPEM, algorithm: AlgorithmRS256, want: AlgorithmRS256},
+		{name: "rs256", pem: rsaPEM, algorithm: "rs256", want: AlgorithmRS256},
+		{name: "EdDSA", pem: edPEM, algorithm: AlgorithmEdDSA, want: AlgorithmEdDSA},
+		{name: "eddsa", pem: edPEM, algorithm: "eddsa", want: AlgorithmEdDSA},
+		{name: "RSA key for EdDSA", pem: rsaPEM, algorithm: AlgorithmEdDSA},
+		{name: "Ed25519 key for RS256", pem: edPEM, algorithm: AlgorithmRS256},
+		{name: "unknown algorithm", pem: rsaPEM, algorithm: "ES256"},
+		{name: "no key", algorithm: AlgorithmRS256},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			verifier, err := NewPublicKeyVerifier(tc.pem, tc.algorithm)
+			if tc.want == "" {
+				assert.Error(t, err)
+
+				return
+			}
+
+			if assert.NoError(t, err) {
+				assert.Equal(t, tc.want, verifier.Algorithm())
+			}
+		})
+	}
+
+	verifier, err := NewPublicKeyVerifier(rsaPEM, "")
+	if assert.NoError(t, err) {
+		assert.Equal(t, rsaKey.N, verifier.(*RS256Verifier).PublicKey().N)
+	}
 }

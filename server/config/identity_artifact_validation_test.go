@@ -19,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 )
 
 type identityAuthorityTestArtifacts struct {
@@ -125,15 +127,10 @@ func mustIdentityAuthorityMaterial(t *testing.T) map[string][]byte {
 		t.Fatalf("create identity test certificate: %v", err)
 	}
 
-	publicDER, err := x509.MarshalPKIXPublicKey(&privateKey.PublicKey)
-	if err != nil {
-		t.Fatalf("marshal identity test public key: %v", err)
-	}
-
 	return map[string][]byte{
 		"certificate": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificateDER}),
 		"private":     pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey)}),
-		"public":      pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: publicDER}),
+		"public":      []byte(testpki.PublicKeyPEM(&privateKey.PublicKey)),
 		"token":       []byte("opaque-static-token\n"),
 	}
 }

@@ -93,7 +93,7 @@ func (v sealedCredentialValidator) validateOIDC(oidc OIDCConfig) error {
 			continue
 		}
 
-		if err = validateOIDCPublicKey(content, client.GetClientPublicKeyAlgorithm()); err != nil {
+		if _, err = signing.NewPublicKeyVerifier(content, client.GetClientPublicKeyAlgorithm()); err != nil {
 			return fmt.Errorf("identity.oidc.clients[%d]: invalid OIDC client public key: %w", index, err)
 		}
 	}
@@ -319,21 +319,5 @@ func validateOIDCPrivateKey(content string, algorithm string) error {
 		return err
 	default:
 		return fmt.Errorf("unsupported signing algorithm %q", algorithm)
-	}
-}
-
-// validateOIDCPublicKey type-checks one supported client assertion key algorithm.
-func validateOIDCPublicKey(content string, algorithm string) error {
-	switch strings.ToUpper(algorithm) {
-	case "", signing.AlgorithmRS256:
-		_, err := signing.ParseRSAPublicKeyPEM(content)
-
-		return err
-	case strings.ToUpper(signing.AlgorithmEdDSA):
-		_, err := signing.ParseEd25519PublicKeyPEM(content)
-
-		return err
-	default:
-		return fmt.Errorf("unsupported public-key algorithm %q", algorithm)
 	}
 }

@@ -918,28 +918,7 @@ func (h *OIDCHandler) buildClientVerifier(client *config.OIDCClient) (signing.Ve
 		return nil, fmt.Errorf("no public key configured for client %s", client.ClientID)
 	}
 
-	algorithm := client.GetClientPublicKeyAlgorithm()
-
-	switch algorithm {
-	case signing.AlgorithmRS256:
-		key, err := signing.ParseRSAPublicKeyPEM(pemData)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse RSA public key: %w", err)
-		}
-
-		return signing.NewRS256Verifier(key), nil
-
-	case signing.AlgorithmEdDSA:
-		key, err := signing.ParseEd25519PublicKeyPEM(pemData)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse Ed25519 public key: %w", err)
-		}
-
-		return signing.NewEdDSAVerifier(key), nil
-
-	default:
-		return nil, fmt.Errorf("unsupported client public key algorithm: %s", algorithm)
-	}
+	return signing.NewPublicKeyVerifier(pemData, client.GetClientPublicKeyAlgorithm())
 }
 
 // extractIssFromJWT extracts the iss claim from a JWT without full verification.

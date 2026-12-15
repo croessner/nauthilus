@@ -24,6 +24,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -184,6 +185,35 @@ func (v *RS256Verifier) Verify(tokenString string) (jwt.MapClaims, error) {
 // Algorithm returns "RS256".
 func (v *RS256Verifier) Algorithm() string {
 	return AlgorithmRS256
+}
+
+// PublicKey returns the RSA public key the verifier checks signatures with.
+func (v *RS256Verifier) PublicKey() *rsa.PublicKey {
+	return v.key
+}
+
+// NewPublicKeyVerifier returns the verifier for a PEM-encoded public key of a JWT algorithm. It is the one
+// place that maps an algorithm name to a key type, so that a key accepted when it is configured is the key the
+// token endpoint can use. An empty name means RS256, and the name is read without regard to case.
+func NewPublicKeyVerifier(pemData string, algorithm string) (Verifier, error) {
+	switch {
+	case algorithm == "" || strings.EqualFold(algorithm, AlgorithmRS256):
+		key, err := ParseRSAPublicKeyPEM(pemData)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse RSA public key: %w", err)
+		}
+
+		return NewRS256Verifier(key), nil
+	case strings.EqualFold(algorithm, AlgorithmEdDSA):
+		key, err := ParseEd25519PublicKeyPEM(pemData)
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse Ed25519 public key: %w", err)
+		}
+
+		return NewEdDSAVerifier(key), nil
+	default:
+		return nil, fmt.Errorf("unsupported public-key algorithm %q", algorithm)
+	}
 }
 
 // EdDSAVerifier implements the Verifier interface for EdDSA tokens.

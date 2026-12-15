@@ -46,6 +46,23 @@ func TestOIDCClientVerifierUsesSealedPublicKeyBytes(t *testing.T) {
 	}
 }
 
+// TestOIDCClientVerifierAcceptsTheAlgorithmSpellingsTheConfigurationAccepts pins that the token endpoint reads
+// the algorithm of a client key as the configuration check does: a spelling the start accepted must not fail
+// when the client signs in.
+func TestOIDCClientVerifierAcceptsTheAlgorithmSpellingsTheConfigurationAccepts(t *testing.T) {
+	_, publicKeyPEM := generateTestClientKeyPair(t)
+	handler := &OIDCHandler{deps: &deps.Deps{Cfg: &config.FileSettings{IDP: &config.IDPSection{}}}}
+
+	for _, algorithm := range []string{"", signing.AlgorithmRS256, "rs256"} {
+		client := &config.OIDCClient{ClientID: "spelled", ClientPublicKey: publicKeyPEM, ClientPublicKeyAlgorithm: algorithm}
+
+		verifier, err := handler.buildClientVerifier(client)
+		if err != nil || verifier.Algorithm() != signing.AlgorithmRS256 {
+			t.Fatalf("buildClientVerifier(%q) = %v, %v, want an RS256 verifier", algorithm, verifier, err)
+		}
+	}
+}
+
 func TestSAMLIdentityProviderUsesSealedCertificateAndKeyBytes(t *testing.T) {
 	privateKey, _, certificatePEM := mustGenerateRSACertificate(t, "idp.example.test")
 	keyPEM := mustEncodeRSAPrivateKeyPEM(t, privateKey)
