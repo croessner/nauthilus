@@ -108,6 +108,14 @@ Both edges follow the managed resource store in `edge-etcd` (`storage.etcd`, see
 [`server/docs/managed_resource_store.md`](../../server/docs/managed_resource_store.md)). The authority and the plugin
 reload instance carry no such section, so every run also proves that an instance without it needs no etcd.
 
+Both edges have managed OIDC clients on (`identity.oidc.managed_clients`) with the same bounds, because they read
+one store: a client that one edge accepts has to be valid on the other. The synthetic operator `split-e2e-config`
+is a file client of both edges, so that either can issue its token, and the only client here with JWT access
+tokens. Its token of one edge opens the client API of the other: a service token names a resource and no client,
+and the rule that ends the tokens of a deleted managed client leaves it alone.
+The named tenant `tenant-b` of edge-a inherits the switch and the bounds. The checks create clients in the default
+tenant only: edge-b has no tenant `tenant-b` and would report a record of it as refused.
+
 ## Communication Paths
 
 ### Authority Caller Token And gRPC
@@ -311,6 +319,7 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
 | `contrib/identity-proxy-e2e/scripts/run.sh redis-check`   | Prove Redis network separation with cross-network `redis-cli` probes.                      |
 | `contrib/identity-proxy-e2e/scripts/run.sh browser`       | Run the Playwright IdP/MFA/WebAuthn smoke against an already running stack.                |
 | `contrib/identity-proxy-e2e/scripts/run.sh diagnostics`   | Read the operational diagnostics of edge-a through the support API and assert its shape.   |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-clients` | Run one managed OIDC client through the owner Python client against edge-a.              |
 | `contrib/identity-proxy-e2e/scripts/run.sh managed-store` | Prove the managed resource store on both edges; pauses etcd and restarts edge-b.           |
 | `contrib/identity-proxy-e2e/scripts/run.sh smoke`         | Reset the stack, then run profile, startup, gRPC, Redis, browser, and post-browser checks. |
 | `contrib/identity-proxy-e2e/scripts/run.sh down`          | Stop and remove containers, networks, and volumes.                                         |
@@ -332,20 +341,36 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    `route-inventory.json` was never reached; the report lands in `.work/route-coverage.json`. A new router route fails
    `TestIDPRoutesMatchE2ERouteInventory` in `server/router` until the inventory lists it, either reached by a scenario
    or with an `exempt` reason.
+   The managed client part runs at the end of the browser step. It creates clients through the client API of one
+   edge as the synthetic config operator and uses them on the other: an authorization-code login with consent, a
+   public native client whose loopback redirect the browser follows only because the content security policy
+   admits it, and the secrets of a client from all three sources. It then deletes the client of the login and
+   shows on both edges that its access token, its refresh token and its identifier ended with it. Every run names
+   its clients anew, because a deleted identifier stays unusable for the grace period.
 7. `rpc --mode post-browser`: reads authority-side WebAuthn state and confirms sign-count advancement. Between the
    browser and this step, `clickhouse-events`, `clickhouse-history`, and `diagnostics` read what the browser flows left:
    `diagnostics` fetches `POST /api/v1/support/operations/diagnostics` from edge-a with the synthetic support console
    (scope `nauthilus:operations_read`) and requires both sources: the runtime source for `edge-a` and the Prometheus
    source covering `authority`, `edge-a`, and `edge-b` with a finding per component and instance, never `unknown`.
-8. `managed-store`: reads the managed resource store of both edges and disturbs it on purpose, which is why it runs
-   after the browser. No managed resource kind exists yet, so the check reads the state of the store and no login.
+8. `managed-clients`, then `managed-store`. `managed-clients` runs one client through the owner Python client
+   (`contrib/client/nauthilus-admin.py oidc clients ...`) against edge-a: a dry run, a create with a secret read
+   from a file, a replace at the revision the client reads itself, a rotation, a delete at a stale revision that
+   is refused, and the delete. After every step both edges are asked at the token endpoint whether the secret
+   authenticates; a managed client is refused the client credentials grant there, which tells an accepted secret
+   (`unauthorized_client`) from a refused one (`invalid_client`). The step ends with a look into the authority
+   log: the login of the managed client in the browser part was decided there with the identifier of that client.
+   `managed-store` reads the managed resource store of both edges and disturbs it on purpose, which is why it runs
+   after the browser.
    A record that no instance accepts is written past the management API with `etcdctl`; both edges report it in
-   `managed_store_skipped_records`, and `GET /api/v1/config/status` of edge-a names its location and reason to the
-   synthetic config operator with `nauthilus:config_write` only. Then etcd is paused, which keeps its connections
-   open and answers nothing: both edges turn `managed_store_connected` to `0` after about 45 seconds, keep
-   `managed_store_synchronized 1` and keep serving, and Prometheus shows the age of their copy. Meanwhile edge-b is
-   restarted: it opens no listener and ends with an error after its start timeout of 20 seconds. After etcd returns,
-   edge-b starts and both edges follow the store again. The check takes about two minutes.
+   `managed_store_skipped_records` and answer 404 for it in the client API, and `GET /api/v1/config/status` of
+   edge-a names its location and reason to the synthetic config operator with `nauthilus:config_write` only. Then
+   etcd is paused, which keeps its connections open and answers nothing: both edges turn `managed_store_connected`
+   to `0` after about 45 seconds, keep `managed_store_synchronized 1` and keep serving, and Prometheus shows the
+   age of their copy. A managed client created before the pause keeps working on both edges: its secret
+   authenticates and an authorization request starts a login; a write to the client API answers 503
+   `store-unavailable`, a read 200. Meanwhile edge-b is restarted: it opens no listener and ends with an error
+   after its start timeout of 20 seconds. After etcd returns, edge-b starts and both edges follow the store again.
+   The check takes about two minutes.
    A check that failed halfway may leave etcd paused and edge-b stopped; the next `managed-store` run and `down`
    undo both first.
 9. `plugin-reload`, then `config-control`: both use the separate plugin reload instance. `plugin-reload` proves with
@@ -521,12 +546,28 @@ ok saml-sso-malformed-request-rejected
 ok saml-slo-missing-payload-rejected
 ok saml-slo-ambiguous-payload-rejected
 ok saml-slo-duplicate-request-rejected
+ok managed-client-login-across-edges
+ok managed-client-stale-revision-refused
+ok managed-client-file-collision-refused
+ok managed-client-bounds-enforced
+ok managed-client-unknown-in-other-tenant
+ok managed-client-api-scoped-to-tenant
+ok managed-client-secrets-authenticate
+ok managed-client-no-client-credentials
+ok managed-client-native-loopback-login
+ok managed-client-form-action-follows-store
+ok managed-client-delete-revokes-tokens
+ok managed-client-identifier-kept-after-delete
 ok authority-webauthn-sign-count
+ok managed-client-python-round-trip
+ok managed-client-reaches-authority
 ok managed-store-edges-synchronized
 ok managed-store-network-separation
 ok managed-store-invalid-record-reported
 ok managed-store-reasons-need-write-scope
 ok managed-store-outage-keeps-serving
+ok managed-client-outage-keeps-serving-clients
+ok managed-client-outage-refuses-writes
 ok managed-store-start-gate
 ok managed-store-follows-after-outage
 ```
@@ -721,9 +762,25 @@ ok managed-store-follows-after-outage
 | `saml-slo-ambiguous-payload-rejected`                 | SAML SLO negative             | Payload parameter pollution sends both `SAMLRequest` and `SAMLResponse` in one SLO message.                                                                  | Protocol admission rejects the ambiguous payload with HTTP 400 before canonical state handling.                                                                                      |
 | `saml-slo-duplicate-request-rejected`                 | SAML SLO negative             | Duplicate `SAMLRequest` parameters attempt to exploit parser disagreement.                                                                                    | Protocol admission rejects the duplicated parameter with HTTP 400 before canonical state handling.                                                                                   |
 | `saml-slo-negative-fixtures`                          | Go handler guardrail          | Deeper SAML logout attacks cover replayed request IDs, RelayState tampering, unsigned-message downgrade, and SHA-1 signature downgrade.                      | Handler tests reject replayed logout request IDs, tampered RelayState signatures, unsigned requests when signatures are required, and SHA-1 signatures.                               |
+| `managed-client-login-across-edges` | Managed clients | A confidential client is created through the client API of edge-a and used on edge-b at once. | edge-b serves the client at the revision of its creation (`min_revision`), shows its name on the consent page, and completes an authorization-code login with the generated secret. |
+| `managed-client-stale-revision-refused` | Managed clients negative | A replace names a revision that another write has passed, or none. | The stale replace answers 412 `revision-mismatch`, the unconditional one 428. |
+| `managed-client-file-collision-refused` | Managed clients negative | A create names the identifier of a client of the configuration file. | The API answers 409 `client-owned`; the file client stays as it is. |
+| `managed-client-bounds-enforced` | Managed clients negative | A create asks for a redirect URI outside the allowed patterns, a Nauthilus scope and the client credentials grant; another asks for `offline_access` without the refresh grant. | The API answers 422 with the three fields and repeats no value of the request; the second create is refused for its scope. |
+| `managed-client-unknown-in-other-tenant` | Tenancy | The managed client of the default tenant is used on the host of `tenant-b`. | The authorization endpoint of `tenant-b` answers `Invalid client_id`. |
+| `managed-client-api-scoped-to-tenant` | Tenancy | The client API is asked for the clients of `tenant-b`, for the managed client of the default tenant in `tenant-b`, and for an unknown tenant. | `tenant-b` lists its own file client by identifier and owner only; the client of the default tenant answers 404 `client-not-found` there; the unknown tenant answers 404 `managed-clients-disabled`. |
+| `managed-client-secrets-authenticate` | Managed clients | A secret is supplied at creation, generated by a rotation, and set by the operator, through either edge. | After each change only the newest secret authenticates on both edges; a short secret is refused with 422. |
+| `managed-client-no-client-credentials` | Managed clients negative | A managed client that authenticated asks for the client credentials grant. | The token endpoint answers `unauthorized_client` and issues no token. |
+| `managed-client-native-loopback-login` | Managed clients | A public client with a redirect to plain HTTP on `127.0.0.1` is created on edge-a and logs in through edge-b with PKCE. | The browser follows the redirect of the consent form to the loopback listener, and the code is exchanged without a secret. |
+| `managed-client-form-action-follows-store` | Managed clients | The `form-action` directive of the login page of edge-b is read before the native client exists, while it exists, and after its deletion. | The loopback source appears with the client and disappears with it. |
+| `managed-client-delete-revokes-tokens` | Managed clients | The client of the login is deleted on edge-a. | Both edges refuse its access token at the userinfo endpoint and its refresh token at the token endpoint, and start no login for it. |
+| `managed-client-identifier-kept-after-delete` | Managed clients negative | A create names the identifier of the client that was just deleted. | The API answers 409 `client-deleted` and names the time the identifier is free. |
+| `managed-client-python-round-trip` | Owner Python client | One client is created, replaced, rotated and deleted with `nauthilus-admin.py oidc clients` against edge-a. | Every step succeeds and shows on both edges; a supplied secret is never printed; a delete at a stale revision is refused and names `revision-mismatch`. |
+| `managed-client-reaches-authority` | Edge and authority | The authority log is read after the managed client login of the browser part. | The authority decided that login with the identifier of the managed client, which the edge resolved from its copy of the store. |
+| `managed-client-outage-keeps-serving-clients` | Managed store outage | etcd is paused while a managed client exists. | On both edges its secret authenticates and an authorization request starts a login. |
+| `managed-client-outage-refuses-writes` | Managed store outage | A client is created through the client API while etcd is paused. | Both edges answer 503 `store-unavailable`; a read answers 200. |
 | `managed-store-edges-synchronized`                    | Managed store                 | Both edges start with `storage.etcd` and must hold a complete copy before they serve.                                                                        | Both edges report `managed_store_synchronized 1`, `managed_store_connected 1`, and no refused record.                                                                                 |
 | `managed-store-network-separation`                    | Compose topology              | Lateral movement from the authority side or from another edge-side service into the managed store is attempted.                                              | Neither `authority-redis` nor `edge-redis` can open a connection to `edge-etcd`; a probe of their own port shows that the tool works.                                                 |
-| `managed-store-invalid-record-reported`               | Managed store negative        | A record that no instance accepts is written past the management API with `etcdctl`.                                                                         | Both edges count it as refused and hold no record for it; the status of edge-a names its location and reason.                                                                         |
+| `managed-store-invalid-record-reported`               | Managed store negative        | A record that no instance accepts is written past the management API with `etcdctl`.                                                                         | Both edges count it as refused and answer 404 for it in the client API; the status of edge-a names its location and reason.                                                                         |
 | `managed-store-reasons-need-write-scope`              | Managed store negative        | A caller with `nauthilus:config_read` only asks for the status while a record is refused.                                                                    | The answer carries the count and neither the refused records nor the last error.                                                                                                      |
 | `managed-store-outage-keeps-serving`                  | Managed store outage          | etcd is paused: it keeps its connections open and answers nothing.                                                                                           | Both edges turn `managed_store_connected` to `0`, keep their copy and keep serving discovery; Prometheus shows the age of the copy on both.                                           |
 | `managed-store-start-gate`                            | Managed store outage          | edge-b is restarted while etcd does not answer.                                                                                                              | edge-b opens no listener and ends with an error that names the managed resource store.                                                                                                |

@@ -168,6 +168,22 @@ scenarios:
   - expired-backend-ref
   - authority-unavailable
   - idempotency-replay
+  - managed-client-login-across-edges
+  - managed-client-stale-revision-refused
+  - managed-client-file-collision-refused
+  - managed-client-bounds-enforced
+  - managed-client-unknown-in-other-tenant
+  - managed-client-api-scoped-to-tenant
+  - managed-client-secrets-authenticate
+  - managed-client-no-client-credentials
+  - managed-client-native-loopback-login
+  - managed-client-form-action-follows-store
+  - managed-client-delete-revokes-tokens
+  - managed-client-identifier-kept-after-delete
+  - managed-client-python-round-trip
+  - managed-client-reaches-authority
+  - managed-client-outage-keeps-serving-clients
+  - managed-client-outage-refuses-writes
   - managed-store-edges-synchronized
   - managed-store-network-separation
   - managed-store-invalid-record-reported
@@ -213,6 +229,7 @@ commands:
   redis-check: "contrib/identity-proxy-e2e/scripts/run.sh redis-check"
   smoke: "contrib/identity-proxy-e2e/scripts/run.sh smoke"
   browser: "npm --prefix contrib/identity-proxy-e2e run browser"
+  managed-clients: "contrib/identity-proxy-e2e/scripts/run.sh managed-clients"
   managed-store: "contrib/identity-proxy-e2e/scripts/run.sh managed-store"
   config-control: "contrib/identity-proxy-e2e/scripts/run.sh config-control"
   stack-down: "contrib/identity-proxy-e2e/scripts/run.sh down"

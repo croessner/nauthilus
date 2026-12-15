@@ -48,6 +48,11 @@ EDGE_METRICS_URLS=("http://127.0.0.1:38084/metrics" "https://127.0.0.1:38082/met
 # A record that no instance accepts, written past the management API, and where the status reports it.
 MANAGED_STORE_BROKEN_LOCATION="tenants/default/oidc/clients/e2e-broken"
 MANAGED_STORE_EVIDENCE="${ROOT_DIR}/.work/managed-store.json"
+# The client API of both edges, the redirect URI the bounds of the stack admit, and the answers of a run.
+EDGE_API_URLS=("https://127.0.0.1:38080" "https://127.0.0.1:38082")
+MANAGED_CLIENTS_PATH="/api/v1/identity/oidc/clients"
+MANAGED_CLIENT_REDIRECT_URI="https://split.example.test:39094/callback"
+MANAGED_CLIENTS_EVIDENCE="${ROOT_DIR}/.work/managed-clients.json"
 
 usage() {
   cat <<'USAGE'
@@ -60,8 +65,11 @@ Commands:
   up             Prepare material, build the image unless skipped, and start the stack.
   rpc            Run gRPC and generated OpenAPI management checks against the running stack.
   redis-check    Prove authority and edge Redis are isolated at the Compose network layer.
+  managed-clients Run one managed OIDC client through the owner Python client: create, replace, rotate, delete.
+                 It also reads the authority log for the managed client login of the browser part.
   managed-store  Prove the managed resource store on both edges: isolation of its etcd, an invalid record, an etcd
-                 outage, and the start gate. It restarts edge-b and pauses etcd, so it runs after the browser.
+                 outage with a managed client that keeps working, and the start gate. It restarts edge-b and
+                 pauses etcd, so it runs after the browser.
   browser        Run the Playwright browser smoke against the running stack.
   plugin-reload  Prove that SIGHUP applies native plugin config and refuses artifact changes.
   config-control Prove configuration status, validation, and reload through the management API and the owner
@@ -995,11 +1003,249 @@ expect_start_refused_without_etcd() {
   fi
 }
 
+# Run one "oidc clients" command of the owner Python client against edge-a as the synthetic config operator.
+# The answer goes to the evidence file, the notes and errors beside it.
+clients_client() {
+  NAUTHILUS_URL="${EDGE_API_URLS[0]}" admin_client --insecure --token-cache off --output json \
+    --client-id "${CONFIG_CLIENT_ID}" --client-secret "${CONFIG_CLIENT_SECRET}" --scopes "nauthilus:config_write" \
+    oidc clients "$@" >"${MANAGED_CLIENTS_EVIDENCE}" 2>"${MANAGED_CLIENTS_EVIDENCE}.stderr"
+}
+
+# Show what the last command of the Python client answered.
+show_managed_client_evidence() {
+  cat "${MANAGED_CLIENTS_EVIDENCE}" "${MANAGED_CLIENTS_EVIDENCE}.stderr" >&2 || true
+}
+
+# Check the stored answer of the Python client against a Python expression over "answer".
+expect_managed_client_answer() {
+  if ! python3 -c '
+import json, sys
+
+answer = json.load(open(sys.argv[1]))
+sys.exit(0 if eval(sys.argv[2]) else 1)
+' "${MANAGED_CLIENTS_EVIDENCE}" "$1"; then
+    echo "The answer of the Python client does not satisfy: $1" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+}
+
+# Print one field of the stored answer of the Python client.
+managed_client_field() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "${MANAGED_CLIENTS_EVIDENCE}" "$1"
+}
+
+# Write the settings of a synthetic managed client with the given name to a file.
+write_managed_client_settings() {
+  python3 -c '
+import json, sys
+
+json.dump({"name": sys.argv[2], "redirect_uris": [sys.argv[3]], "scopes": ["openid", "profile"]}, open(sys.argv[1], "w"))
+' "$1" "$2" "${MANAGED_CLIENT_REDIRECT_URI}"
+}
+
+# Print how an edge answers a secret of a managed client. The request asks for the client credentials grant,
+# which no managed client has: "unauthorized_client" means the secret authenticated, "invalid_client" that it
+# did not.
+client_secret_answer() {
+  curl -ksS -u "$2:$3" --data-urlencode "grant_type=client_credentials" "$1/oidc/token" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin).get("error", "token issued"))'
+}
+
+# Wait until both edges answer a secret of a managed client the given way; a write reaches the other edge
+# through its watch.
+wait_for_client_secret() {
+  local id="$1" secret="$2" want="$3" url answer=""
+
+  for url in "${EDGE_API_URLS[@]}"; do
+    for _ in $(seq 1 30); do
+      answer="$(client_secret_answer "${url}" "${id}" "${secret}")" || answer=""
+      if [[ "${answer}" == "${want}" ]]; then
+        break
+      fi
+
+      sleep 1
+    done
+
+    if [[ "${answer}" != "${want}" ]]; then
+      echo "${url} answers a secret of ${id} with '${answer}', expected '${want}'." >&2
+      return 1
+    fi
+  done
+}
+
+# Print the HTTP status an edge answers a client API request with; the body goes to the evidence file.
+client_api_status() {
+  local token="$1" method="$2" url="$3" body="${4:-}"
+  local arguments=(-ksS -o "${MANAGED_CLIENTS_EVIDENCE}" -w '%{http_code}' -X "${method}" -H "Authorization: Bearer ${token}")
+
+  if [[ -n "${body}" ]]; then
+    arguments+=(-H "Content-Type: application/json" --data "${body}")
+  fi
+
+  curl "${arguments[@]}" "${url}"
+}
+
+# Run one managed client through the owner Python client against a real server: create with a supplied secret
+# that is read from a file, read, replace at the revision the client reads itself, rotate the secret, and
+# delete. Every step is checked on both edges through the token endpoint, where a managed client authenticates
+# and is refused the client credentials grant.
+managed_clients() {
+  local id work settings secret rotated
+  id="e2e-managed-cli-$(date +%s)"
+  work="$(mktemp -d)"
+  settings="${work}/client.json"
+
+  mkdir -p "${ROOT_DIR}/.work"
+  secret="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+  printf '%s\n' "${secret}" >"${work}/secret"
+  write_managed_client_settings "${settings}" "Managed CLI client"
+
+  clients_client create "${id}" --data-file "${settings}" --dry-run || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['dry_run'] is True"
+  if clients_client show "${id}"; then
+    echo "A dry run created ${id}." >&2
+    return 1
+  fi
+
+  clients_client create "${id}" --data-file "${settings}" --secret-file "${work}/secret" ||
+    { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['client_id'] == '${id}' and answer['source'] == 'managed' \
+    and answer['has_secret'] is True and 'client_secret' not in answer"
+  if grep -q "${secret}" "${MANAGED_CLIENTS_EVIDENCE}" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The Python client printed a supplied secret." >&2
+    return 1
+  fi
+
+  wait_for_client_secret "${id}" "${secret}" unauthorized_client
+
+  write_managed_client_settings "${settings}" "Managed CLI client, renamed"
+  clients_client replace "${id}" --data-file "${settings}" || { show_managed_client_evidence; return 1; }
+  clients_client show "${id}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['name'] == 'Managed CLI client, renamed' and answer['has_secret'] is True"
+  wait_for_client_secret "${id}" "${secret}" unauthorized_client
+
+  clients_client list --source managed || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "'${id}' in [client['client_id'] for client in answer['clients']]"
+
+  clients_client secret rotate "${id}" || { show_managed_client_evidence; return 1; }
+  rotated="$(managed_client_field client_secret)"
+  wait_for_client_secret "${id}" "${rotated}" unauthorized_client
+  wait_for_client_secret "${id}" "${secret}" invalid_client
+
+  clients_client delete "${id}" --revision 1 && { echo "A delete at a stale revision was accepted." >&2; return 1; }
+  if ! grep -q "revision-mismatch" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The Python client does not name the stale revision:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  clients_client delete "${id}" || { show_managed_client_evidence; return 1; }
+  wait_for_client_secret "${id}" "${rotated}" invalid_client
+  if clients_client show "${id}" || ! grep -q "client-not-found" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The deleted client ${id} is still shown, or its absence is not named:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  rm -rf "${work}"
+  echo "ok managed-client-python-round-trip"
+  expect_authority_decided_managed_login
+}
+
+# The login of a managed client is decided by the authority like any other: the edge that resolved the client
+# from its copy of the store hands its identifier over. The browser part left that login behind.
+expect_authority_decided_managed_login() {
+  local logs
+
+  # The log is read in full first: a grep that stops at its first match would end the pipeline with an error.
+  logs="$("${COMPOSE[@]}" logs --no-log-prefix authority 2>&1)"
+  if ! grep -q 'msg="Authentication request was successful".* oidc_cid=e2e-managed-web-' <<<"${logs}"; then
+    echo "The authority decided no login of a managed client; run the browser part first." >&2
+    return 1
+  fi
+
+  echo "ok managed-client-reaches-authority"
+}
+
+# Create the managed client of the outage check with a secret of its own and wait until both edges hold it.
+create_outage_client() {
+  local work
+  work="$(mktemp -d)"
+
+  printf '%s\n' "$2" >"${work}/secret"
+  write_managed_client_settings "${work}/client.json" "Managed outage client"
+  clients_client create "$1" --data-file "${work}/client.json" --secret-file "${work}/secret" ||
+    { show_managed_client_evidence; return 1; }
+  rm -rf "${work}"
+  wait_for_client_secret "$1" "$2" unauthorized_client
+}
+
+# With etcd silent a managed client keeps working on both edges from their copy: its secret authenticates and
+# an authorization request starts a login. A write is refused with 503 and a retry time, because it cannot be
+# stored.
+expect_managed_clients_fail_static() {
+  local id="$1" secret="$2" token url status
+
+  wait_for_client_secret "${id}" "${secret}" unauthorized_client
+
+  for url in "${EDGE_API_URLS[@]}"; do
+    status="$(curl -ksS -o /dev/null -w '%{http_code}' --get --data-urlencode "client_id=${id}" \
+      --data-urlencode "redirect_uri=${MANAGED_CLIENT_REDIRECT_URI}" --data-urlencode "response_type=code" \
+      --data-urlencode "scope=openid" --data-urlencode "state=outage" "${url}/oidc/authorize")"
+    if [[ "${status}" != 30* ]]; then
+      echo "${url} answers an authorization request of ${id} with ${status} while etcd is silent." >&2
+      return 1
+    fi
+  done
+
+  echo "ok managed-client-outage-keeps-serving-clients"
+
+  token="$(client_token "${CONFIG_CLIENT_ID}" "${CONFIG_CLIENT_SECRET}" "nauthilus:config_write")"
+
+  for url in "${EDGE_API_URLS[@]}"; do
+    status="$(client_api_status "${token}" POST "${url}${MANAGED_CLIENTS_PATH}" \
+      "{\"client_id\":\"${id}-late\",\"redirect_uris\":[\"${MANAGED_CLIENT_REDIRECT_URI}\"],\"scopes\":[\"openid\"]}")"
+    if [[ "${status}" != "503" ]] || ! grep -q "store-unavailable" "${MANAGED_CLIENTS_EVIDENCE}"; then
+      echo "${url} answers a write with ${status} while etcd is silent, expected 503 store-unavailable:" >&2
+      cat "${MANAGED_CLIENTS_EVIDENCE}" >&2
+      return 1
+    fi
+
+    status="$(client_api_status "${token}" GET "${url}${MANAGED_CLIENTS_PATH}/${id}")"
+    if [[ "${status}" != "200" ]]; then
+      echo "${url} answers a read with ${status} while etcd is silent." >&2
+      return 1
+    fi
+  done
+
+  echo "ok managed-client-outage-refuses-writes"
+}
+
+# Fail when an edge serves the record no instance accepts as a client.
+expect_broken_record_unserved() {
+  local token url status
+
+  token="$(client_token "${CONFIG_CLIENT_ID}" "${CONFIG_CLIENT_SECRET}" "nauthilus:config_read")"
+
+  for url in "${EDGE_API_URLS[@]}"; do
+    status="$(client_api_status "${token}" GET "${url}${MANAGED_CLIENTS_PATH}/${MANAGED_STORE_BROKEN_LOCATION##*/}")"
+    if [[ "${status}" != "404" ]]; then
+      echo "${url} answers ${status} for a record no instance accepts, expected 404." >&2
+      return 1
+    fi
+  done
+}
+
 # Prove the managed resource store on complete instances. Both edges follow one etcd that nothing else reaches;
 # a record no instance accepts is reported by both and served by none; with etcd silent the edges keep serving
-# from their copy and say so; an edge does not start without the store; and both follow it again afterwards.
-# No managed resource kind exists yet, so the checks read the state of the store, not a login.
+# from their copy, a managed client among it, refuse writes and say so; an edge does not start without the
+# store; and both follow it again afterwards.
 managed_store() {
+  local outage_client outage_secret
+  outage_client="e2e-managed-outage-$(date +%s)"
+  outage_secret="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+
   mkdir -p "${ROOT_DIR}/.work"
   restore_managed_store_stack
 
@@ -1014,9 +1260,9 @@ managed_store() {
 
   etcdctl put "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}" "{"
   wait_for_managed_store skipped_records 1
-  wait_for_managed_store records 0
+  expect_broken_record_unserved
   managed_store_status "nauthilus:config_write"
-  expect_managed_store_status "store['synchronized'] and store['skipped_records'] == 1 and store['records'] == 0 \
+  expect_managed_store_status "store['synchronized'] and store['skipped_records'] == 1 \
     and store['skipped'][0]['location'] == '${MANAGED_STORE_BROKEN_LOCATION}' and store['skipped'][0]['reason']"
   echo "ok managed-store-invalid-record-reported"
 
@@ -1026,6 +1272,7 @@ managed_store() {
 
   etcdctl del "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}"
   wait_for_managed_store skipped_records 0
+  create_outage_client "${outage_client}" "${outage_secret}"
 
   # A paused etcd keeps its connections open and answers nothing, which is the outage a client notices last.
   "${COMPOSE[@]}" pause edge-etcd >/dev/null
@@ -1049,6 +1296,7 @@ managed_store() {
 
   echo "ok managed-store-outage-keeps-serving"
 
+  expect_managed_clients_fail_static "${outage_client}" "${outage_secret}"
   expect_start_refused_without_etcd
   echo "ok managed-store-start-gate"
 
@@ -1060,6 +1308,9 @@ managed_store() {
   wait_for_managed_store skipped_records 1
   etcdctl del "/nauthilus/${MANAGED_STORE_BROKEN_LOCATION}"
   wait_for_managed_store skipped_records 0
+  wait_for_client_secret "${outage_client}" "${outage_secret}" unauthorized_client
+  clients_client delete "${outage_client}" || { show_managed_client_evidence; return 1; }
+  wait_for_client_secret "${outage_client}" "${outage_secret}" invalid_client
   echo "ok managed-store-follows-after-outage"
 }
 
@@ -1085,6 +1336,7 @@ smoke() {
   clickhouse_history_check
   diagnostics_check
   rpc_post_browser
+  managed_clients
   managed_store
   plugin_reload
   config_control
@@ -1119,6 +1371,9 @@ case "${command}" in
     ;;
   browser)
     browser
+    ;;
+  managed-clients)
+    managed_clients
     ;;
   managed-store)
     managed_store

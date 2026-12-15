@@ -255,6 +255,13 @@ identity:
         key_file: "/etc/nauthilus/e2e/keys/edge-oidc-signing.key"
         algorithm: "RS256"
         active: true
+    # Managed clients: both edges accept the same clients from the store, within the same bounds. The browser part
+    # and scripts/run.sh create them through the management API; the loopback pattern admits a native client.
+    managed_clients:
+      enabled: true
+      allowed_redirect_uris:
+        - "https://split.example.test:39094/callback"
+        - "http://127.0.0.1:*/callback"
     clients:
       # Synthetic support console of the history and diagnostics checks; client credentials only, read scopes only.
       # It carries its secret ("split-e2e-support-secret") as a digest, so every run proves that form.
@@ -271,14 +278,17 @@ identity:
           - nauthilus:history_detail
           - nauthilus:operations_read
 
-      # Synthetic operator of the managed store check in scripts/run.sh; client credentials only. It asks for the
-      # read or the write scope of the configuration state, one at a time.
+      # Synthetic operator of the managed store and managed client checks; client credentials only. It asks for
+      # the read or the write scope of the configuration state, one at a time. Both edges know it, so that either
+      # can issue its token. Unlike the other clients here it gets JWT access tokens: a service JWT names a
+      # resource as its audience and no client, and the validity rule of managed clients has to leave it alone.
       - name: "Split Config Operator"
         client_id: "split-e2e-config"
         client_secret: "split-e2e-config-secret"
         grant_types:
           - client_credentials
         token_endpoint_auth_method: "client_secret_basic"
+        access_token_type: "jwt"
         access_token_lifetime: 5m
         scopes:
           - nauthilus:config_read

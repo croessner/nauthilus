@@ -193,6 +193,36 @@ func TestManagedStoreBelongsToTheEdgesOnly(t *testing.T) {
 	}
 }
 
+// TestManagedClientsHaveOneSetOfBoundsOnBothEdges pins what the managed client checks rely on. Both edges read
+// one store, so a client that one edge accepts must be valid on the other: their bounds are the same. Both know
+// the synthetic operator, so that either can issue the service token the checks carry to the other edge.
+func TestManagedClientsHaveOneSetOfBoundsOnBothEdges(t *testing.T) {
+	const operator = "split-e2e-config"
+
+	root := fixtureRoot(t)
+	bounds := map[string]map[string]any{}
+
+	for _, name := range []string{edgeAConfig, edgeBConfig} {
+		oidc := mapping(loadYAML(t, filepath.Join(root, configDir, name)), "identity", "oidc")
+		bounds[name] = mapping(oidc, "managed_clients")
+
+		if !boolValue(bounds[name], "enabled") {
+			t.Errorf("%s has managed clients off", name)
+		}
+
+		// The operator holds JWT service tokens, the form the validity rule of managed clients must not touch.
+		if !slices.ContainsFunc(sequenceMaps(oidc, "clients"), func(client map[string]any) bool {
+			return client["client_id"] == operator && client["access_token_type"] == "jwt"
+		}) {
+			t.Errorf("%s lacks the operator client %s with JWT access tokens", name, operator)
+		}
+	}
+
+	if !reflect.DeepEqual(bounds[edgeAConfig], bounds[edgeBConfig]) {
+		t.Errorf("managed client bounds differ: %v on edge-a, %v on edge-b", bounds[edgeAConfig], bounds[edgeBConfig])
+	}
+}
+
 // TestPrometheusDiagnosticsSourceIsWired pins the metrics half of the operational diagnostics check: Prometheus scrapes
 // the authority and both edges under the one job the edge-a diagnostics selector names, and the synthetic support
 // console may read the diagnostics.
@@ -444,6 +474,7 @@ func requiredSmokePlanScenarios() []string {
 		samlSmokePlanScenarios(),
 		continuitySmokePlanScenarios(),
 		failureSmokePlanScenarios(),
+		managedClientSmokePlanScenarios(),
 		managedStoreSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
 		configControlSmokePlanScenarios(),
@@ -699,6 +730,29 @@ func tenancySmokePlanScenarios() []string {
 		"listener-metrics-internal-only",
 		"legacy-edge-tenant-client-unknown",
 		"legacy-edge-single-listener-unchanged",
+	}
+}
+
+// managedClientSmokePlanScenarios returns the required checks of managed OIDC clients: the browser part
+// creates and uses them on both edges, the runner drives the owner Python client and the outage.
+func managedClientSmokePlanScenarios() []string {
+	return []string{
+		"managed-client-login-across-edges",
+		"managed-client-stale-revision-refused",
+		"managed-client-file-collision-refused",
+		"managed-client-bounds-enforced",
+		"managed-client-unknown-in-other-tenant",
+		"managed-client-api-scoped-to-tenant",
+		"managed-client-secrets-authenticate",
+		"managed-client-no-client-credentials",
+		"managed-client-native-loopback-login",
+		"managed-client-form-action-follows-store",
+		"managed-client-delete-revokes-tokens",
+		"managed-client-identifier-kept-after-delete",
+		"managed-client-python-round-trip",
+		"managed-client-reaches-authority",
+		"managed-client-outage-keeps-serving-clients",
+		"managed-client-outage-refuses-writes",
 	}
 }
 
