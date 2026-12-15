@@ -886,7 +886,10 @@ func TestRejectedRecordsAreLoggedOncePerStateOnEveryPath(t *testing.T) {
 				eventually(t, "the next full read completed", func() bool { return synchronizer.Status().FullReads > reads })
 			}
 
+			// The synchronizer writes its log lines after it released its state, so a line may follow the
+			// status that announces its read: the test waits for the line it expects before it counts.
 			apply(repository.PutOutOfBand(key.Location(), []byte(`{`)))
+			eventually(t, "the rejection was logged", func() bool { return logs.count(rejected) == 1 })
 			apply(repository.Revision())
 
 			if logs.count(rejected) != 1 || logs.count(validAgain) != 0 {
@@ -894,6 +897,7 @@ func TestRejectedRecordsAreLoggedOncePerStateOnEveryPath(t *testing.T) {
 			}
 
 			apply(repository.PutOutOfBand(key.Location(), []byte(validItem)))
+			eventually(t, "the return was logged", func() bool { return logs.count(validAgain) == 1 })
 
 			if logs.count(rejected) != 1 || logs.count(validAgain) != 1 || nameOf(synchronizer.Index(), key) != "One" {
 				t.Fatalf("after the repair: %d rejections and %d returns logged, want 1 and 1", logs.count(rejected), logs.count(validAgain))
