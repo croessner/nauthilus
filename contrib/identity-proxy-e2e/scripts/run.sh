@@ -1021,17 +1021,44 @@ clients_client() {
 
 # Show what the last command of the Python client answered.
 show_managed_client_evidence() {
-  cat "${MANAGED_CLIENTS_EVIDENCE}" "${MANAGED_CLIENTS_EVIDENCE}.stderr" >&2 || true
+  python3 -c '
+import json, re, sys
+
+# Secrets and digests stay out of the log. An answer is shown with the values of its secret and digest fields
+# replaced, an answer that is no JSON document not at all; so is the body of an HTTP error the client reports.
+HTTP_ERROR = re.compile(r"( failed with HTTP \d+[^:\n]*: )(.*)\Z", re.DOTALL)
+DIGEST = re.compile(r"sha256:[0-9A-Fa-f]+")
+
+def redact(value):
+    if isinstance(value, dict):
+        return {key: "<redacted>" if key == "client_secret" or "digest" in key else redact(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [redact(item) for item in value]
+    return value
+
+def shown(raw, indent=None):
+    try:
+        return json.dumps(redact(json.loads(raw)), indent=indent)
+    except ValueError:
+        return "(no JSON document: %d bytes, not shown)" % len(raw)
+
+answer = shown(open(sys.argv[1]).read(), 2) + "\n"
+
+try:
+    errors = open(sys.argv[2]).read()
+except OSError:
+    errors = ""
+
+found = HTTP_ERROR.search(errors)
+if found:
+    errors = errors[:found.start(2)] + shown(found.group(2).strip()) + "\n"
+print(DIGEST.sub("sha256:<redacted>", answer + errors), end="")
+' "${MANAGED_CLIENTS_EVIDENCE}" "${MANAGED_CLIENTS_EVIDENCE}.stderr" >&2 || true
 }
 
 # Check the stored answer of the Python client against a Python expression over "answer".
 expect_managed_client_answer() {
-  if ! python3 -c '
-import json, sys
-
-answer = json.load(open(sys.argv[1]))
-sys.exit(0 if eval(sys.argv[2]) else 1)
-' "${MANAGED_CLIENTS_EVIDENCE}" "$1"; then
+  if [[ "$(managed_client_value "bool($1)")" != "True" ]]; then
     echo "The answer of the Python client does not satisfy: $1" >&2
     show_managed_client_evidence
     return 1
@@ -1040,7 +1067,12 @@ sys.exit(0 if eval(sys.argv[2]) else 1)
 
 # Print one field of the stored answer of the Python client.
 managed_client_field() {
-  python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "${MANAGED_CLIENTS_EVIDENCE}" "$1"
+  managed_client_value "answer['$1']"
+}
+
+# Print the value of a Python expression over the stored answer of the Python client; json is at hand.
+managed_client_value() {
+  python3 -c 'import json,sys; answer = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))' "${MANAGED_CLIENTS_EVIDENCE}" "$1"
 }
 
 # Write the settings of a synthetic managed client with the given name to a file.
@@ -1082,6 +1114,35 @@ wait_for_client_secret() {
   done
 }
 
+# Read the history of a managed client after create, replace and rotate, and roll back to its first version: the
+# history names every write and carries neither secret nor digest, and the client keeps the rotated secret. The
+# caller tests the result with ||, which turns errexit off in here, so every step returns its own failure.
+managed_client_rollback() {
+  local id="$1" secret="$2" rotated="$3" first
+
+  clients_client history "${id}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "[version['operation'] for version in answer['versions']] == ['create', 'replace', 'secret'] \
+    and [version['secret'] for version in answer['versions']] == ['set', 'kept', 'set'] \
+    and answer['versions'][0]['settings']['name'] == 'Managed CLI client' \
+    and 'digest' not in json.dumps(answer) and 'sha256' not in json.dumps(answer)" || return 1
+  if grep -q -e "${secret}" -e "${rotated}" "${MANAGED_CLIENTS_EVIDENCE}"; then
+    echo "The history of ${id} carries a secret." >&2
+    return 1
+  fi
+
+  first="$(managed_client_value "answer['versions'][0]['revision']")" || return 1
+  clients_client rollback "${id}" --to "${first}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['name'] == 'Managed CLI client' and answer['has_secret'] is True \
+    and 'client_secret' not in answer" || return 1
+  wait_for_client_secret "${id}" "${rotated}" unauthorized_client || return 1
+
+  clients_client history "${id}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['versions'][-1]['operation'] == 'rollback' \
+    and answer['versions'][-1]['secret'] == 'kept' and len(answer['versions']) == 4" || return 1
+
+  echo "ok managed-client-rollback-keeps-secret"
+}
+
 # Print the HTTP status an edge answers a client API request with; the body goes to the evidence file.
 client_api_status() {
   local token="$1" method="$2" url="$3" body="${4:-}"
@@ -1095,9 +1156,9 @@ client_api_status() {
 }
 
 # Run one managed client through the owner Python client against a real server: create with a supplied secret
-# that is read from a file, read, replace at the revision the client reads itself, rotate the secret, and
-# delete. Every step is checked on both edges through the token endpoint, where a managed client authenticates
-# and is refused the client credentials grant.
+# that is read from a file, read, replace at the revision the client reads itself, rotate the secret, read the
+# history and roll back to the first version, and delete. Every step is checked on both edges through the token
+# endpoint, where a managed client authenticates and is refused the client credentials grant.
 managed_clients() {
   local id work settings secret rotated
   id="e2e-managed-cli-$(date +%s)"
@@ -1140,6 +1201,8 @@ managed_clients() {
   rotated="$(managed_client_field client_secret)"
   wait_for_client_secret "${id}" "${rotated}" unauthorized_client
   wait_for_client_secret "${id}" "${secret}" invalid_client
+
+  managed_client_rollback "${id}" "${secret}" "${rotated}" || return 1
 
   clients_client delete "${id}" --revision 1 && { echo "A delete at a stale revision was accepted." >&2; return 1; }
   if ! grep -q "revision-mismatch" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
@@ -1400,6 +1463,10 @@ managed_transfer() {
   expect_managed_client_answer "answer['complete'] is True and answer['summary']['failed'] == 0 \
     and answer['summary']['created'] == len(answer['clients']) and answer['revision'] > 0"
   wait_for_client_secret "${id}" "${secret}" unauthorized_client
+
+  # The reset left the history of the client behind; the client the import created starts a history of its own.
+  clients_client history "${id}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "[version['operation'] for version in answer['versions']] == ['import']" || return 1
 
   clients_client import "${document}" --prune || { show_managed_client_evidence; return 1; }
   expect_managed_client_answer "answer['complete'] is True and answer['revision'] == 0 \

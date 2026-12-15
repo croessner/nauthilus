@@ -753,6 +753,7 @@ func managedClientSmokePlanScenarios() []string {
 		"managed-client-key-ends-with-client",
 		"managed-client-delete-revokes-tokens",
 		"managed-client-identifier-kept-after-delete",
+		"managed-client-rollback-keeps-secret",
 		"managed-client-python-round-trip",
 		"managed-client-reaches-authority",
 		"managed-client-outage-keeps-serving-clients",

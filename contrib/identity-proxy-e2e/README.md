@@ -578,6 +578,7 @@ ok managed-client-key-ends-with-client
 ok managed-client-delete-revokes-tokens
 ok managed-client-identifier-kept-after-delete
 ok authority-webauthn-sign-count
+ok managed-client-rollback-keeps-secret
 ok managed-client-python-round-trip
 ok managed-client-reaches-authority
 ok managed-store-edges-synchronized
@@ -799,6 +800,7 @@ ok managed-client-import-prune-reconciles
 | `managed-client-form-action-follows-store` | Managed clients | The `form-action` directive of the login page of edge-b is read before the native client exists, while it exists, and after its deletion. | The loopback source appears with the client and disappears with it. |
 | `managed-client-delete-revokes-tokens` | Managed clients | The client of the login is deleted on edge-a. | Both edges refuse its access token at the userinfo endpoint and its refresh token at the token endpoint, and start no login for it. |
 | `managed-client-identifier-kept-after-delete` | Managed clients negative | A create names the identifier of the client that was just deleted. | The API answers 409 `client-deleted` and names the time the identifier is free. |
+| `managed-client-rollback-keeps-secret` | Owner Python client | The history of the client of the round trip is read after create, replace and rotate, and the client is rolled back to its first version. | The history names the three writes with what each did to the secret and carries neither secret nor digest; after the rollback the client has its first name, the rotated secret still signs in on both edges, and the history ends with the rollback. |
 | `managed-client-python-round-trip` | Owner Python client | One client is created, replaced, rotated and deleted with `nauthilus-admin.py oidc clients` against edge-a. | Every step succeeds and shows on both edges; a supplied secret is never printed; a delete at a stale revision is refused and names `revision-mismatch`. |
 | `managed-client-reaches-authority` | Edge and authority | The authority log is read after the managed client login of the browser part. | The authority decided that login with the identifier of the managed client, which the edge resolved from its copy of the store. |
 | `managed-client-outage-keeps-serving-clients` | Managed store outage | etcd is paused while a managed client exists. | On both edges its secret authenticates and an authorization request starts a login. |
@@ -811,7 +813,7 @@ ok managed-client-import-prune-reconciles
 | `managed-store-start-gate`                            | Managed store outage          | edge-b is restarted while etcd does not answer.                                                                                                              | edge-b opens no listener and ends with an error that names the managed resource store.                                                                                                |
 | `managed-store-follows-after-outage`                  | Managed store outage          | etcd returns and a record is written and removed again.                                                                                                      | edge-b starts, and both edges report the record and its removal.                                                                                                                      |
 | `managed-client-export-carries-digests` | Owner Python client | Every managed client is exported with `nauthilus-admin.py oidc clients export --file`; a caller with the read scope asks for the export. | The document is readable by its owner only and names the client with the digest of its secret and no secret; the read scope gets 403. |
-| `managed-client-import-restores-after-reset` | Managed store loss | Every record of the store is removed with `etcdctl`, then the document is imported, first as a dry run. | Both edges refuse the secret after the loss; the dry run announces the client and stores nothing; after the import both edges accept the unchanged secret; a second import writes nothing and a new export equals the document. |
+| `managed-client-import-restores-after-reset` | Managed store loss | Every record of the store is removed with `etcdctl`, then the document is imported, first as a dry run. | Both edges refuse the secret after the loss; the dry run announces the client and stores nothing; after the import both edges accept the unchanged secret and the history of the client holds the import alone, not what the reset left behind; a second import writes nothing and a new export equals the document. |
 | `managed-client-import-prune-reconciles` | Owner Python client | A document without the client is imported without and with `--prune`; then the first document is imported again. | Without `--prune` the client stays; with it the client is deleted on both edges; the import over the deleted identifier exits with status 9 and names the client and the time its identifier is free. |
 
 ## SAML
