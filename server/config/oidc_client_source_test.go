@@ -89,6 +89,34 @@ func TestOnlyFileClientsMatchAnIntrospectionClientsList(t *testing.T) {
 	}
 }
 
+// TestTheManagedClientsSwitchAdmitsManagedClientsOnly pins the switch of a resource server for managed clients:
+// it admits every managed client of the tenant and no client of another owner, and without it no managed client
+// is admitted.
+func TestTheManagedClientsSwitchAdmitsManagedClientsOnly(t *testing.T) {
+	managed := &OIDCClient{ClientID: "portal", Source: OIDCClientSourceManaged}
+	others := []*OIDCClient{
+		{ClientID: "webmail"},
+		{ClientID: "dcr_native", Source: OIDCClientSourceDCR, DynamicProfile: "mail-client-v1"},
+		nil,
+	}
+
+	with := OIDCTokenIntrospection{ManagedClients: true}
+	if !with.IsConfigured() || !with.AllowsIssuingClient(managed) {
+		t.Fatal("the switch does not admit a managed client")
+	}
+
+	for _, other := range others {
+		if with.AllowsIssuingClient(other) {
+			t.Fatalf("the switch admits %+v", other)
+		}
+	}
+
+	without := OIDCTokenIntrospection{Clients: []string{"portal"}, DynamicClientProfiles: []string{"mail-client-v1"}}
+	if without.AllowsIssuingClient(managed) {
+		t.Fatal("a managed client is admitted without the switch")
+	}
+}
+
 // TestOnlyFileClientsHoldIntrospectionAuthority pins that the authority to inspect tokens is one the file grants:
 // a client of another owner does not hold it, whatever credentials and switches it carries.
 func TestOnlyFileClientsHoldIntrospectionAuthority(t *testing.T) {

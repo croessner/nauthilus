@@ -41,22 +41,33 @@ var (
 // OIDCTokenIntrospection lets a confidential static client act as a protected resource that
 // introspects user access tokens issued to other clients.
 //
-// Resources lists the RFC 8707 resource indicators this client owns. Clients and
-// DynamicClientProfiles name the issuing clients whose plain user tokens the owner may introspect;
-// the same allowlist decides which clients may request the owner's resources.
+// Resources lists the RFC 8707 resource indicators this client owns. Clients, DynamicClientProfiles and
+// ManagedClients name the issuing clients whose plain user tokens the owner may introspect; the same
+// allowlist decides which clients may request the owner's resources.
+//
+// ManagedClients admits every managed client of the tenant. Managed clients come and go at run time, so the
+// file cannot name them one by one; the switch keeps the decision in the file all the same: who may create
+// clients cannot widen what a resource server accepts unless its operator turned this on.
 type OIDCTokenIntrospection struct {
 	Resources             []string `mapstructure:"resources"`
 	Clients               []string `mapstructure:"clients"`
 	DynamicClientProfiles []string `mapstructure:"dynamic_client_profiles"`
+	ManagedClients        bool     `mapstructure:"managed_clients"`
 }
 
 // IsConfigured reports whether any token introspection authority is configured.
 func (t OIDCTokenIntrospection) IsConfigured() bool {
-	return len(t.Resources) > 0 || len(t.Clients) > 0 || len(t.DynamicClientProfiles) > 0
+	return len(t.Resources) > 0 || t.hasAllowlist()
+}
+
+// hasAllowlist reports whether the block admits any issuing client.
+func (t OIDCTokenIntrospection) hasAllowlist() bool {
+	return len(t.Clients) > 0 || len(t.DynamicClientProfiles) > 0 || t.ManagedClients
 }
 
 // AllowsIssuingClient reports whether user tokens of the issuing client fall under this allowlist.
-// Dynamic clients match by their registration profile, static clients by their client id.
+// Dynamic clients match by their registration profile, managed clients by the switch for all of them, static
+// clients by their client id.
 func (t OIDCTokenIntrospection) AllowsIssuingClient(issuing *OIDCClient) bool {
 	if issuing == nil {
 		return false
@@ -64,6 +75,10 @@ func (t OIDCTokenIntrospection) AllowsIssuingClient(issuing *OIDCClient) bool {
 
 	if issuing.IsDynamic() {
 		return issuing.DynamicProfile != "" && slices.Contains(t.DynamicClientProfiles, issuing.DynamicProfile)
+	}
+
+	if issuing.IsManaged() {
+		return t.ManagedClients
 	}
 
 	// The clients list names file clients; a client of another owner under such an ID is not meant by it.
@@ -115,6 +130,7 @@ type oidcTokenIntrospectionValidator struct {
 	resourceOwners map[string]int      `mapstructure:"-"`
 	dynamicProfile string              `mapstructure:"-"`
 	dynamicEnabled bool                `mapstructure:"-"`
+	managedEnabled bool                `mapstructure:"-"`
 }
 
 // newOIDCTokenIntrospectionValidator captures the client ids and the dynamic registration profile.
@@ -124,6 +140,7 @@ func newOIDCTokenIntrospectionValidator(oidc *OIDCConfig) *oidcTokenIntrospectio
 		resourceOwners: make(map[string]int),
 		dynamicProfile: oidc.DynamicClientRegistration.GetProfile(),
 		dynamicEnabled: oidc.DynamicClientRegistration.Enabled,
+		managedEnabled: oidc.ManagedClients.Enabled,
 	}
 
 	for idx := range oidc.Clients {
@@ -164,8 +181,12 @@ func (v *oidcTokenIntrospectionValidator) validateClient(idx int, client *OIDCCl
 		return NewValidationProblem(path, "token introspection requires a static client with confidential client authentication")
 	}
 
-	if len(settings.Resources) > 0 && len(settings.Clients) == 0 && len(settings.DynamicClientProfiles) == 0 {
-		return NewValidationProblem(path, "resources require at least one entry in clients or dynamic_client_profiles")
+	if len(settings.Resources) > 0 && !settings.hasAllowlist() {
+		return NewValidationProblem(path, "resources require at least one entry in clients or dynamic_client_profiles, or managed_clients")
+	}
+
+	if settings.ManagedClients && !v.managedEnabled {
+		return NewValidationProblem(path+".managed_clients", "requires identity.oidc.managed_clients.enabled")
 	}
 
 	if err := v.validateResources(idx, path+".resources", settings.Resources); err != nil {

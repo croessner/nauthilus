@@ -111,6 +111,23 @@ func TestResourceRegistryMayIntrospect(t *testing.T) {
 	}
 }
 
+// TestResourceRegistryAdmitsManagedClientsBySwitch covers the switch of a resource server for managed clients:
+// with it a managed client may ask for the resource and its plain user tokens are visible to the owner, without
+// it neither holds, and the switch of one resource server says nothing about another.
+func TestResourceRegistryAdmitsManagedClientsBySwitch(t *testing.T) {
+	clients := registryTestClients()
+	clients[0].TokenIntrospection.ManagedClients = true
+
+	registry := NewResourceRegistry(clients)
+	managed := &config.OIDCClient{ClientID: "portal", Source: config.OIDCClientSourceManaged}
+	plain := IntrospectedUserToken{IssuingClient: managed}
+
+	assert.True(t, registry.MayIntrospect(&clients[0], plain), "the owner with the switch sees the token")
+	assert.True(t, registry.MayRequest(managed, registryTestMailResource), "the managed client may ask for the resource")
+	assert.False(t, registry.MayIntrospect(&clients[2], plain), "an owner without the switch does not see the token")
+	assert.False(t, registry.MayRequest(managed, registryTestOtherResource), "the resource of an owner without the switch stays closed")
+}
+
 func TestResourceRegistryAmbiguousOwner(t *testing.T) {
 	clients := registryTestClients()
 	clients[2].TokenIntrospection.Resources = []string{registryTestMailResource}

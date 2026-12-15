@@ -121,6 +121,7 @@ func TestValidateIDPOIDCTokenIntrospectionSettings(t *testing.T) {
 		introspection  OIDCTokenIntrospection
 		mutate         func(*OIDCClient)
 		dynamicEnabled bool
+		managedEnabled bool
 		wantPath       string
 	}{
 		{name: "not configured", introspection: OIDCTokenIntrospection{}, mutate: func(c *OIDCClient) { c.ClientSecret = secret.Value{} }},
@@ -145,11 +146,17 @@ func TestValidateIDPOIDCTokenIntrospectionSettings(t *testing.T) {
 		{name: "self in allowlist", introspection: OIDCTokenIntrospection{Clients: []string{"webmail", "mail-rs"}}, wantPath: basePath + ".clients[1]"},
 		{name: "profile without registration", introspection: OIDCTokenIntrospection{DynamicClientProfiles: []string{"mail-client-v1"}}, wantPath: basePath + ".dynamic_client_profiles"},
 		{name: "unknown profile", introspection: OIDCTokenIntrospection{DynamicClientProfiles: []string{"other-profile"}}, dynamicEnabled: true, wantPath: basePath + ".dynamic_client_profiles[0]"},
+		{name: "valid managed clients", introspection: OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}, ManagedClients: true}, managedEnabled: true},
+		{name: "managed clients only", introspection: OIDCTokenIntrospection{ManagedClients: true}, managedEnabled: true},
+		{name: "managed clients while they are off", introspection: OIDCTokenIntrospection{ManagedClients: true}, wantPath: basePath + ".managed_clients"},
+		{name: "managed clients on a public client", introspection: OIDCTokenIntrospection{ManagedClients: true}, managedEnabled: true, mutate: func(c *OIDCClient) { c.ClientSecret = secret.Value{} }, wantPath: basePath},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := tokenIntrospectionTestConfig(tc.introspection, tc.dynamicEnabled)
+			cfg.IDP.OIDC.ManagedClients.Enabled = tc.managedEnabled
+
 			if tc.mutate != nil {
 				tc.mutate(&cfg.IDP.OIDC.Clients[0])
 			}
@@ -173,11 +180,13 @@ func TestOIDCClientTokenIntrospectionParsing(t *testing.T) {
 		"resources":               []string{"https://mail.example.org/jmap"},
 		"clients":                 []string{"webmail"},
 		"dynamic_client_profiles": []string{"mail-client-v1"},
+		"managed_clients":         true,
 	}}, &client)
 	assert.NoError(t, err)
 	assert.Equal(t, OIDCTokenIntrospection{
 		Resources:             []string{"https://mail.example.org/jmap"},
 		Clients:               []string{"webmail"},
 		DynamicClientProfiles: []string{"mail-client-v1"},
+		ManagedClients:        true,
 	}, client.TokenIntrospection)
 }

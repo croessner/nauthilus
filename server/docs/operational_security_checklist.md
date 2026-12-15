@@ -35,8 +35,11 @@ This checklist is intended for release readiness and recurring security operatio
       creates, changes and deletes clients under `/api/v1/identity/oidc/clients`. The bounds in the configuration
       file limit what such a caller can create: `allowed_redirect_uris` is as narrow as the applications allow,
       `allowed_backchannel_logout_uris` is set only where needed, and `allowed_scopes` releases no scope a
-      self-service application must not get. Alerts or reviews cover the audit line `Managed OIDC client write`
-      and `managed_oidc_client_writes_total`. See [`managed_oidc_clients.md`](managed_oidc_clients.md).
+      self-service application must not get. `token_introspection.managed_clients` is on only for resource
+      servers that are meant to accept the user tokens of every managed client, because such a caller can then
+      create a client that resource server trusts. Alerts or reviews cover the audit line
+      `Managed OIDC client write` and `managed_oidc_client_writes_total`. See
+      [`managed_oidc_clients.md`](managed_oidc_clients.md).
 - [ ] Basic callers use scoped credentials under `auth.backchannel.basic_auth.users`, one per person or tool. The
       unrestricted credential (`auth.backchannel.basic_auth.username` and `password`) grants full management access
       and is announced with a warning at startup; remove it where scoped credentials or Bearer tokens suffice.
