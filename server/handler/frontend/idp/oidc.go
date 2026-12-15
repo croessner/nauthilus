@@ -736,7 +736,11 @@ func (h *OIDCHandler) parsePrivateKeyJWTClientAuthRequest(ctx *gin.Context, audi
 	assertion := formValue(ctx, oidcParamClientAssertion)
 	clientID := formValue(ctx, oidcParamClientID)
 
+	// An assertion and its type belong together. A request with one of them only gets the answer of a failed
+	// client authentication like any other; without it the endpoint would end with an empty answer.
 	if assertionType == "" || assertion == "" {
+		ctx.JSON(http.StatusUnauthorized, gin.H{definitions.LogKeyError: oidcErrorInvalidClient, oidcJSONErrorDescriptionKey: "client_assertion and client_assertion_type are both required"})
+
 		return request, false
 	}
 
