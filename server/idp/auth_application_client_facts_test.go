@@ -27,8 +27,12 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
+	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redismock/v9"
 )
 
 // applicationClientFactsCase is one password attempt with the facts about its OIDC client that the auth
@@ -168,6 +172,48 @@ func TestPasswordAttemptHandsTheClientFactsToTheApplication(t *testing.T) {
 				t.Fatalf("store expectations: %v", err)
 			}
 		})
+	}
+}
+
+// TestPasswordAttemptHandsOverTheFactsOfAManagedClient covers a client of the managed resource store on the
+// instance that serves its login: the protocol path resolves it from the copy of the store and hands owner,
+// name, scopes and grant types to the auth application. That input is what an edge sends to its authority.
+func TestPasswordAttemptHandsOverTheFactsOfAManagedClient(t *testing.T) {
+	const clientID = "managed-facts"
+
+	configured := applicationBoundaryConfig(false)
+	configured.IDP = managedclienttest.Identity()
+
+	service, store := managedclienttest.Start(t, configured, nil)
+	input := managedclienttest.Confidential()
+	managedclienttest.Create(t, service, store, config.DefaultTenantName, clientID, input)
+
+	outcome := applicationBoundarySuccessOutcome(
+		"alice@example.test", "identity-alice", "Alice Example", definitions.ProtoOIDC, applicationBoundaryBackendRef("target"),
+	)
+	application := &recordingIDPAuthApplication{authenticateResults: []applicationBoundaryResult{{outcome: outcome}}}
+	db, _ := redismock.NewClientMock()
+	dependencies := &deps.Deps{
+		Cfg: configured, Env: config.NewTestEnvironmentConfig(), Logger: slog.New(slog.DiscardHandler),
+		Redis: rediscli.NewTestClient(db), AuthApplication: application, ManagedClients: service,
+	}
+	dependencies.BindFileViews()
+
+	_, err := NewNauthilusIDP(dependencies).AuthenticateWithBackend(
+		newApplicationBoundaryContext(t, http.MethodPost, "/oidc/authorize"),
+		"alice@example.test", applicationBoundaryPassword, clientID, "",
+		core.IDPRequestContext{GrantType: definitions.OIDCFlowAuthorizationCode},
+	)
+	if err != nil {
+		t.Fatalf("AuthenticateWithBackend() error = %v", err)
+	}
+
+	want := &core.OIDCClientFacts{
+		ClientID: clientID, Name: input.Resource.Name, Source: "managed",
+		AllowedScopes: input.Resource.Scopes, AllowedGrantTypes: input.Resource.GrantTypes,
+	}
+	if got := application.authenticateInputs[0].IDP.Client; !reflect.DeepEqual(got, want) {
+		t.Fatalf("client facts = %+v, want %+v", got, want)
 	}
 }
 

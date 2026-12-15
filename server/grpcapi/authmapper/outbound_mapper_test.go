@@ -6,7 +6,47 @@ import (
 
 	authv1 "github.com/croessner/nauthilus/v4/api/auth/v1"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
+	"google.golang.org/protobuf/proto"
 )
+
+// overTheWire encodes a request as an edge sends it and decodes it as the authority receives it.
+func overTheWire[M proto.Message](t *testing.T, sent M, received M) M {
+	t.Helper()
+
+	encoded, err := proto.Marshal(sent)
+	if err != nil {
+		t.Fatalf("encode request: %v", err)
+	}
+
+	if err = proto.Unmarshal(encoded, received); err != nil {
+		t.Fatalf("decode request: %v", err)
+	}
+
+	return received
+}
+
+// TestManagedClientFactsReachTheAuthority follows the facts about a managed OIDC client from the request an
+// edge builds to the request its authority reads, across the encoded message of each auth operation: owner,
+// name, scopes and grant types arrive as they were sent, bound to the client of the request.
+func TestManagedClientFactsReachTheAuthority(t *testing.T) {
+	facts := &authdto.OIDCClientFacts{
+		ClientID: "app-one", Name: "Example application", Source: "managed",
+		AllowedScopes: []string{"openid", "profile"}, AllowedGrantTypes: []string{"authorization_code", "refresh_token"},
+	}
+	sent := authdto.Request{Username: "user@example.test", OIDCCID: facts.ClientID, OIDCClient: facts}
+
+	arrived := map[string]*authdto.OIDCClientFacts{
+		"authenticate":    AuthRequestToDTO(overTheWire(t, DTOToAuthRequest(sent), &authv1.AuthRequest{})).OIDCClient,
+		"lookup identity": LookupIdentityRequestToDTO(overTheWire(t, DTOToLookupIdentityRequest(sent), &authv1.LookupIdentityRequest{})).OIDCClient,
+		"list accounts":   ListAccountsRequestToDTO(overTheWire(t, DTOToListAccountsRequest(sent), &authv1.ListAccountsRequest{})).OIDCClient,
+	}
+
+	for operation, got := range arrived {
+		if !reflect.DeepEqual(got, facts) {
+			t.Errorf("%s: facts at the authority = %+v, want %+v", operation, got, facts)
+		}
+	}
+}
 
 func TestDTOOutboundMappersRoundTripSharedRequestFields(t *testing.T) {
 	dto := expectedAuthDTO()
