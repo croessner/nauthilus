@@ -951,6 +951,150 @@ def digest_of(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
+class ManagedClientCommandTest(unittest.TestCase):
+    """Pin the requests of the managed client commands, where their secrets come from, and how problems read."""
+
+    CLIENTS = ADMIN.DEFAULT_URL + "/api/v1/identity/oidc/clients"
+    SETTINGS = {"client_id": "app-one", "redirect_uris": ["https://app.example.test/callback"]}
+
+    @staticmethod
+    def answer(payload=None, status=200, headers=None, content_type="application/json"):
+        """Build the response the mocked HTTP boundary returns."""
+        body = b"" if payload is None else json.dumps(payload).encode("utf-8")
+        return ADMIN.Response(status, "OK", {"content-type": content_type, **(headers or {})}, body, payload)
+
+    def run_command(self, argv, *responses, stdin=None):
+        """Run a command against the given responses; returns the exit code, stdout, stderr and the requests."""
+        with hermetic_main(side_effect=list(responses)) as (stdout, stderr, http), \
+                patch.object(ADMIN.sys, "stdin", stdin if stdin is not None else ADMIN.sys.stdin):
+            code = ADMIN.main(["--bearer-token", "synthetic", "oidc", "clients", *argv])
+
+        requests = [(call.args[0], call.args[1], json.loads(call.kwargs["body"]) if call.kwargs["body"] else None,
+                     call.kwargs["headers"].get("If-Match")) for call in http.call_args_list]
+
+        return code, stdout.getvalue(), stderr.getvalue(), requests
+
+    def test_reads_name_the_tenant_and_follow_the_pages(self):
+        first = self.answer({"clients": [{"client_id": "alpha"}], "next": "alpha"})
+        last = self.answer({"clients": [{"client_id": "portal", "source": "file"}]})
+
+        code, stdout, _, requests = self.run_command(["list", "--tenant", "acme", "--source", "managed"], first, last)
+
+        self.assertEqual(code, 0)
+        self.assertEqual([entry["client_id"] for entry in json.loads(stdout)["clients"]], ["alpha", "portal"])
+        self.assertEqual([urllib.parse.parse_qs(urllib.parse.urlsplit(url).query) for _, url, _, _ in requests], [
+            {"tenant": ["acme"], "source": ["managed"], "limit": ["500"]},
+            {"tenant": ["acme"], "source": ["managed"], "limit": ["500"], "after": ["alpha"]},
+        ])
+
+        code, _, _, requests = self.run_command(["show", "a/b"], self.answer({"client_id": "a/b"}))
+        self.assertEqual((code, requests), (0, [("GET", self.CLIENTS + "/a%2Fb", None, None)]))
+
+    def test_create_sends_the_settings_and_marks_a_generated_secret(self):
+        created = self.answer({"client_id": "app-one", "client_secret": "generated-once"}, status=201)
+
+        code, stdout, stderr, requests = self.run_command(
+            ["create", "--data", json.dumps(self.SETTINGS), "--dry-run"], created)
+
+        self.assertEqual(code, 0)
+        self.assertEqual(requests, [("POST", self.CLIENTS + "?dry_run=true", self.SETTINGS, None)])
+        self.assertIn("generated-once", stdout)
+        self.assertIn("shown this once", stderr)
+
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "client.json"
+            settings.write_text(json.dumps({"redirect_uris": []}), encoding="utf-8")
+            secret = Path(directory) / "secret"
+            secret.write_text("s" * 40 + "\n", encoding="utf-8")
+
+            code, stdout, stderr, requests = self.run_command(
+                ["create", "app-two", "--data-file", str(settings), "--secret-file", str(secret)],
+                self.answer({"client_id": "app-two"}, status=201))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(requests[0][2], {"client_id": "app-two", "redirect_uris": [], "client_secret": "s" * 40})
+        self.assertNotIn("s" * 40, stdout + stderr)
+        self.assertNotIn("shown this once", stderr)
+
+    def test_a_secret_is_never_an_argument(self):
+        for argv in (["create", "--data", json.dumps({**self.SETTINGS, "client_secret": "x" * 40})],
+                     ["secret", "set", "app-one", "--secret-file", "-"]):
+            with self.subTest(argv=argv):
+                stdin = io.TextIOWrapper(io.BytesIO(b""))
+                code, _, stderr, requests = self.run_command(argv, stdin=stdin)
+                self.assertEqual((code, requests), (1, []))
+                self.assertNotIn("x" * 40, stderr)
+
+        for argv in (["create", "--secret", "value"], ["secret", "set", "app-one", "--secret", "value"],
+                     ["secret", "set", "app-one", "value"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                ADMIN.main(["--bearer-token", "synthetic", "oidc", "clients", *argv])
+
+    def test_secret_commands_post_to_the_secret_of_the_client(self):
+        code, _, stderr, requests = self.run_command(
+            ["secret", "rotate", "app-one"], self.answer({"client_id": "app-one", "client_secret": "new"}))
+        self.assertEqual((code, requests), (0, [("POST", self.CLIENTS + "/app-one/secret", None, None)]))
+        self.assertIn("shown this once", stderr)
+
+        stdin = io.TextIOWrapper(io.BytesIO(b"k" * 32 + b"\n"))
+        code, stdout, stderr, requests = self.run_command(
+            ["secret", "set", "app-one", "--secret-file", "-", "--tenant", "acme"],
+            self.answer({"client_id": "app-one"}), stdin=stdin)
+        self.assertEqual((code, requests), (
+            0, [("POST", self.CLIENTS + "/app-one/secret?tenant=acme", {"client_secret": "k" * 32}, None)]))
+        self.assertNotIn("k" * 32, stdout + stderr)
+
+    def test_conditional_writes_send_the_revision_they_read_or_were_given(self):
+        current = self.answer({"client_id": "app-one"}, headers={"etag": '"7"'})
+
+        code, _, _, requests = self.run_command(
+            ["replace", "app-one", "--data", json.dumps(self.SETTINGS)], current, self.answer(self.SETTINGS))
+        self.assertEqual((code, requests), (0, [
+            ("GET", self.CLIENTS + "/app-one", None, None), ("PUT", self.CLIENTS + "/app-one", self.SETTINGS, '"7"'),
+        ]))
+
+        code, _, _, requests = self.run_command(
+            ["delete", "app-one", "--revision", "9", "--dry-run"], self.answer({"revision": 0, "dry_run": True}))
+        self.assertEqual((code, requests), (0, [("DELETE", self.CLIENTS + "/app-one?dry_run=true", None, '"9"')]))
+
+        # A file client carries no entity tag: the command stops before it writes.
+        code, _, stderr, requests = self.run_command(["delete", "portal"], self.answer({"client_id": "portal"}))
+        self.assertEqual((code, len(requests)), (1, 1))
+        self.assertIn("not a managed client", stderr)
+
+    def test_the_client_named_is_not_the_credential_of_the_caller(self):
+        token = self.answer({"access_token": "synthetic", "expires_in": 60})
+        with hermetic_main(side_effect=[token, self.answer({"client_id": "app-one"})]) as (_, stderr, http):
+            code = ADMIN.main(["--client-id", "operator", "--client-secret", "operator-secret", "--token-cache", "off",
+                               "oidc", "clients", "show", "app-one"])
+
+        self.assertEqual((code, stderr.getvalue()), (0, ""))
+        authorization = http.call_args_list[0].kwargs["headers"]["Authorization"]
+        self.assertEqual(ADMIN.base64.b64decode(authorization.removeprefix("Basic ")), b"operator:operator-secret")
+        self.assertEqual(http.call_args_list[1].args, ("GET", self.CLIENTS + "/app-one"))
+
+    def test_a_problem_names_its_fields(self):
+        problem = {"type": "urn:nauthilus:problem:invalid-client", "title": "The client is not valid", "status": 422,
+                   "detail": "The settings break the bounds of the tenant.",
+                   "errors": [{"field": "redirect_uris[0]", "detail": "matches no allowed pattern"}]}
+        refused = ADMIN.HTTPClientError("generic", 422, self.answer(problem, 422, content_type="application/problem+json"))
+
+        code, _, stderr, _ = self.run_command(["create", "--data", json.dumps(self.SETTINGS)], refused)
+
+        self.assertEqual(code, 1)
+        self.assertEqual(stderr, "error: The client is not valid (HTTP 422, invalid-client): The settings break the "
+                                 "bounds of the tenant.\n  redirect_uris[0]: matches no allowed pattern\n")
+
+        deleted = {"type": "urn:nauthilus:problem:client-deleted", "title": "The identifier is not free yet",
+                   "status": 409, "free_at": "2026-12-15T12:15:00Z"}
+        code, _, stderr, _ = self.run_command(
+            ["create", "--data", json.dumps(self.SETTINGS)], ADMIN.HTTPClientError("generic", 409, self.answer(deleted, 409)))
+        self.assertIn("free at 2026-12-15T12:15:00Z", stderr)
+
+        code, _, stderr, _ = self.run_command(["show", "x"], ADMIN.HTTPClientError("generic failure", 502, self.answer("bad", 502)))
+        self.assertEqual((code, stderr), (1, "error: generic failure\n"))
+
+
 class ClientSecretDigestCommandTest(unittest.TestCase):
     """Keep the digest helper local, exact about the bytes it hashes, and away from the argument list."""
 

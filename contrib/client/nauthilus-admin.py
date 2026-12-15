@@ -50,6 +50,11 @@ REPUTATION_BEARER_REQUIRED = "reputation administration requires a backchannel b
 
 # The form of the configuration key client_secret_digest: this prefix and the hexadecimal SHA-256 digest.
 CLIENT_SECRET_DIGEST_PREFIX = "sha256:"
+OIDC_CLIENTS_PATH = "/api/v1/identity/oidc/clients"
+OIDC_CLIENT_SECRET_FIELD = "client_secret"
+OIDC_CLIENT_PAGE_SIZE = 500
+PROBLEM_TYPE_PREFIX = "urn:nauthilus:problem:"
+GENERATED_SECRET_NOTE = "note: the client secret is shown this once; the server keeps only its digest"
 LINE_BREAK_NOTE = "note: the line break at the end of the input is not part of the secret and was left out"
 SECRET_SHAPE_NOTE = ("note: the secret contains a line break or control character, starts with a byte order mark, "
                      "or has white space at its edge; a client that reads or trims its secret differently presents "
@@ -1222,11 +1227,268 @@ def oidc_client_secret_digest(_client: NauthilusClient | None, args: argparse.Na
                           text=CLIENT_SECRET_DIGEST_PREFIX + hashlib.sha256(secret).hexdigest())
 
 
+def oidc_client_path(client_id: str | None = None, suffix: str = "") -> str:
+    """Return the path of the client collection, of one client, or of a sub-resource of one client."""
+
+    if client_id is None:
+        return OIDC_CLIENTS_PATH
+
+    return f"{OIDC_CLIENTS_PATH}/{urllib.parse.quote(client_id, safe='')}{suffix}"
+
+
+def oidc_client_query(args: argparse.Namespace, **fields: str | None) -> dict[str, str] | None:
+    """Build the query of a client request from the tenant, the dry-run switch and the given fields."""
+
+    query = dict(tenant_query(args) or {})
+    if getattr(args, "dry_run", False):
+        query["dry_run"] = "true"
+
+    query.update(compact(fields))
+
+    return query or None
+
+
+def oidc_client_problem(exc: HTTPClientError) -> ClientError:
+    """Turn a problem answer of the client API into one message with the fields it names; any other answer keeps
+    the generic message."""
+
+    problem = exc.response.parsed if exc.response is not None else None
+    if not isinstance(problem, dict) or not str(problem.get("type", "")).startswith(PROBLEM_TYPE_PREFIX):
+        return exc
+
+    name = str(problem["type"])[len(PROBLEM_TYPE_PREFIX):]
+    lines = [f"{problem.get('title') or name} (HTTP {exc.status}, {name})"]
+    if problem.get("detail"):
+        lines[0] += f": {problem['detail']}"
+
+    if problem.get("free_at"):
+        lines.append(f"  the identifier is free at {problem['free_at']}")
+
+    lines.extend(f"  {entry.get('field')}: {entry.get('detail')}" for entry in list_field(problem, "errors")
+                 if isinstance(entry, dict))
+
+    return ClientError("\n".join(lines))
+
+
+def send_oidc_client(client: NauthilusClient, method: str, path: str, args: argparse.Namespace, *,
+                     body: Any | None = None, revision: str | None = None, **fields: str | None) -> Response:
+    """Send one request of the client API; a revision becomes the If-Match header of a conditional write."""
+
+    headers = {"If-Match": revision} if revision else None
+
+    try:
+        return client.request(method, path, body=body, query=oidc_client_query(args, **fields), headers=headers)
+    except HTTPClientError as exc:
+        raise oidc_client_problem(exc) from None
+
+
+def oidc_client_revision(client: NauthilusClient, args: argparse.Namespace) -> str:
+    """Return the If-Match value of a conditional write: the revision named on the command line, or the entity
+    tag the server holds for the client now."""
+
+    if args.revision is not None:
+        return f'"{args.revision}"'
+
+    try:
+        current = client.request("GET", oidc_client_path(args.managed_client_id), query=tenant_query(args))
+    except HTTPClientError as exc:
+        raise oidc_client_problem(exc) from None
+
+    tag = current.headers.get("etag")
+    if not tag:
+        raise ClientError(f"client {args.managed_client_id} is not a managed client; only managed clients can be changed "
+                          "through the API")
+
+    return tag
+
+
+def read_oidc_client_settings(args: argparse.Namespace) -> dict[str, Any]:
+    """Read the settings of a client as a JSON object from --data or --data-file. A secret is refused in --data,
+    which is an argument and would leave it in the shell history and the process list."""
+
+    settings = read_json_argument(args.data, args.data_file)
+    if not isinstance(settings, dict):
+        raise ClientError("the client settings must be a JSON object; pass --data or --data-file")
+
+    if args.data and OIDC_CLIENT_SECRET_FIELD in settings:
+        raise ClientError(f"{OIDC_CLIENT_SECRET_FIELD} is not accepted in --data; use --secret-file or --ask-secret")
+
+    return settings
+
+
+def read_oidc_client_secret(args: argparse.Namespace) -> tuple[str | None, tuple[str, ...]]:
+    """Read the secret an operator supplies for a client, or none when the server is to generate one."""
+
+    if not (args.ask_secret or args.secret_file):
+        return None, ()
+
+    if args.ask_secret and args.secret_file:
+        raise ClientError("use either --ask-secret or --secret-file, not both")
+
+    if args.secret_file == "-" and getattr(args, "data_file", None) == "-":
+        raise ClientError("standard input cannot carry both the settings and the secret")
+
+    secret, notes = read_new_secret(None if args.ask_secret else args.secret_file)
+    if not secret:
+        raise ClientError("the secret is empty")
+
+    try:
+        return secret.decode("utf-8"), (*notes, *secret_shape_notes(secret))
+    except UnicodeDecodeError:
+        raise ClientError("the secret is not valid UTF-8 text") from None
+
+
+def oidc_client_outcome(response: Response, notes: tuple[str, ...] = ()) -> CommandOutcome:
+    """Add the note that a generated secret is shown once to the answer of a write that carries one."""
+
+    payload = response.parsed
+    if isinstance(payload, dict) and payload.get(OIDC_CLIENT_SECRET_FIELD):
+        notes = (*notes, GENERATED_SECRET_NOTE)
+
+    return CommandOutcome(response, notes=notes)
+
+
+def oidc_clients_list(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """List the clients of both owners, following the pages of the server to the end."""
+
+    clients: list[Any] = []
+    after: str | None = None
+
+    while True:
+        response = send_oidc_client(client, "GET", oidc_client_path(), args, source=args.source, after=after,
+                                    limit=str(OIDC_CLIENT_PAGE_SIZE))
+        clients.extend(list_field(response.parsed, "clients"))
+
+        after = response.parsed.get("next") if isinstance(response.parsed, dict) else None
+        if not after:
+            return CommandOutcome({"clients": clients})
+
+
+def oidc_clients_show(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Show one client; a file client is shown with its identifier and owner only."""
+
+    return send_oidc_client(client, "GET", oidc_client_path(args.managed_client_id), args)
+
+
+def oidc_clients_create(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Create a managed client. Without a supplied secret the server generates one for a confidential client."""
+
+    settings = read_oidc_client_settings(args)
+    secret, notes = read_oidc_client_secret(args)
+
+    if args.managed_client_id:
+        settings["client_id"] = args.managed_client_id
+
+    if secret is not None:
+        settings[OIDC_CLIENT_SECRET_FIELD] = secret
+
+    return oidc_client_outcome(send_oidc_client(client, "POST", oidc_client_path(), args, body=settings), notes)
+
+
+def oidc_clients_replace(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Replace the settings of a managed client at the revision named or read; its secret stays."""
+
+    settings = read_oidc_client_settings(args)
+
+    return send_oidc_client(client, "PUT", oidc_client_path(args.managed_client_id), args, body=settings,
+                            revision=oidc_client_revision(client, args))
+
+
+def oidc_clients_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Delete a managed client at the revision named or read."""
+
+    return send_oidc_client(client, "DELETE", oidc_client_path(args.managed_client_id), args,
+                            revision=oidc_client_revision(client, args))
+
+
+def oidc_clients_secret_rotate(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Let the server generate a new secret for a confidential client; it is shown once."""
+
+    return oidc_client_outcome(send_oidc_client(client, "POST", oidc_client_path(args.managed_client_id, "/secret"), args))
+
+
+def oidc_clients_secret_set(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Give a confidential client the secret the operator supplies from a prompt, a file or standard input."""
+
+    args.ask_secret = args.secret_file is None
+    secret, notes = read_oidc_client_secret(args)
+
+    return oidc_client_outcome(send_oidc_client(client, "POST", oidc_client_path(args.managed_client_id, "/secret"), args,
+                                                body={OIDC_CLIENT_SECRET_FIELD: secret}), notes)
+
+
+def add_managed_client_commands(commands: Any) -> None:
+    """Register the commands that read and change clients through the management API."""
+
+    def command(parent: Any, name: str, func: Callable[..., Any], help_text: str, *, client_id: bool = True,
+                description: str | None = None, **defaults: Any) -> argparse.ArgumentParser:
+        # Without abbreviations "--secret VALUE" is an error instead of a file name taken from a secret.
+        parser = parent.add_parser(name, help=help_text, description=description or help_text, allow_abbrev=False)
+        if client_id:
+            # The destination differs from --client-id, the credential of the caller, which it would overwrite.
+            parser.add_argument("managed_client_id", metavar="client_id")
+
+        parser.add_argument(TENANT_OPTION, help="act in this tenant (default: the default tenant)")
+        parser.set_defaults(func=func, **defaults)
+
+        return parser
+
+    def add_write_args(parser: argparse.ArgumentParser, *, settings: bool, revision: bool) -> None:
+        parser.add_argument("--dry-run", action="store_true", help="check the request and change nothing")
+        if settings:
+            parser.add_argument("--data", metavar="JSON", help="the client settings as a JSON object")
+            parser.add_argument("--data-file", metavar="FILE",
+                                help="read the client settings from FILE, or from standard input with '-'")
+
+        if revision:
+            parser.add_argument("--revision", type=bounded_int(1, sys.maxsize), metavar="N",
+                                help="change the client only at this revision (default: the revision the server "
+                                     "holds when the command starts)")
+
+    secret_file_help = ("read the secret from FILE, or from standard input with '-'; one line break at the end is "
+                        "not part of the secret")
+
+    listing = command(commands, "list", oidc_clients_list, "list the clients of the file and the managed clients",
+                      client_id=False, local_object=True)
+    listing.add_argument("--source", choices=("file", "managed"), help="list the clients of one owner only")
+
+    command(commands, "show", oidc_clients_show, "show one client; a file client by identifier and owner only")
+
+    create = command(commands, "create", oidc_clients_create, "create a managed client", client_id=False,
+                     description="Create a managed client from a JSON object of its settings. Without --secret-file "
+                                 "or --ask-secret the server generates the secret of a confidential client and "
+                                 "the answer shows it once. A secret is never an argument.")
+    create.add_argument("managed_client_id", metavar="client_id", nargs="?",
+                        help="the identifier, when the settings do not name it")
+    add_write_args(create, settings=True, revision=False)
+    create.add_argument("--secret-file", metavar="FILE", help=secret_file_help)
+    create.add_argument("--ask-secret", action="store_true", help="ask for the secret twice without echo")
+
+    replace = command(commands, "replace", oidc_clients_replace,
+                      "replace the settings of a managed client; its secret stays",
+                      description="Replace every setting of a managed client with the JSON object given; the output "
+                                  "of show can be edited and sent back. The secret and the creation time stay.")
+    add_write_args(replace, settings=True, revision=True)
+
+    delete = command(commands, "delete", oidc_clients_delete,
+                     "delete a managed client; its tokens and consents end with it")
+    add_write_args(delete, settings=False, revision=True)
+
+    secret = commands.add_parser("secret", help="change the secret of a managed confidential client")
+    secrets = secret.add_subparsers(dest="secret_command", required=True)
+    command(secrets, "rotate", oidc_clients_secret_rotate, "let the server generate a new secret and show it once")
+    setter = command(secrets, "set", oidc_clients_secret_set, "set a secret from a prompt, a file or standard input",
+                     description="Set the secret of a managed confidential client. The secret is asked for twice, "
+                                 "or read from a file or standard input, and is never an argument.")
+    setter.add_argument("--secret-file", metavar="FILE", help=secret_file_help)
+
+
 def add_oidc_client_commands(oidc_commands: Any) -> None:
     """Register the OIDC client commands."""
 
-    clients = oidc_commands.add_parser("clients", help="OIDC client helpers")
+    clients = oidc_commands.add_parser("clients", help="OIDC clients: managed clients and the digest helper")
     commands = clients.add_subparsers(dest="clients_command", required=True)
+    add_managed_client_commands(commands)
     description = ("Print the SHA-256 digest of a client secret as the value of the configuration key "
                    "client_secret_digest. The digest is computed locally; nothing is sent to a server. The secret "
                    "is asked for twice, or read from a file or standard input, and is never an argument.")
