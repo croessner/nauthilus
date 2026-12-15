@@ -738,6 +738,7 @@ func tenancySmokePlanScenarios() []string {
 func managedClientSmokePlanScenarios() []string {
 	return []string{
 		"managed-client-login-across-edges",
+		"managed-client-introspection-by-switch",
 		"managed-client-stale-revision-refused",
 		"managed-client-file-collision-refused",
 		"managed-client-bounds-enforced",
@@ -747,6 +748,8 @@ func managedClientSmokePlanScenarios() []string {
 		"managed-client-no-client-credentials",
 		"managed-client-native-loopback-login",
 		"managed-client-form-action-follows-store",
+		"managed-client-private-key-jwt-login",
+		"managed-client-key-ends-with-client",
 		"managed-client-delete-revokes-tokens",
 		"managed-client-identifier-kept-after-delete",
 		"managed-client-python-round-trip",

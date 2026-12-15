@@ -112,7 +112,9 @@ Both edges have managed OIDC clients on (`identity.oidc.managed_clients`) with t
 one store: a client that one edge accepts has to be valid on the other. The synthetic operator `split-e2e-config`
 is a file client of both edges, so that either can issue its token, and the only client here with JWT access
 tokens. Its token of one edge opens the client API of the other: a service token names a resource and no client,
-and the rule that ends the tokens of a deleted managed client leaves it alone.
+and the rule that ends the tokens of a deleted managed client leaves it alone. The file client
+`split-e2e-managed-rs` of both edges is a resource server with `token_introspection.managed_clients: true`: it
+may introspect the user tokens of every managed client, which no `clients` list can express.
 The named tenant `tenant-b` of edge-a inherits the switch and the bounds. The checks create clients in the default
 tenant only: edge-b has no tenant `tenant-b` and would report a record of it as refused.
 
@@ -344,7 +346,9 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    The managed client part runs at the end of the browser step. It creates clients through the client API of one
    edge as the synthetic config operator and uses them on the other: an authorization-code login with consent, a
    public native client whose loopback redirect the browser follows only because the content security policy
-   admits it, and the secrets of a client from all three sources. It then deletes the client of the login and
+   admits it, a client that signs in with `private_key_jwt` and an inline public key, the introspection of a
+   managed client's token by the resource server with the switch, and the secrets of a client from all three
+   sources. It then deletes the client of the login and
    shows on both edges that its access token, its refresh token and its identifier ended with it. Every run names
    its clients anew, because a deleted identifier stays unusable for the grace period.
 7. `rpc --mode post-browser`: reads authority-side WebAuthn state and confirms sign-count advancement. Between the
@@ -547,6 +551,7 @@ ok saml-slo-missing-payload-rejected
 ok saml-slo-ambiguous-payload-rejected
 ok saml-slo-duplicate-request-rejected
 ok managed-client-login-across-edges
+ok managed-client-introspection-by-switch
 ok managed-client-stale-revision-refused
 ok managed-client-file-collision-refused
 ok managed-client-bounds-enforced
@@ -556,6 +561,8 @@ ok managed-client-secrets-authenticate
 ok managed-client-no-client-credentials
 ok managed-client-native-loopback-login
 ok managed-client-form-action-follows-store
+ok managed-client-private-key-jwt-login
+ok managed-client-key-ends-with-client
 ok managed-client-delete-revokes-tokens
 ok managed-client-identifier-kept-after-delete
 ok authority-webauthn-sign-count
@@ -763,6 +770,7 @@ ok managed-store-follows-after-outage
 | `saml-slo-duplicate-request-rejected`                 | SAML SLO negative             | Duplicate `SAMLRequest` parameters attempt to exploit parser disagreement.                                                                                    | Protocol admission rejects the duplicated parameter with HTTP 400 before canonical state handling.                                                                                   |
 | `saml-slo-negative-fixtures`                          | Go handler guardrail          | Deeper SAML logout attacks cover replayed request IDs, RelayState tampering, unsigned-message downgrade, and SHA-1 signature downgrade.                      | Handler tests reject replayed logout request IDs, tampered RelayState signatures, unsigned requests when signatures are required, and SHA-1 signatures.                               |
 | `managed-client-login-across-edges` | Managed clients | A confidential client is created through the client API of edge-a and used on edge-b at once. | edge-b serves the client at the revision of its creation (`min_revision`), shows its name on the consent page, and completes an authorization-code login with the generated secret. |
+| `managed-client-introspection-by-switch` | Managed clients | The access token of that login is introspected on both edges by `split-e2e-managed-rs`, whose `token_introspection` block has `managed_clients: true`, and by `split-e2e-browser`, which has no such block. | The resource server with the switch gets `active: true` with the user; the file client without it gets `active: false`. After the client is deleted, the resource server gets `active: false` too (asserted with `managed-client-delete-revokes-tokens`). |
 | `managed-client-stale-revision-refused` | Managed clients negative | A replace names a revision that another write has passed, or none. | The stale replace answers 412 `revision-mismatch`, the unconditional one 428. |
 | `managed-client-file-collision-refused` | Managed clients negative | A create names the identifier of a client of the configuration file. | The API answers 409 `client-owned`; the file client stays as it is. |
 | `managed-client-bounds-enforced` | Managed clients negative | A create asks for a redirect URI outside the allowed patterns, a Nauthilus scope and the client credentials grant; another asks for `offline_access` without the refresh grant. | The API answers 422 with the three fields and repeats no value of the request; the second create is refused for its scope. |
@@ -771,6 +779,8 @@ ok managed-store-follows-after-outage
 | `managed-client-secrets-authenticate` | Managed clients | A secret is supplied at creation, generated by a rotation, and set by the operator, through either edge. | After each change only the newest secret authenticates on both edges; a short secret is refused with 422. |
 | `managed-client-no-client-credentials` | Managed clients negative | A managed client that authenticated asks for the client credentials grant. | The token endpoint answers `unauthorized_client` and issues no token. |
 | `managed-client-native-loopback-login` | Managed clients | A public client with a redirect to plain HTTP on `127.0.0.1` is created on edge-a and logs in through edge-b with PKCE. | The browser follows the redirect of the consent form to the loopback listener, and the code is exchanged without a secret. |
+| `managed-client-private-key-jwt-login` | Managed clients | A client with `token_endpoint_auth_method: private_key_jwt` and an inline Ed25519 public key is created on edge-a and logs in through edge-b with PKCE; the code is redeemed with a signed assertion. | A key field that also holds the private key is refused with 422. The client gets no secret and the secret operation answers 422. The token endpoint refuses an assertion of another key, a request without an assertion and a guessed secret, accepts the assertion of the registered key once, and refuses the same assertion again on the other edge. |
+| `managed-client-key-ends-with-client` | Managed clients negative | The key based client is deleted and signs a new assertion. | Both edges drop the client at the revision of the delete; the token endpoint answers 401 `invalid_client`. |
 | `managed-client-form-action-follows-store` | Managed clients | The `form-action` directive of the login page of edge-b is read before the native client exists, while it exists, and after its deletion. | The loopback source appears with the client and disappears with it. |
 | `managed-client-delete-revokes-tokens` | Managed clients | The client of the login is deleted on edge-a. | Both edges refuse its access token at the userinfo endpoint and its refresh token at the token endpoint, and start no login for it. |
 | `managed-client-identifier-kept-after-delete` | Managed clients negative | A create names the identifier of the client that was just deleted. | The API answers 409 `client-deleted` and names the time the identifier is free. |
