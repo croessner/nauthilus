@@ -17,6 +17,8 @@ package idp
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
 	"html/template"
 	"io"
 	"log/slog"
@@ -34,14 +36,17 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	domainidp "github.com/croessner/nauthilus/v4/server/idp"
+	"github.com/croessner/nauthilus/v4/server/idp/clientauth"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -59,15 +64,24 @@ type managedReaderFixture struct {
 func newManagedReaderFixture(t *testing.T) *managedReaderFixture {
 	t.Helper()
 
+	return newManagedReaderFixtureAt(t, nil)
+}
+
+// newManagedReaderFixtureAt builds the fixture with a clock for the managed clients and further clients of the
+// file. The provider signs tokens, so that a test can issue one and present it.
+func newManagedReaderFixtureAt(t *testing.T, clock *managedclienttest.Clock, fileClients ...config.OIDCClient) *managedReaderFixture {
+	t.Helper()
+
 	enabled := true
 	configured := &config.FileSettings{
 		Server: &config.ServerSection{Frontend: config.Frontend{SecurityHeaders: config.FrontendSecurityHeaders{
 			Enabled:               &enabled,
 			ContentSecurityPolicy: config.NewContentSecurityPolicyValueFromString("form-action 'self'"),
 		}}},
-		IDP: managedclienttest.Identity(config.OIDCClient{ClientID: "portal", Name: "Portal"}),
+		IDP: managedclienttest.Identity(append([]config.OIDCClient{{ClientID: "portal", Name: "Portal"}}, fileClients...)...),
 	}
-	service, store := managedclienttest.Start(t, configured, nil)
+	configured.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "default", Key: secret.New(generateTestKey()), Active: true}}
+	service, store := managedclienttest.Start(t, configured, clock)
 
 	native := managedclienttest.Confidential()
 	native.Resource.Name = "Native application"
@@ -86,9 +100,15 @@ func newManagedReaderFixture(t *testing.T) *managedReaderFixture {
 // remove deletes the managed client of the fixture.
 func (f *managedReaderFixture) remove(t *testing.T) {
 	t.Helper()
+	f.removeClient(t, managedReaderClientID)
+}
+
+// removeClient deletes a managed client and waits until the copy shows that.
+func (f *managedReaderFixture) removeClient(t *testing.T, clientID string) {
+	t.Helper()
 
 	if _, err := f.service.Delete(context.Background(), managedclient.Write{
-		Tenant: config.DefaultTenantName, ClientID: managedReaderClientID, Revision: managedstore.AnyRevision,
+		Tenant: config.DefaultTenantName, ClientID: clientID, Revision: managedstore.AnyRevision,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -469,5 +489,293 @@ func TestCanonicalLogoutCallsOnlyTheClientTheSessionUsed(t *testing.T) {
 		if called := strings.Contains(response.Body.String(), "fc-logout"); called != test.called {
 			t.Errorf("%s: client called = %t, status %d, body %q", test.name, called, response.Code, response.Body.String())
 		}
+	}
+}
+
+// TestResourceServerSeesManagedClientTokensBySwitch runs the introspection decision for a user token of a
+// managed client. A resource server of the file sees it when its token_introspection block has managed clients
+// switched on, and no longer once the client is deleted; naming the client in the clients list admits nothing.
+func TestResourceServerSeesManagedClientTokensBySwitch(t *testing.T) {
+	f := newManagedReaderFixture(t)
+	handler := &OIDCHandler{deps: f.deps, idp: domainidp.NewNauthilusIDP(f.deps)}
+	claims := userTokenClaims(managedReaderClientID, managedReaderClientID)
+
+	resourceServer := func(allowlist config.OIDCTokenIntrospection) *config.OIDCClient {
+		return &config.OIDCClient{ClientID: "mail-rs", ClientSecret: secret.New("test-secret"), TokenIntrospection: allowlist}
+	}
+
+	allows := func(allowlist config.OIDCTokenIntrospection) bool {
+		return handler.introspectionPolicy().allows(context.Background(), resourceServer(allowlist), claims)
+	}
+
+	if !allows(config.OIDCTokenIntrospection{ManagedClients: true}) {
+		t.Fatal("a resource server with the switch does not see the token of a managed client")
+	}
+
+	if allows(config.OIDCTokenIntrospection{Clients: []string{managedReaderClientID}}) {
+		t.Fatal("the clients list admits a managed client")
+	}
+
+	f.remove(t)
+
+	if allows(config.OIDCTokenIntrospection{ManagedClients: true}) {
+		t.Fatal("the token of a deleted managed client is still visible")
+	}
+}
+
+// assertionRequest returns a request context that presents an assertion a key signed for a client and an
+// endpoint. Every request carries an assertion identifier of its own, so that none counts as a replay.
+func assertionRequest(t *testing.T, key *rsa.PrivateKey, clientID, audience string) *gin.Context {
+	t.Helper()
+
+	ctx, _ := tokenRequest(url.Values{
+		oidcParamClientID:            {clientID},
+		oidcParamClientAssertionType: {clientauth.AssertionTypeJWTBearer},
+		oidcParamClientAssertion:     {signTestClientAssertionWithJWTID(t, key, clientID, audience, t.Name()+rand.Text())},
+	})
+
+	return ctx
+}
+
+// newTokenHandler returns a handler over the fixture whose assertion identifiers and tokens live in a Redis
+// of the test.
+func (f *managedReaderFixture) newTokenHandler(t *testing.T) *OIDCHandler {
+	t.Helper()
+
+	f.deps.Redis = rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()}))
+	f.deps.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	return NewOIDCHandler(f.deps, domainidp.NewNauthilusIDP(f.deps), nil)
+}
+
+// TestManagedClientSignsInWithItsKey covers private_key_jwt for a managed client: the token endpoint accepts
+// an assertion of the registered key and of no other, a managed client without a key cannot use an assertion,
+// a deleted client is gone at once, and the key gives no access to introspection, which only the file grants.
+func TestManagedClientSignsInWithItsKey(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const keyedClient = "keyed-app"
+
+	f := newManagedReaderFixture(t)
+	key, publicKey := generateTestClientKeyPair(t)
+	foreignKey, _ := generateTestClientKeyPair(t)
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, keyedClient, managedclienttest.Keyed(publicKey))
+
+	handler := f.newTokenHandler(t)
+	token := handler.oidcEndpointURL(oidcEndpointPathToken)
+
+	signsIn := func(signer *rsa.PrivateKey, clientID string) bool {
+		client, ok := handler.authenticateClientPrivateKeyJWT(assertionRequest(t, signer, clientID, token), token)
+
+		return ok && client.IsManaged() && client.ClientID == clientID
+	}
+
+	if !signsIn(key, keyedClient) {
+		t.Fatal("the managed client does not sign in with its key")
+	}
+
+	if signsIn(foreignKey, keyedClient) {
+		t.Fatal("an assertion of another key was accepted")
+	}
+
+	if signsIn(key, managedReaderClientID) {
+		t.Fatal("a managed client without a key signed in with an assertion")
+	}
+
+	introspect := handler.oidcEndpointURL(oidcEndpointPathIntrospect)
+	if _, ok := handler.authenticateIntrospectionClient(assertionRequest(t, key, keyedClient, introspect)); ok {
+		t.Fatal("the key of a managed client opens introspection")
+	}
+
+	f.removeClient(t, keyedClient)
+
+	if signsIn(key, keyedClient) {
+		t.Fatal("a deleted managed client still signs in")
+	}
+}
+
+// TestKeyedManagedClientNeedsItsAssertion covers a client that signs in with its key and holds no secret: no
+// request without an assertion authenticates it, whatever it presents in place of one.
+func TestKeyedManagedClientNeedsItsAssertion(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const keyedClient = "keyed-app"
+
+	f := newManagedReaderFixture(t)
+	_, publicKey := generateTestClientKeyPair(t)
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, keyedClient, managedclienttest.Keyed(publicKey))
+
+	handler := f.newTokenHandler(t)
+	guessed, empty := "a-guessed-secret-0123456789abcdef0123456789", ""
+	refresh := url.Values{oidcParamGrantType: {definitions.OIDCFlowRefreshToken}, oidcParamClientID: {keyedClient}}
+
+	attempts := []struct {
+		name   string
+		form   url.Values
+		header *string
+	}{
+		{name: "identifier only", form: url.Values{oidcParamClientID: {keyedClient}}},
+		{name: "secret in the form", form: url.Values{oidcParamClientID: {keyedClient}, oidcParamClientSecret: {guessed}}},
+		{name: "assertion type without an assertion", form: url.Values{
+			oidcParamClientID: {keyedClient}, oidcParamClientAssertionType: {clientauth.AssertionTypeJWTBearer},
+		}},
+		{name: "secret in the header", header: &guessed},
+		{name: "empty secret in the header", header: &empty},
+		{name: "refresh grant with a secret in the header", form: refresh, header: &guessed},
+		{name: "refresh grant with an empty secret in the header", form: refresh, header: &empty},
+	}
+
+	for _, attempt := range attempts {
+		t.Run(attempt.name, func(t *testing.T) {
+			ctx, recorder := tokenRequest(attempt.form)
+			if attempt.header != nil {
+				ctx.Request.SetBasicAuth(keyedClient, *attempt.header)
+			}
+
+			if _, ok := handler.authenticateOIDCTokenClient(ctx); ok || recorder.Code != http.StatusUnauthorized {
+				t.Fatalf("authenticated = %v with status %d, want a refusal with 401", ok, recorder.Code)
+			}
+		})
+	}
+}
+
+// keyAndSecretState says which credentials of a client the token endpoint accepts at one moment.
+type keyAndSecretState struct {
+	firstKey  bool
+	secondKey bool
+	secret    bool
+}
+
+// TestManagedClientCredentialsFollowReplace moves a managed client from one key to another, on to a secret and
+// back to a key. After every step the token endpoint accepts the credential of the record and none before it.
+func TestManagedClientCredentialsFollowReplace(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	const movingClient = "moving-app"
+
+	f := newManagedReaderFixture(t)
+	firstKey, firstPublic := generateTestClientKeyPair(t)
+	secondKey, secondPublic := generateTestClientKeyPair(t)
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, movingClient, managedclienttest.Keyed(firstPublic))
+
+	handler := f.newTokenHandler(t)
+	token := handler.oidcEndpointURL(oidcEndpointPathToken)
+	clientSecret := "no-secret-was-issued-0123456789abcdef"
+
+	signsIn := func(key *rsa.PrivateKey) bool {
+		_, ok := handler.authenticateOIDCTokenClient(assertionRequest(t, key, movingClient, token))
+
+		return ok
+	}
+	accepted := func() keyAndSecretState {
+		ctx, _ := tokenRequest(url.Values{})
+		ctx.Request.SetBasicAuth(movingClient, clientSecret)
+		_, withSecret := handler.authenticateOIDCTokenClient(ctx)
+
+		return keyAndSecretState{firstKey: signsIn(firstKey), secondKey: signsIn(secondKey), secret: withSecret}
+	}
+
+	steps := []struct {
+		name  string
+		input *managedclient.Input
+		want  keyAndSecretState
+	}{
+		{name: "the first key", want: keyAndSecretState{firstKey: true}},
+		{name: "another key", input: new(managedclienttest.Keyed(secondPublic)), want: keyAndSecretState{secondKey: true}},
+		{name: "a secret", input: new(managedclienttest.Confidential()), want: keyAndSecretState{secret: true}},
+		{name: "the first key again", input: new(managedclienttest.Keyed(firstPublic)), want: keyAndSecretState{firstKey: true}},
+	}
+
+	for _, step := range steps {
+		if step.input != nil {
+			clientSecret = f.replaceClient(t, movingClient, *step.input, clientSecret)
+		}
+
+		if got := accepted(); got != step.want {
+			t.Fatalf("with %s the token endpoint accepts %+v, want %+v", step.name, got, step.want)
+		}
+	}
+}
+
+// replaceClient replaces a managed client and waits until the copy shows that. It returns the secret the
+// replace generated, or the one before when it generated none.
+func (f *managedReaderFixture) replaceClient(t *testing.T, clientID string, input managedclient.Input, secretBefore string) string {
+	t.Helper()
+
+	result, err := f.service.Replace(context.Background(), managedclient.Write{
+		Tenant: config.DefaultTenantName, ClientID: clientID, Revision: managedstore.AnyRevision,
+	}, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.store.Await(t)
+
+	if result.GeneratedSecret == "" {
+		return secretBefore
+	}
+
+	return result.GeneratedSecret
+}
+
+// TestIntrospectionRefusesTokensOfAFormerManagedClient presents a user token of a managed client to a resource
+// server that has managed clients switched on: while the client lives, after it is deleted, and when a
+// successor holds its identifier. For the successor the allowlist alone would admit the token, because the
+// identifier resolves as a managed client again; the token is refused before, when it is validated.
+func TestIntrospectionRefusesTokensOfAFormerManagedClient(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	// The managed clients run on a clock behind the time tokens are issued at, so that the successor created
+	// after the grace period is younger than the token.
+	clock := managedclienttest.NewClock()
+	clock.Advance(time.Since(clock.Now()) - 20*time.Minute)
+
+	f := newManagedReaderFixtureAt(t, clock, config.OIDCClient{
+		ClientID: "mail-rs", ClientSecret: secret.New("test-secret"),
+		TokenIntrospection: config.OIDCTokenIntrospection{ManagedClients: true},
+	})
+	handler := f.newTokenHandler(t)
+
+	resourceServer, found := handler.idp.FindClient("mail-rs")
+	if !found {
+		t.Fatal("the resource server is not in the file")
+	}
+
+	_, accessToken, _, _, err := handler.idp.IssueTokens(context.Background(), &domainidp.OIDCSession{
+		ClientID: managedReaderClientID, UserID: "user", AuthTime: time.Now(), Scopes: []string{definitions.ScopeOpenID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	introspected := func() (jwt.MapClaims, bool) {
+		ctx, _ := tokenRequest(url.Values{})
+
+		return handler.activeIntrospectionClaims(ctx, resourceServer, accessToken)
+	}
+
+	claims, active := introspected()
+	if !active {
+		t.Fatal("the token of a live managed client is not active for the resource server")
+	}
+
+	f.remove(t)
+
+	if _, active = introspected(); active {
+		t.Fatal("the token of a deleted managed client is active")
+	}
+
+	clock.Advance(30 * time.Minute)
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, managedReaderClientID, managedclienttest.Confidential())
+
+	if !handler.introspectionPolicy().allows(context.Background(), resourceServer, claims) {
+		t.Fatal("the allowlist does not admit the identifier of the successor; the test proves nothing")
+	}
+
+	if _, active = introspected(); active {
+		t.Fatal("the token of the former client is active for its successor")
 	}
 }
