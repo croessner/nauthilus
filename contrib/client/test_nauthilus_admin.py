@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import stat
 import sys
 import tempfile
 import unittest
@@ -1100,6 +1101,155 @@ class ManagedClientCommandTest(unittest.TestCase):
         authorization = http.call_args_list[0].kwargs["headers"]["Authorization"]
         self.assertEqual(ADMIN.base64.b64decode(authorization.removeprefix("Basic ")), b"operator:operator-secret")
         self.assertEqual(http.call_args_list[1].args, ("GET", self.CLIENTS + "/app-one"))
+
+    DOCUMENT = {"identity": {"oidc": {"clients": [
+        {"client_id": "app-one", "client_secret_digest": "sha256:" + "ab" * 32},
+        {"client_id": "app-two", "token_endpoint_auth_method": "none"},
+    ]}}}
+
+    @staticmethod
+    def report(status=200, **summary):
+        """Build the report of an import; a status of 409 or 503 makes it the problem of an incomplete one."""
+        counts = {outcome: 0 for outcome in ("created", "replaced", "unchanged", "deleted", "failed", "skipped")}
+        report = {"clients": [], "summary": {**counts, **summary}, "revision": 7, "complete": status == 200}
+        if status != 200:
+            report.update(type="urn:nauthilus:problem:import-incomplete", title="The import is incomplete",
+                          status=status, detail="Repeat it.")
+
+        return report
+
+    def test_export_prints_the_document_or_writes_it_for_its_owner(self):
+        exported = self.answer(self.DOCUMENT)
+
+        code, stdout, _, requests = self.run_command(["export", "--tenant", "acme"], exported)
+        self.assertEqual((code, json.loads(stdout)), (0, self.DOCUMENT))
+        self.assertEqual(requests, [("GET", self.CLIENTS + "-export?tenant=acme", None, None)])
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "clients.json"
+            target.write_text("previous", encoding="utf-8")
+            target.chmod(0o644)
+
+            code, stdout, stderr, _ = self.run_command(["export", "--file", str(target)], exported)
+
+            self.assertEqual((code, stdout, stderr), (0, f"wrote 2 managed clients to {target}\n", ""))
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), self.DOCUMENT)
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+            self.assertEqual([entry.name for entry in Path(directory).iterdir()], ["clients.json"])
+
+            # An answer that is no document is not written over the file.
+            code, _, stderr, _ = self.run_command(["export", "--file", str(target)], self.answer({"clients": []}))
+            self.assertEqual(code, 1)
+            self.assertIn("no document of managed clients", stderr)
+            self.assertEqual(json.loads(target.read_text(encoding="utf-8")), self.DOCUMENT)
+
+    def test_import_sends_the_document_from_a_file_or_standard_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "clients.json"
+            source.write_text(json.dumps(self.DOCUMENT), encoding="utf-8")
+
+            code, stdout, stderr, requests = self.run_command(
+                ["import", str(source), "--prune", "--dry-run", "--tenant", "acme"], self.answer(self.report(created=2)))
+
+        self.assertEqual((code, stderr, json.loads(stdout)["summary"]["created"]), (0, "", 2))
+        self.assertEqual([(method, body) for method, _, body, _ in requests], [("POST", self.DOCUMENT)])
+        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlsplit(requests[0][1]).query),
+                         {"tenant": ["acme"], "dry_run": ["true"], "prune": ["true"]})
+        self.assertEqual(urllib.parse.urlsplit(requests[0][1]).path, "/api/v1/identity/oidc/clients-import")
+
+        stdin = io.StringIO(json.dumps(self.DOCUMENT))
+        code, _, _, requests = self.run_command(["import", "-"], self.answer(self.report(unchanged=2)), stdin=stdin)
+        self.assertEqual((code, requests), (0, [("POST", self.CLIENTS + "-import", self.DOCUMENT, None)]))
+
+    def test_import_sends_nothing_that_is_no_document(self):
+        for text in ("{}", "[]", json.dumps({"identity": {"oidc": {"clients": None}}}), json.dumps({"clients": []})):
+            with self.subTest(text=text):
+                code, _, stderr, requests = self.run_command(["import", "-", "--prune"], stdin=io.StringIO(text))
+                self.assertEqual((code, requests), (1, []))
+                self.assertIn("identity.oidc.clients must be a list", stderr)
+
+        # A key that is named twice means one thing to this client and another to the next reader: with the last
+        # one kept, a bad merge that repeats the client list as an empty one would prune every client.
+        twice = '{"identity": {"oidc": {"clients": [{"client_id": "app-one"}], "clients": []}}}'
+        code, _, stderr, requests = self.run_command(["import", "-", "--prune"], stdin=io.StringIO(twice))
+        self.assertEqual((code, requests), (1, []))
+        self.assertIn("duplicate JSON key 'clients'", stderr)
+
+        code, _, stderr, requests = self.run_command(["create", "--data", '{"client_id": "a", "client_id": "b"}'])
+        self.assertEqual((code, requests), (1, []))
+        self.assertIn("duplicate JSON key 'client_id'", stderr)
+
+        problem = {"type": "urn:nauthilus:problem:invalid-client", "title": "The client breaks a rule", "status": 422,
+                   "errors": [{"field": "identity.oidc.clients[1].redirect_uris", "detail": "must list 1 to 32 URIs"}]}
+        code, stdout, stderr, _ = self.run_command(
+            ["import", "-"], self.answer(problem, 422, content_type="application/problem+json"),
+            stdin=io.StringIO(json.dumps(self.DOCUMENT)))
+        self.assertEqual((code, stdout), (1, ""))
+        self.assertIn("  identity.oidc.clients[1].redirect_uris: must list 1 to 32 URIs\n", stderr)
+
+    def test_an_import_the_server_cuts_short_is_repeated_while_it_moves_on(self):
+        short = self.answer(self.report(503, created=2, skipped=3), 503, headers={"retry-after": "2"})
+        shorter = self.answer(self.report(503, unchanged=2, replaced=1, skipped=2), 503, headers={"retry-after": "900"})
+        done = self.answer(self.report(unchanged=3, created=1, deleted=1))
+
+        with patch.object(ADMIN.time, "sleep") as sleep:
+            code, stdout, stderr, requests = self.run_command(
+                ["import", "-", "--prune"], short, shorter, done, stdin=io.StringIO(json.dumps(self.DOCUMENT)))
+
+        self.assertEqual((code, len(requests), json.loads(stdout)["complete"]), (0, 3, True))
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2.0, ADMIN.OIDC_CLIENTS_IMPORT_MAX_PAUSE])
+        self.assertIn("took 3 requests and 5 writes", stderr)
+
+        # An import that is cut short without a single write is not repeated for ever.
+        stuck = self.answer(self.report(503, skipped=2), 503)
+        with patch.object(ADMIN.time, "sleep") as sleep:
+            code, stdout, stderr, requests = self.run_command(
+                ["import", "-"], stuck, stdin=io.StringIO(json.dumps(self.DOCUMENT)))
+
+        self.assertEqual((code, len(requests), sleep.call_count), (ADMIN.EXIT_IMPORT_INCOMPLETE, 1, 0))
+        self.assertIn("2 clients were not attempted", stderr)
+        self.assertFalse(json.loads(stdout)["complete"])
+
+    def test_an_import_that_leaves_a_client_failed_ends_with_its_exit_code(self):
+        report = self.report(409, created=1, failed=1)
+        report["clients"] = [
+            {"client_id": "app-one", "outcome": "created", "revision": 7},
+            {"client_id": "app-two", "outcome": "failed", "problem": {
+                "type": "urn:nauthilus:problem:client-deleted", "title": "The identifier is not free yet",
+                "status": 409, "free_at": "2026-12-15T12:15:00Z"}},
+        ]
+
+        with patch.object(ADMIN.time, "sleep") as sleep:
+            code, stdout, stderr, requests = self.run_command(
+                ["import", "-"], self.answer(report, 409, content_type="application/problem+json"),
+                stdin=io.StringIO(json.dumps(self.DOCUMENT)))
+
+        self.assertEqual((code, len(requests), sleep.call_count), (ADMIN.EXIT_IMPORT_INCOMPLETE, 1, 0))
+        self.assertEqual(json.loads(stdout)["summary"]["failed"], 1)
+        self.assertEqual(stderr, "error: the import is incomplete: Repeat it.\n"
+                                 "  app-two: The identifier is not free yet; the identifier is free at 2026-12-15T12:15:00Z\n")
+
+        # A large import with one such client still gets to the clients behind it before it says so.
+        failed = {"client_id": "app-two", "outcome": "failed", "problem": {
+            "type": "urn:nauthilus:problem:client-deleted", "title": "The identifier is not free yet", "status": 409}}
+        cut, rest = self.report(409, created=2, failed=1, skipped=3), self.report(409, unchanged=2, created=3, failed=1)
+        cut["clients"], rest["clients"] = [failed], [failed]
+
+        with patch.object(ADMIN.time, "sleep") as sleep:
+            code, _, stderr, requests = self.run_command(
+                ["import", "-"], self.answer(cut, 409), self.answer(rest, 409), stdin=io.StringIO(json.dumps(self.DOCUMENT)))
+
+        self.assertEqual((code, len(requests), sleep.call_count), (ADMIN.EXIT_IMPORT_INCOMPLETE, 2, 1))
+        self.assertIn("continuing", stderr)
+        self.assertEqual(stderr.count("app-two: The identifier is not free yet"), 1)
+
+        # While the store is away the first client fails: that is no case for a silent repetition either.
+        away = self.report(503, failed=1, skipped=1)
+        code, _, _, requests = self.run_command(
+            ["import", "-"], self.answer(away, 503), stdin=io.StringIO(json.dumps(self.DOCUMENT)))
+        self.assertEqual((code, len(requests)), (ADMIN.EXIT_IMPORT_INCOMPLETE, 1))
+
+        self.assertIn("9  incomplete", help_output(self, ["oidc", "clients", "import", "--help"]))
 
     def test_a_problem_names_its_fields(self):
         problem = {"type": "urn:nauthilus:problem:invalid-client", "title": "The client is not valid", "status": 422,

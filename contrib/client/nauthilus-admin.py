@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import getpass
 import hashlib
 import http.client
@@ -18,6 +19,7 @@ import socket
 import ssl
 import stat
 import sys
+import tempfile
 import time
 import urllib.parse
 from dataclasses import dataclass, replace as dataclass_replace
@@ -56,6 +58,12 @@ OIDC_CLIENT_PUBLIC_KEY_FIELD = "client_public_key"
 OIDC_CLIENT_AUTH_METHOD_FIELD = "token_endpoint_auth_method"
 OIDC_CLIENT_KEY_AUTH_METHOD = "private_key_jwt"
 OIDC_CLIENT_PAGE_SIZE = 500
+OIDC_CLIENTS_EXPORT_PATH = OIDC_CLIENTS_PATH + "-export"
+OIDC_CLIENTS_IMPORT_PATH = OIDC_CLIENTS_PATH + "-import"
+OIDC_CLIENTS_IMPORT_INCOMPLETE = "import-incomplete"
+# An import that runs out of time is repeated while it makes progress, up to this number of requests.
+OIDC_CLIENTS_IMPORT_ATTEMPTS = 100
+OIDC_CLIENTS_IMPORT_MAX_PAUSE = 10.0
 PROBLEM_TYPE_PREFIX = "urn:nauthilus:problem:"
 GENERATED_SECRET_NOTE = "note: the client secret is shown this once; the server keeps only its digest"
 LINE_BREAK_NOTE = "note: the line break at the end of the input is not part of the secret and was left out"
@@ -73,6 +81,7 @@ EXIT_QUERY_TOO_BROAD = 5
 EXIT_CONFIG_RESTART_REQUIRED = 6
 EXIT_CONFIG_REJECTED = 7
 EXIT_CONFIG_APPLIED_WITH_ERRORS = 8
+EXIT_IMPORT_INCOMPLETE = 9
 
 CONFIG_PATH = "/api/v1/config/"
 # A rejected candidate is a result the server reports in full, not a transport failure.
@@ -93,6 +102,12 @@ CONFIG_EXIT_HELP = """exit codes:
   2  command-line usage error
 
 Each command acts on the instance that answers the request, not on a fleet."""
+
+OIDC_IMPORT_EXIT_HELP = """exit codes:
+  0  every client is in the state of the document (with --dry-run: nothing would fail)
+  9  incomplete: a client failed, or clients were left when the store stopped answering; the report names them
+  1  any other error (a document the server refuses, HTTP 401/403/404, transport)
+  2  command-line usage error"""
 
 SUPPORT_PATH = "/api/v1/support/"
 SUPPORT_SCHEMA_VERSION = "1"
@@ -711,18 +726,30 @@ def print_object(payload: Any, args: argparse.Namespace) -> None:
         print(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False))
 
 
+def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate JSON keys so that no entry is silently shadowed."""
+
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 def read_json_argument(raw: str | None, file_path: str | None) -> Any:
-    """Read a JSON argument from a string or file."""
+    """Read a JSON argument from a string or file. A key that is named twice is refused: the parser would keep
+    the last one, and what is sent would not be what the text says to every other reader."""
 
     if raw and file_path:
         raise ClientError("use either --data or --data-file, not both")
 
     if file_path:
         text = sys.stdin.read() if file_path == "-" else Path(file_path).read_text(encoding="utf-8")
-        return json.loads(text)
+        return json.loads(text, object_pairs_hook=reject_duplicate_keys)
 
     if raw:
-        return json.loads(raw)
+        return json.loads(raw, object_pairs_hook=reject_duplicate_keys)
 
     return None
 
@@ -1435,13 +1462,156 @@ def oidc_clients_secret_set(client: NauthilusClient, args: argparse.Namespace) -
                                                 body={OIDC_CLIENT_SECRET_FIELD: secret}), notes)
 
 
+def oidc_document_clients(document: Any) -> list[Any]:
+    """Return the client list of a document, or fail when the text is no document as export writes it."""
+
+    try:
+        clients = document["identity"]["oidc"]["clients"]
+    except (KeyError, TypeError):
+        clients = None
+
+    if not isinstance(clients, list):
+        raise ClientError("this is no document of managed clients: identity.oidc.clients must be a list")
+
+    return clients
+
+
+def write_private_file(path: str, text: str) -> None:
+    """Write a file only its owner reads, and replace an existing one as a whole."""
+
+    target = Path(path)
+    handle, temporary = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        os.replace(temporary, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(temporary)
+        raise
+
+
+def oidc_clients_export(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Fetch the managed clients as a document in the syntax of the configuration file. The document carries
+    the digests of the client secrets, so --file writes it for its owner alone."""
+
+    response = send_oidc_client(client, "GET", OIDC_CLIENTS_EXPORT_PATH, args)
+    clients = oidc_document_clients(response.parsed)
+
+    if not args.file:
+        return CommandOutcome(response)
+
+    write_private_file(args.file, json.dumps(response.parsed, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+
+    return CommandOutcome(None, text=f"wrote {len(clients)} managed clients to {args.file}")
+
+
+def oidc_import_report(exc: HTTPClientError) -> dict[str, Any] | None:
+    """Return the report an incomplete import answers with, or none for any other failure."""
+
+    problem = exc.response.parsed if exc.response is not None else None
+    if isinstance(problem, dict) and problem.get("type") == PROBLEM_TYPE_PREFIX + OIDC_CLIENTS_IMPORT_INCOMPLETE:
+        return problem
+
+    return None
+
+
+def oidc_import_count(report: dict[str, Any], *outcomes: str) -> int:
+    """Add up the clients of a report with one of the given outcomes."""
+
+    summary = report.get("summary")
+    if not isinstance(summary, dict):
+        return 0
+
+    return sum(int(summary.get(outcome) or 0) for outcome in outcomes)
+
+
+def oidc_import_pause(exc: HTTPClientError) -> float:
+    """Return how long the server asks to wait before the import is repeated, within a bound."""
+
+    try:
+        pause = float(exc.response.headers.get("retry-after", "1")) if exc.response is not None else 1.0
+    except ValueError:
+        pause = 1.0
+
+    return min(max(pause, 0.0), OIDC_CLIENTS_IMPORT_MAX_PAUSE)
+
+
+def oidc_import_notes(report: dict[str, Any]) -> tuple[str, ...]:
+    """Say why an import is incomplete: every client that failed with its reason, and how many were left."""
+
+    notes = [f"error: the import is incomplete: {report.get('detail') or 'see the report'}"]
+
+    for entry in list_field(report, "clients"):
+        problem = entry.get("problem") if isinstance(entry, dict) else None
+        if not isinstance(problem, dict):
+            continue
+
+        line = f"  {entry.get('client_id')}: {problem.get('title') or problem.get('type')}"
+        if problem.get("free_at"):
+            line += f"; the identifier is free at {problem['free_at']}"
+
+        notes.append(line)
+
+    skipped = oidc_import_count(report, "skipped")
+    if skipped:
+        notes.append(f"  {skipped} clients were not attempted; run the import again")
+
+    return tuple(notes)
+
+
+def oidc_clients_import(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Bring the managed clients to the state of a document. An import that leaves clients untried is repeated
+    while it makes progress; one that ends with a client failed or untried has its own exit code."""
+
+    document = read_json_argument(None, args.document)
+    oidc_document_clients(document)
+
+    query = oidc_client_query(args, prune="true" if args.prune else None)
+    written = 0
+
+    for attempt in range(1, OIDC_CLIENTS_IMPORT_ATTEMPTS + 1):
+        try:
+            response = client.request("POST", OIDC_CLIENTS_IMPORT_PATH, body=document, query=query)
+        except HTTPClientError as exc:
+            report = oidc_import_report(exc)
+            if report is None:
+                raise oidc_client_problem(exc) from None
+
+            progress = oidc_import_count(report, "created", "replaced", "deleted")
+            written += progress
+
+            # Only an import that left clients untried and moved on is worth another request. A client that
+            # failed for a reason of its own fails again, and is named when the import ends.
+            if not oidc_import_count(report, "skipped") or not progress or attempt == OIDC_CLIENTS_IMPORT_ATTEMPTS:
+                return CommandOutcome(exc.response, exit_code=EXIT_IMPORT_INCOMPLETE, notes=oidc_import_notes(report))
+
+            print(f"note: the server cut the import short after {written} writes; continuing", file=sys.stderr, flush=True)
+            time.sleep(oidc_import_pause(exc))
+
+            continue
+
+        if attempt == 1 or not isinstance(response.parsed, dict):
+            return CommandOutcome(response)
+
+        written += oidc_import_count(response.parsed, "created", "replaced", "deleted")
+
+        return CommandOutcome(response, notes=(
+            f"note: the import took {attempt} requests and {written} writes; the report shows the last request",))
+
+    raise ClientError("the import did not finish")
+
+
 def add_managed_client_commands(commands: Any) -> None:
     """Register the commands that read and change clients through the management API."""
 
     def command(parent: Any, name: str, func: Callable[..., Any], help_text: str, *, client_id: bool = True,
-                description: str | None = None, **defaults: Any) -> argparse.ArgumentParser:
+                description: str | None = None, epilog: str | None = None,
+                formatter_class: type[argparse.HelpFormatter] = argparse.HelpFormatter,
+                **defaults: Any) -> argparse.ArgumentParser:
         # Without abbreviations "--secret VALUE" is an error instead of a file name taken from a secret.
-        parser = parent.add_parser(name, help=help_text, description=description or help_text, allow_abbrev=False)
+        parser = parent.add_parser(name, help=help_text, description=description or help_text, allow_abbrev=False,
+                                   epilog=epilog, formatter_class=formatter_class)
         if client_id:
             # The destination differs from --client-id, the credential of the caller, which it would overwrite.
             parser.add_argument("managed_client_id", metavar="client_id")
@@ -1503,6 +1673,30 @@ def add_managed_client_commands(commands: Any) -> None:
                      description="Set the secret of a managed client that signs in with one. The secret is asked for twice, "
                                  "or read from a file or standard input, and is never an argument.")
     setter.add_argument("--secret-file", metavar="FILE", help=secret_file_help)
+
+    export = command(commands, "export", oidc_clients_export, "write the managed clients as a document",
+                     client_id=False,
+                     description="Fetch the managed clients of a tenant as a document in the syntax of the "
+                                 "configuration file (identity.oidc.clients), as JSON, which the loader of the "
+                                 "configuration file reads as YAML. The document carries the digests of the client "
+                                 "secrets and no secret; the call needs the configuration write scope. Clients "
+                                 "of the configuration file are no part of it.")
+    export.add_argument("--file", metavar="FILE",
+                        help="write the document to FILE, readable by its owner only, instead of printing it")
+
+    importer = command(commands, "import", oidc_clients_import,
+                       "bring the managed clients to the state of a document", client_id=False,
+                       description="Send a document as export writes it. Clients the server does not hold are "
+                                   "created, clients that differ are replaced, the others are left alone; the "
+                                   "document decides, whatever another caller stored. A document that breaks a "
+                                   "rule changes nothing. Run it again after an incomplete import: every write "
+                                   "only moves a client towards the document.",
+                       epilog=OIDC_IMPORT_EXIT_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    importer.add_argument("document", metavar="FILE", help="the document, or '-' for standard input")
+    importer.add_argument("--prune", action="store_true",
+                          help="also delete the managed clients the document does not name; with an empty client "
+                               "list that is every managed client of the tenant")
+    importer.add_argument("--dry-run", action="store_true", help="report what the import would do and change nothing")
 
 
 def add_oidc_client_commands(oidc_commands: Any) -> None:
@@ -1770,17 +1964,6 @@ def reputation_ttl(value: str) -> int:
     if not 0 <= seconds <= REPUTATION_MAX_TTL:
         raise argparse.ArgumentTypeError(f"TTL must be between 0 and {REPUTATION_MAX_TTL} seconds")
     return seconds
-
-
-def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """Reject duplicate JSON keys so no artifact entry is silently shadowed."""
-
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON key {key!r}")
-        result[key] = value
-    return result
 
 
 def reputation_import_ttl(expires_at: int, now: float) -> int | None:
