@@ -137,11 +137,12 @@ func renderError(catalog errorCatalog, serviceErr *supportaccess.Error) Response
 	return Response{Status: status, Body: body, Code: serviceErr.Code, cause: errors.Unwrap(serviceErr)}
 }
 
-// DecodeStrict decodes exactly one JSON object into target: unknown fields, duplicate member names, trailing data,
-// and non-object values are refused. Every transport decodes operation arguments with it.
+// DecodeStrict decodes exactly one JSON object into target: unknown fields, duplicate member names (also in two
+// spellings that differ only in case, which the decoder takes for one field), trailing data, and non-object values
+// are refused. Every transport decodes operation arguments with it.
 func DecodeStrict(raw []byte, target any) bool {
 	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || trimmed[0] != '{' || jsonstrict.HasDuplicateNames(trimmed) {
+	if len(trimmed) == 0 || trimmed[0] != '{' || jsonstrict.HasDuplicateNamesFold(trimmed) {
 		return false
 	}
 
