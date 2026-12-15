@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -459,6 +460,87 @@ func TestFileClientsWin(t *testing.T) {
 	}
 
 	requireShadowedDeleteLeavesTombstone(t, f)
+}
+
+// TestARecordWithoutACreationTimeIsReplacedByNothing writes a record past the API that lacks its creation
+// time. No instance serves it, and neither a replace nor an import builds on it: both say that the record is
+// no client record and has to be deleted, and the import reports the client as failed instead of unchanged.
+func TestARecordWithoutACreationTimeIsReplacedByNothing(t *testing.T) {
+	f := newFixture(t, testConfig())
+
+	raw, _ := json.Marshal(validResource())
+	value, _ := json.Marshal(managedstore.Envelope{SchemaVersion: managedclient.SchemaVersion, Resource: raw})
+
+	if _, err := f.store.Memory.Create(context.Background(), managedclient.Key(config.DefaultTenantName, testClientID), value); err != nil {
+		t.Fatal(err)
+	}
+
+	f.store.Await(t)
+
+	if status, _ := f.store.Status(); status.SkippedRecords != 1 {
+		t.Fatalf("the record without a creation time is not refused: %+v", status)
+	}
+
+	if _, err := f.service.Replace(context.Background(), write(testClientID), managedclienttest.Confidential()); problemKind(t, err) != managedclient.ProblemInvalid {
+		t.Fatalf("replace over the record: %v", err)
+	}
+
+	entry := managedclient.ImportEntry{ClientID: testClientID, SecretDigest: validResource().ClientSecretDigest, Input: managedclienttest.Confidential()}
+
+	report, err := importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
+	if err != nil || report.Complete || report.Clients[0].Outcome != managedclient.ImportFailed ||
+		report.Clients[0].Problem.Kind != managedclient.ProblemInvalid {
+		t.Fatalf("import over the record = %+v, %v", report, err)
+	}
+
+	// The delete removes it at once, because it was a client nowhere, and the import then creates the client.
+	if _, err = f.service.Delete(context.Background(), write(testClientID)); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err = importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
+	if err != nil || !report.Complete || report.Clients[0].Outcome != managedclient.ImportCreated {
+		t.Fatalf("import after the delete = %+v, %v", report, err)
+	}
+}
+
+// TestAStoredDigestInUpperCaseIsServed writes a record past the API whose digest has upper-case hex digits. The
+// digest is valid, so the client is served, and its export imports again as unchanged: a digest that differs
+// only in case is the same digest, in both directions.
+func TestAStoredDigestInUpperCaseIsServed(t *testing.T) {
+	f := newFixture(t, testConfig())
+
+	resource := validResource()
+	resource.CreatedAt = f.clock.Now()
+	resource.ClientSecretDigest = "sha256:" + strings.ToUpper(strings.TrimPrefix(resource.ClientSecretDigest, "sha256:"))
+
+	raw, _ := json.Marshal(resource)
+	value, _ := json.Marshal(managedstore.Envelope{SchemaVersion: managedclient.SchemaVersion, Resource: raw})
+
+	if _, err := f.store.Memory.Create(context.Background(), managedclient.Key(config.DefaultTenantName, testClientID), value); err != nil {
+		t.Fatal(err)
+	}
+
+	f.store.Await(t)
+
+	if status, _ := f.store.Status(); status.SkippedRecords != 0 {
+		t.Fatalf("the record with an upper-case digest is refused: %+v", status)
+	}
+
+	if _, err := f.resolve(t, testClientID); err != nil {
+		t.Fatalf("the client with an upper-case digest is not served: %v", err)
+	}
+
+	entries := entriesOf(f.exported(t))
+	lower := slices.Clone(entries)
+	lower[0].SecretDigest = strings.ToLower(lower[0].SecretDigest)
+
+	for name, document := range map[string][]managedclient.ImportEntry{"export": entries, "lower case": lower} {
+		report, err := importInto(t, f.service, document, true, false)
+		if err != nil || !report.Complete || outcomes(report)[testClientID] != managedclient.ImportUnchanged {
+			t.Fatalf("import of the %s = %+v, %v; want the client unchanged", name, report, err)
+		}
+	}
 }
 
 // requireShadowedDeleteLeavesTombstone deletes the stored record under the identifier of the file client

@@ -53,6 +53,7 @@ const (
 	fieldGrantTypes     = "grant_types"
 	fieldAuthMethod     = "token_endpoint_auth_method"
 	fieldSecret         = "client_secret"
+	fieldSecretDigest   = "client_secret_digest"
 	fieldPublicKey      = "client_public_key"
 	fieldKeyAlgorithm   = "client_public_key_algorithm"
 	fieldPostLogoutURIs = "post_logout_redirect_uris"
@@ -271,7 +272,7 @@ func (r *Rules) checkAuthentication(resource *Resource, found *findings) {
 		if digest.IsZero() {
 			found.add(fieldSecret, "a client that signs in with a secret needs one")
 		} else if err := digest.Validate(); err != nil {
-			found.add("client_secret_digest", err.Error())
+			found.add(fieldSecretDigest, err.Error())
 		}
 	default:
 		found.add(fieldAuthMethod, "must be none, client_secret_basic, client_secret_post or private_key_jwt")

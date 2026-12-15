@@ -124,6 +124,9 @@ type Service struct {
 	now     func() time.Time
 	rules   RuleSet
 	sources map[string]*Source
+
+	// importBudget is how long one import may write before it reports the rest as skipped.
+	importBudget time.Duration
 }
 
 // Option changes how a service is built.
@@ -133,6 +136,13 @@ type Option func(*Service)
 func WithClock(now func() time.Time) Option {
 	return func(service *Service) {
 		service.now = now
+	}
+}
+
+// WithImportBudget replaces the time one import may take, for tests that run out of it.
+func WithImportBudget(budget time.Duration) Option {
+	return func(service *Service) {
+		service.importBudget = budget
 	}
 }
 
@@ -149,6 +159,8 @@ func NewService(rules RuleSet, store Store, logger *slog.Logger, options ...Opti
 		now:     time.Now,
 		rules:   rules,
 		sources: make(map[string]*Source, len(rules)),
+
+		importBudget: defaultImportBudget,
 		writes: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "managed_oidc_client_writes_total",
 			Help: "Writes of managed OIDC clients through the management API by operation and outcome.",
@@ -519,42 +531,47 @@ func readClient(
 // record meanwhile. Only a record that cannot be read is removed at once, because it was a client nowhere.
 func (s *Service) Delete(ctx context.Context, write Write) (Result, error) {
 	return s.run(ctx, operationDelete, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
-		key := Key(rules.tenant, write.ClientID)
-		_, shadowed := rules.FileClient(write.ClientID)
-
-		existing, err := repository.Get(ctx, key)
-		if errors.Is(err, managedstore.ErrNotFound) && shadowed {
-			return Result{}, &Problem{Kind: ProblemOwned, Owner: config.OIDCClientSourceFile}
-		}
-
-		if err != nil {
-			return Result{}, storeProblem(err)
-		}
-
-		stored, readable := decodeStored(existing.Value)
-
-		switch {
-		case readable && stored.IsTombstone():
-			return Result{}, problem(ProblemNotFound)
-		case write.Revision != managedstore.AnyRevision && write.Revision != existing.Revision:
-			return Result{}, problem(ProblemStale)
-		case write.DryRun:
-			return Result{}, nil
-		case !readable:
-			revision, deleteErr := repository.Delete(ctx, key, existing.Revision)
-
-			return Result{StoreRevision: revision}, storeProblem(deleteErr)
-		}
-
-		value, err := tombstone(s.now()).encode()
-		if err != nil {
-			return Result{}, err
-		}
-
-		record, err := repository.Replace(ctx, key, value, existing.Revision)
-
-		return Result{StoreRevision: record.Revision}, storeProblem(err)
+		return s.remove(ctx, rules, repository, write)
 	})
+}
+
+// remove performs a delete under the rules of its tenant.
+func (s *Service) remove(ctx context.Context, rules *Rules, repository managedstore.Repository, write Write) (Result, error) {
+	key := Key(rules.tenant, write.ClientID)
+	_, shadowed := rules.FileClient(write.ClientID)
+
+	existing, err := repository.Get(ctx, key)
+	if errors.Is(err, managedstore.ErrNotFound) && shadowed {
+		return Result{}, &Problem{Kind: ProblemOwned, Owner: config.OIDCClientSourceFile}
+	}
+
+	if err != nil {
+		return Result{}, storeProblem(err)
+	}
+
+	stored, readable := decodeStored(existing.Value)
+
+	switch {
+	case readable && stored.IsTombstone():
+		return Result{}, problem(ProblemNotFound)
+	case write.Revision != managedstore.AnyRevision && write.Revision != existing.Revision:
+		return Result{}, problem(ProblemStale)
+	case write.DryRun:
+		return Result{}, nil
+	case !readable:
+		revision, deleteErr := repository.Delete(ctx, key, existing.Revision)
+
+		return Result{StoreRevision: revision}, storeProblem(deleteErr)
+	}
+
+	value, err := tombstone(s.now()).encode()
+	if err != nil {
+		return Result{}, err
+	}
+
+	record, err := repository.Replace(ctx, key, value, existing.Revision)
+
+	return Result{StoreRevision: record.Revision}, storeProblem(err)
 }
 
 // run performs one write under the rules of its tenant: it refuses a tenant without managed clients and an
@@ -567,14 +584,9 @@ func (s *Service) run(
 	ctx, span := s.tracer.Start(ctx, "managedclient."+operation)
 	defer span.End()
 
-	rules, _, err := s.scope(write.Tenant)
+	rules, _, repository, err := s.open(write.Tenant, false)
 	if err != nil {
 		return Result{}, err
-	}
-
-	repository := s.store.Repository()
-	if repository == nil {
-		return Result{}, problem(ProblemUnavailable)
 	}
 
 	result, err := perform(rules, repository)
@@ -587,21 +599,26 @@ func (s *Service) run(
 	return result, err
 }
 
+// open returns what a write of a tenant works with: its rules, its copy and the store. It refuses a tenant
+// without managed clients, and an instance without a store unless the caller reads the copy alone.
+func (s *Service) open(tenant string, copyAlone bool) (*Rules, *Source, managedstore.Repository, error) {
+	rules, source, err := s.scope(tenant)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	repository := s.store.Repository()
+	if repository == nil && !copyAlone {
+		return nil, nil, nil, problem(ProblemUnavailable)
+	}
+
+	return rules, source, repository, nil
+}
+
 // record counts a write and writes its audit line. The line names who changed which client and how it ended,
 // and nothing a client holds.
 func (s *Service) record(operation string, write Write, result Result, err error) {
-	outcome := outcomeApplied
-
-	var failed *Problem
-
-	switch {
-	case errors.As(err, &failed):
-		outcome = string(failed.Kind)
-	case err != nil:
-		outcome = "error"
-	case write.DryRun:
-		outcome = outcomeDryRun
-	}
+	outcome := writeOutcome(err, write.DryRun)
 
 	s.writes.WithLabelValues(operation, outcome).Inc()
 
@@ -616,6 +633,23 @@ func (s *Service) record(operation string, write Write, result Result, err error
 		"expected_revision", write.Revision,
 		"revision", result.StoreRevision,
 	)
+}
+
+// writeOutcome names how a write ended, for the counter and the audit line: the kind of its problem, or that it
+// was applied or only checked.
+func writeOutcome(err error, dryRun bool) string {
+	var failed *Problem
+
+	switch {
+	case errors.As(err, &failed):
+		return string(failed.Kind)
+	case err != nil:
+		return "error"
+	case dryRun:
+		return outcomeDryRun
+	}
+
+	return outcomeApplied
 }
 
 // auditClientID returns what the audit line names a client by: its identifier when it has the form of one, and a
