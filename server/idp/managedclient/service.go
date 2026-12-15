@@ -80,7 +80,7 @@ type Store interface {
 }
 
 // Input is what a caller sets on a client: the settable fields of a Resource, whether PKCE is required (absent
-// means yes for a public client), and optionally the secret.
+// means yes for a client without a secret), and optionally the secret.
 type Input struct {
 	RequirePKCE  *bool
 	ClientSecret string
@@ -267,7 +267,8 @@ func managedView(clientID string, resource *Resource, revision int64) View {
 	return view
 }
 
-// Create stores a new client. A confidential client gets the secret the caller supplied or a generated one.
+// Create stores a new client. A client that signs in with a secret gets the one the caller supplied or a
+// generated one.
 func (s *Service) Create(ctx context.Context, write Write, input Input) (Result, error) {
 	return s.run(ctx, operationCreate, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
 		if _, owned := rules.FileClient(write.ClientID); owned {
@@ -372,7 +373,8 @@ func (s *Service) Replace(ctx context.Context, write Write, input Input) (Result
 	})
 }
 
-// SetSecret gives a confidential client a new secret: the one the caller supplied, or a generated one.
+// SetSecret gives a client that signs in with a secret a new one: the one the caller supplied, or a
+// generated one.
 func (s *Service) SetSecret(ctx context.Context, write Write, supplied string) (Result, error) {
 	return s.run(ctx, operationSecret, write, func(rules *Rules, repository managedstore.Repository) (Result, error) {
 		return s.change(ctx, rules, repository, write, func(stored *Resource) (Resource, string, error) {
@@ -626,8 +628,9 @@ func (i Input) resource() Resource {
 	return resource
 }
 
-// assignSecret settles the digest of a resource. A public client holds none. A confidential client keeps the
-// digest it has; without one it takes the supplied secret, or a generated one that is returned.
+// assignSecret settles the digest of a resource. A public client and a client that signs in with its key
+// hold none. A client that signs in with a secret keeps the digest it has; without one it takes the supplied
+// secret, or a generated one that is returned.
 func assignSecret(resource *Resource, supplied, kept string) (string, error) {
 	switch {
 	case !resource.NeedsSecret() && supplied != "":

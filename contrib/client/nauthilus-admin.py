@@ -52,6 +52,9 @@ REPUTATION_BEARER_REQUIRED = "reputation administration requires a backchannel b
 CLIENT_SECRET_DIGEST_PREFIX = "sha256:"
 OIDC_CLIENTS_PATH = "/api/v1/identity/oidc/clients"
 OIDC_CLIENT_SECRET_FIELD = "client_secret"
+OIDC_CLIENT_PUBLIC_KEY_FIELD = "client_public_key"
+OIDC_CLIENT_AUTH_METHOD_FIELD = "token_endpoint_auth_method"
+OIDC_CLIENT_KEY_AUTH_METHOD = "private_key_jwt"
 OIDC_CLIENT_PAGE_SIZE = 500
 PROBLEM_TYPE_PREFIX = "urn:nauthilus:problem:"
 GENERATED_SECRET_NOTE = "note: the client secret is shown this once; the server keeps only its digest"
@@ -1313,7 +1316,22 @@ def read_oidc_client_settings(args: argparse.Namespace) -> dict[str, Any]:
     if args.data and OIDC_CLIENT_SECRET_FIELD in settings:
         raise ClientError(f"{OIDC_CLIENT_SECRET_FIELD} is not accepted in --data; use --secret-file or --ask-secret")
 
+    add_oidc_client_public_key(args, settings)
+
     return settings
+
+
+def add_oidc_client_public_key(args: argparse.Namespace, settings: dict[str, Any]) -> None:
+    """Put the PEM text of --public-key-file into the settings, so that a key need not be written as a JSON
+    string. It takes the place of a key the settings name: the output of show with a new key file changes the
+    key of a client. Settings that name no authentication method then mean a client that signs in with that key."""
+
+    key_file = getattr(args, "public_key_file", None)
+    if not key_file:
+        return
+
+    settings[OIDC_CLIENT_PUBLIC_KEY_FIELD] = Path(key_file).read_text(encoding="utf-8")
+    settings.setdefault(OIDC_CLIENT_AUTH_METHOD_FIELD, OIDC_CLIENT_KEY_AUTH_METHOD)
 
 
 def read_oidc_client_secret(args: argparse.Namespace) -> tuple[str | None, tuple[str, ...]]:
@@ -1371,7 +1389,7 @@ def oidc_clients_show(client: NauthilusClient, args: argparse.Namespace) -> Resp
 
 
 def oidc_clients_create(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """Create a managed client. Without a supplied secret the server generates one for a confidential client."""
+    """Create a managed client. Without a supplied secret the server generates one where the client needs it."""
 
     settings = read_oidc_client_settings(args)
     secret, notes = read_oidc_client_secret(args)
@@ -1402,13 +1420,13 @@ def oidc_clients_delete(client: NauthilusClient, args: argparse.Namespace) -> Re
 
 
 def oidc_clients_secret_rotate(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """Let the server generate a new secret for a confidential client; it is shown once."""
+    """Let the server generate a new secret for a client that signs in with one; it is shown once."""
 
     return oidc_client_outcome(send_oidc_client(client, "POST", oidc_client_path(args.managed_client_id, "/secret"), args))
 
 
 def oidc_clients_secret_set(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """Give a confidential client the secret the operator supplies from a prompt, a file or standard input."""
+    """Give a client the secret the operator supplies from a prompt, a file or standard input."""
 
     args.ask_secret = args.secret_file is None
     secret, notes = read_oidc_client_secret(args)
@@ -1439,6 +1457,10 @@ def add_managed_client_commands(commands: Any) -> None:
             parser.add_argument("--data", metavar="JSON", help="the client settings as a JSON object")
             parser.add_argument("--data-file", metavar="FILE",
                                 help="read the client settings from FILE, or from standard input with '-'")
+            parser.add_argument("--public-key-file", metavar="FILE",
+                                help="read the PEM-encoded public key of a client that signs in with "
+                                     f"{OIDC_CLIENT_KEY_AUTH_METHOD} from FILE; it takes the place of a key in "
+                                     "the settings")
 
         if revision:
             parser.add_argument("--revision", type=bounded_int(1, sys.maxsize), metavar="N",
@@ -1456,7 +1478,7 @@ def add_managed_client_commands(commands: Any) -> None:
 
     create = command(commands, "create", oidc_clients_create, "create a managed client", client_id=False,
                      description="Create a managed client from a JSON object of its settings. Without --secret-file "
-                                 "or --ask-secret the server generates the secret of a confidential client and "
+                                 "or --ask-secret the server generates the secret of a client that signs in with one and "
                                  "the answer shows it once. A secret is never an argument.")
     create.add_argument("managed_client_id", metavar="client_id", nargs="?",
                         help="the identifier, when the settings do not name it")
@@ -1474,11 +1496,11 @@ def add_managed_client_commands(commands: Any) -> None:
                      "delete a managed client; its tokens and consents end with it")
     add_write_args(delete, settings=False, revision=True)
 
-    secret = commands.add_parser("secret", help="change the secret of a managed confidential client")
+    secret = commands.add_parser("secret", help="change the secret of a managed client that signs in with one")
     secrets = secret.add_subparsers(dest="secret_command", required=True)
     command(secrets, "rotate", oidc_clients_secret_rotate, "let the server generate a new secret and show it once")
     setter = command(secrets, "set", oidc_clients_secret_set, "set a secret from a prompt, a file or standard input",
-                     description="Set the secret of a managed confidential client. The secret is asked for twice, "
+                     description="Set the secret of a managed client that signs in with one. The secret is asked for twice, "
                                  "or read from a file or standard input, and is never an argument.")
     setter.add_argument("--secret-file", metavar="FILE", help=secret_file_help)
 

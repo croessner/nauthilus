@@ -16,6 +16,10 @@
 package managedclient
 
 import (
+	"bytes"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/url"
@@ -27,6 +31,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
+	"github.com/croessner/nauthilus/v4/server/idp/signing"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 )
 
@@ -36,12 +41,20 @@ const (
 	maxURIBytes  = 2048
 	maxScopes    = 64
 
+	maxPublicKeyBytes = 8192
+	minRSAKeyBits     = 2048
+	maxRSAKeyBits     = 8192
+	rsaPublicExponent = 65537
+	publicKeyPEMType  = "PUBLIC KEY"
+
 	fieldClientID       = "client_id"
 	fieldRedirectURIs   = "redirect_uris"
 	fieldScopes         = "scopes"
 	fieldGrantTypes     = "grant_types"
 	fieldAuthMethod     = "token_endpoint_auth_method"
 	fieldSecret         = "client_secret"
+	fieldPublicKey      = "client_public_key"
+	fieldKeyAlgorithm   = "client_public_key_algorithm"
 	fieldPostLogoutURIs = "post_logout_redirect_uris"
 	fieldFrontChannel   = "frontchannel_logout_uri"
 	fieldBackChannel    = "backchannel_logout_uri"
@@ -51,7 +64,7 @@ const (
 	schemeHTTPS = "https"
 
 	detailDuplicate = "occurs twice"
-	detailNoSecret  = "a public client holds no secret"
+	detailNoSecret  = "only a client that signs in with a secret holds one"
 )
 
 // loopbackHosts are the hosts a plain http redirect may name: a native application listens there.
@@ -239,29 +252,129 @@ func (r *Rules) checkGrantTypes(resource *Resource, found *findings) {
 	}
 }
 
-// checkAuthentication ties the secret to the authentication method: a confidential client holds a usable
-// digest, a public client holds none and has to use PKCE.
+// checkAuthentication ties the credentials to the authentication method: a client that signs in with a
+// secret holds a usable digest; a public client and a client that signs in with its key hold none and have to
+// use PKCE, as the protocol paths ask of every client without a secret.
 func (r *Rules) checkAuthentication(resource *Resource, found *findings) {
 	digest := config.OIDCClientSecretDigest(resource.ClientSecretDigest)
 
 	switch resource.TokenEndpointAuthMethod {
-	case AuthMethodNone:
+	case AuthMethodNone, config.AuthorityPrivateKeyJWTAuth:
 		if !digest.IsZero() {
 			found.add(fieldSecret, detailNoSecret)
 		}
 
 		if !resource.RequirePKCE {
-			found.add("require_pkce", "a public client has to use PKCE")
+			found.add("require_pkce", "a client without a secret has to use PKCE")
 		}
 	case config.AuthorityClientSecretBasicAuth, config.AuthorityClientSecretPostAuth:
 		if digest.IsZero() {
-			found.add(fieldSecret, "a confidential client needs a secret")
+			found.add(fieldSecret, "a client that signs in with a secret needs one")
 		} else if err := digest.Validate(); err != nil {
 			found.add("client_secret_digest", err.Error())
 		}
 	default:
-		found.add(fieldAuthMethod, "must be none, client_secret_basic or client_secret_post")
+		found.add(fieldAuthMethod, "must be none, client_secret_basic, client_secret_post or private_key_jwt")
 	}
+
+	checkPublicKey(resource, found)
+}
+
+// checkPublicKey ties the public key to key based authentication: such a client holds one usable key of a
+// known algorithm, and no other client holds a key.
+func checkPublicKey(resource *Resource, found *findings) {
+	if !resource.UsesKey() {
+		if resource.ClientPublicKey != "" {
+			found.add(fieldPublicKey, "only a private_key_jwt client holds a public key")
+		}
+
+		if resource.ClientPublicKeyAlgorithm != "" {
+			found.add(fieldKeyAlgorithm, "only a private_key_jwt client names a key algorithm")
+		}
+
+		return
+	}
+
+	// The names are held to their exact spelling, so that every reader of a record sees one form.
+	if !slices.Contains([]string{"", signing.AlgorithmRS256, signing.AlgorithmEdDSA}, resource.ClientPublicKeyAlgorithm) {
+		found.add(fieldKeyAlgorithm, "must be RS256 or EdDSA")
+
+		return
+	}
+
+	if detail := publicKeyFault(resource.ClientPublicKey, resource.ClientPublicKeyAlgorithm); detail != "" {
+		found.add(fieldPublicKey, detail)
+	}
+}
+
+// publicKeyFault returns the rule a public key breaks, or nothing for a usable key. The parse error is not
+// passed on: a reason never repeats content of the client.
+func publicKeyFault(key, algorithm string) string {
+	switch {
+	case key == "":
+		return "a private_key_jwt client needs a public key"
+	case len(key) > maxPublicKeyBytes:
+		return fmt.Sprintf("must be at most %d bytes", maxPublicKeyBytes)
+	case !isOnePublicKeyBlock(key):
+		return "must be one PEM block of type PUBLIC KEY and nothing else"
+	}
+
+	verifier, err := signing.NewPublicKeyVerifier(key, algorithm)
+	if err != nil {
+		return "must be a PEM-encoded public key of the algorithm"
+	}
+
+	if rsaVerifier, ok := verifier.(*signing.RS256Verifier); ok && !isAcceptedRSAKey(rsaVerifier.PublicKey()) {
+		return fmt.Sprintf("an RSA key must have %d to %d bits and the public exponent %d", minRSAKeyBits, maxRSAKeyBits, rsaPublicExponent)
+	}
+
+	return ""
+}
+
+// isOnePublicKeyBlock reports whether the text is one PEM block of a public key in its standard form and
+// nothing else. The field is stored and returned by every read, so it must not carry what a parser would pass
+// over: text around the block, headers, a second block such as the private key of a combined file, or bytes
+// behind the key inside its encoding.
+func isOnePublicKeyBlock(key string) bool {
+	block, _ := pem.Decode([]byte(key))
+	if block == nil || block.Type != publicKeyPEMType || len(block.Headers) > 0 {
+		return false
+	}
+
+	return withoutSpace(key) == withoutSpace(string(pem.EncodeToMemory(block))) && isStandardKeyEncoding(block.Bytes)
+}
+
+// isStandardKeyEncoding reports whether the bytes are the one standard encoding of the public key they hold:
+// encoding the key that was read gives the same bytes again.
+func isStandardKeyEncoding(der []byte) bool {
+	key, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return false
+	}
+
+	standard, err := x509.MarshalPKIXPublicKey(key)
+
+	return err == nil && bytes.Equal(standard, der)
+}
+
+// withoutSpace drops the white space of a PEM file from a text (blank, tab and line breaks), so that two PEM
+// forms compare equal whatever their line breaks and line length are. Other white space stays and differs.
+func withoutSpace(text string) string {
+	return strings.Map(func(char rune) rune {
+		if strings.ContainsRune(" \t\r\n", char) {
+			return -1
+		}
+
+		return char
+	}, text)
+}
+
+// isAcceptedRSAKey bounds an RSA key: long enough to be safe, short enough that checking a signature stays
+// cheap for a request nobody authenticated yet, and with the one exponent every common tool generates.
+func isAcceptedRSAKey(key *rsa.PublicKey) bool {
+	bits := key.N.BitLen()
+
+	return bits >= minRSAKeyBits && bits <= maxRSAKeyBits && key.E == rsaPublicExponent
 }
 
 // checkLogout bounds the URIs a logout uses. A back-channel logout URI makes the server send a request, so it

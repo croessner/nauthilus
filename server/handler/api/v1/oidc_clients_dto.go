@@ -28,6 +28,8 @@ type oidcClientSettings struct {
 	RequirePKCE                       *bool    `json:"require_pkce,omitempty"`
 	Name                              string   `json:"name,omitempty"`
 	TokenEndpointAuthMethod           string   `json:"token_endpoint_auth_method,omitempty"`
+	ClientPublicKey                   string   `json:"client_public_key,omitempty"`
+	ClientPublicKeyAlgorithm          string   `json:"client_public_key_algorithm,omitempty"`
 	FrontChannelLogoutURI             string   `json:"frontchannel_logout_uri,omitempty"`
 	BackChannelLogoutURI              string   `json:"backchannel_logout_uri,omitempty"`
 	AccessTokenType                   string   `json:"access_token_type,omitempty"`
@@ -64,6 +66,8 @@ func (r *oidcClientRequest) input() managedclient.Input {
 		Resource: managedclient.Resource{
 			Name:                              r.Name,
 			TokenEndpointAuthMethod:           r.TokenEndpointAuthMethod,
+			ClientPublicKey:                   r.ClientPublicKey,
+			ClientPublicKeyAlgorithm:          r.ClientPublicKeyAlgorithm,
 			FrontChannelLogoutURI:             r.FrontChannelLogoutURI,
 			BackChannelLogoutURI:              r.BackChannelLogoutURI,
 			AccessTokenType:                   r.AccessTokenType,
@@ -129,6 +133,8 @@ func newOIDCClientResponse(view managedclient.View) oidcClientResponse {
 		RequirePKCE:                       &requirePKCE,
 		Name:                              resource.Name,
 		TokenEndpointAuthMethod:           resource.TokenEndpointAuthMethod,
+		ClientPublicKey:                   resource.ClientPublicKey,
+		ClientPublicKeyAlgorithm:          resource.ClientPublicKeyAlgorithm,
 		FrontChannelLogoutURI:             resource.FrontChannelLogoutURI,
 		BackChannelLogoutURI:              resource.BackChannelLogoutURI,
 		AccessTokenType:                   resource.AccessTokenType,

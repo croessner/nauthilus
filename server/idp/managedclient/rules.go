@@ -105,6 +105,8 @@ func (r *Rules) Client(clientID string, resource *Resource) *config.OIDCClient {
 		Name:                              resource.Name,
 		ClientID:                          clientID,
 		ClientSecretDigest:                config.OIDCClientSecretDigest(resource.ClientSecretDigest),
+		ClientPublicKey:                   resource.ClientPublicKey,
+		ClientPublicKeyAlgorithm:          resource.ClientPublicKeyAlgorithm,
 		RedirectURIs:                      slices.Clone(resource.RedirectURIs),
 		Scopes:                            slices.Clone(resource.Scopes),
 		GrantTypes:                        slices.Clone(resource.GrantTypes),

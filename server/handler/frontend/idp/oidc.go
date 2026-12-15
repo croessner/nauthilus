@@ -763,7 +763,8 @@ func (h *OIDCHandler) parsePrivateKeyJWTClientAuthRequest(ctx *gin.Context, audi
 		return request, false
 	}
 
-	client, ok := h.idp.FindClient(clientID)
+	// A key is registered by an operator, in the file or as a managed client; dynamic registration has none.
+	client, ok := h.idp.FindOperatorClient(clientID)
 	if !ok {
 		ctx.JSON(http.StatusUnauthorized, gin.H{definitions.LogKeyError: oidcErrorInvalidClient})
 

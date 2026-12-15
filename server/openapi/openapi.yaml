@@ -1216,9 +1216,10 @@ paths:
       operationId: createOIDCClient
       summary: Create a managed OIDC client.
       description: >-
-        Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret
-        (at least 32 characters) or, without one, a secret the server generates and returns this once; only a
-        digest is stored. An identifier a client of the configuration file holds answers 409, and so does the
+        Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of
+        client_secret (at least 32 characters) or, without one, a secret the server generates and returns this
+        once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in
+        client_public_key. An identifier a client of the configuration file holds answers 409, and so does the
         identifier of a client that was deleted less than the grace period ago (free_at tells when it is free).
         dry_run=true checks the client and stores nothing.
       security:
@@ -1407,8 +1408,8 @@ paths:
       description: >-
         Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and
         returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The
-        previous secret stops working on every instance as soon as the change arrives there. If-Match is
-        optional.
+        previous secret stops working on every instance as soon as the change arrives there. A client that does
+        not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
       security:
         - backchannelBasic: []
         - backchannelBearer: []
@@ -5189,119 +5190,47 @@ components:
           format: date-time
           description: When the identifier of a deleted client can be used again.
     OIDCClientWrite:
-      type: object
-      additionalProperties: false
       description: >-
         The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns
         (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back
-        what it read; client_id has to name the client of the path.
-      properties:
-        client_id:
-          type: string
-          pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$"
-          description: Must not start with dcr_, the prefix of dynamically registered clients.
-        client_secret:
-          type: string
-          minLength: 32
-          description: >-
-            Optional secret of a confidential client that has none yet. Without it the server generates one. An
-            existing secret is changed through the secret operation only.
-        name:
-          type: string
-          maxLength: 200
-          description: Display name of the application.
-        redirect_uris:
-          type: array
-          maxItems: 32
-          items:
-            type: string
-          description: >-
-            Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris:
-            https, http to a loopback host, or a private-use scheme of a native application.
-        scopes:
-          type: array
-          maxItems: 64
-          items:
-            type: string
-          description: Scopes the client may ask for, within the scopes allowed for managed clients.
-        grant_types:
-          type: array
-          items:
-            type: string
-            enum: [authorization_code, refresh_token]
-          description: Defaults to authorization_code. The client credentials grant is never available.
-        token_endpoint_auth_method:
-          type: string
-          enum: [none, client_secret_basic, client_secret_post]
-          description: Defaults to client_secret_basic. none makes the client public; it then has to use PKCE.
-        post_logout_redirect_uris:
-          type: array
-          maxItems: 32
-          items:
-            type: string
-        frontchannel_logout_uri:
-          type: string
-        frontchannel_logout_session_required:
-          type: boolean
-        backchannel_logout_uri:
-          type: string
-          description: Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
-        access_token_type:
-          type: string
-          enum: [jwt, opaque]
-        access_token_lifetime:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
-        refresh_token_lifetime:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
-        require_pkce:
-          type: boolean
-          description: Defaults to true for a public client, which cannot turn it off, and to false otherwise.
-        require_mfa:
-          type: array
-          items:
-            type: string
-        supported_mfa:
-          type: array
-          items:
-            type: string
-        required_mfa_level:
-          type: integer
-          minimum: 0
-        source:
-          type: string
-          enum: [file, managed]
-          description: The owner of the client.
-        revision:
-          type: integer
-          format: int64
-          description: The revision of the record of a managed client; also its ETag.
-        has_secret:
-          type: boolean
-          description: Whether a managed client holds a secret. The secret and its digest are never returned.
-        created_at:
-          type: string
-          format: date-time
+        what it read; client_id has to name the client of the path. A field the API does not know is refused.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientSettings"
+        - type: object
+          properties:
+            client_id:
+              type: string
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$"
+              description: Must not start with dcr_, the prefix of dynamically registered clients.
+            client_secret:
+              type: string
+              minLength: 32
+              description: >-
+                Optional secret of a client that signs in with one and has none yet. Without it the server
+                generates one. An existing secret is changed through the secret operation only.
     OIDCClient:
-      type: object
-      required: [client_id, source]
       description: >-
         A client. A managed client carries its settings; a client of the configuration file carries client_id
         and source alone.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientSettings"
+        - type: object
+          required: [client_id, source]
+          properties:
+            client_id:
+              type: string
+            client_secret:
+              type: string
+              description: The secret the server generated for this write. It is returned this once.
+            dry_run:
+              type: boolean
+              description: The write was checked and not stored.
+    OIDCClientSettings:
+      type: object
+      description: >-
+        The settings of a managed client and what a read adds to them. They are shared by what a caller writes
+        and what the server returns.
       properties:
-        client_id:
-          type: string
-        client_secret:
-          type: string
-          description: The secret the server generated for this write. It is returned this once.
-        dry_run:
-          type: boolean
-          description: The write was checked and not stored.
         name:
           type: string
           maxLength: 200
@@ -5328,8 +5257,25 @@ components:
           description: Defaults to authorization_code. The client credentials grant is never available.
         token_endpoint_auth_method:
           type: string
-          enum: [none, client_secret_basic, client_secret_post]
-          description: Defaults to client_secret_basic. none makes the client public; it then has to use PKCE.
+          enum: [none, client_secret_basic, client_secret_post, private_key_jwt]
+          description: >-
+            Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with
+            an assertion signed by its private key; it then holds client_public_key and no secret. A client
+            without a secret has to use PKCE.
+        client_public_key:
+          type: string
+          maxLength: 8192
+          description: >-
+            The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public
+            exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and
+            nothing else: text around the block, PEM headers, a certificate or a second block are refused.
+            It is stored inline and returned by every read; a managed client names no key file and no JWKS
+            URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an
+            instance stops accepting the previous one as soon as the change arrives there.
+        client_public_key_algorithm:
+          type: string
+          enum: [RS256, EdDSA]
+          description: The algorithm of the assertions the client signs. Defaults to RS256.
         post_logout_redirect_uris:
           type: array
           maxItems: 32
@@ -5357,7 +5303,9 @@ components:
           description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
         require_pkce:
           type: boolean
-          description: Defaults to true for a public client, which cannot turn it off, and to false otherwise.
+          description: >-
+            Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off,
+            and to false otherwise.
         require_mfa:
           type: array
           items:

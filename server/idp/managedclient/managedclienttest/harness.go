@@ -173,6 +173,15 @@ func Confidential() managedclient.Input {
 	}}
 }
 
+// Keyed returns the input of a client that signs in with the private key of the given public key.
+func Keyed(publicKeyPEM string) managedclient.Input {
+	input := Confidential()
+	input.Resource.TokenEndpointAuthMethod = config.AuthorityPrivateKeyJWTAuth
+	input.Resource.ClientPublicKey = publicKeyPEM
+
+	return input
+}
+
 // Create creates a client and waits until the copy shows it.
 func Create(t testing.TB, service *managedclient.Service, store *Store, tenant, clientID string, input managedclient.Input) managedclient.Result {
 	t.Helper()

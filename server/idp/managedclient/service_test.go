@@ -236,6 +236,64 @@ func TestReplaceKeepsSecretAndCreationTime(t *testing.T) {
 	}
 }
 
+// requireKeyedClientTakesNoSecret checks that a client that signs in with its key is neither created with a
+// secret nor given one later.
+func requireKeyedClientTakesNoSecret(t *testing.T, service *managedclient.Service, key string) {
+	t.Helper()
+
+	ctx := context.Background()
+	withSecret := managedclienttest.Keyed(key)
+	withSecret.ClientSecret = strings.Repeat("n", managedclient.MinimumSecretLength)
+
+	if _, err := service.Create(ctx, write("app-two"), withSecret); problemKind(t, err) != managedclient.ProblemInvalid {
+		t.Fatalf("a key based client took a secret: %v", err)
+	}
+
+	if _, err := service.SetSecret(ctx, write(testClientID), ""); problemKind(t, err) != managedclient.ProblemInvalid {
+		t.Fatalf("a secret was set for a key based client: %v", err)
+	}
+}
+
+// TestKeyBasedClientsHoldAKeyAndNoSecret covers a client that signs in with its key: the protocol paths get
+// the key, no secret is generated, supplied or set for it, and a replace moves a client between a secret and
+// a key.
+func TestKeyBasedClientsHoldAKeyAndNoSecret(t *testing.T) {
+	f := newFixture(t, testConfig())
+	key := clientKeys().rsa
+
+	result := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, managedclienttest.Keyed(key))
+	if result.GeneratedSecret != "" || result.View.HasSecret {
+		t.Fatal("a key based client got a secret")
+	}
+
+	client, _ := f.resolve(t, testClientID)
+	if client.ClientPublicKey != key || client.TokenEndpointAuthMethod != config.AuthorityPrivateKeyJWTAuth ||
+		client.HasClientSecret() || !client.RequiresPKCE() {
+		t.Fatalf("the key based client the protocol paths get: %+v", client)
+	}
+
+	requireKeyedClientTakesNoSecret(t, f.service, key)
+	requireReplaceMovesBetweenSecretAndKey(t, f.service, key)
+}
+
+// requireReplaceMovesBetweenSecretAndKey checks both directions of a replace that changes how a client signs
+// in: towards a secret one is generated and the key goes, towards a key the secret goes.
+func requireReplaceMovesBetweenSecretAndKey(t *testing.T, service *managedclient.Service, key string) {
+	t.Helper()
+
+	ctx := context.Background()
+
+	toSecret, err := service.Replace(ctx, write(testClientID), managedclienttest.Confidential())
+	if err != nil || toSecret.GeneratedSecret == "" || toSecret.View.Resource.ClientPublicKey != "" {
+		t.Fatalf("replace towards a secret: %+v, %v", toSecret.View.Resource, err)
+	}
+
+	toKey, err := service.Replace(ctx, write(testClientID), managedclienttest.Keyed(key))
+	if err != nil || toKey.View.HasSecret || toKey.GeneratedSecret != "" || toKey.View.Resource.ClientPublicKey != key {
+		t.Fatalf("replace towards a key: %+v, %v", toKey.View.Resource, err)
+	}
+}
+
 // TestReplaceTakesNoSecretAndNoMissingClient pins that a secret travels through the secret operation only, and
 // that a replace never creates a client.
 func TestReplaceTakesNoSecretAndNoMissingClient(t *testing.T) {

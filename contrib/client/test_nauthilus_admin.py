@@ -1016,6 +1016,34 @@ class ManagedClientCommandTest(unittest.TestCase):
         self.assertNotIn("s" * 40, stdout + stderr)
         self.assertNotIn("shown this once", stderr)
 
+    def test_a_public_key_file_makes_a_key_based_client(self):
+        pem = "-----BEGIN PUBLIC KEY-----\nsynthetic\n-----END PUBLIC KEY-----\n"
+
+        with tempfile.TemporaryDirectory() as directory:
+            key = Path(directory) / "client.pem"
+            key.write_text(pem, encoding="utf-8")
+
+            code, _, _, requests = self.run_command(
+                ["create", "--data", json.dumps(self.SETTINGS), "--public-key-file", str(key)],
+                self.answer({"client_id": "app-one"}, status=201))
+            self.assertEqual((code, requests[0][2]), (0, {
+                **self.SETTINGS, "client_public_key": pem, "token_endpoint_auth_method": "private_key_jwt"}))
+
+            # A method the settings name stays; the server then says what does not fit.
+            named = {**self.SETTINGS, "token_endpoint_auth_method": "client_secret_post"}
+            current = self.answer({"client_id": "app-one"}, headers={"etag": '"7"'})
+            code, _, _, requests = self.run_command(
+                ["replace", "app-one", "--data", json.dumps(named), "--public-key-file", str(key)],
+                current, self.answer(named))
+            self.assertEqual((code, requests[1][2]), (0, {**named, "client_public_key": pem}))
+
+            # The file takes the place of a key in the settings: that is how a key is changed.
+            shown = {**self.SETTINGS, "client_public_key": "old", "token_endpoint_auth_method": "private_key_jwt"}
+            code, _, _, requests = self.run_command(
+                ["replace", "app-one", "--data", json.dumps(shown), "--public-key-file", str(key)],
+                current, self.answer(shown))
+            self.assertEqual((code, requests[1][2]), (0, {**shown, "client_public_key": pem}))
+
     def test_a_secret_is_never_an_argument(self):
         for argv in (["create", "--data", json.dumps({**self.SETTINGS, "client_secret": "x" * 40})],
                      ["secret", "set", "app-one", "--secret-file", "-"]):

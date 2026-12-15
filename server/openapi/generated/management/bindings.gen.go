@@ -121,6 +121,24 @@ func (e OIDCClientAccessTokenType) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientClientPublicKeyAlgorithm.
+const (
+	OIDCClientClientPublicKeyAlgorithmEdDSA OIDCClientClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientClientPublicKeyAlgorithmRS256 OIDCClientClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientClientPublicKeyAlgorithm enum.
+func (e OIDCClientClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientGrantTypes.
 const (
 	OIDCClientGrantTypesAuthorizationCode OIDCClientGrantTypes = "authorization_code"
@@ -162,6 +180,7 @@ const (
 	OIDCClientTokenEndpointAuthMethodClientSecretBasic OIDCClientTokenEndpointAuthMethod = "client_secret_basic"
 	OIDCClientTokenEndpointAuthMethodClientSecretPost  OIDCClientTokenEndpointAuthMethod = "client_secret_post"
 	OIDCClientTokenEndpointAuthMethodNone              OIDCClientTokenEndpointAuthMethod = "none"
+	OIDCClientTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientTokenEndpointAuthMethod = "private_key_jwt"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientTokenEndpointAuthMethod enum.
@@ -172,6 +191,104 @@ func (e OIDCClientTokenEndpointAuthMethod) Valid() bool {
 	case OIDCClientTokenEndpointAuthMethodClientSecretPost:
 		return true
 	case OIDCClientTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsAccessTokenType.
+const (
+	OIDCClientSettingsAccessTokenTypeJwt    OIDCClientSettingsAccessTokenType = "jwt"
+	OIDCClientSettingsAccessTokenTypeOpaque OIDCClientSettingsAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsAccessTokenType enum.
+func (e OIDCClientSettingsAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientSettingsAccessTokenTypeJwt:
+		return true
+	case OIDCClientSettingsAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsClientPublicKeyAlgorithm.
+const (
+	OIDCClientSettingsClientPublicKeyAlgorithmEdDSA OIDCClientSettingsClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientSettingsClientPublicKeyAlgorithmRS256 OIDCClientSettingsClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsClientPublicKeyAlgorithm enum.
+func (e OIDCClientSettingsClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientSettingsClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientSettingsClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsGrantTypes.
+const (
+	OIDCClientSettingsGrantTypesAuthorizationCode OIDCClientSettingsGrantTypes = "authorization_code"
+	OIDCClientSettingsGrantTypesRefreshToken      OIDCClientSettingsGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsGrantTypes enum.
+func (e OIDCClientSettingsGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientSettingsGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientSettingsGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsSource.
+const (
+	OIDCClientSettingsSourceFile    OIDCClientSettingsSource = "file"
+	OIDCClientSettingsSourceManaged OIDCClientSettingsSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsSource enum.
+func (e OIDCClientSettingsSource) Valid() bool {
+	switch e {
+	case OIDCClientSettingsSourceFile:
+		return true
+	case OIDCClientSettingsSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsTokenEndpointAuthMethod.
+const (
+	OIDCClientSettingsTokenEndpointAuthMethodClientSecretBasic OIDCClientSettingsTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientSettingsTokenEndpointAuthMethodClientSecretPost  OIDCClientSettingsTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientSettingsTokenEndpointAuthMethodNone              OIDCClientSettingsTokenEndpointAuthMethod = "none"
+	OIDCClientSettingsTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientSettingsTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsTokenEndpointAuthMethod enum.
+func (e OIDCClientSettingsTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientSettingsTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientSettingsTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientSettingsTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientSettingsTokenEndpointAuthMethodPrivateKeyJwt:
 		return true
 	default:
 		return false
@@ -190,6 +307,24 @@ func (e OIDCClientWriteAccessTokenType) Valid() bool {
 	case OIDCClientWriteAccessTokenTypeJwt:
 		return true
 	case OIDCClientWriteAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientWriteClientPublicKeyAlgorithm.
+const (
+	OIDCClientWriteClientPublicKeyAlgorithmEdDSA OIDCClientWriteClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientWriteClientPublicKeyAlgorithmRS256 OIDCClientWriteClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientWriteClientPublicKeyAlgorithm enum.
+func (e OIDCClientWriteClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientWriteClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientWriteClientPublicKeyAlgorithmRS256:
 		return true
 	default:
 		return false
@@ -237,6 +372,7 @@ const (
 	OIDCClientWriteTokenEndpointAuthMethodClientSecretBasic OIDCClientWriteTokenEndpointAuthMethod = "client_secret_basic"
 	OIDCClientWriteTokenEndpointAuthMethodClientSecretPost  OIDCClientWriteTokenEndpointAuthMethod = "client_secret_post"
 	OIDCClientWriteTokenEndpointAuthMethodNone              OIDCClientWriteTokenEndpointAuthMethod = "none"
+	OIDCClientWriteTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientWriteTokenEndpointAuthMethod = "private_key_jwt"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientWriteTokenEndpointAuthMethod enum.
@@ -247,6 +383,8 @@ func (e OIDCClientWriteTokenEndpointAuthMethod) Valid() bool {
 	case OIDCClientWriteTokenEndpointAuthMethodClientSecretPost:
 		return true
 	case OIDCClientWriteTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientWriteTokenEndpointAuthMethodPrivateKeyJwt:
 		return true
 	default:
 		return false
@@ -2200,6 +2338,12 @@ type OIDCClient struct {
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
 	ClientId             string  `json:"client_id"`
 
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm *OIDCClientClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+
 	// ClientSecret The secret the server generated for this write. It is returned this once.
 	ClientSecret *string    `json:"client_secret,omitempty"`
 	CreatedAt    *time.Time `json:"created_at,omitempty"`
@@ -2226,7 +2370,7 @@ type OIDCClient struct {
 	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
 	RequireMfa           *[]string `json:"require_mfa,omitempty"`
 
-	// RequirePkce Defaults to true for a public client, which cannot turn it off, and to false otherwise.
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
 	RequirePkce      *bool `json:"require_pkce,omitempty"`
 	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
 
@@ -2240,12 +2384,15 @@ type OIDCClient struct {
 	Source       OIDCClientSource `json:"source"`
 	SupportedMfa *[]string        `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public; it then has to use PKCE.
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 	TokenEndpointAuthMethod *OIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 }
 
 // OIDCClientAccessTokenType defines model for OIDCClient.AccessTokenType.
 type OIDCClientAccessTokenType string
+
+// OIDCClientClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientClientPublicKeyAlgorithm string
 
 // OIDCClientGrantTypes defines model for OIDCClient.GrantTypes.
 type OIDCClientGrantTypes string
@@ -2253,7 +2400,7 @@ type OIDCClientGrantTypes string
 // OIDCClientSource The owner of the client.
 type OIDCClientSource string
 
-// OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public; it then has to use PKCE.
+// OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 type OIDCClientTokenEndpointAuthMethod string
 
 // OIDCClientDeleted defines model for OIDCClientDeleted.
@@ -2278,7 +2425,75 @@ type OIDCClientSecret struct {
 	ClientSecret *string `json:"client_secret,omitempty"`
 }
 
-// OIDCClientWrite The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back what it read; client_id has to name the client of the path.
+// OIDCClientSettings The settings of a managed client and what a read adds to them. They are shared by what a caller writes and what the server returns.
+type OIDCClientSettings struct {
+	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *int64                             `json:"access_token_lifetime,omitempty"`
+	AccessTokenType     *OIDCClientSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm          *OIDCClientSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+	CreatedAt                         *time.Time                                  `json:"created_at,omitempty"`
+	FrontchannelLogoutSessionRequired *bool                                       `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string                                     `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientSettingsGrantTypes `json:"grant_types,omitempty"`
+
+	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
+	HasSecret *bool `json:"has_secret,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
+	RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Revision The revision of the record of a managed client; also its ETag.
+	Revision *int64 `json:"revision,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes *[]string `json:"scopes,omitempty"`
+
+	// Source The owner of the client.
+	Source       *OIDCClientSettingsSource `json:"source,omitempty"`
+	SupportedMfa *[]string                 `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientSettingsAccessTokenType defines model for OIDCClientSettings.AccessTokenType.
+type OIDCClientSettingsAccessTokenType string
+
+// OIDCClientSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientSettingsClientPublicKeyAlgorithm string
+
+// OIDCClientSettingsGrantTypes defines model for OIDCClientSettings.GrantTypes.
+type OIDCClientSettingsGrantTypes string
+
+// OIDCClientSettingsSource The owner of the client.
+type OIDCClientSettingsSource string
+
+// OIDCClientSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientSettingsTokenEndpointAuthMethod string
+
+// OIDCClientWrite The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back what it read; client_id has to name the client of the path. A field the API does not know is refused.
 type OIDCClientWrite struct {
 	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
 	AccessTokenLifetime *int64                          `json:"access_token_lifetime,omitempty"`
@@ -2290,7 +2505,13 @@ type OIDCClientWrite struct {
 	// ClientId Must not start with dcr_, the prefix of dynamically registered clients.
 	ClientId *string `json:"client_id,omitempty"`
 
-	// ClientSecret Optional secret of a confidential client that has none yet. Without it the server generates one. An existing secret is changed through the secret operation only.
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm *OIDCClientWriteClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+
+	// ClientSecret Optional secret of a client that signs in with one and has none yet. Without it the server generates one. An existing secret is changed through the secret operation only.
 	ClientSecret                      *string    `json:"client_secret,omitempty"`
 	CreatedAt                         *time.Time `json:"created_at,omitempty"`
 	FrontchannelLogoutSessionRequired *bool      `json:"frontchannel_logout_session_required,omitempty"`
@@ -2313,7 +2534,7 @@ type OIDCClientWrite struct {
 	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
 	RequireMfa           *[]string `json:"require_mfa,omitempty"`
 
-	// RequirePkce Defaults to true for a public client, which cannot turn it off, and to false otherwise.
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
 	RequirePkce      *bool `json:"require_pkce,omitempty"`
 	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
 
@@ -2327,12 +2548,15 @@ type OIDCClientWrite struct {
 	Source       *OIDCClientWriteSource `json:"source,omitempty"`
 	SupportedMfa *[]string              `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public; it then has to use PKCE.
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 	TokenEndpointAuthMethod *OIDCClientWriteTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 }
 
 // OIDCClientWriteAccessTokenType defines model for OIDCClientWrite.AccessTokenType.
 type OIDCClientWriteAccessTokenType string
+
+// OIDCClientWriteClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientWriteClientPublicKeyAlgorithm string
 
 // OIDCClientWriteGrantTypes defines model for OIDCClientWrite.GrantTypes.
 type OIDCClientWriteGrantTypes string
@@ -2340,7 +2564,7 @@ type OIDCClientWriteGrantTypes string
 // OIDCClientWriteSource The owner of the client.
 type OIDCClientWriteSource string
 
-// OIDCClientWriteTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public; it then has to use PKCE.
+// OIDCClientWriteTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 type OIDCClientWriteTokenEndpointAuthMethod string
 
 // OIDCSessionSummary defines model for OIDCSessionSummary.
@@ -4951,7 +5175,7 @@ type ClientInterface interface {
 
 	// CreateOIDCClientWithBody Create a managed OIDC client.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4960,7 +5184,7 @@ type ClientInterface interface {
 
 	// CreateOIDCClient Create a managed OIDC client.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5001,7 +5225,7 @@ type ClientInterface interface {
 
 	// SetOIDCClientSecretWithBody Give a managed OIDC client a new secret.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5010,7 +5234,7 @@ type ClientInterface interface {
 
 	// SetOIDCClientSecret Give a managed OIDC client a new secret.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5573,7 +5797,7 @@ func (c *Client) ListOIDCClients(ctx context.Context, params *ListOIDCClientsPar
 
 // CreateOIDCClientWithBody Create a managed OIDC client.
 //
-// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5592,7 +5816,7 @@ func (c *Client) CreateOIDCClientWithBody(ctx context.Context, params *CreateOID
 
 // CreateOIDCClient Create a managed OIDC client.
 //
-// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5683,7 +5907,7 @@ func (c *Client) ReplaceOIDCClient(ctx context.Context, clientId OIDCClientID, p
 
 // SetOIDCClientSecretWithBody Give a managed OIDC client a new secret.
 //
-// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5702,7 +5926,7 @@ func (c *Client) SetOIDCClientSecretWithBody(ctx context.Context, clientId OIDCC
 
 // SetOIDCClientSecret Give a managed OIDC client a new secret.
 //
-// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7856,7 +8080,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateOIDCClientWithBodyWithResponse Create a managed OIDC client.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7865,7 +8089,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateOIDCClientWithResponse Create a managed OIDC client.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7910,7 +8134,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetOIDCClientSecretWithBodyWithResponse Give a managed OIDC client a new secret.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7919,7 +8143,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetOIDCClientSecretWithResponse Give a managed OIDC client a new secret.
 	//
-	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -11143,7 +11367,7 @@ func (c *ClientWithResponses) ListOIDCClientsWithResponse(ctx context.Context, p
 
 // CreateOIDCClientWithBodyWithResponse Create a managed OIDC client.
 //
-// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11158,7 +11382,7 @@ func (c *ClientWithResponses) CreateOIDCClientWithBodyWithResponse(ctx context.C
 
 // CreateOIDCClientWithResponse Create a managed OIDC client.
 //
-// Needs nauthilus:config_write or nauthilus:admin. A confidential client gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11233,7 +11457,7 @@ func (c *ClientWithResponses) ReplaceOIDCClientWithResponse(ctx context.Context,
 
 // SetOIDCClientSecretWithBodyWithResponse Give a managed OIDC client a new secret.
 //
-// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11248,7 +11472,7 @@ func (c *ClientWithResponses) SetOIDCClientSecretWithBodyWithResponse(ctx contex
 
 // SetOIDCClientSecretWithResponse Give a managed OIDC client a new secret.
 //
-// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. If-Match is optional.
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

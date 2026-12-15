@@ -245,7 +245,7 @@ func (a *OIDCClientsAPI) Replace(ctx *gin.Context) {
 	a.respondWrite(ctx, write, result, err)
 }
 
-// SetSecret gives a confidential client a new secret: the one of the body, or a generated one.
+// SetSecret gives a client that signs in with a secret a new one: the one of the body, or a generated one.
 func (a *OIDCClientsAPI) SetSecret(ctx *gin.Context) {
 	var request oidcClientSecretRequest
 	if !readOIDCClientBody(ctx, &request, true) {

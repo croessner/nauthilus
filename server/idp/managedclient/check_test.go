@@ -16,13 +16,24 @@
 package managedclient_test
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
+	"encoding/pem"
+	"math/big"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
+	"github.com/croessner/nauthilus/v4/server/idp/signing"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 )
 
 const (
@@ -50,6 +61,89 @@ type boundCase struct {
 	name     string
 	clientID string
 	field    string
+}
+
+// testKeys are the public keys the key based clients of the tests register, in their PEM form.
+type testKeys struct {
+	rsa         string
+	weakRSA     string
+	longRSA     string
+	exponentRSA string
+	paddedRSA   string
+	ed25519     string
+}
+
+// clientKeys generates the keys once for the package; an RSA key costs too much to make one per case.
+var clientKeys = sync.OnceValue(func() testKeys {
+	strong, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+
+	weak, err := rsa.GenerateKey(rand.Reader, 1024)
+	if err != nil {
+		panic(err)
+	}
+
+	edwards, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+
+	// A key of an unusual shape needs no private half: the rules read the public one only.
+	long := new(big.Int).SetBit(new(big.Int).Lsh(big.NewInt(1), 8192), 0, 1)
+
+	return testKeys{
+		rsa:         testpki.PublicKeyPEM(&strong.PublicKey),
+		weakRSA:     testpki.PublicKeyPEM(&weak.PublicKey),
+		longRSA:     testpki.PublicKeyPEM(&rsa.PublicKey{N: long, E: strong.E}),
+		exponentRSA: testpki.PublicKeyPEM(&rsa.PublicKey{N: strong.N, E: 3}),
+		paddedRSA:   paddedRSAKeyPEM(&strong.PublicKey),
+		ed25519:     testpki.PublicKeyPEM(edwards),
+	}
+})
+
+// paddedRSAKeyPEM returns an RSA public key whose encoding carries bytes behind the key itself. A parser reads
+// the key and passes over the rest, so the form would let a caller store anything beside a key.
+func paddedRSAKeyPEM(key *rsa.PublicKey) string {
+	der, err := asn1.Marshal(struct {
+		Algorithm pkix.AlgorithmIdentifier
+		Key       asn1.BitString
+	}{
+		Algorithm: pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 1}, Parameters: asn1.NullRawValue},
+		Key:       asn1.BitString{Bytes: append(x509.MarshalPKCS1PublicKey(key), "anything beside the key"...)},
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+}
+
+// withLooseEncoding returns a PEM key whose last base64 character carries bits no byte uses. A lenient
+// decoder reads the same key from it, although the text is another one.
+func withLooseEncoding(key string) string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+	last := strings.Index(key, "=") - 1
+
+	return key[:last] + string(alphabet[strings.IndexByte(alphabet, key[last])|1]) + key[last+1:]
+}
+
+// makeKeyed turns a confidential client into a valid one that signs in with its RSA key.
+func makeKeyed(resource *managedclient.Resource) {
+	resource.TokenEndpointAuthMethod = config.AuthorityPrivateKeyJWTAuth
+	resource.ClientSecretDigest = ""
+	resource.ClientPublicKey = clientKeys().rsa
+	resource.RequirePKCE = true
+}
+
+// keyed returns a change that makes a client key based and then alters it.
+func keyed(alter func(resource *managedclient.Resource)) func(resource *managedclient.Resource) {
+	return func(resource *managedclient.Resource) {
+		makeKeyed(resource)
+		alter(resource)
+	}
 }
 
 // makePublic turns a confidential client into a valid public one.
@@ -128,9 +222,89 @@ var boundCases = []boundCase{
 		makePublic(r)
 		r.RequirePKCE = false
 	}, field: "require_pkce"},
-	{name: "key based authentication", change: func(r *managedclient.Resource) {
-		r.TokenEndpointAuthMethod = "private_key_jwt"
+	{name: "unknown authentication method", change: func(r *managedclient.Resource) {
+		r.TokenEndpointAuthMethod = "tls_client_auth"
 	}, field: "token_endpoint_auth_method"},
+	{name: "valid key based client", change: makeKeyed},
+	{name: "valid key based client with a named algorithm", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKeyAlgorithm = signing.AlgorithmRS256
+	})},
+	{name: "valid key based client with an Ed25519 key", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = clientKeys().ed25519
+		r.ClientPublicKeyAlgorithm = signing.AlgorithmEdDSA
+	})},
+	{name: "key based client without a key", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = ""
+	}), field: "client_public_key"},
+	{name: "key based client with a secret", change: keyed(func(r *managedclient.Resource) {
+		r.ClientSecretDigest = validResource().ClientSecretDigest
+	}), field: "client_secret"},
+	{name: "key based client without PKCE", change: keyed(func(r *managedclient.Resource) {
+		r.RequirePKCE = false
+	}), field: "require_pkce"},
+	{name: "key that is no key", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n"
+	}), field: "client_public_key"},
+	{name: "key of another algorithm", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKeyAlgorithm = signing.AlgorithmEdDSA
+	}), field: "client_public_key"},
+	{name: "RSA key that is too short", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = clientKeys().weakRSA
+	}), field: "client_public_key"},
+	{name: "RSA key that is too long", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = clientKeys().longRSA
+	}), field: "client_public_key"},
+	{name: "RSA key with an unusual exponent", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = clientKeys().exponentRSA
+	}), field: "client_public_key"},
+	{name: "key followed by a private key", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey += "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+	}), field: "client_public_key"},
+	{name: "key followed by a second key", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey += clientKeys().ed25519
+	}), field: "client_public_key"},
+	{name: "text before the key", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = "key of the application\n" + r.ClientPublicKey
+	}), field: "client_public_key"},
+	{name: "key under another label", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = strings.ReplaceAll(r.ClientPublicKey, "PUBLIC KEY", "CERTIFICATE")
+	}), field: "client_public_key"},
+	{name: "key with PEM headers", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = strings.Replace(r.ClientPublicKey, "-----\n", "-----\nComment: anything\n\n", 1)
+	}), field: "client_public_key"},
+	{name: "valid key with line breaks of another platform", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = strings.ReplaceAll(r.ClientPublicKey, "\n", "\r\n")
+	})},
+	{name: "valid key on one line", change: keyed(func(r *managedclient.Resource) {
+		body := strings.NewReplacer("-----BEGIN PUBLIC KEY-----", "", "-----END PUBLIC KEY-----", "", "\n", "").Replace(r.ClientPublicKey)
+		r.ClientPublicKey = "-----BEGIN PUBLIC KEY-----\n" + body + "\n-----END PUBLIC KEY-----"
+	})},
+	{name: "key in a loose base64 form", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = withLooseEncoding(clientKeys().ed25519)
+		r.ClientPublicKeyAlgorithm = signing.AlgorithmEdDSA
+	}), field: "client_public_key"},
+	{name: "key with bytes behind it in its encoding", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = clientKeys().paddedRSA
+	}), field: "client_public_key"},
+	{name: "key behind white space no PEM file has", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey = "\u00a0\u2028\n" + r.ClientPublicKey
+	}), field: "client_public_key"},
+	{name: "key beyond the size bound", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKey += strings.Repeat("\n", 8192)
+	}), field: "client_public_key"},
+	{name: "algorithm the server does not verify", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKeyAlgorithm = "ES256"
+	}), field: "client_public_key_algorithm"},
+	{name: "algorithm in another spelling", change: keyed(func(r *managedclient.Resource) {
+		r.ClientPublicKeyAlgorithm = "rs256"
+	}), field: "client_public_key_algorithm"},
+	{name: "secret based client with a key", change: func(r *managedclient.Resource) {
+		r.ClientPublicKey = clientKeys().rsa
+	}, field: "client_public_key"},
+	{name: "public client with a key algorithm", change: func(r *managedclient.Resource) {
+		makePublic(r)
+		r.ClientPublicKeyAlgorithm = signing.AlgorithmRS256
+	}, field: "client_public_key_algorithm"},
 	{name: "back-channel logout without a pattern", change: func(r *managedclient.Resource) {
 		r.BackChannelLogoutURI = "https://app.example.test/logout"
 	}, field: "backchannel_logout_uri"},
@@ -220,6 +394,8 @@ func TestCheckNeverRepeatsAValue(t *testing.T) {
 	resource.GrantTypes = []string{marker}
 	resource.TokenEndpointAuthMethod = marker
 	resource.ClientSecretDigest = marker
+	resource.ClientPublicKey = marker
+	resource.ClientPublicKeyAlgorithm = marker
 	resource.FrontChannelLogoutURI = "https://" + marker
 	resource.BackChannelLogoutURI = "https://" + marker
 	resource.AccessTokenType = marker

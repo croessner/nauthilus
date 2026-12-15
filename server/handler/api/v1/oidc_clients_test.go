@@ -17,6 +17,8 @@ package v1
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -30,6 +32,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 )
 
@@ -325,6 +328,44 @@ func TestOIDCClientsAPINamesFieldsAndNoValues(t *testing.T) {
 	unknown.expect(t, "unknown field",
 		unknown.status == http.StatusBadRequest, strings.Contains(unknown.fault.Detail, `unknown field "redirect_uri"`),
 		!strings.Contains(unknown.body, refusalMarker))
+}
+
+// TestOIDCClientsAPIKeyBasedClient follows a private_key_jwt client through the API: it is created with its
+// public key and without a secret, a read returns the key, the secret operation refuses the client, and a key
+// that is none is refused for its field without being repeated.
+func TestOIDCClientsAPIKeyBasedClient(t *testing.T) {
+	f := newOIDCClientsFixture(t, definitions.ScopeConfigWrite)
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	publicKey := testpki.PublicKeyPEM(&key.PublicKey)
+	body := confidentialBody("app-key")
+	body["token_endpoint_auth_method"] = config.AuthorityPrivateKeyJWTAuth
+	body["client_public_key"] = publicKey
+
+	created := f.do(t, http.MethodPost, "", body)
+	created.expect(t, "create",
+		created.status == http.StatusCreated, created.client.ClientSecret == "", !created.hasSecret(),
+		created.client.ClientPublicKey == publicKey, created.client.RequirePKCE != nil && *created.client.RequirePKCE)
+
+	read := f.do(t, http.MethodGet, "/app-key", nil)
+	read.expect(t, "read",
+		read.status == http.StatusOK, read.client.ClientPublicKey == publicKey,
+		read.client.TokenEndpointAuthMethod == config.AuthorityPrivateKeyJWTAuth)
+
+	requireProblem(t, f.do(t, http.MethodPost, "/app-key/secret", nil), http.StatusUnprocessableEntity, "invalid-client")
+
+	body["client_id"] = "app-bad"
+	body["client_public_key"] = refusalMarker
+
+	bad := f.do(t, http.MethodPost, "", body)
+	requireProblem(t, bad, http.StatusUnprocessableEntity, "invalid-client")
+	bad.expect(t, "a problem that names the key field and no value",
+		len(bad.fault.Errors) == 1 && bad.fault.Errors[0].Field == "client_public_key",
+		!strings.Contains(bad.body, refusalMarker))
 }
 
 // TestOIDCClientsAPIListsBothOwners pins the list: file clients by identifier and owner alone, managed clients
