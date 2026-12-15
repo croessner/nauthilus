@@ -897,6 +897,36 @@ consumed ancestor revokes the active family descendant.
 This profile covers the RFC 8252 loopback behavior in sections 7.3, 8.3, and 8.4. It does not implement claimed HTTPS
 redirects, private-use URI schemes, RFC 7592 management credentials, or a general-purpose public registration service.
 
+### 3.2a Managed OIDC Clients
+
+A tenant with `identity.oidc.managed_clients.enabled` accepts a third kind of client besides those of the
+configuration file and dynamic registrations: clients that are written through the management API and kept in
+the managed resource store. [`managed_oidc_clients.md`](managed_oidc_clients.md) is their operator page; for the
+code:
+
+- `server/idp/managedclient` holds the resource, the rules that bound it (`Rules`, applied at the write and at
+  every read of the store), the kind the store decodes records with, the `Source` the client registry resolves
+  from memory, and the `Service` behind the API.
+- The client registry resolves in the order file, managed, dynamic (`newClientResolver`). Readers that used to
+  know file clients only (logout lookups, the client name of a page, the form-action sources of the content
+  security policy) ask `deps.FindOperatorClient` and `deps.FormActionSources`, which include managed clients and
+  never touch Redis.
+- Nothing is deleted from Redis when a client is deleted. `validateManagedClientState` and
+  `OIDCClient.OwnsStateFrom` refuse what was issued to a client that no longer resolves or is younger than the
+  state: a user access token of either form, a refresh grant, an authorization code and an open consent (each
+  through `OIDCSession.GrantedAt`), a remembered consent, and the token hint of a logout. The logout index of
+  a browser session (`sessionstate.LogoutIndex.OIDCClientRecordedAt`, written by
+  `CanonicalSession.RecordOIDCClient`) keeps the time a client was recorded and renews it only when it is
+  older than the client that holds the identifier now. `oidcLogoutParticipants` resolves each client once and
+  leaves a managed client out of the logout fan-out when its recording is older than the client. Service
+  tokens are
+  outside the rule (`validateManagedJWTAccessToken`, `validateManagedSessionState`): they name a resource as
+  audience and no client, and only a file client can hold one.
+- `dispatchOIDCTokenGrant` holds every client that is not file-owned to the grant types of its record. A
+  managed client never passes `client.SupportsGrantType` for `client_credentials`, so it cannot become a
+  caller of the management API or an authority, and `Rules.checkScopes` ties `offline_access` to the refresh
+  grant.
+
 ### 3.3 OIDC Logout (Front-channel and Back-channel)
 
 Nauthilus supports both Front-channel and Back-channel logout to ensure that users are logged out from all Relying

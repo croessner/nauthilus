@@ -3,7 +3,7 @@
 Managed resources are configuration objects that are written through the management API while Nauthilus runs,
 instead of in the configuration file. They live in etcd. This page describes the store itself: how an instance
 connects to it, what it does at start and while etcd is away, and how its state is observed. The resource kinds
-that use the store have pages of their own.
+that use the store have pages of their own: [managed OIDC clients](managed_oidc_clients.md).
 
 The store is opt-in. An instance without `storage.etcd.endpoints` needs no etcd, starts no connection, exports no
 store metrics, and is not affected by anything on this page.

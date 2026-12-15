@@ -255,6 +255,13 @@ field or parameter is ignored and, when it names another tenant, logged at debug
 
 - A restricted session request lists, deletes or flushes only the sessions stored in the tenant's identity state.
 
+The managed client routes `/api/v1/identity/oidc/clients` take the same `tenant` query parameter with another
+default: a managed client belongs to exactly one tenant, so a request without the parameter acts on the default
+tenant. The switch and the bounds (`identity.oidc.managed_clients`) belong to the identity section all tenants
+share, so every tenant with OIDC enabled inherits them; an unknown tenant answers 404. A client of one tenant is
+unknown in every other. Instances that share a store must know the same tenants: a record of a tenant an
+instance does not have is reported there as refused. See [`managed_oidc_clients.md`](managed_oidc_clients.md).
+
 The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field, so it acts network-wide
 on a pinned listener as well. Pinning selects the tenant of requests; it is not an authorization boundary for
 management credentials.

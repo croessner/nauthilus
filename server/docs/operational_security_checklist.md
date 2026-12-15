@@ -31,6 +31,12 @@ This checklist is intended for release readiness and recurring security operatio
 - [ ] `nauthilus:config_write` is held only by callers that may reload an instance. A reload through the API is
       the reload signal with a result; it publishes whatever document is on disk. The unrestricted Basic credential
       passes this check like every other management scope check.
+- [ ] Where managed OIDC clients are on (`identity.oidc.managed_clients.enabled`), `nauthilus:config_write` also
+      creates, changes and deletes clients under `/api/v1/identity/oidc/clients`. The bounds in the configuration
+      file limit what such a caller can create: `allowed_redirect_uris` is as narrow as the applications allow,
+      `allowed_backchannel_logout_uris` is set only where needed, and `allowed_scopes` releases no scope a
+      self-service application must not get. Alerts or reviews cover the audit line `Managed OIDC client write`
+      and `managed_oidc_client_writes_total`. See [`managed_oidc_clients.md`](managed_oidc_clients.md).
 - [ ] Basic callers use scoped credentials under `auth.backchannel.basic_auth.users`, one per person or tool. The
       unrestricted credential (`auth.backchannel.basic_auth.username` and `password`) grants full management access
       and is announced with a warning at startup; remove it where scoped credentials or Bearer tokens suffice.
@@ -133,6 +139,10 @@ Evidence:
 - [ ] HTTP and gRPC listeners use `min_tls_version: "TLS1.3"` wherever all clients support it. Only TLS 1.3 negotiates
       the hybrid post-quantum key exchange (X25519MLKEM768) that Go enables by default.
 - [ ] Redis ACLs follow least privilege.
+- [ ] Where the managed resource store is used (`storage.etcd`), etcd is reachable only from the Nauthilus
+      instances, uses TLS and authentication, and the role of the Nauthilus user is limited to the prefix
+      `<root>tenants/`. Whoever can write that prefix can create OIDC clients within the bounds of the file. See
+      [`managed_resource_store.md`](managed_resource_store.md).
 - [ ] `runtime.servers.http.trusted_proxies` is explicitly configured (no broad trust).
 
 Evidence:
