@@ -85,11 +85,20 @@ class MakefilePackageScopeTest(unittest.TestCase):
                 self.assertIn("$(GO_PACKAGES)", recipe)
                 self.assertNotIn("./...", recipe)
 
+        lint_recipe = makefile_recipe(self.makefile, "lint")
+
+        self.assertIn("$(GO_PACKAGE_DIRS)", lint_recipe)
+        self.assertNotIn("./...", lint_recipe)
+
         guardrails_recipe = makefile_recipe(self.makefile, "guardrails")
 
-        self.assertIn("$(GO_PACKAGE_DIRS)", guardrails_recipe)
         self.assertIn("$(GO_PACKAGES)", guardrails_recipe)
         self.assertNotIn("./...", guardrails_recipe)
+
+    def test_guardrails_run_the_shared_lint_target(self) -> None:
+        """Keep one lint command: guardrails depends on lint instead of repeating it."""
+        self.assertIn("lint", makefile_dependencies(self.makefile, "guardrails"))
+        self.assertNotIn("$(GOLANGCI_LINT) run", makefile_recipe(self.makefile, "guardrails"))
 
     def test_govulncheck_scans_shared_packages_minus_documented_exceptions(self) -> None:
         """Keep govulncheck on GO_PACKAGES and allow only the reviewed non-server exceptions."""

@@ -90,13 +90,35 @@ jobs:
           git fetch --no-tags --depth=1 origin "${BASE_REF}"
           ./scripts/check-repro-tests.sh "origin/${BASE_REF}"
 
-      - name: Run golangci-lint
-        if: github.event_name == 'pull_request'
+      - name: Install golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.16.0
-          args: --enable dupl --enable goconst --enable revive --enable govet --enable errcheck --enable gocyclo --enable funlen ./...
-          only-new-issues: true
+          install-only: true
+
+      # The same gate as make guardrails, for pushes too. A pull request is linted against the base commit of its
+      # event, a push against the commit before it. A new branch or a rewritten history falls back to the merge
+      # base with features, and to the parent commit when that merge base is the pushed commit itself (features).
+      - name: Run golangci-lint on changed code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            base="${BASE_SHA}"
+          elif [[ -n "${BEFORE}" && ! "${BEFORE}" =~ ^0+$ ]] && git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            base="${BEFORE}"
+          else
+            git fetch --no-tags origin features
+            base="$(git merge-base HEAD origin/features)"
+
+            if [[ "${base}" == "$(git rev-parse HEAD)" ]]; then
+              base="$(git rev-parse HEAD^)"
+            fi
+          fi
+
+          echo "Linting changes since ${base}"
+          make lint GOLANGCI_NEW_FROM_REV="${base}"
 
       - name: Run short unit tests
         if: github.event_name == 'pull_request'
