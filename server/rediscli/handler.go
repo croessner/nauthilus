@@ -150,8 +150,8 @@ func NewClientWithDeps(cfg config.File, logger *slog.Logger) (Client, error) {
 func (clt *redisClient) newRedisClient(redisCfg *config.Redis) {
 	if len(redisCfg.GetCluster().GetAddresses()) > 0 {
 		clt.SetWriteHandle(newRedisClusterClient(clt.cfg, clt.logger, redisCfg, clt.tlsConfig))
-	} else if len(redisCfg.GetSentinel().GetAddresses()) > 0 && redisCfg.GetSentinel().GetMasterName() != "" {
-		clt.SetWriteHandle(newRedisFailoverClient(clt.cfg, clt.logger, redisCfg, false, clt.tlsConfig))
+	} else if usesSentinel(redisCfg) {
+		clt.SetWriteHandle(newRedisFailoverClient(clt.cfg, clt.logger, redisCfg, clt.tlsConfig))
 	} else {
 		if redisCfg.GetStandaloneMaster().GetAddress() == "" {
 			panic("no Redis master address provided")
@@ -159,6 +159,24 @@ func (clt *redisClient) newRedisClient(redisCfg *config.Redis) {
 
 		clt.SetWriteHandle(newRedisClient(clt.cfg, clt.logger, redisCfg, redisCfg.Master.Address, clt.tlsConfig))
 	}
+}
+
+// usesSentinel reports whether the configuration selects a Sentinel-managed master.
+func usesSentinel(redisCfg *config.Redis) bool {
+	return len(redisCfg.GetSentinel().GetAddresses()) > 0 && redisCfg.GetSentinel().GetMasterName() != ""
+}
+
+// warnIgnoredSentinelReplicas tells operators that static replica addresses have no effect next to Sentinel.
+func (clt *redisClient) warnIgnoredSentinelReplicas(redisCfg *config.Redis) {
+	replica := redisCfg.GetStandaloneReplica()
+
+	if replica.GetAddress() == "" && len(replica.GetAddresses()) == 0 {
+		return
+	}
+
+	level.Warn(clt.logger).Log(
+		definitions.LogKeyMsg, "Ignoring storage.redis.replica addresses because Sentinel is configured; reads use the Sentinel master",
+	)
 }
 
 // newRedisReplicaClient initializes read handles for Redis replicas based on the configuration, supporting multiple setups.
@@ -182,8 +200,14 @@ func (clt *redisClient) newRedisReplicaClient(redisCfg *config.Redis) {
 		return
 	}
 
-	if len(redisCfg.GetSentinel().GetAddresses()) > 1 && redisCfg.GetSentinel().GetMasterName() != "" {
-		clt.AddReadHandle(redisCfg.GetSentinel().GetAddresses()[0], newRedisFailoverClient(clt.cfg, clt.logger, redisCfg, true, clt.tlsConfig))
+	// Sentinel setups read from the current master through the write handle. Sentinel addresses
+	// provide master discovery and failover only; a replica-only failover client would spread one
+	// handle over several replicas, whose script caches differ (issue #518). Static replica
+	// addresses are ignored as well, because they do not follow a Sentinel failover.
+	if usesSentinel(redisCfg) {
+		clt.warnIgnoredSentinelReplicas(redisCfg)
+
+		return
 	}
 
 	// Deprecated
