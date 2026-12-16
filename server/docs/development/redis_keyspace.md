@@ -125,6 +125,14 @@ one Redis database must not rely on the prefix to separate them.
   loads, account-affinity known-network lookups, non-consuming code,
   consent, device-code, and user-code lookups,
   signing keys, gRPC backend references, and the edge token cache.
+- Which handle serves reads depends on the topology. Standalone replicas
+  (`storage.redis.replica`) get one read handle per address, and Cluster gets
+  a read-only client when `route_reads_to_replicas` is set. A Sentinel setup
+  reads from the current master: its read handle is the write handle, the
+  Sentinel addresses only serve master discovery and failover, and replica
+  addresses next to Sentinel are ignored. A single
+  replica-only Sentinel client would spread one handle over several replicas,
+  so a script loaded through it would reach only one of them.
 
 ### 1.6 Adding a Key
 

@@ -36,7 +36,7 @@ func TestRedisClientsUseUnpublishedCandidate(t *testing.T) {
 			return newRedisClusterClientReadOnly(cfg, log.GetLogger(), &cfg.Server.Redis, nil)
 		}},
 		{"sentinel", func() redis.UniversalClient {
-			return newRedisFailoverClient(cfg, log.GetLogger(), &cfg.Server.Redis, false, nil)
+			return newRedisFailoverClient(cfg, log.GetLogger(), &cfg.Server.Redis, nil)
 		}},
 	}
 

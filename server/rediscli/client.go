@@ -35,20 +35,10 @@ func redisTLSOptions(cfg config.File, tlsCfg *config.TLS) (*tls.Config, error) {
 	return config.BuildClientTLSConfig(cfg, tlsCfg)
 }
 
-// newRedisFailoverClient creates a new failover client for Redis.
-// The client connects to Redis through sentinels. The option slavesOnly determines
-// whether the client reads from slaves only. If it is set to true, all reads will be
-// done from the slave. If it is set to false, read operations can be done from both
-// the master and slave. The configuration for the client (such as MasterName,
-// SentinelAddrs, DB, SentinelUsername, SentinelPassword, Username, Password,
-// PoolSize, MinIdleConns) are loaded from the config.
-//
-// It returns a redisHandle which is a pointer to a redis.Client object.
-//
-// usage:
-//
-//	client := newRedisFailoverClient(true)
-func newRedisFailoverClient(cfg config.File, logger *slog.Logger, redisCfg *config.Redis, slavesOnly bool, tlsConfig *tls.Config) (redisHandle *redis.Client) {
+// newRedisFailoverClient creates the Sentinel-backed client for the current Redis master.
+// Every connection is dialed to the master that the Sentinels report, and go-redis follows
+// failovers by switching to the new master. Nauthilus uses this client for reads and writes.
+func newRedisFailoverClient(cfg config.File, logger *slog.Logger, redisCfg *config.Redis, tlsConfig *tls.Config) (redisHandle *redis.Client) {
 	sentinelPassword := ""
 
 	redisCfg.GetSentinel().GetPassword().WithString(func(value string) {
@@ -64,7 +54,6 @@ func newRedisFailoverClient(cfg config.File, logger *slog.Logger, redisCfg *conf
 	fo := &redis.FailoverOptions{
 		MasterName:       redisCfg.GetSentinel().GetMasterName(),
 		SentinelAddrs:    redisCfg.GetSentinel().GetAddresses(),
-		ReplicaOnly:      slavesOnly,
 		DB:               redisCfg.GetDatabaseNumber(),
 		SentinelUsername: redisCfg.GetSentinel().GetUsername(),
 		SentinelPassword: sentinelPassword,
