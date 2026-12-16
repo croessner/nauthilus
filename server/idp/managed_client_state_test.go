@@ -78,7 +78,7 @@ func (f *managedClientFixture) remove(t *testing.T) {
 	t.Helper()
 
 	_, err := f.service.Delete(context.Background(), managedclient.Write{
-		Tenant: config.DefaultTenantName, ClientID: managedTestClientID, Revision: managedstore.AnyRevision,
+		Tenant: config.DefaultTenantName, ID: managedTestClientID, Revision: managedstore.AnyRevision,
 	})
 	if err != nil {
 		t.Fatalf("delete: %v", err)

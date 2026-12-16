@@ -29,6 +29,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 )
 
@@ -52,7 +53,7 @@ func newFixture(t *testing.T, configured config.File) *fixture {
 // write returns a write of the default tenant at any revision.
 func write(clientID string) managedclient.Write {
 	return managedclient.Write{
-		Tenant: config.DefaultTenantName, ClientID: clientID, Actor: "operator", Revision: managedstore.AnyRevision,
+		Tenant: config.DefaultTenantName, ID: clientID, Actor: "operator", Revision: managedstore.AnyRevision,
 	}
 }
 
@@ -87,7 +88,7 @@ func TestCreateStoresARestrictedClient(t *testing.T) {
 
 	result := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, managedclienttest.Confidential())
 
-	if len(result.GeneratedSecret) != 64 || result.View.Resource.ClientSecretDigest != "" || !result.View.HasSecret {
+	if len(result.Generated) != 64 || result.View.Resource.ClientSecretDigest != "" || !result.View.HasCredential {
 		t.Fatalf("a created client reports a generated secret once and never its digest: %+v", result)
 	}
 
@@ -96,7 +97,7 @@ func TestCreateStoresARestrictedClient(t *testing.T) {
 		t.Fatalf("resolve: %v", err)
 	}
 
-	if !client.IsManaged() || !client.ManagedSince.Equal(f.clock.Now()) || !client.ClientSecretDigest.Matches(result.GeneratedSecret) {
+	if !client.IsManaged() || !client.ManagedSince.Equal(f.clock.Now()) || !client.ClientSecretDigest.Matches(result.Generated) {
 		t.Fatalf("resolved client = %+v", client)
 	}
 
@@ -162,7 +163,7 @@ func TestSecretsAreGeneratedSuppliedAndRotated(t *testing.T) {
 	input.ClientSecret = supplied
 
 	result := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, input)
-	if result.GeneratedSecret != "" {
+	if result.Generated != "" {
 		t.Fatal("a supplied secret is not echoed as a generated one")
 	}
 
@@ -172,12 +173,12 @@ func TestSecretsAreGeneratedSuppliedAndRotated(t *testing.T) {
 	}
 
 	rotated, err := f.service.SetSecret(ctx, write(testClientID), "")
-	if err != nil || rotated.GeneratedSecret == "" {
+	if err != nil || rotated.Generated == "" {
 		t.Fatalf("rotate: %v", err)
 	}
 
 	client, _ = f.resolve(t, testClientID)
-	if client.ClientSecretDigest.Matches(supplied) || !client.ClientSecretDigest.Matches(rotated.GeneratedSecret) {
+	if client.ClientSecretDigest.Matches(supplied) || !client.ClientSecretDigest.Matches(rotated.Generated) {
 		t.Fatal("after a rotation only the new secret authenticates")
 	}
 
@@ -223,12 +224,12 @@ func TestReplaceKeepsSecretAndCreationTime(t *testing.T) {
 	exact.Revision = created.StoreRevision
 
 	replaced, err := f.service.Replace(ctx, exact, changed)
-	if err != nil || replaced.StoreRevision <= created.StoreRevision || replaced.GeneratedSecret != "" {
+	if err != nil || replaced.StoreRevision <= created.StoreRevision || replaced.Generated != "" {
 		t.Fatalf("replace: %v, %+v", err, replaced)
 	}
 
 	client, _ := f.resolve(t, testClientID)
-	if client.Name != "Renamed" || !client.ClientSecretDigest.Matches(created.GeneratedSecret) {
+	if client.Name != "Renamed" || !client.ClientSecretDigest.Matches(created.Generated) {
 		t.Fatal("a replace changes the settings and keeps the secret")
 	}
 
@@ -263,7 +264,7 @@ func TestKeyBasedClientsHoldAKeyAndNoSecret(t *testing.T) {
 	key := clientKeys().rsa
 
 	result := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, managedclienttest.Keyed(key))
-	if result.GeneratedSecret != "" || result.View.HasSecret {
+	if result.Generated != "" || result.View.HasCredential {
 		t.Fatal("a key based client got a secret")
 	}
 
@@ -285,12 +286,12 @@ func requireReplaceMovesBetweenSecretAndKey(t *testing.T, service *managedclient
 	ctx := context.Background()
 
 	toSecret, err := service.Replace(ctx, write(testClientID), managedclienttest.Confidential())
-	if err != nil || toSecret.GeneratedSecret == "" || toSecret.View.Resource.ClientPublicKey != "" {
+	if err != nil || toSecret.Generated == "" || toSecret.View.Resource.ClientPublicKey != "" {
 		t.Fatalf("replace towards a secret: %+v, %v", toSecret.View.Resource, err)
 	}
 
 	toKey, err := service.Replace(ctx, write(testClientID), managedclienttest.Keyed(key))
-	if err != nil || toKey.View.HasSecret || toKey.GeneratedSecret != "" || toKey.View.Resource.ClientPublicKey != key {
+	if err != nil || toKey.View.HasCredential || toKey.Generated != "" || toKey.View.Resource.ClientPublicKey != key {
 		t.Fatalf("replace towards a key: %+v, %v", toKey.View.Resource, err)
 	}
 }
@@ -356,7 +357,7 @@ func TestDeleteLeavesATombstone(t *testing.T) {
 	f.clock.Advance(15 * time.Minute)
 
 	successor := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, managedclienttest.Confidential())
-	if successor.GeneratedSecret == "" {
+	if successor.Generated == "" {
 		t.Fatal("the successor has no secret of its own")
 	}
 
@@ -419,7 +420,7 @@ func requireOwnedByFile(t *testing.T, service *managedclient.Service) {
 
 	for name, err := range map[string]error{"create": created, "replace": replaced, "secret": rotated, "delete": deleted} {
 		var failed *managedclient.Problem
-		if !errors.As(err, &failed) || failed.Kind != managedclient.ProblemOwned || failed.Owner != config.OIDCClientSourceFile {
+		if !errors.As(err, &failed) || failed.Kind != managedclient.ProblemOwned || failed.Owner != managedresource.OwnerFile {
 			t.Errorf("%s of a file client: %v", name, err)
 		}
 	}
@@ -434,7 +435,7 @@ func TestFileClientsWin(t *testing.T) {
 	requireOwnedByFile(t, f.service)
 
 	view, err := f.service.Get(config.DefaultTenantName, "portal")
-	if err != nil || view.Source != config.OIDCClientSourceFile || view.Resource.Name != "" {
+	if err != nil || view.Owner != managedresource.OwnerFile || view.Resource.Name != "" {
 		t.Fatalf("a file client is shown with its owner and nothing else: %+v, %v", view, err)
 	}
 
@@ -488,9 +489,21 @@ func TestARecordWithoutACreationTimeIsReplacedByNothing(t *testing.T) {
 	entry := managedclient.ImportEntry{ClientID: testClientID, SecretDigest: validResource().ClientSecretDigest, Input: managedclienttest.Confidential()}
 
 	report, err := importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
-	if err != nil || report.Complete || report.Clients[0].Outcome != managedclient.ImportFailed ||
-		report.Clients[0].Problem.Kind != managedclient.ProblemInvalid {
+	if err != nil || report.Complete || report.Entries[0].Outcome != managedclient.ImportFailed ||
+		report.Entries[0].Problem.Kind != managedclient.ProblemInvalid {
 		t.Fatalf("import over the record = %+v, %v", report, err)
+	}
+
+	// A dry run of the delete leaves the record where it is.
+	checked := write(testClientID)
+	checked.DryRun = true
+
+	if _, err = f.service.Delete(context.Background(), checked); err != nil {
+		t.Fatalf("dry run of the delete: %v", err)
+	}
+
+	if _, err = f.store.Memory.Get(context.Background(), managedclient.Key(config.DefaultTenantName, testClientID)); err != nil {
+		t.Fatalf("the dry run of the delete removed the record: %v", err)
 	}
 
 	// The delete removes it at once, because it was a client nowhere, and the import then creates the client.
@@ -499,7 +512,7 @@ func TestARecordWithoutACreationTimeIsReplacedByNothing(t *testing.T) {
 	}
 
 	report, err = importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
-	if err != nil || !report.Complete || report.Clients[0].Outcome != managedclient.ImportCreated {
+	if err != nil || !report.Complete || report.Entries[0].Outcome != managedclient.ImportCreated {
 		t.Fatalf("import after the delete = %+v, %v", report, err)
 	}
 }
@@ -630,7 +643,7 @@ func TestListPagesThroughBothOwners(t *testing.T) {
 		}
 
 		for _, view := range page {
-			seen = append(seen, view.ClientID+"/"+string(view.Source))
+			seen = append(seen, view.ID+"/"+string(view.Owner))
 		}
 
 		if next == "" {
@@ -644,8 +657,8 @@ func TestListPagesThroughBothOwners(t *testing.T) {
 		t.Fatalf("list = %q, want %q", got, want)
 	}
 
-	managed, _, _ := f.service.List(config.DefaultTenantName, config.OIDCClientSourceManaged, "", 10)
-	if len(managed) != 2 || managed[0].Resource.ClientSecretDigest != "" || !managed[0].HasSecret {
+	managed, _, _ := f.service.List(config.DefaultTenantName, managedresource.OwnerManaged, "", 10)
+	if len(managed) != 2 || managed[0].Resource.ClientSecretDigest != "" || !managed[0].HasCredential {
 		t.Fatalf("managed clients = %+v", managed)
 	}
 }
@@ -723,7 +736,7 @@ func TestWhatOnlyTheServiceSetsIsDropped(t *testing.T) {
 	public.Resource.DeletedAt = f.clock.Now()
 
 	result := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, public)
-	if result.View.HasSecret || result.View.Resource.ClientSecretDigest != "" {
+	if result.View.HasCredential || result.View.Resource.ClientSecretDigest != "" {
 		t.Fatal("a public client took a digest from its caller")
 	}
 

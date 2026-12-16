@@ -22,22 +22,19 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
-	"github.com/croessner/nauthilus/v4/server/managedstore"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 )
 
 // errNotManaged answers for an identifier no managed client of the tenant carries.
 var errNotManaged = fmt.Errorf("%w: no managed client", clientregistry.ErrNotFound)
 
-// IndexSource supplies the copy of the store an instance holds, or nil while there is none.
-type IndexSource func() *managedstore.Index
-
 // Source is the owner of the managed clients of one tenant in the client registry. It answers from the copy
 // of the store in memory and never asks the store itself, so an outage of the store costs no request, and an
 // identifier that is not its own costs a map lookup.
 type Source struct {
-	index   IndexSource
+	*managedresource.Source[Resource, *config.OIDCClient]
+
 	derived atomic.Pointer[derivedViews]
-	tenant  string
 }
 
 // derivedViews is what the source computed from one state of the index.
@@ -48,58 +45,20 @@ type derivedViews struct {
 
 var _ clientregistry.ClientResolver = (*Source)(nil)
 
-// NewSource returns the source of a tenant. tenant is the effective tenant name.
-func NewSource(tenant string, index IndexSource) *Source {
-	return &Source{index: index, tenant: tenant}
+// newSource returns the client registry owner over the copy of the managed clients of one tenant.
+func newSource(records *managedresource.Source[Resource, *config.OIDCClient]) *Source {
+	return &Source{Source: records}
 }
 
 // Resolve returns the managed client with an identifier. A deleted client and an identifier nobody holds
 // answer alike.
 func (s *Source) Resolve(_ context.Context, clientID string) (*config.OIDCClient, error) {
-	entry, found := s.Lookup(clientID)
-	if !found || entry.IsTombstone() {
+	client, found := s.Live(clientID)
+	if !found {
 		return nil, errNotManaged
 	}
 
-	return entry.Client, nil
-}
-
-// Lookup returns the entry of an identifier, which may be a tombstone, with the store revision of its record.
-func (s *Source) Lookup(clientID string) (*Entry, bool) {
-	entry, _, found := s.lookup(clientID)
-
-	return entry, found
-}
-
-// lookup returns the entry of an identifier and the revision of its record.
-func (s *Source) lookup(clientID string) (*Entry, int64, bool) {
-	index := s.index()
-	if index == nil {
-		return nil, 0, false
-	}
-
-	stored, found := index.Lookup(Key(s.tenant, clientID))
-	if !found {
-		return nil, 0, false
-	}
-
-	entry, ok := stored.Resource.(*Entry)
-
-	return entry, stored.Revision, ok
-}
-
-// each calls visit for every entry of the tenant in the order of the identifiers.
-func (s *Source) each(visit func(clientID string, revision int64, entry *Entry)) {
-	index := s.index()
-	if index == nil {
-		return
-	}
-
-	for _, stored := range index.List(s.tenant, KindPath) {
-		if entry, ok := stored.Resource.(*Entry); ok {
-			visit(stored.Key.ID, stored.Revision, entry)
-		}
-	}
+	return client, nil
 }
 
 // FormActionSources returns the CSP form-action sources the loopback redirect URIs of the managed clients ask
@@ -107,7 +66,7 @@ func (s *Source) each(visit func(clientID string, revision int64, entry *Entry))
 // form reach when the policy names the loopback host with any port. The list is computed once per state of
 // the index. Callers must not modify it.
 func (s *Source) FormActionSources() []string {
-	index := s.index()
+	index := s.Index()
 	if index == nil {
 		return nil
 	}
@@ -119,9 +78,9 @@ func (s *Source) FormActionSources() []string {
 
 	var sources []string
 
-	s.each(func(_ string, _ int64, entry *Entry) {
+	s.Each(func(_ string, _ int64, entry *Entry) {
 		if !entry.IsTombstone() {
-			sources = config.AppendNativeLoopbackFormActionSources(sources, entry.Client.RedirectURIs)
+			sources = config.AppendNativeLoopbackFormActionSources(sources, entry.Value.RedirectURIs)
 		}
 	})
 

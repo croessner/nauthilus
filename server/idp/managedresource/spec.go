@@ -1,0 +1,163 @@
+// Copyright (C) 2026 Christian Rößner
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+package managedresource
+
+import (
+	"time"
+
+	"github.com/croessner/nauthilus/v4/server/managedstore"
+)
+
+// Owner names who owns a resource: the configuration file or the managed resource store.
+type Owner string
+
+const (
+	// OwnerFile owns the resources of the configuration file. A resource of the file wins over a managed
+	// record with the same identifier.
+	OwnerFile Owner = "file"
+
+	// OwnerManaged owns the resources kept as managed resources.
+	OwnerManaged Owner = "managed"
+)
+
+// CredentialChange says what a write did to a credential a record holds, such as the digest of a client
+// secret. The history keeps no credential, only this.
+type CredentialChange string
+
+const (
+	// CredentialSet reports that the write gave the resource a new credential.
+	CredentialSet CredentialChange = "set"
+
+	// CredentialKept reports that the resource kept the credential it held.
+	CredentialKept CredentialChange = "kept"
+
+	// CredentialNone reports that the resource holds no credential after the write.
+	CredentialNone CredentialChange = "none"
+)
+
+// Lifecycle is what every record carries about its life: when it was created, and when it was deleted. A
+// record with a deletion time is a tombstone. Record types embed it, so its fields are part of the stored JSON.
+type Lifecycle struct {
+	// CreatedAt is when the resource was created. It never changes afterwards: what was issued before it
+	// belongs to an earlier resource under the identifier.
+	CreatedAt time.Time `json:"created_at,omitzero"`
+	// DeletedAt marks a tombstone: the resource was deleted then, and its identifier is not free yet.
+	DeletedAt time.Time `json:"deleted_at,omitzero"`
+}
+
+// IsTombstone reports whether the record marks a deleted resource.
+func (l *Lifecycle) IsTombstone() bool {
+	return !l.DeletedAt.IsZero()
+}
+
+// wholeSecond returns a time in whole seconds of UTC. Stored times are held so, so that the size of a record
+// does not follow the clock.
+func wholeSecond(at time.Time) time.Time {
+	return at.UTC().Truncate(time.Second)
+}
+
+// Names are the names of a kind in keys, logs, traces and metrics.
+type Names struct {
+	// Kind is the kind segment of the record keys, such as "oidc/clients".
+	Kind string
+	// Noun names one resource in log lines and metric help texts, such as "OIDC client".
+	Noun string
+	// Trace is the scope of the spans of the kind, such as "managedclient".
+	Trace string
+	// Metric is the prefix of the metrics of the kind, such as "managed_oidc_client": the gauges
+	// <Metric>s and <Metric>_tombstones and the counter <Metric>_writes_total.
+	Metric string
+	// Item and Items name one resource and several in the details of a problem, such as "client" and
+	// "clients".
+	Item  string
+	Items string
+	// IDField names the identifier in audit lines and in the findings of a document, such as "client_id".
+	IDField string
+	// DocumentList is where a document of an export or an import lists the resources, in the syntax of the
+	// configuration file, such as "identity.oidc.clients".
+	DocumentList string
+	// Operations are the operations of the kind beyond create, replace, delete, import and rollback, such as
+	// "secret". A history entry may name them.
+	Operations []string
+	// SchemaVersion is the newest schema version of the records this instance writes and understands.
+	SchemaVersion int
+	// Credential says that records of the kind may hold a credential; their history entries then carry a
+	// CredentialChange.
+	Credential bool
+}
+
+// Key returns the record key of a resource of a tenant. tenant is the effective tenant name.
+func (n Names) Key(tenant, id string) managedstore.Key {
+	return managedstore.Key{Tenant: tenant, Kind: n.Kind, ID: id}
+}
+
+// Spec is what the lifecycle needs to know of a record type R. Its methods take no state of a tenant.
+type Spec[R any] interface {
+	// Names returns the names of the kind.
+	Names() Names
+	// Lifecycle returns the lifecycle a record embeds.
+	Lifecycle(resource *R) *Lifecycle
+	// Clone returns a copy of a record that shares no memory with it.
+	Clone(resource *R) R
+	// Settings returns a record as a view and a history entry show it: without the credential it holds.
+	Settings(resource *R) R
+	// HasCredential reports whether a record holds a credential.
+	HasCredential(resource *R) bool
+	// Credential returns what a write that stores a record did to the credential the record before it held;
+	// previous is nil for a record that had none before it. A kind without credentials returns "".
+	Credential(written, previous *R) CredentialChange
+	// Describes reports whether a stored record is what a document asks for. The creation time is no part of
+	// a document.
+	Describes(wanted, stored *R) bool
+	// Restore returns the successor of a stored record that takes the settings of an earlier version, as a
+	// replace with those settings would build it, and a credential it generated, which is returned once.
+	Restore(version, stored *R) (R, string, error)
+	// TooLarge returns the finding of a record the store cannot take.
+	TooLarge() FieldError
+	// DocumentField names a field of a record as a document carries it, such as the digest of a secret in
+	// place of the secret.
+	DocumentField(field string) string
+}
+
+// Rules is what a record of one tenant has to keep. They are built from the configuration the process started
+// with and do not change while it runs.
+type Rules[R, T any] interface {
+	// Tenant returns the effective name of the tenant the rules belong to.
+	Tenant() string
+	// GracePeriod returns how long the identifier of a deleted resource stays unusable.
+	GracePeriod() time.Duration
+	// FileOwned reports whether a resource of the configuration file carries an identifier. The file wins.
+	FileOwned(id string) bool
+	// FileIDs returns the identifiers of the resources of the configuration file.
+	FileIDs() []string
+	// Check reports every rule a record breaks. The detail of a finding repeats no value of the record.
+	Check(id string, resource *R) []FieldError
+	// Build returns the object the protocol paths use for a valid record.
+	Build(id string, resource *R) T
+}
+
+// Entry is what the copy of the store keeps for one record of a kind: the object the protocol paths use and
+// the record it was built from. A tombstone has no object.
+type Entry[R, T any] struct {
+	Value     T
+	Resource  R
+	tombstone bool
+}
+
+// IsTombstone reports whether the entry marks a deleted resource.
+func (e *Entry[R, T]) IsTombstone() bool {
+	return e == nil || e.tombstone
+}

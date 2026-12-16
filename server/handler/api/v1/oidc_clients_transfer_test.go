@@ -406,9 +406,9 @@ func incompleteAnswer(t *testing.T, report *managedclient.ImportReport) (*httpte
 func TestIncompleteImportThatRanOutOfTimeIsWorthRepeating(t *testing.T) {
 	report := &managedclient.ImportReport{
 		OutOfTime: true,
-		Clients: []managedclient.ImportedClient{
-			{ClientID: "app-one", Outcome: managedclient.ImportCreated, Revision: 7},
-			{ClientID: "app-two", Outcome: managedclient.ImportSkipped},
+		Entries: []managedclient.ImportedClient{
+			{ID: "app-one", Outcome: managedclient.ImportCreated, Revision: 7},
+			{ID: "app-two", Outcome: managedclient.ImportSkipped},
 		},
 		StoreRevision: 7,
 	}
@@ -419,8 +419,8 @@ func TestIncompleteImportThatRanOutOfTimeIsWorthRepeating(t *testing.T) {
 		t.Fatalf("answer = %d %s, headers %v", recorder.Code, recorder.Body.String(), recorder.Header())
 	}
 
-	report.Clients[0] = managedclient.ImportedClient{
-		ClientID: "app-one", Outcome: managedclient.ImportFailed, Problem: &managedclient.Problem{Kind: managedclient.ProblemDeleted},
+	report.Entries[0] = managedclient.ImportedClient{
+		ID: "app-one", Outcome: managedclient.ImportFailed, Problem: &managedclient.Problem{Kind: managedclient.ProblemDeleted},
 	}
 
 	recorder, answer = incompleteAnswer(t, report)

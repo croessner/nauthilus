@@ -111,7 +111,7 @@ func requireDecodedClient(created time.Time) func(t *testing.T, entry *managedcl
 	return func(t *testing.T, entry *managedclient.Entry) {
 		t.Helper()
 
-		client := entry.Client
+		client := entry.Value
 		if client == nil || !client.IsManaged() || !client.ManagedSince.Equal(created) || client.ClientID != testClientID {
 			t.Fatalf("client = %+v", client)
 		}
@@ -240,7 +240,7 @@ func TestWritesAreAuditedAndCounted(t *testing.T) {
 	store.Await(t)
 
 	requireAuditLog(t, logged.String(),
-		[]string{supplied, rotated.GeneratedSecret, string(config.NewOIDCClientSecretDigest(supplied))},
+		[]string{supplied, rotated.Generated, string(config.NewOIDCClientSecretDigest(supplied))},
 		[]string{
 			`"operation":"create"`, `"operation":"secret"`, `"operation":"delete"`, `"outcome":"stale"`, `"outcome":"applied"`,
 			`"actor":"operator"`, `"client_id":"app-one"`, `"tenant":"default"`,

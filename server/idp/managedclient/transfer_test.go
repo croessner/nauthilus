@@ -46,7 +46,7 @@ func entriesOf(clients []managedclient.ExportedClient) []managedclient.ImportEnt
 		requirePKCE := clients[index].Resource.RequirePKCE
 
 		entries = append(entries, managedclient.ImportEntry{
-			ClientID:     clients[index].ClientID,
+			ClientID:     clients[index].ID,
 			SecretDigest: clients[index].Resource.ClientSecretDigest,
 			Input:        managedclient.Input{RequirePKCE: &requirePKCE, Resource: clients[index].Resource},
 		})
@@ -64,11 +64,37 @@ func importInto(t *testing.T, service *managedclient.Service, entries []managedc
 	}, managedclient.ImportDocument{Clients: entries})
 }
 
+// TestImportReplacesAClientWhoseDigestDiffers imports a client again with the digest of another secret. Only
+// the digest differs, and that is a change: the client is replaced and signs in with the new secret alone.
+func TestImportReplacesAClientWhoseDigestDiffers(t *testing.T) {
+	f := newFixture(t, testConfig())
+	first, second := strings.Repeat("first-secret-", 4), strings.Repeat("second-secret-", 4)
+
+	for _, step := range []struct {
+		secret  string
+		outcome managedclient.ImportOutcome
+	}{{first, managedclient.ImportCreated}, {second, managedclient.ImportReplaced}} {
+		entry := managedclient.ImportEntry{
+			ClientID: testClientID, SecretDigest: string(config.NewOIDCClientSecretDigest(step.secret)), Input: managedclienttest.Confidential(),
+		}
+
+		report, err := importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
+		if err != nil || !report.Complete || report.Entries[0].Outcome != step.outcome {
+			t.Fatalf("import = %+v, %v; want %s", report, err, step.outcome)
+		}
+	}
+
+	client, err := f.resolve(t, testClientID)
+	if err != nil || !client.ClientSecretDigest.Matches(second) || client.ClientSecretDigest.Matches(first) {
+		t.Fatalf("the client after the second import = %+v, %v; want it to sign in with the second secret alone", client, err)
+	}
+}
+
 // outcomes returns the outcome of every client of a report by identifier.
 func outcomes(report managedclient.ImportReport) map[string]managedclient.ImportOutcome {
-	byClient := make(map[string]managedclient.ImportOutcome, len(report.Clients))
-	for _, client := range report.Clients {
-		byClient[client.ClientID] = client.Outcome
+	byClient := make(map[string]managedclient.ImportOutcome, len(report.Entries))
+	for _, client := range report.Entries {
+		byClient[client.ID] = client.Outcome
 	}
 
 	return byClient
@@ -90,7 +116,7 @@ func expectOutcomes(t *testing.T, report managedclient.ImportReport, want map[st
 func expectBlocked(t *testing.T, imported managedclient.ImportedClient, clientID string) {
 	t.Helper()
 
-	if imported.ClientID != clientID || imported.Outcome != managedclient.ImportFailed {
+	if imported.ID != clientID || imported.Outcome != managedclient.ImportFailed {
 		t.Fatalf("the blocked client = %+v, want %s failed", imported, clientID)
 	}
 
@@ -127,7 +153,7 @@ func newTransferFixture(t *testing.T) (*fixture, string) {
 	keyed := managedclienttest.Keyed(clientKeys().rsa)
 	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, keyedClientID, keyed)
 
-	return f, created.GeneratedSecret
+	return f, created.Generated
 }
 
 // TestExportAndImportMoveClientsToAnotherStore exports the clients of one store and imports them into an
@@ -137,7 +163,7 @@ func TestExportAndImportMoveClientsToAnotherStore(t *testing.T) {
 	source, generated := newTransferFixture(t)
 	clients := source.exported(t)
 
-	if len(clients) != 3 || clients[1].ClientID != publicClientID || clients[2].Resource.ClientSecretDigest == "" {
+	if len(clients) != 3 || clients[1].ID != publicClientID || clients[2].Resource.ClientSecretDigest == "" {
 		t.Fatalf("export = %+v, want three clients in the order of their identifiers, with digests", clients)
 	}
 
@@ -213,7 +239,7 @@ func TestImportPrunesOnlyWhenAsked(t *testing.T) {
 	entries := entriesOf(f.exported(t))[:2]
 
 	report, err := importInto(t, f.service, entries, false, false)
-	if err != nil || len(report.Clients) != 2 {
+	if err != nil || len(report.Entries) != 2 {
 		t.Fatalf("an import without pruning = %+v, %v", report, err)
 	}
 
@@ -408,7 +434,7 @@ func TestImportReportsWhatItCouldNotDo(t *testing.T) {
 		t.Fatalf("import = %+v, %v", report, err)
 	}
 
-	expectBlocked(t, report.Clients[1], publicClientID)
+	expectBlocked(t, report.Entries[1], publicClientID)
 	expectOutcomes(t, report, map[string]managedclient.ImportOutcome{
 		keyedClientID: managedclient.ImportReplaced, secretClientID: managedclient.ImportUnchanged,
 	})
@@ -529,7 +555,7 @@ func TestImportStopsWhenTheStoreStopsAnswering(t *testing.T) {
 	service := managedclient.NewService(managedclient.NewRuleSet(testConfig()), store, slog.New(slog.NewJSONHandler(&logged, nil)))
 
 	report, err := importInto(t, service, entries, true, false)
-	if err != nil || report.Complete || len(report.Clients) != 3 {
+	if err != nil || report.Complete || len(report.Entries) != 3 {
 		t.Fatalf("import = %+v, %v", report, err)
 	}
 
@@ -544,13 +570,13 @@ func TestImportStopsWhenTheStoreStopsAnswering(t *testing.T) {
 	}
 
 	want := []managedclient.ImportOutcome{managedclient.ImportCreated, managedclient.ImportFailed, managedclient.ImportSkipped}
-	for index, client := range report.Clients {
+	for index, client := range report.Entries {
 		if client.Outcome != want[index] {
 			t.Errorf("client %d = %s, want %s", index, client.Outcome, want[index])
 		}
 	}
 
-	if failed := report.Clients[1].Problem; failed == nil || failed.Kind != managedclient.ProblemUnavailable {
+	if failed := report.Entries[1].Problem; failed == nil || failed.Kind != managedclient.ProblemUnavailable {
 		t.Fatalf("the failed client carries %+v", failed)
 	}
 }
@@ -705,9 +731,9 @@ func TestImportDryRunReadsTheCopyAlone(t *testing.T) {
 		t.Fatalf("dry run during an outage = %+v, %v", report, err)
 	}
 
-	expectBlocked(t, report.Clients[1], publicClientID)
+	expectBlocked(t, report.Entries[1], publicClientID)
 
-	if freeAt := report.Clients[1].Problem.FreeAt; !freeAt.Equal(f.clock.Now().Add(15 * time.Minute)) {
+	if freeAt := report.Entries[1].Problem.FreeAt; !freeAt.Equal(f.clock.Now().Add(15 * time.Minute)) {
 		t.Fatalf("the identifier of the deleted client is free at %s, want the end of the grace period", freeAt)
 	}
 
@@ -729,7 +755,7 @@ func TestExportLeavesOutWhatIsNoManagedClient(t *testing.T) {
 	}
 
 	clients := f.exported(t)
-	if len(clients) != 2 || clients[0].ClientID != keyedClientID || clients[1].ClientID != secretClientID {
+	if len(clients) != 2 || clients[0].ID != keyedClientID || clients[1].ID != secretClientID {
 		t.Fatalf("export = %+v, want the two live managed clients", clients)
 	}
 

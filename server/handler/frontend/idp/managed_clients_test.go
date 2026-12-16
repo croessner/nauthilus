@@ -108,7 +108,7 @@ func (f *managedReaderFixture) removeClient(t *testing.T, clientID string) {
 	t.Helper()
 
 	if _, err := f.service.Delete(context.Background(), managedclient.Write{
-		Tenant: config.DefaultTenantName, ClientID: clientID, Revision: managedstore.AnyRevision,
+		Tenant: config.DefaultTenantName, ID: clientID, Revision: managedstore.AnyRevision,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -706,7 +706,7 @@ func (f *managedReaderFixture) replaceClient(t *testing.T, clientID string, inpu
 	t.Helper()
 
 	result, err := f.service.Replace(context.Background(), managedclient.Write{
-		Tenant: config.DefaultTenantName, ClientID: clientID, Revision: managedstore.AnyRevision,
+		Tenant: config.DefaultTenantName, ID: clientID, Revision: managedstore.AnyRevision,
 	}, input)
 	if err != nil {
 		t.Fatal(err)
@@ -714,11 +714,11 @@ func (f *managedReaderFixture) replaceClient(t *testing.T, clientID string, inpu
 
 	f.store.Await(t)
 
-	if result.GeneratedSecret == "" {
+	if result.Generated == "" {
 		return secretBefore
 	}
 
-	return result.GeneratedSecret
+	return result.Generated
 }
 
 // TestIntrospectionRefusesTokensOfAFormerManagedClient presents a user token of a managed client to a resource

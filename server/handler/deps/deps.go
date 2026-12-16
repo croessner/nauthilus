@@ -103,12 +103,7 @@ func (d *Deps) FindOperatorClient(clientID string) (*config.OIDCClient, bool) {
 		return nil, false
 	}
 
-	entry, found := managed.Lookup(clientID)
-	if !found || entry.IsTombstone() {
-		return nil, false
-	}
-
-	return entry.Client, true
+	return managed.Live(clientID)
 }
 
 // FindServiceProvider returns the SAML service provider of Cfg with an entity ID, compared the way a login

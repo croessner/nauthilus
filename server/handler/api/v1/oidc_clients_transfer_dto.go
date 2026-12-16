@@ -67,7 +67,7 @@ func newOIDCClientDocument(clients []managedclient.ExportedClient) oidcClientDoc
 		resource := &clients[index].Resource
 
 		entries = append(entries, oidcClientDocumentEntry{
-			ClientID:                 clients[index].ClientID,
+			ClientID:                 clients[index].ID,
 			ClientSecretDigest:       resource.ClientSecretDigest,
 			AccessTokenLifetime:      documentLifetime(resource.AccessTokenLifetime),
 			RefreshTokenLifetime:     documentLifetime(resource.RefreshTokenLifetime),
@@ -273,7 +273,7 @@ type oidcClientImportIncomplete struct {
 // newOIDCClientImportResponse returns the response form of a report.
 func newOIDCClientImportResponse(report *managedclient.ImportReport, dryRun bool) oidcClientImportResponse {
 	response := oidcClientImportResponse{
-		Clients:  make([]oidcClientImported, 0, len(report.Clients)),
+		Clients:  make([]oidcClientImported, 0, len(report.Entries)),
 		Revision: report.StoreRevision,
 		Complete: report.Complete,
 		DryRun:   dryRun,
@@ -287,9 +287,9 @@ func newOIDCClientImportResponse(report *managedclient.ImportReport, dryRun bool
 		},
 	}
 
-	for index := range report.Clients {
-		client := &report.Clients[index]
-		imported := oidcClientImported{ClientID: client.ClientID, Outcome: string(client.Outcome), Revision: client.Revision}
+	for index := range report.Entries {
+		client := &report.Entries[index]
+		imported := oidcClientImported{ClientID: client.ID, Outcome: string(client.Outcome), Revision: client.Revision}
 
 		if client.Problem != nil {
 			problem := oidcClientProblem(client.Problem)

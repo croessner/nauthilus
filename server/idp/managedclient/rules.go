@@ -21,6 +21,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 )
 
 // Rules is what a managed client of one tenant has to keep: the bounds of the configuration file and the facts
@@ -88,16 +89,28 @@ func (r *Rules) GracePeriod() time.Duration {
 	return r.section.OIDC.ManagedClients.GetDeletionGracePeriod()
 }
 
-// FileClient returns the client of the configuration file with an identifier, which owns it before any
-// managed record does.
-func (r *Rules) FileClient(clientID string) (*config.OIDCClient, bool) {
-	return r.file.Lookup(clientID)
+// FileOwned reports whether a client of the configuration file carries an identifier.
+func (r *Rules) FileOwned(clientID string) bool {
+	_, owned := r.file.Lookup(clientID)
+
+	return owned
 }
 
-// Client returns the client the protocol paths use for a valid resource. Lifetimes are bounded here as well as
+// FileIDs returns the identifiers of the clients of the configuration file.
+func (r *Rules) FileIDs() []string {
+	ids := make([]string, 0, len(r.section.OIDC.Clients))
+
+	for index := range r.section.OIDC.Clients {
+		ids = append(ids, r.section.OIDC.Clients[index].ClientID)
+	}
+
+	return ids
+}
+
+// Build returns the client the protocol paths use for a valid resource. Lifetimes are bounded here as well as
 // in the check, so that a default of the provider above the bound does not pass through a record that names
 // no lifetime.
-func (r *Rules) Client(clientID string, resource *Resource) *config.OIDCClient {
+func (r *Rules) Build(clientID string, resource *Resource) *config.OIDCClient {
 	oidc := &r.section.OIDC
 	managed := oidc.ManagedClients
 
@@ -143,8 +156,21 @@ func boundedLifetime(lifetime, fallback, maximum time.Duration) time.Duration {
 	return min(lifetime, maximum)
 }
 
+var _ managedresource.Rules[Resource, *config.OIDCClient] = (*Rules)(nil)
+
 // RuleSet holds the rules of every tenant that has managed clients on, by effective tenant name.
 type RuleSet map[string]*Rules
+
+// lifecycle returns the rules as the lifecycle of managed resources takes them.
+func (s RuleSet) lifecycle() map[string]managedresource.Rules[Resource, *config.OIDCClient] {
+	rules := make(map[string]managedresource.Rules[Resource, *config.OIDCClient], len(s))
+
+	for tenant, tenantRules := range s {
+		rules[tenant] = tenantRules
+	}
+
+	return rules
+}
 
 // NewRuleSet returns the rules of a configuration.
 func NewRuleSet(configured config.File) RuleSet {

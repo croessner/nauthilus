@@ -16,12 +16,11 @@
 package managedclient
 
 import (
-	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 )
 
@@ -43,13 +42,13 @@ const (
 // Lifetimes are whole seconds; zero selects the default of the provider. Additive fields do not raise the
 // schema version, so an instance passes over fields it does not know.
 type Resource struct {
-	// CreatedAt is when the client was created. It never changes afterwards; see config.OIDCClient.OwnsStateFrom.
-	CreatedAt time.Time `json:"created_at,omitzero"`
-	// DeletedAt marks a tombstone: the client was deleted then, and its identifier is not free yet.
-	DeletedAt               time.Time `json:"deleted_at,omitzero"`
-	Name                    string    `json:"name,omitempty"`
-	TokenEndpointAuthMethod string    `json:"token_endpoint_auth_method,omitempty"`
-	ClientSecretDigest      string    `json:"client_secret_digest,omitempty"`
+	// Lifecycle holds when the client was created and deleted. The creation time never changes afterwards;
+	// see config.OIDCClient.OwnsStateFrom.
+	managedresource.Lifecycle
+
+	Name                    string `json:"name,omitempty"`
+	TokenEndpointAuthMethod string `json:"token_endpoint_auth_method,omitempty"`
+	ClientSecretDigest      string `json:"client_secret_digest,omitempty"`
 	// ClientPublicKey is the PEM-encoded public key of a private_key_jwt client. It is stored inline: a
 	// managed client names no file of the server and no URL the server would fetch.
 	ClientPublicKey                   string   `json:"client_public_key,omitempty"`
@@ -68,11 +67,6 @@ type Resource struct {
 	RequiredMFALevel                  int      `json:"required_mfa_level,omitempty"`
 	RequirePKCE                       bool     `json:"require_pkce,omitempty"`
 	FrontChannelLogoutSessionRequired bool     `json:"frontchannel_logout_session_required,omitempty"`
-}
-
-// IsTombstone reports whether the record marks a deleted client.
-func (r *Resource) IsTombstone() bool {
-	return !r.DeletedAt.IsZero()
 }
 
 // NeedsSecret reports whether the client authenticates with a shared secret.
@@ -98,38 +92,13 @@ func (r *Resource) clone() Resource {
 	return copied
 }
 
-// encode returns the stored value of the record: the envelope with the schema version and the resource. The
-// digest is written as its text on purpose; the type that carries it at run time prints a placeholder.
-func (r *Resource) encode() ([]byte, error) {
-	resource, err := json.Marshal(r)
-	if err != nil {
-		return nil, fmt.Errorf("encode managed client: %w", err)
-	}
-
-	return json.Marshal(managedstore.Envelope{SchemaVersion: SchemaVersion, Resource: resource})
-}
-
-// tombstone returns the record that replaces a deleted client. Its time is held in whole seconds, as that of
-// a creation, so that the size of the record does not follow the clock.
-func tombstone(deletedAt time.Time) *Resource {
-	return &Resource{DeletedAt: deletedAt.UTC().Truncate(time.Second)}
-}
-
 // Entry is what the index keeps for one record of the kind: the client as the protocol paths use it and the
 // resource it was built from. A tombstone has no client.
-type Entry struct {
-	Client   *config.OIDCClient
-	Resource Resource
-}
-
-// IsTombstone reports whether the entry marks a deleted client.
-func (e *Entry) IsTombstone() bool {
-	return e == nil || e.Client == nil
-}
+type Entry = managedresource.Entry[Resource, *config.OIDCClient]
 
 // Key returns the record key of a client of a tenant. tenant is the effective tenant name.
 func Key(tenant, clientID string) managedstore.Key {
-	return managedstore.Key{Tenant: tenant, Kind: KindPath, ID: clientID}
+	return names.Key(tenant, clientID)
 }
 
 // seconds returns a lifetime of whole seconds as a duration.

@@ -63,7 +63,7 @@ func newOIDCClientHistoryResponse(clientID string, entries []managedclient.Histo
 	for index := range entries {
 		entry := &entries[index]
 		version := oidcClientVersionResponse{
-			Time: entry.Time, Actor: entry.Actor, Operation: entry.Operation, Secret: string(entry.Secret),
+			Time: entry.Time, Actor: entry.Actor, Operation: entry.Operation, Secret: string(entry.Credential),
 			Revision: entry.Revision, Deleted: entry.IsDeletion(),
 		}
 

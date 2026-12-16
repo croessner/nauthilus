@@ -187,7 +187,7 @@ func Create(t testing.TB, service *managedclient.Service, store *Store, tenant, 
 	t.Helper()
 
 	result, err := service.Create(context.Background(), managedclient.Write{
-		Tenant: tenant, ClientID: clientID, Actor: "test", Revision: managedstore.AnyRevision,
+		Tenant: tenant, ID: clientID, Actor: "test", Revision: managedstore.AnyRevision,
 	}, input)
 	if err != nil {
 		t.Fatalf("create %s: %v", clientID, err)

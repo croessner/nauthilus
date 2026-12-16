@@ -18,8 +18,8 @@ package v1
 import (
 	"time"
 
-	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 )
 
 // oidcClientCommonSettings are the fields of a managed client that read alike in the API and in a document:
@@ -163,14 +163,14 @@ func newOIDCClientSettings(resource *managedclient.Resource) oidcClientSettings 
 
 // newOIDCClientResponse returns the response form of a client.
 func newOIDCClientResponse(view managedclient.View) oidcClientResponse {
-	response := oidcClientResponse{ClientID: view.ClientID, Source: string(view.Source)}
-	if view.Source != config.OIDCClientSourceManaged {
+	response := oidcClientResponse{ClientID: view.ID, Source: string(view.Owner)}
+	if view.Owner != managedresource.OwnerManaged {
 		return response
 	}
 
 	resource := view.Resource
 
-	response.HasSecret = &view.HasSecret
+	response.HasSecret = &view.HasCredential
 	response.oidcClientSettings = newOIDCClientSettings(&resource)
 
 	if !resource.CreatedAt.IsZero() {
@@ -188,7 +188,7 @@ func newOIDCClientResponse(view managedclient.View) oidcClientResponse {
 // generated one.
 func newOIDCClientWriteResponse(result managedclient.Result, dryRun bool) oidcClientResponse {
 	response := newOIDCClientResponse(result.View)
-	response.ClientSecret = result.GeneratedSecret
+	response.ClientSecret = result.Generated
 	response.DryRun = dryRun
 
 	return response

@@ -106,7 +106,7 @@ func TestModuleServesManagedClientsOfTheStore(t *testing.T) {
 	}
 
 	result, err := service.Create(t.Context(), managedclient.Write{
-		Tenant: config.DefaultTenantName, ClientID: "app-one", Actor: "test", Revision: managedstore.AnyRevision,
+		Tenant: config.DefaultTenantName, ID: "app-one", Actor: "test", Revision: managedstore.AnyRevision,
 	}, managedclienttest.Confidential())
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
@@ -114,7 +114,7 @@ func TestModuleServesManagedClientsOfTheStore(t *testing.T) {
 
 	// A write waits for the copy of the instance that handled it, so the registry sees it at once.
 	client, err := service.Source(config.DefaultTenantName).Resolve(t.Context(), "app-one")
-	if err != nil || !client.ClientSecretDigest.Matches(result.GeneratedSecret) {
+	if err != nil || !client.ClientSecretDigest.Matches(result.Generated) {
 		t.Fatalf("Resolve() = %+v, %v", client, err)
 	}
 
@@ -138,7 +138,7 @@ func TestModuleStaysOffWithoutManagedClients(t *testing.T) {
 			}
 
 			_, err := service.Create(t.Context(), managedclient.Write{
-				Tenant: config.DefaultTenantName, ClientID: "app-one", Revision: managedstore.AnyRevision,
+				Tenant: config.DefaultTenantName, ID: "app-one", Revision: managedstore.AnyRevision,
 			}, managedclienttest.Confidential())
 			if err == nil {
 				t.Fatal("a client was created on an instance that cannot keep it")

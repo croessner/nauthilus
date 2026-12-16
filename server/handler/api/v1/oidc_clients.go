@@ -33,6 +33,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 	"github.com/croessner/nauthilus/v4/server/jsonstrict"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
@@ -147,8 +148,8 @@ func (a *OIDCClientsAPI) tenantOf(ctx *gin.Context) string {
 // List returns one page of the clients of a tenant: those of the configuration file by identifier and owner,
 // the managed ones with their settings.
 func (a *OIDCClientsAPI) List(ctx *gin.Context) {
-	owner := config.OIDCClientSource(ctx.Query(oidcClientQuerySource))
-	if owner != "" && owner != config.OIDCClientSourceFile && owner != config.OIDCClientSourceManaged {
+	owner := managedresource.Owner(ctx.Query(oidcClientQuerySource))
+	if owner != "" && owner != managedresource.OwnerFile && owner != managedresource.OwnerManaged {
 		badRequest("source must be file or managed").respond(ctx)
 
 		return
@@ -214,7 +215,7 @@ func (a *OIDCClientsAPI) Create(ctx *gin.Context) {
 
 	if !write.DryRun {
 		status = http.StatusCreated
-		location := definitions.APIV1PathPrefix + OIDCClientsPath + "/" + url.PathEscape(write.ClientID)
+		location := definitions.APIV1PathPrefix + OIDCClientsPath + "/" + url.PathEscape(write.ID)
 
 		if write.Tenant != config.DefaultTenantName {
 			location += "?" + url.Values{apiQueryTenant: {write.Tenant}}.Encode()
@@ -310,7 +311,7 @@ func (a *OIDCClientsAPI) respondWrite(ctx *gin.Context, write managedclient.Writ
 func (a *OIDCClientsAPI) writeOf(ctx *gin.Context, clientID string, needsRevision bool) (managedclient.Write, bool) {
 	write := managedclient.Write{
 		Tenant:   a.tenantOf(ctx),
-		ClientID: clientID,
+		ID:       clientID,
 		Actor:    mdauth.CallerFromContext(ctx).Identity(),
 		Revision: managedstore.AnyRevision,
 	}

@@ -93,7 +93,7 @@ func newLifecycleService(params Params) *managedclient.Service {
 			go func() {
 				defer close(done)
 
-				service.Run(runContext)
+				service.RunSweeper(runContext)
 			}()
 
 			stop = func() {

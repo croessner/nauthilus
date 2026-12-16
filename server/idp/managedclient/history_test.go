@@ -72,7 +72,7 @@ func expectSteps(t *testing.T, entries []managedclient.HistoryEntry, want []hist
 func expectStep(t *testing.T, index int, entry *managedclient.HistoryEntry, step historyStep) {
 	t.Helper()
 
-	got := historyStep{actor: entry.Actor, operation: entry.Operation, secret: entry.Secret, revision: entry.Revision}
+	got := historyStep{actor: entry.Actor, operation: entry.Operation, secret: entry.Credential, revision: entry.Revision}
 	if !entry.IsDeletion() {
 		got.name = entry.Resource.Name
 	}
@@ -225,6 +225,7 @@ func TestHistoryHoldsPlantedEntriesToItsForm(t *testing.T) {
 		1003: `{"schema_version":1,"operation":"replace","secret":"lost","time":"2026-12-15T12:00:00Z","resource":{"name":"Odd"}}`,
 		1005: `{"schema_version":1,"operation":"delete","secret":"kept","time":"2026-12-15T12:00:00Z","resource":{"name":"Deleted"}}`,
 		1006: `{"schema_version":1,"operation":"create","time":"2026-12-15T12:00:00Z"}`,
+		1007: `{"schema_version":1,"operation":"erase","secret":"kept","time":"2026-12-15T12:00:00Z","resource":{"name":"Erased"}}`,
 	} {
 		f.store.Memory.PutOutOfBand(managedstore.HistoryLocation(key, revision), []byte(entry))
 	}
@@ -238,12 +239,12 @@ func TestHistoryHoldsPlantedEntriesToItsForm(t *testing.T) {
 	}
 
 	result, err := f.service.Rollback(ctx, write(testClientID), revision)
-	if err != nil || result.View.Resource.Name != "Planted" || !result.View.HasSecret {
+	if err != nil || result.View.Resource.Name != "Planted" || !result.View.HasCredential {
 		t.Fatalf("Rollback(planted) = %+v, %v", result, err)
 	}
 
 	client, err := f.resolve(t, testClientID)
-	if err != nil || client.Name != "Planted" || !client.ClientSecretDigest.Matches(created.GeneratedSecret) {
+	if err != nil || client.Name != "Planted" || !client.ClientSecretDigest.Matches(created.Generated) {
 		t.Fatalf("the client after a rollback to a planted version = %+v, %v; want it live with its own secret", client, err)
 	}
 }
@@ -315,7 +316,7 @@ func TestImportWritesTheHistory(t *testing.T) {
 	history := f.history(t, secretClientID)
 	last := history[len(history)-1]
 
-	if last.Operation != "import" || last.Secret != managedclient.SecretKept || last.Resource.Name != "Imported" || last.Time.Nanosecond() != 0 {
+	if last.Operation != "import" || last.Credential != managedclient.SecretKept || last.Resource.Name != "Imported" || last.Time.Nanosecond() != 0 {
 		t.Fatalf("the newest entry after an import = %+v", last)
 	}
 
@@ -345,17 +346,17 @@ func TestRollbackRestoresTheSettingsOfAVersion(t *testing.T) {
 	}
 
 	result, err := f.service.Rollback(ctx, write(testClientID), created.StoreRevision)
-	if err != nil || result.GeneratedSecret != "" || result.View.Resource.Name != "Example application" {
+	if err != nil || result.Generated != "" || result.View.Resource.Name != "Example application" {
 		t.Fatalf("Rollback() = %+v, %v", result, err)
 	}
 
 	client, err := f.resolve(t, testClientID)
-	if err != nil || len(client.Scopes) != 2 || !client.ManagedSince.Equal(since) || !client.ClientSecretDigest.Matches(created.GeneratedSecret) {
+	if err != nil || len(client.Scopes) != 2 || !client.ManagedSince.Equal(since) || !client.ClientSecretDigest.Matches(created.Generated) {
 		t.Fatalf("the client after the rollback = %+v, %v", client, err)
 	}
 
 	history := f.history(t, testClientID)
-	if last := history[len(history)-1]; last.Operation != "rollback" || last.Secret != managedclient.SecretKept || last.Revision != result.StoreRevision {
+	if last := history[len(history)-1]; last.Operation != "rollback" || last.Credential != managedclient.SecretKept || last.Revision != result.StoreRevision {
 		t.Fatalf("the newest entry after a rollback = %+v", last)
 	}
 }
@@ -372,17 +373,17 @@ func TestRollbackSettlesTheSecretLikeAReplace(t *testing.T) {
 	public.Resource.TokenEndpointAuthMethod = managedclient.AuthMethodNone
 
 	replaced, err := f.service.Replace(ctx, write(testClientID), public)
-	if err != nil || replaced.View.HasSecret {
+	if err != nil || replaced.View.HasCredential {
 		t.Fatalf("Replace(public) = %+v, %v", replaced, err)
 	}
 
 	result, err := f.service.Rollback(ctx, write(testClientID), created.StoreRevision)
-	if err != nil || len(result.GeneratedSecret) != 64 || !result.View.HasSecret || result.GeneratedSecret == created.GeneratedSecret {
+	if err != nil || len(result.Generated) != 64 || !result.View.HasCredential || result.Generated == created.Generated {
 		t.Fatalf("Rollback(confidential) = %+v, %v", result, err)
 	}
 
 	back, err := f.service.Rollback(ctx, write(testClientID), replaced.StoreRevision)
-	if err != nil || back.View.HasSecret || back.GeneratedSecret != "" {
+	if err != nil || back.View.HasCredential || back.Generated != "" {
 		t.Fatalf("Rollback(public) = %+v, %v", back, err)
 	}
 
@@ -392,8 +393,8 @@ func TestRollbackSettlesTheSecretLikeAReplace(t *testing.T) {
 	}
 
 	for index, want := range expectSecrets {
-		if history[index].Secret != want {
-			t.Fatalf("history[%d].Secret = %q, want %q", index, history[index].Secret, want)
+		if history[index].Credential != want {
+			t.Fatalf("history[%d].Secret = %q, want %q", index, history[index].Credential, want)
 		}
 	}
 }
@@ -494,7 +495,7 @@ func TestADryRunHoldsTheWriteToTheBoundOfTheStore(t *testing.T) {
 		managedclient.ImportDocument{Clients: []managedclient.ImportEntry{{ClientID: "app-large", SecretDigest: "sha256:" + strings.Repeat("ab", 32), Input: managedclient.Input{
 			RequirePKCE: &requirePKCE, Resource: large.Resource,
 		}}}})
-	if err != nil || len(report.Clients) != 1 || report.Clients[0].Outcome != managedclient.ImportFailed {
+	if err != nil || len(report.Entries) != 1 || report.Entries[0].Outcome != managedclient.ImportFailed {
 		t.Fatalf("dry run of an import of an oversized client = %+v, %v", report, err)
 	}
 }
