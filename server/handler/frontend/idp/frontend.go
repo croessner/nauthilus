@@ -763,10 +763,10 @@ type basePageSessionData struct {
 	operatorClient func(clientID string) (*config.OIDCClient, bool)
 	// serviceProvider looks a SAML service provider up by its entity ID; nil when the page names none.
 	serviceProvider func(entityID string) (*config.SAML2ServiceProvider, bool)
-	username       string
-	flowType       string
-	oidcClientID   string
-	samlEntityID   string
+	username        string
+	flowType        string
+	oidcClientID    string
+	samlEntityID    string
 }
 
 type basePageLanguageData struct {
