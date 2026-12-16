@@ -290,7 +290,7 @@ func (s *Service[R, T]) view(id string, resource *R, revision int64) View[R] {
 		Owner:         OwnerManaged,
 		Resource:      s.spec.Settings(resource),
 		Revision:      revision,
-		HasCredential: s.spec.HasCredential(resource),
+		HasCredential: s.names.Credential && s.spec.HasCredential(resource),
 	}
 }
 
@@ -304,12 +304,14 @@ func (s *Service[R, T]) Run(ctx context.Context, operation string, write Write, 
 
 	write.operation = operation
 
+	// A tenant without the kind and an instance without a store refuse the write before it is one: it is not
+	// counted, and the tenant a caller named reaches no audit line.
 	rules, _, repository, err := s.open(write.Tenant, false)
-
-	var result Result[R]
-	if err == nil {
-		result, err = perform(write, rules, repository)
+	if err != nil {
+		return Result[R]{}, err
 	}
+
+	result, err := perform(write, rules, repository)
 
 	s.record(operation, write, result, err)
 
@@ -349,7 +351,7 @@ func (s *Service[R, T]) record(operation string, write Write, result Result[R], 
 		"outcome", outcome,
 		definitions.LogKeyTenant, write.Tenant,
 		"kind", s.names.Kind,
-		s.names.IDField, s.auditID(write.ID),
+		s.names.AuditField, s.auditID(write.ID),
 		"actor", write.Actor,
 		"expected_revision", write.Revision,
 		"revision", result.StoreRevision,

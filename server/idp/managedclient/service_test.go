@@ -30,6 +30,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource/managedresourcetest"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 )
 
@@ -911,5 +912,20 @@ func TestDryRunOfACreateSeesWhatHoldsTheIdentifier(t *testing.T) {
 
 	if _, err := f.resolve(t, "app-two"); err == nil {
 		t.Fatal("a checked create stored a client")
+	}
+}
+
+// TestATenantWithoutRulesHasManagedClientsOff builds a service over a rule set whose tenant holds no rules. A
+// write to that tenant is refused as one without managed clients instead of reaching the missing rules.
+func TestATenantWithoutRulesHasManagedClientsOff(t *testing.T) {
+	rules := managedclient.RuleSet{"empty": nil}
+	store := managedresourcetest.NewStore(t, managedclient.NewKind(rules))
+	service := managedclient.NewService(rules, store, slog.New(slog.DiscardHandler))
+
+	_, err := service.Create(context.Background(), managedclient.Write{
+		Tenant: "empty", ID: "app", Actor: "test", Revision: managedstore.AnyRevision,
+	}, managedclienttest.Confidential())
+	if kind := problemKind(t, err); kind != managedclient.ProblemDisabled {
+		t.Fatalf("create in a tenant without rules = %q, %v", kind, err)
 	}
 }

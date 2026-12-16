@@ -233,6 +233,12 @@ func TestWritesAreAuditedAndCounted(t *testing.T) {
 		t.Fatalf("stale delete: %v", err)
 	}
 
+	store.Await(t)
+
+	if _, err = service.Export(config.DefaultTenantName, "operator"); err != nil {
+		t.Fatal(err)
+	}
+
 	if _, err = service.Delete(ctx, write(testClientID)); err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +249,7 @@ func TestWritesAreAuditedAndCounted(t *testing.T) {
 		[]string{supplied, rotated.Generated, string(config.NewOIDCClientSecretDigest(supplied))},
 		[]string{
 			`"operation":"create"`, `"operation":"secret"`, `"operation":"delete"`, `"outcome":"stale"`, `"outcome":"applied"`,
-			`"actor":"operator"`, `"client_id":"app-one"`, `"tenant":"default"`,
+			`"actor":"operator"`, `"client_id":"app-one"`, `"tenant":"default"`, `"operation":"export"`, `"clients":1`,
 		})
 
 	registry := prometheus.NewPedanticRegistry()

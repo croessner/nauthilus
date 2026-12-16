@@ -20,84 +20,29 @@ package managedclienttest
 import (
 	"context"
 	"log/slog"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource/managedresourcetest"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 )
 
 // RedirectURI is a redirect URI that Settings admits.
 const RedirectURI = "https://app.example.test/callback"
 
-// Store is a managed resource store in memory with the copy an instance keeps of it.
-type Store struct {
-	Memory       *managedstore.MemoryRepository
-	synchronizer *managedstore.Synchronizer
-}
+type (
+	// Store is a managed resource store in memory with the copy an instance keeps of it.
+	Store = managedresourcetest.Store
 
-var _ managedclient.Store = (*Store)(nil)
-
-// Index returns the copy of the store.
-func (s *Store) Index() *managedstore.Index {
-	return s.synchronizer.Index()
-}
-
-// Repository returns the store.
-func (s *Store) Repository() managedstore.Repository {
-	return s.Memory
-}
-
-// Status returns the state of the copy.
-func (s *Store) Status() (managedstore.Status, bool) {
-	return s.synchronizer.Status(), true
-}
-
-// Await waits until the copy shows everything the store holds now.
-func (s *Store) Await(t testing.TB) {
-	t.Helper()
-
-	revision := s.Memory.Revision()
-	deadline := time.Now().Add(5 * time.Second)
-
-	for s.synchronizer.Status().AppliedRevision < revision {
-		if time.Now().After(deadline) {
-			t.Fatalf("the copy of the store did not reach revision %d", revision)
-		}
-
-		s.Memory.Progress()
-		time.Sleep(time.Millisecond)
-	}
-}
-
-// Clock is a clock a test moves by hand.
-type Clock struct {
-	now time.Time
-	mu  sync.Mutex
-}
+	// Clock is a clock a test moves by hand.
+	Clock = managedresourcetest.Clock
+)
 
 // NewClock returns a clock that shows a fixed time of day.
 func NewClock() *Clock {
-	return &Clock{now: time.Date(2026, time.December, 15, 12, 0, 0, 0, time.UTC)}
-}
-
-// Now returns the time the clock shows.
-func (c *Clock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	return c.now
-}
-
-// Advance moves the clock forward.
-func (c *Clock) Advance(by time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	c.now = c.now.Add(by)
+	return managedresourcetest.NewClock()
 }
 
 // Settings returns the settings of managed clients tests use: redirects below https://app.example.test and to
@@ -126,34 +71,7 @@ func Start(t testing.TB, configured config.File, clock *Clock) (*managedclient.S
 	t.Helper()
 
 	rules := managedclient.NewRuleSet(configured)
-
-	kinds, err := managedstore.NewKinds(managedclient.NewKind(rules))
-	if err != nil {
-		t.Fatalf("kinds: %v", err)
-	}
-
-	store := &Store{Memory: managedstore.NewMemoryRepository()}
-	store.synchronizer = managedstore.NewSynchronizer(store.Memory, kinds, managedstore.SynchronizerOptions{
-		Logger: slog.New(slog.DiscardHandler), ResyncInterval: -1, RetryFloor: time.Millisecond, RetryCeiling: 5 * time.Millisecond,
-	})
-
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		store.synchronizer.Run(ctx)
-	}()
-
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
-
-	if err = store.synchronizer.WaitSynchronized(ctx); err != nil {
-		t.Fatalf("first read: %v", err)
-	}
+	store := managedresourcetest.NewStore(t, managedclient.NewKind(rules))
 
 	var options []managedclient.Option
 	if clock != nil {

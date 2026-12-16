@@ -76,9 +76,14 @@ func (n Names) BoundFinding() FieldError {
 }
 
 // DocumentField names a field of one resource of a document by its place, as the problem of a refused document
-// does.
+// does. An empty field names the resource itself.
 func (n Names) DocumentField(index int, field string) string {
-	return fmt.Sprintf("%s[%d].%s", n.DocumentList, index, field)
+	place := fmt.Sprintf("%s[%d]", n.DocumentList, index)
+	if field == "" {
+		return place
+	}
+
+	return place + "." + field
 }
 
 // Exported is a managed resource as an export carries it. Unlike a View its resource holds the credential, so
@@ -171,7 +176,7 @@ func (s *Service[R, T]) Export(tenant, actor string) ([]Exported[R], error) {
 		definitions.LogKeyTenant, tenant,
 		"kind", s.names.Kind,
 		"actor", actor,
-		"resources", len(exported),
+		s.names.CountField, len(exported),
 		"revision", s.AppliedRevision(),
 	)
 
@@ -191,6 +196,10 @@ func (s *Service[R, T]) Import(ctx context.Context, options ImportOptions, docum
 	// known from the copy, and the first resource that needs a write ends the run.
 	rules, source, repository, err := s.open(options.Tenant, true)
 	if err != nil {
+		return ImportReport{}, err
+	}
+
+	if err = s.RefuseOversized(options, len(document.Entries)); err != nil {
 		return ImportReport{}, err
 	}
 
@@ -224,6 +233,25 @@ func (s *Service[R, T]) Import(ctx context.Context, options ImportOptions, docum
 	}
 
 	return run.report, nil
+}
+
+// RefuseOversized returns the problem of a document that lists more resources than MaxImportEntries, and
+// records the refusal like that of any other refused document. A kind asks it before it converts the entries of
+// a large document.
+func (s *Service[R, T]) RefuseOversized(options ImportOptions, count int) error {
+	if count <= MaxImportEntries {
+		return nil
+	}
+
+	// A tenant without the kind is refused as such, before anything is recorded.
+	if _, _, err := s.scope(options.Tenant); err != nil {
+		return err
+	}
+
+	err := Invalid(s.names.BoundFinding())
+	s.recordImport(options, &ImportReport{}, err)
+
+	return err
 }
 
 // recordImport writes the audit line of an import: who ran it and how it ended, in numbers. A refused document
@@ -260,10 +288,6 @@ func (s *Service[R, T]) recordImport(options ImportOptions, report *ImportReport
 // place in the document and never by a value.
 func (s *Service[R, T]) checkDocument(rules Rules[R, T], document ImportDocument[R]) error {
 	entries := document.Entries
-	if len(entries) > MaxImportEntries {
-		return Invalid(s.names.BoundFinding())
-	}
-
 	found := Findings(slices.Clone(document.Findings))
 	seen := make(map[string]bool, len(entries))
 
@@ -374,14 +398,14 @@ func (r *importRun[R, T]) preview(id string, desired *R) {
 	key := service.Key(r.rules.Tenant(), id)
 
 	if found && !entry.IsTombstone() {
-		life.CreatedAt = service.spec.Lifecycle(&entry.Resource).CreatedAt
+		*life = Lifecycle{CreatedAt: service.spec.Lifecycle(&entry.Resource).CreatedAt}
 		_, err := service.prepare(key, write, &resource, &resource, &entry.Resource, false)
 		r.add(id, ImportReplaced, 0, err)
 
 		return
 	}
 
-	life.CreatedAt = wholeSecond(service.now())
+	*life = Lifecycle{CreatedAt: wholeSecond(service.now())}
 
 	_, err := service.prepare(key, write, &resource, &resource, nil, true)
 	if err == nil && found {
@@ -415,14 +439,11 @@ func (r *importRun[R, T]) reconcile(ctx context.Context, id string, desired *R) 
 	operation, outcome := OperationReplace, ImportReplaced
 
 	result, err := service.ChangeRecord(ctx, r.rules, r.repository, write, func(stored *R) (R, string, error) {
-		resource := service.spec.Clone(desired)
-		service.spec.Lifecycle(&resource).CreatedAt = service.spec.Lifecycle(stored).CreatedAt
-
 		if service.spec.Describes(desired, stored) {
-			return resource, "", errUnchanged
+			return *stored, "", errUnchanged
 		}
 
-		return resource, "", nil
+		return service.spec.Clone(desired), "", nil
 	})
 
 	switch {

@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
@@ -145,12 +144,7 @@ func (l *oidcClientImportList) UnmarshalJSON(raw []byte) error {
 // entryPlace names an entry of the client list, or a field inside it as the decoder names it, by its place in
 // the document.
 func entryPlace(index int, field string) string {
-	place := fmt.Sprintf("%s[%d]", managedclient.ImportClientsField, index)
-	if field == "" {
-		return place
-	}
-
-	return place + "." + fieldPlace(field)
+	return managedclient.ImportField(index, fieldPlace(field))
 }
 
 // document returns what the service imports, with what is wrong with the document as it was read: no list of

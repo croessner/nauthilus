@@ -23,8 +23,13 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 )
 
-// operationSecret names the write that gives a client a new secret.
-const operationSecret = "secret"
+const (
+	// operationSecret names the write that gives a client a new secret.
+	operationSecret = "secret"
+
+	// itemsClients names clients in the plural, in texts and as the count of an export.
+	itemsClients = "clients"
+)
 
 // names are the names of the kind of managed OIDC clients.
 var names = managedresource.Names{
@@ -33,8 +38,10 @@ var names = managedresource.Names{
 	Trace:         "managedclient",
 	Metric:        "managed_oidc_client",
 	Item:          "client",
-	Items:         "clients",
+	Items:         itemsClients,
 	IDField:       fieldClientID,
+	AuditField:    fieldClientID,
+	CountField:    itemsClients,
 	DocumentList:  ImportClientsField,
 	Operations:    []string{operationSecret},
 	SchemaVersion: SchemaVersion,

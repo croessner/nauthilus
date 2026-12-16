@@ -84,8 +84,13 @@ type Names struct {
 	// "clients".
 	Item  string
 	Items string
-	// IDField names the identifier in audit lines and in the findings of a document, such as "client_id".
+	// IDField names the identifier in requests, documents and their findings, such as "client_id".
 	IDField string
+	// AuditField names the record identifier in audit and log lines, such as "client_id". A kind whose key is
+	// derived from its identifier names the key, so that no text a caller sent reaches a log line.
+	AuditField string
+	// CountField names the number of resources in the audit line of an export, such as "clients".
+	CountField string
 	// DocumentList is where a document of an export or an import lists the resources, in the syntax of the
 	// configuration file, such as "identity.oidc.clients".
 	DocumentList string

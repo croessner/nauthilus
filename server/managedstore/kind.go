@@ -100,22 +100,9 @@ func (k *Kinds) evaluate(record Record) (any, string) {
 		return nil, fmt.Sprintf("value of %d bytes exceeds the limit of %d", len(record.Value), MaxValueBytes)
 	}
 
-	envelope, err := decodeEnvelope(record.Value)
+	envelope, err := OpenEnvelope(record.Value, kind.SchemaVersion())
 	if err != nil {
-		return nil, boundedReason("malformed record: " + err.Error())
-	}
-
-	if envelope.SchemaVersion < 1 {
-		return nil, "record carries no schema version"
-	}
-
-	if len(envelope.Resource) == 0 || string(envelope.Resource) == jsonNull {
-		return nil, "record carries no resource"
-	}
-
-	if newest := kind.SchemaVersion(); envelope.SchemaVersion > newest {
-		return nil, fmt.Sprintf("schema version %d is newer than %d, the newest this instance understands",
-			envelope.SchemaVersion, newest)
+		return nil, boundedReason(err.Error())
 	}
 
 	value, err := kind.Decode(record.Key, envelope.SchemaVersion, envelope.Resource)
@@ -124,6 +111,46 @@ func (k *Kinds) evaluate(record Record) (any, string) {
 	}
 
 	return value, ""
+}
+
+// ErrNewerSchema reports a record whose schema version is newer than the newest an instance understands. Such a
+// record belongs to a newer version of the server: an older one neither serves it nor writes over it.
+var ErrNewerSchema = errors.New("newer schema version")
+
+// OpenEnvelope reads the envelope of a stored value the way the index does: strictly, with a schema version and
+// a resource, and with a schema version no newer than newest. A newer one is ErrNewerSchema. Every writer reads a
+// record through it, so that the index and a write agree on which records an instance may touch.
+func OpenEnvelope(value []byte, newest int) (Envelope, error) {
+	envelope, err := decodeEnvelope(value)
+
+	switch {
+	case err != nil:
+		return envelope, fmt.Errorf("malformed record: %w", err)
+	case envelope.SchemaVersion < 1:
+		return envelope, errors.New("record carries no schema version")
+	case len(envelope.Resource) == 0 || string(envelope.Resource) == jsonNull:
+		return envelope, errors.New("record carries no resource")
+	case envelope.SchemaVersion > newest:
+		return envelope, newerSchemaError{version: envelope.SchemaVersion, newest: newest}
+	}
+
+	return envelope, nil
+}
+
+// newerSchemaError is ErrNewerSchema with the versions it compared.
+type newerSchemaError struct {
+	version int
+	newest  int
+}
+
+// Error names both versions.
+func (e newerSchemaError) Error() string {
+	return fmt.Sprintf("schema version %d is newer than %d, the newest this instance understands", e.version, e.newest)
+}
+
+// Is makes the error match ErrNewerSchema.
+func (e newerSchemaError) Is(target error) bool {
+	return target == ErrNewerSchema
 }
 
 // decodeEnvelope reads the envelope of a record strictly: names match exactly, none occurs twice, and nothing

@@ -66,7 +66,7 @@ func (s *Service[R, T]) Sweep(ctx context.Context) int {
 
 			if _, err := repository.Delete(ctx, s.Key(tenant, id), revision); err != nil {
 				s.logger.Debug("A tombstone of a managed "+s.names.Noun+" stays for the next sweep",
-					slog.String(definitions.LogKeyTenant, tenant), slog.String(s.names.IDField, id),
+					slog.String(definitions.LogKeyTenant, tenant), slog.String(s.names.AuditField, id),
 					slog.String("reason", err.Error()))
 
 				return

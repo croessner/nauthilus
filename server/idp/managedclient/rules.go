@@ -165,8 +165,11 @@ type RuleSet map[string]*Rules
 func (s RuleSet) lifecycle() map[string]managedresource.Rules[Resource, *config.OIDCClient] {
 	rules := make(map[string]managedresource.Rules[Resource, *config.OIDCClient], len(s))
 
+	// A nil entry stays out: as an interface it would no longer compare equal to nil.
 	for tenant, tenantRules := range s {
-		rules[tenant] = tenantRules
+		if tenantRules != nil {
+			rules[tenant] = tenantRules
+		}
 	}
 
 	return rules

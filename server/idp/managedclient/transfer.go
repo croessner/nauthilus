@@ -64,7 +64,7 @@ func ImportBoundFinding() FieldError {
 }
 
 // ImportField names a field of one client of a document by its place, as the problem of a refused document
-// does.
+// does. An empty field names the client itself.
 func ImportField(index int, field string) string {
 	return names.DocumentField(index, field)
 }
@@ -108,6 +108,10 @@ type ImportDocument struct {
 // managedresource.Service.Import. A document that carries a secret anywhere is refused before anything is
 // written.
 func (s *Service) Import(ctx context.Context, options ImportOptions, document ImportDocument) (ImportReport, error) {
+	if err := s.RefuseOversized(options, len(document.Clients)); err != nil {
+		return ImportReport{}, err
+	}
+
 	entries := make([]managedresource.ImportEntry[Resource], len(document.Clients))
 	for index := range document.Clients {
 		entries[index] = document.Clients[index].entry()

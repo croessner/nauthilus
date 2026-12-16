@@ -35,7 +35,9 @@ func (s *Service[R, T]) CreateRecord(ctx context.Context, rules Rules[R, T], rep
 		return Result[R]{}, OwnedByFile()
 	}
 
-	s.spec.Lifecycle(resource).CreatedAt = wholeSecond(s.now())
+	// The lifecycle is the service's own: a caller cannot hand in a deletion time that would make the new
+	// record a tombstone.
+	*s.spec.Lifecycle(resource) = Lifecycle{CreatedAt: wholeSecond(s.now())}
 
 	if found := rules.Check(write.ID, resource); len(found) > 0 {
 		return Result[R]{}, Invalid(found...)
@@ -82,8 +84,8 @@ func (s *Service[R, T]) checkFree(ctx context.Context, rules Rules[R, T], reposi
 // checkTakeover reports whether a new resource may take the place of a stored record: only that of a
 // tombstone whose grace period is over.
 func (s *Service[R, T]) checkTakeover(rules Rules[R, T], existing managedstore.Record) error {
-	stored, readable := s.decodeStored(existing.Value)
-	if !readable || !s.spec.Lifecycle(stored).IsTombstone() {
+	stored, state := s.decodeStored(existing.Value)
+	if state != stateRecord || !s.spec.Lifecycle(stored).IsTombstone() {
 		return NewProblem(ProblemExists)
 	}
 
@@ -163,13 +165,9 @@ func (s *Service[R, T]) ChangeRecord(ctx context.Context, rules Rules[R, T], rep
 			return Result[R]{}, err
 		}
 
-		resource, generated, err := alter(stored)
+		resource, generated, err := s.successor(rules, write.ID, stored, alter)
 		if err != nil {
 			return Result[R]{}, err
-		}
-
-		if found := rules.Check(write.ID, &resource); len(found) > 0 {
-			return Result[R]{}, Invalid(found...)
 		}
 
 		prepared, err := s.prepare(key, write, &resource, &resource, stored, false)
@@ -194,6 +192,27 @@ func (s *Service[R, T]) ChangeRecord(ctx context.Context, rules Rules[R, T], rep
 	}
 }
 
+// successor lets alter build the successor of a stored record and checks it. The successor keeps the creation
+// time of the record and is never a tombstone; a kind without a credential returns no generated one.
+func (s *Service[R, T]) successor(rules Rules[R, T], id string, stored *R, alter Alter[R]) (R, string, error) {
+	resource, generated, err := alter(stored)
+	if err != nil {
+		return resource, "", err
+	}
+
+	*s.spec.Lifecycle(&resource) = Lifecycle{CreatedAt: s.spec.Lifecycle(stored).CreatedAt}
+
+	if !s.names.Credential {
+		generated = ""
+	}
+
+	if found := rules.Check(id, &resource); len(found) > 0 {
+		return resource, "", Invalid(found...)
+	}
+
+	return resource, generated, nil
+}
+
 // readLive reads the record of a live resource and holds it against the revision the caller named.
 func (s *Service[R, T]) readLive(
 	ctx context.Context, repository managedstore.Repository, key managedstore.Key, revision int64,
@@ -203,12 +222,18 @@ func (s *Service[R, T]) readLive(
 		return existing, nil, s.storeProblem(err)
 	}
 
-	stored, readable := s.decodeStored(existing.Value)
-	if err = s.checkCurrent(stored, readable, revision, existing.Revision); err != nil {
+	stored, state := s.decodeStored(existing.Value)
+	if err = s.checkCurrent(stored, state, revision, existing.Revision); err != nil {
 		return existing, nil, err
 	}
 
-	if !readable {
+	switch state {
+	case stateNewer:
+		return existing, nil, Invalid(FieldError{
+			Field:  s.names.IDField,
+			Detail: fmt.Sprintf("the stored record has a schema this instance does not understand; change the %s from a newer instance", s.names.Item),
+		})
+	case stateUnreadable:
 		return existing, nil, Invalid(FieldError{
 			Field:  s.names.IDField,
 			Detail: fmt.Sprintf("the stored record is no %s record; delete it and create the %s again", s.names.Item, s.names.Item),
@@ -234,12 +259,13 @@ func (s *Service[R, T]) RemoveRecord(ctx context.Context, rules Rules[R, T], rep
 		return Result[R]{}, s.storeProblem(err)
 	}
 
-	stored, readable := s.decodeStored(existing.Value)
-	if err = s.checkCurrent(stored, readable, write.Revision, existing.Revision); err != nil {
+	stored, state := s.decodeStored(existing.Value)
+	if err = s.checkCurrent(stored, state, write.Revision, existing.Revision); err != nil {
 		return Result[R]{}, err
 	}
 
-	if !readable {
+	// A record of a newer schema was a resource: it leaves a tombstone like any other.
+	if state == stateUnreadable {
 		return s.dropUnreadable(ctx, repository, key, existing.Revision, write.DryRun)
 	}
 
@@ -254,9 +280,10 @@ func (s *Service[R, T]) RemoveRecord(ctx context.Context, rules Rules[R, T], rep
 }
 
 // checkCurrent holds a stored record against what a write expects of it: a live resource, at the revision the
-// caller named, if any. A record that cannot be read is no tombstone; what becomes of it is the caller's call.
-func (s *Service[R, T]) checkCurrent(stored *R, readable bool, expected, revision int64) error {
-	if readable && s.spec.Lifecycle(stored).IsTombstone() {
+// caller named, if any. A record this instance cannot read is no tombstone; what becomes of it is the caller's
+// call.
+func (s *Service[R, T]) checkCurrent(stored *R, state storedState, expected, revision int64) error {
+	if state == stateRecord && s.spec.Lifecycle(stored).IsTombstone() {
 		return NewProblem(ProblemNotFound)
 	}
 
@@ -301,21 +328,43 @@ func (s *Service[R, T]) encode(resource *R) ([]byte, error) {
 	return json.Marshal(managedstore.Envelope{SchemaVersion: s.names.SchemaVersion, Resource: raw})
 }
 
-// decodeStored reads the resource of a stored record without judging it, and reports whether it is one.
-func (s *Service[R, T]) decodeStored(value []byte) (*R, bool) {
-	var envelope managedstore.Envelope
-	if err := json.Unmarshal(value, &envelope); err != nil || len(envelope.Resource) == 0 {
-		return nil, false
+// storedState says what a stored value is to this instance.
+type storedState int
+
+const (
+	// stateRecord is a record of the kind, live or a tombstone.
+	stateRecord storedState = iota
+
+	// stateUnreadable is no record of the kind: it was a resource nowhere.
+	stateUnreadable
+
+	// stateNewer is a record of a newer schema, which this instance neither serves nor writes over.
+	stateNewer
+)
+
+// decodeStored reads the resource of a stored record without judging its settings, and says what the value is.
+// It reads the envelope as the index does, so that a write touches no record the index of this instance refuses
+// for its form or its schema.
+func (s *Service[R, T]) decodeStored(value []byte) (*R, storedState) {
+	envelope, err := managedstore.OpenEnvelope(value, s.names.SchemaVersion)
+	if errors.Is(err, managedstore.ErrNewerSchema) {
+		return nil, stateNewer
+	}
+
+	if err != nil {
+		return nil, stateUnreadable
 	}
 
 	var resource R
-	if err := json.Unmarshal(envelope.Resource, &resource); err != nil {
-		return nil, false
+	if err = json.Unmarshal(envelope.Resource, &resource); err != nil {
+		return nil, stateUnreadable
 	}
 
-	life := s.spec.Lifecycle(&resource)
+	if life := s.spec.Lifecycle(&resource); !life.IsTombstone() && life.CreatedAt.IsZero() {
+		return nil, stateUnreadable
+	}
 
-	return &resource, life.IsTombstone() || !life.CreatedAt.IsZero()
+	return &resource, stateRecord
 }
 
 // storeProblem turns an error of the store into the problem a caller acts on.
