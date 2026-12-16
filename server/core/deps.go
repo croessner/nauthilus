@@ -19,6 +19,7 @@ import (
 	"log/slog"
 
 	"github.com/croessner/nauthilus/v4/server/bruteforce"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
@@ -47,6 +48,9 @@ type AuthDeps struct {
 	LDAPQueue                  LDAPRequestQueue
 	LDAPAuthQueue              LDAPAuthRequestQueue
 	BackendAuthenticationCache *PositiveBackendAuthenticationCache
+	// ManagedLists answers the managed list references of the brute-force allowlists and the static relay
+	// domains; nil reads every reference as an empty list.
+	ManagedLists managedlist.Resolver
 }
 
 // LDAPRequestQueue describes the exported LDAPRequestQueue type.

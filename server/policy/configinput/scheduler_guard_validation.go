@@ -9,7 +9,6 @@ package configinput
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/policy"
@@ -275,7 +274,7 @@ func validateCandidateExpression(
 			return nil
 		}
 
-		return validateCandidateExpressionReference(namespace, expression.Reference(), expression.RecordFieldKind(), conditionSets, timeWindows)
+		return policyruntime.ValidateConditionReference(namespace, expression.Reference(), expression.RecordFieldKind(), conditionSets, timeWindows)
 	}
 
 	if expression.Kind() != registry.ExpressionKindAttribute {
@@ -302,7 +301,7 @@ func validateCandidateExpression(
 		return nil
 	}
 
-	return validateCandidateExpressionReference(namespace, reference, fact.Kind(), conditionSets, timeWindows)
+	return policyruntime.ValidateConditionReference(namespace, reference, fact.Kind(), conditionSets, timeWindows)
 }
 
 // validateCandidateExpressionChildren recursively validates each composite expression child.
@@ -316,37 +315,6 @@ func validateCandidateExpressionChildren(
 	for _, child := range children {
 		if err := validateCandidateExpression(namespace, child, schema, conditionSets, timeWindows); err != nil {
 			return err
-		}
-	}
-
-	return nil
-}
-
-// validateCandidateExpressionReference resolves one namespace-scoped condition material reference.
-func validateCandidateExpressionReference(
-	namespace string,
-	reference string,
-	kind decision.ValueKind,
-	conditionSets map[string][]decision.Value,
-	timeWindows map[string]policyruntime.CompiledTimeWindow,
-) error {
-	key := policyruntime.ConditionMaterialKey(namespace, reference)
-	if strings.HasPrefix(reference, "@time_window.") {
-		if _, exists := timeWindows[key]; !exists {
-			return fmt.Errorf("time-window reference %s is unavailable", reference)
-		}
-
-		return nil
-	}
-
-	values, exists := conditionSets[key]
-	if !exists || len(values) == 0 {
-		return fmt.Errorf("condition-set reference %s is unavailable", reference)
-	}
-
-	for _, value := range values {
-		if value.Kind() != kind {
-			return fmt.Errorf("condition-set reference %s has the wrong value kind", reference)
 		}
 	}
 

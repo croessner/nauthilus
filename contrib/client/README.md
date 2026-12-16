@@ -110,6 +110,44 @@ over a `NAUTHILUS_CLIENT_SECRET` that is set for another instance.
 The `raw` subcommand is deliberately included so operators can reach future
 backchannel routes before the convenience layer grows first-class subcommands.
 
+## Managed lists
+
+The `lists` commands read and change the named lists that are kept in the
+managed resource store. They need `auth.controls.managed_lists.enabled` and
+`storage.etcd`. The policy, the brute-force allowlists and the static relay
+domains reference a list as `@list.<name>`. A change reaches every instance
+without a reload. Lists are global, so no
+command takes `--tenant`.
+
+```sh
+./nauthilus-admin.py lists list
+./nauthilus-admin.py lists show relay_domains
+# Create from a file of elements, one per line; the type is fixed from now on
+./nauthilus-admin.py lists create relay_domains --type domains --elements-file domains.txt
+# Replace every element; the type stays
+./nauthilus-admin.py lists replace relay_domains --elements-file domains.txt
+# Add or remove single elements; the list is replaced at the revision read
+./nauthilus-admin.py lists add relay_domains example.org example.net
+./nauthilus-admin.py lists remove relay_domains example.net
+./nauthilus-admin.py lists history relay_domains
+./nauthilus-admin.py lists rollback relay_domains --to 1234
+./nauthilus-admin.py lists delete relay_domains
+./nauthilus-admin.py lists export --file lists.json
+./nauthilus-admin.py lists import lists.json --prune
+```
+
+A list has the type `strings`, `networks` or `domains`. The server stores the
+elements in canonical form: a network as its masked prefix, an address in its
+standard form, a domain in lower case without a final dot. `add` skips an
+element the list already holds in another spelling and `remove` finds it; both
+note an element that changed nothing. When another caller changed the list in
+between, they read it again, unless `--revision` binds them, and they keep the
+description of the list; `replace` sets the description it is given and clears
+it without `--description`. An IPv4-mapped address or network counts as the
+IPv4 one it maps. Standard input carries either `--data-file -` or
+`--elements-file -`, not both. The document of `export` and `import` lists the
+lists under `lists`. See `server/docs/managed_lists.md`.
+
 ## Managed SAML service providers
 
 The `saml service-providers` commands work like `oidc clients` (below) for the

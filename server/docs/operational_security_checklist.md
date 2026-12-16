@@ -47,6 +47,12 @@ This checklist is intended for release readiness and recurring security operatio
       attribute a self-service application must not receive. Alerts or reviews cover the audit line
       `Managed SAML service provider write` and `managed_saml_service_provider_writes_total`. See
       [`managed_saml_service_providers.md`](managed_saml_service_providers.md).
+- [ ] Where managed lists are on (`auth.controls.managed_lists.enabled`), `nauthilus:config_write` also changes
+      what the policy, the brute-force allowlists and the static relay domains admit through the lists they
+      reference. Lists referenced by an allowlist are written only by those who may widen it. Alerts or reviews
+      cover the audit line `Managed list write`, `managed_list_writes_total` and
+      `managed_list_unresolved_references_total`, which counts references that read nothing. See
+      [`managed_lists.md`](managed_lists.md).
 - [ ] Basic callers use scoped credentials under `auth.backchannel.basic_auth.users`, one per person or tool. The
       unrestricted credential (`auth.backchannel.basic_auth.username` and `password`) grants full management access
       and is announced with a warning at startup; remove it where scoped credentials or Bearer tokens suffice.

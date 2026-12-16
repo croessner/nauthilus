@@ -35,6 +35,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
@@ -202,6 +203,7 @@ func (d *Deps) Auth() core.AuthDeps {
 		HostServices:         hostServices,
 		LDAPQueue:            d.LDAPQueue,
 		LDAPAuthQueue:        d.LDAPAuthQueue,
+		ManagedLists:         d.ManagedLists.Resolver(),
 	}
 }
 
@@ -265,6 +267,12 @@ type Deps struct {
 	// ManagedServiceProviders is the process-owned service of the managed SAML service providers; nil where no
 	// login or logout of such a service provider is served.
 	ManagedServiceProviders *managedsp.Service
+	// ManagedLists is the process-owned service of the managed lists; nil where no consumer reads a list and
+	// the management API does not serve them.
+	ManagedLists *managedlist.Service
+	// ManagedListStatus reports the references of the active configuration to lists that do not exist; nil
+	// where managed lists are off.
+	ManagedListStatus managedlist.StatusSource
 
 	// ClientResolver resolves the OIDC clients of Cfg from every owner. The composition root sets it, so all
 	// identity providers over these dependencies share one; nil makes each provider build its own.

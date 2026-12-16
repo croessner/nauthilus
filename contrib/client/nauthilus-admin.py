@@ -60,6 +60,12 @@ OIDC_CLIENT_KEY_AUTH_METHOD = "private_key_jwt"
 SAML_SERVICE_PROVIDERS_PATH = "/api/v1/identity/saml/service-providers"
 SAML_SERVICE_PROVIDER_PATH = "/api/v1/identity/saml/service-provider"
 SAML_SERVICE_PROVIDER_CERT_FIELD = "cert"
+LISTS_PATH = "/api/v1/lists"
+LIST_ELEMENTS_FIELD = "elements"
+LIST_DESCRIPTION_FIELD = "description"
+# add and remove read a list and replace it at the revision read; a write of another caller in between makes them
+# read again, up to this number of times.
+LIST_CHANGE_ATTEMPTS = 3
 MANAGED_PAGE_SIZE = 500
 MANAGED_HISTORY_SUFFIX = "/history"
 MANAGED_ROLLBACK_SUFFIX = "/rollback"
@@ -1351,6 +1357,11 @@ class ManagedKind:
     prepare_settings: Callable[[argparse.Namespace, dict[str, Any]], None]
     one: str | None = None
     secrets: bool = False
+    # file_owned says that the configuration file holds resources of the kind as well, tenants that a resource
+    # belongs to a tenant, and options that the settings may come from options alone, without --data.
+    file_owned: bool = True
+    tenants: bool = True
+    options: bool = False
 
     def path(self, name: str | None = None, suffix: str = "") -> str:
         """Return the path of the collection, of one resource, or of a sub-resource of one resource."""
@@ -1386,6 +1397,150 @@ SAML_SERVICE_PROVIDERS = ManagedKind(SAML_SERVICE_PROVIDERS_PATH, "service provi
                                      "service_providers", "entity_id", "entity_id",
                                      ("identity", "saml", "service_providers"), add_saml_service_provider_cert,
                                      one=SAML_SERVICE_PROVIDER_PATH)
+
+
+
+def add_list_settings(args: argparse.Namespace, settings: dict[str, Any]) -> None:
+    """Put what the options of a list name into its settings: the type, the description, and the elements of
+    --elements-file, which take the place of elements the settings name. A new list without elements is empty;
+    a replace must name them, so that a forgotten option never empties a list."""
+
+    for option, field in (("type", "type"), ("description", LIST_DESCRIPTION_FIELD)):
+        if getattr(args, option, None) is not None:
+            settings[field] = getattr(args, option)
+
+    if getattr(args, "elements_file", None):
+        settings[LIST_ELEMENTS_FIELD] = read_lines(args.elements_file)
+
+    if LIST_ELEMENTS_FIELD not in settings:
+        if not getattr(args, "list_new", False):
+            raise ClientError("the list settings must name its elements; pass --elements-file, --data or --data-file")
+
+        settings[LIST_ELEMENTS_FIELD] = []
+
+
+LISTS = ManagedKind(LISTS_PATH, "list", "lists", "lists", "name", "list_name", ("lists",), add_list_settings,
+                    file_owned=False, tenants=False, options=True)
+
+
+def list_element_key(kind: str | None, element: str) -> str:
+    """Return the form in which the server compares an element of a list of a type, so that add skips an element
+    the list holds in another spelling and remove finds it: a domain in lower case without a final dot, an address
+    or a network in its canonical form. An element that does not parse stays as it is; the server judges it."""
+
+    if kind == "domains":
+        return element.lower().removesuffix(".")
+
+    if kind != "networks":
+        return element
+
+    # The server refuses an address with a zone and a netmask in place of a prefix length, so such an element
+    # matches nothing and is left to the server.
+    address_part, _, length = element.partition("/")
+    if "%" in address_part or (length and not length.isdigit()):
+        return element
+
+    try:
+        if "/" not in element:
+            address = ipaddress.ip_address(element)
+            mapped = getattr(address, "ipv4_mapped", None)
+            return str(mapped or address)
+
+        network = ipaddress.ip_network(element, strict=False)
+    except ValueError:
+        return element
+
+    # A mapped network stands for the IPv4 network it maps, as on the server; masking leaves the mapped form only
+    # for a prefix of at least 96 bits.
+    mapped = getattr(network.network_address, "ipv4_mapped", None)
+    if mapped is not None:
+        return f"{mapped}/{network.prefixlen - 96}"
+
+    return str(network)
+
+
+def changed_list_elements(stored: list[str], kind: str | None, given: list[str], adding: bool) -> tuple[list[str], list[str]]:
+    """Return the elements of a list after adding or removing the given ones, and the given elements that
+    changed nothing: those the list holds already, or does not hold."""
+
+    keys = {list_element_key(kind, element) for element in stored}
+    unchanged: list[str] = []
+
+    if adding:
+        elements = list(stored)
+        for element in given:
+            key = list_element_key(kind, element)
+            if key in keys:
+                unchanged.append(element)
+                continue
+
+            keys.add(key)
+            elements.append(element)
+
+        return elements, unchanged
+
+    removed = {list_element_key(kind, element) for element in given}
+    unchanged = [element for element in given if list_element_key(kind, element) not in keys]
+
+    return [element for element in stored if list_element_key(kind, element) not in removed], unchanged
+
+
+def read_list_elements(args: argparse.Namespace) -> list[str]:
+    """Read the elements add or remove names: the arguments, then the lines of --elements-file."""
+
+    given = list(args.elements)
+    if args.elements_file:
+        given.extend(read_lines(args.elements_file))
+
+    if not given:
+        raise ClientError("name at least one element, as an argument or in --elements-file")
+
+    return given
+
+
+def lists_change(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Add elements to a list or remove them: read the list, change its elements, and replace it at the revision
+    read. A write of another caller in between makes the command read again, unless --revision binds it."""
+
+    adding = args.list_change == "add"
+    given = read_list_elements(args)
+
+    for attempt in range(1, LIST_CHANGE_ATTEMPTS + 1):
+        try:
+            # The read carries no dry run: a dry run changes nothing, but it is held against the list as it is.
+            current = client.request("GET", LISTS.path(args.list_name))
+        except HTTPClientError as exc:
+            raise managed_problem(exc) from None
+
+        stored = current.parsed if isinstance(current.parsed, dict) else {}
+        tag = f'"{args.revision}"' if args.revision is not None else current.headers.get("etag")
+
+        elements, unchanged = changed_list_elements(list_field(stored, LIST_ELEMENTS_FIELD), stored.get("type"), given, adding)
+        notes = tuple(f"note: {element} is {'already' if adding else 'not'} an element of {args.list_name}"
+                      for element in unchanged)
+
+        if len(unchanged) == len(given):
+            return CommandOutcome(current, notes=notes)
+
+        # A replace takes the description it is sent, so the one the list holds goes along.
+        body: dict[str, Any] = {LIST_ELEMENTS_FIELD: elements}
+        if stored.get(LIST_DESCRIPTION_FIELD):
+            body[LIST_DESCRIPTION_FIELD] = stored[LIST_DESCRIPTION_FIELD]
+
+        try:
+            response = client.request("PUT", LISTS.path(args.list_name), body=body,
+                                      headers={"If-Match": tag} if tag else None, query=managed_query(args))
+        except HTTPClientError as exc:
+            problem = exc.response.parsed if exc.response is not None else None
+            mismatch = isinstance(problem, dict) and problem.get("type") == PROBLEM_TYPE_PREFIX + "revision-mismatch"
+            if mismatch and args.revision is None and attempt < LIST_CHANGE_ATTEMPTS:
+                continue
+
+            raise managed_problem(exc) from None
+
+        return CommandOutcome(response, notes=notes)
+
+    raise ClientError(f"the list {args.list_name} kept changing; run the command again")
 
 
 def send_managed(client: NauthilusClient, method: str, args: argparse.Namespace, *, name: str | None = None,
@@ -1432,7 +1587,15 @@ def read_managed_settings(args: argparse.Namespace) -> dict[str, Any]:
     from further options."""
 
     kind: ManagedKind = args.managed_kind
+
+    # Checked before either is read, so that no input is consumed for a command that fails.
+    if getattr(args, "elements_file", None) == "-" and getattr(args, "data_file", None) == "-":
+        raise ClientError("standard input cannot carry both the settings and the elements")
+
     settings = read_json_argument(args.data, args.data_file)
+    if settings is None and kind.options:
+        settings = {}
+
     if not isinstance(settings, dict):
         raise ClientError(f"the {kind.item} settings must be a JSON object; pass --data or --data-file")
 
@@ -1481,7 +1644,8 @@ def managed_list(client: NauthilusClient, args: argparse.Namespace) -> CommandOu
     after: str | None = None
 
     while True:
-        response = send_managed(client, "GET", args, source=args.source, after=after, limit=str(MANAGED_PAGE_SIZE))
+        response = send_managed(client, "GET", args, source=getattr(args, "source", None), after=after,
+                                limit=str(MANAGED_PAGE_SIZE))
         listed.extend(list_field(response.parsed, kind.list_field))
 
         after = response.parsed.get("next") if isinstance(response.parsed, dict) else None
@@ -1729,7 +1893,9 @@ def managed_command(parent: Any, kind: ManagedKind, name: str, func: Callable[..
         # overwrite.
         parser.add_argument(kind.id_arg, metavar=kind.id_field)
 
-    parser.add_argument(TENANT_OPTION, help="act in this tenant (default: the default tenant)")
+    if kind.tenants:
+        parser.add_argument(TENANT_OPTION, help="act in this tenant (default: the default tenant)")
+
     parser.set_defaults(func=func, managed_kind=kind, **defaults)
 
     return parser
@@ -1755,13 +1921,14 @@ def add_managed_commands(commands: Any, kind: ManagedKind, texts: ManagedHelp) -
     """Register the commands that read and change the resources of a kind through the management API, and return
     the parsers of the writes, which a kind extends with options of its own."""
 
-    listing = managed_command(commands, kind, "list", managed_list,
-                              f"list the {kind.items} of the file and the managed {kind.items}", named=False,
-                              local_object=True)
-    listing.add_argument("--source", choices=("file", "managed"), help=f"list the {kind.items} of one owner only")
+    owners = f"the {kind.items} of the file and the managed {kind.items}" if kind.file_owned else f"the {kind.items}"
+    listing = managed_command(commands, kind, "list", managed_list, f"list {owners}", named=False, local_object=True)
+    if kind.file_owned:
+        listing.add_argument("--source", choices=("file", "managed"), help=f"list the {kind.items} of one owner only")
 
-    managed_command(commands, kind, "show", managed_show,
-                    f"show one {kind.item}; one of the file by {kind.id_field} and owner only")
+    show_help = f"show one {kind.item}; one of the file by {kind.id_field} and owner only" if kind.file_owned \
+        else f"show one {kind.item}"
+    managed_command(commands, kind, "show", managed_show, show_help)
 
     create = managed_command(commands, kind, "create", managed_create, f"create a managed {kind.item}", named=False,
                              description=texts.create)
@@ -1803,7 +1970,7 @@ def add_managed_commands(commands: Any, kind: ManagedKind, texts: ManagedHelp) -
     importer.add_argument("document", metavar="FILE", help="the document, or '-' for standard input")
     importer.add_argument("--prune", action="store_true",
                           help=f"also delete the managed {kind.items} the document does not name; with an empty list "
-                               f"that is every managed {kind.item} of the tenant")
+                               f"that is every managed {kind.item}" + (" of the tenant" if kind.tenants else ""))
     importer.add_argument("--dry-run", action="store_true", help="report what the import would do and change nothing")
 
     return {"create": create, "replace": replace}
@@ -1895,6 +2062,49 @@ def add_saml_commands(subcommands: Any) -> None:
         parser.add_argument("--cert-file", metavar="FILE",
                             help="read the PEM-encoded signing certificate of the service provider from FILE; it "
                                  "takes the place of a certificate in the settings")
+
+
+LIST_HELP = ManagedHelp(
+    create="Create a managed list. The type (strings, networks or domains) is fixed once the list exists; the "
+           "elements come from --elements-file, one per line, or from the JSON object of --data or --data-file.",
+    replace="Replace every element of a managed list with those of --elements-file or of the JSON object given; the "
+            "output of show can be edited and sent back. The type stays.",
+    delete="delete a managed list; a policy condition on it can no longer be decided, an allowlist on it admits "
+           "nothing, and relay domains on it know no domain",
+    history="Show the newest versions of a managed list, oldest first: when, by whom and by which operation each was "
+            "stored, and its elements. The revision of a version is what rollback --to takes.",
+    rollback="Store the elements of the version --to names as the newest version, as a replace with them would. A "
+             "deleted list cannot be rolled back.",
+    export="Fetch the managed lists as a document, as JSON: the lists under \"lists\". The call needs the "
+           "configuration write scope.",
+)
+
+
+def add_list_commands(subcommands: Any) -> None:
+    """Register the commands of the managed lists, with add and remove of single elements."""
+
+    lists = subcommands.add_parser("lists", help="managed lists the policy and the auth controls reference")
+    commands = lists.add_subparsers(dest="lists_command", required=True)
+    elements_help = "read the elements from FILE, one per line, or from standard input with '-'; empty lines and " \
+                    "lines starting with # are skipped"
+
+    writes = add_managed_commands(commands, LISTS, LIST_HELP)
+    writes["create"].add_argument("--type", choices=("strings", "networks", "domains"), help="the type of the elements")
+    writes["create"].set_defaults(list_new=True)
+
+    for parser in writes.values():
+        parser.add_argument("--description", help="a description of at most 256 characters")
+        parser.add_argument("--elements-file", metavar="FILE", help=elements_help)
+
+    for change, verb in (("add", "add elements to"), ("remove", "remove elements from")):
+        parser = managed_command(commands, LISTS, change, lists_change, f"{verb} a managed list",
+                                 description=f"Read the list, {verb.split()[0]} the elements and replace the list at "
+                                             "the revision read. An element the list holds already, or does not "
+                                             "hold, changes nothing and is noted.",
+                                 list_change=change)
+        parser.add_argument("elements", nargs="*", metavar="ELEMENT", help="an element")
+        parser.add_argument("--elements-file", metavar="FILE", help=elements_help)
+        add_managed_write_args(parser, LISTS, settings=False, revision=True)
 
 
 def add_oidc_client_commands(oidc_commands: Any) -> None:
@@ -3047,6 +3257,7 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_delete.set_defaults(func=oidc_sessions_delete)
 
     add_saml_commands(subcommands)
+    add_list_commands(subcommands)
     add_mfa_commands(subcommands)
 
     auth = subcommands.add_parser("auth", help="auth endpoint helpers")

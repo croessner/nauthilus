@@ -26,6 +26,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
@@ -84,7 +85,7 @@ func (s *configControllerSpy) Generation() uint64 {
 // setupConfigRouter builds the protected management route shape for the configuration routes. The caller holds
 // the given scopes; a nil spy registers the routes without a controller.
 func setupConfigRouter(spy *configControllerSpy, scopes []string, middlewares ...gin.HandlerFunc) *gin.Engine {
-	return setupConfigRouterWithStore(spy, nil, scopes, middlewares...)
+	return setupConfigRouterWithStore(spy, nil, scopes, nil, middlewares...)
 }
 
 // managedStoreStatusStub reports a fixed state of the managed resource store; a nil state means it is off.
@@ -103,7 +104,8 @@ func (s managedStoreStatusStub) Status() (managedstore.Status, bool) {
 
 // setupConfigRouterWithStore builds the configuration routes over a controller and a managed store source.
 func setupConfigRouterWithStore(
-	spy *configControllerSpy, store managedstore.StatusSource, scopes []string, middlewares ...gin.HandlerFunc,
+	spy *configControllerSpy, store managedstore.StatusSource, scopes []string, lists managedlist.StatusSource,
+	middlewares ...gin.HandlerFunc,
 ) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 
@@ -120,7 +122,7 @@ func setupConfigRouterWithStore(
 		controller = spy
 	}
 
-	NewConfigAPI(controller, d.Logger).WithManagedStore(store).Register(group)
+	NewConfigAPI(controller, d.Logger).WithManagedStore(store).WithManagedLists(lists).Register(group)
 
 	return router
 }
@@ -248,10 +250,10 @@ func TestConfigAPIStatusReportsGenerationAndLastReload(t *testing.T) {
 func TestConfigAPIStatusReportsTheManagedStore(t *testing.T) {
 	spy := &configControllerSpy{generation: 4}
 
-	off := setupConfigRouterWithStore(spy, managedStoreStatusStub{}.Status, []string{definitions.ScopeConfigWrite})
+	off := setupConfigRouterWithStore(spy, managedStoreStatusStub{}.Status, []string{definitions.ScopeConfigWrite}, nil)
 	assert.JSONEq(t, `{"generation":4}`, serveConfigRequest(off, http.MethodGet, configTestStatusPath).Body.String())
 
-	never := setupConfigRouterWithStore(spy, managedStoreStatusStub{status: &managedstore.Status{}}.Status, []string{definitions.ScopeConfigRead})
+	never := setupConfigRouterWithStore(spy, managedStoreStatusStub{status: &managedstore.Status{}}.Status, []string{definitions.ScopeConfigRead}, nil)
 	assert.JSONEq(t, `{"generation":4,"managed_store":{"applied_revision":0,"records":0,"skipped_records":0,
 		"full_reads":0,"divergences":0,"failures":0,"synchronized":false,"connected":false}}`,
 		serveConfigRequest(never, http.MethodGet, configTestStatusPath).Body.String())
@@ -275,7 +277,7 @@ func TestConfigAPIStatusReportsTheManagedStore(t *testing.T) {
 		"write scope": {scope: definitions.ScopeConfigWrite, reasons: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			router := setupConfigRouterWithStore(spy, store.Status, []string{tc.scope})
+			router := setupConfigRouterWithStore(spy, store.Status, []string{tc.scope}, nil)
 			response := serveConfigRequest(router, http.MethodGet, configTestStatusPath)
 			assert.Equal(t, http.StatusOK, response.Code)
 
@@ -452,6 +454,35 @@ func TestConfigAPIRefusesTenantListenersAndMissingControl(t *testing.T) {
 
 			assert.Equal(t, http.StatusServiceUnavailable, response.Code)
 			assert.Contains(t, response.Body.String(), apiResponseConfigControlUnavailable)
+		})
+	}
+}
+
+func TestConfigAPIStatusReportsReferencesToMissingLists(t *testing.T) {
+	spy := &configControllerSpy{generation: 4}
+	missing := func() (managedlist.Status, bool) {
+		return managedlist.Status{Missing: []managedlist.MissingReference{
+			{Reference: "auth.controls.relay_domains.static", List: "hosted_domains"},
+			{Reference: "policy", List: "allowed_countries"},
+		}}, true
+	}
+
+	for name, tc := range map[string]struct {
+		source managedlist.StatusSource
+		scope  string
+		want   string
+	}{
+		"lists off": {scope: definitions.ScopeConfigWrite, want: `{"generation":4}`},
+		"read scope": {source: missing, scope: definitions.ScopeConfigRead,
+			want: `{"generation":4,"managed_lists":{"missing":2}}`},
+		"write scope": {source: missing, scope: definitions.ScopeConfigWrite,
+			want: `{"generation":4,"managed_lists":{"missing":2,"missing_references":[
+				{"reference":"auth.controls.relay_domains.static","list":"hosted_domains"},
+				{"reference":"policy","list":"allowed_countries"}]}}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			router := setupConfigRouterWithStore(spy, managedStoreStatusStub{}.Status, []string{tc.scope}, tc.source)
+			assert.JSONEq(t, tc.want, serveConfigRequest(router, http.MethodGet, configTestStatusPath).Body.String())
 		})
 	}
 }

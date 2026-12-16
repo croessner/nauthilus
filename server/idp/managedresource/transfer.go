@@ -206,7 +206,7 @@ func (s *Service[R, T]) Import(ctx context.Context, options ImportOptions, docum
 		return ImportReport{}, err
 	}
 
-	if err = s.checkDocument(rules, document); err != nil {
+	if err = s.checkDocument(rules, source, document); err != nil {
 		s.recordImport(options, &ImportReport{}, err)
 
 		return ImportReport{}, err
@@ -288,8 +288,9 @@ func (s *Service[R, T]) recordImport(options ImportOptions, report *ImportReport
 }
 
 // checkDocument returns the problem that lists the rules a document breaks, or nil. A field is named by its
-// place in the document and never by a value.
-func (s *Service[R, T]) checkDocument(rules Rules[R, T], document ImportDocument[R]) error {
+// place in the document and never by a value. The successor rules are held against the copy of this instance;
+// the write of each resource holds them against the record it replaces.
+func (s *Service[R, T]) checkDocument(rules Rules[R, T], source *Source[R, T], document ImportDocument[R]) error {
 	entries := document.Entries
 	found := Findings(slices.Clone(document.Findings))
 	seen := make(map[string]bool, len(entries))
@@ -299,7 +300,7 @@ func (s *Service[R, T]) checkDocument(rules Rules[R, T], document ImportDocument
 	for index := 0; index < len(entries) && len(found) <= maxImportFindings; index++ {
 		entry := &entries[index]
 
-		for _, finding := range s.checkImported(rules, entry, seen[entry.ID]) {
+		for _, finding := range s.checkImported(rules, source, entry, seen[entry.ID]) {
 			if len(found) > maxImportFindings {
 				break
 			}
@@ -323,8 +324,8 @@ func (s *Service[R, T]) checkDocument(rules Rules[R, T], document ImportDocument
 
 // checkImported applies the rules of a resource and those of a document to one entry: an identifier is listed
 // once and belongs to no resource of the file, the kind found nothing wrong with the entry, and the record
-// keeps the rules of its tenant.
-func (s *Service[R, T]) checkImported(rules Rules[R, T], entry *ImportEntry[R], repeated bool) []FieldError {
+// keeps the rules of its tenant and may follow the live record the copy holds under its identifier.
+func (s *Service[R, T]) checkImported(rules Rules[R, T], source *Source[R, T], entry *ImportEntry[R], repeated bool) []FieldError {
 	var found Findings
 
 	if repeated {
@@ -337,7 +338,12 @@ func (s *Service[R, T]) checkImported(rules Rules[R, T], entry *ImportEntry[R], 
 
 	found = append(found, entry.Findings...)
 
-	for _, finding := range rules.Check(entry.ID, &entry.Resource) {
+	findings := rules.Check(entry.ID, &entry.Resource)
+	if stored, _, live := source.lookup(entry.ID); live && !stored.IsTombstone() {
+		findings = append(findings, checkSuccessor(rules, &stored.Resource, &entry.Resource)...)
+	}
+
+	for _, finding := range findings {
 		finding.Field = s.spec.DocumentField(finding.Field)
 		found = append(found, finding)
 	}

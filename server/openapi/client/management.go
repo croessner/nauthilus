@@ -123,6 +123,15 @@ type SupportedManagementClient interface {
 	RollbackSAMLServiceProvider(context.Context, *management.RollbackSAMLServiceProviderParams, management.RollbackSAMLServiceProviderJSONRequestBody, ...management.RequestEditorFn) (*management.RollbackSAMLServiceProviderResponse, error)
 	ExportSAMLServiceProviders(context.Context, *management.ExportSAMLServiceProvidersParams, ...management.RequestEditorFn) (*management.ExportSAMLServiceProvidersResponse, error)
 	ImportSAMLServiceProviders(context.Context, *management.ImportSAMLServiceProvidersParams, management.ImportSAMLServiceProvidersJSONRequestBody, ...management.RequestEditorFn) (*management.ImportSAMLServiceProvidersResponse, error)
+	ListManagedLists(context.Context, *management.ListManagedListsParams, ...management.RequestEditorFn) (*management.ListManagedListsResponse, error)
+	CreateManagedList(context.Context, *management.CreateManagedListParams, management.CreateManagedListJSONRequestBody, ...management.RequestEditorFn) (*management.CreateManagedListResponse, error)
+	GetManagedList(context.Context, string, *management.GetManagedListParams, ...management.RequestEditorFn) (*management.GetManagedListResponse, error)
+	ReplaceManagedList(context.Context, string, *management.ReplaceManagedListParams, management.ReplaceManagedListJSONRequestBody, ...management.RequestEditorFn) (*management.ReplaceManagedListResponse, error)
+	DeleteManagedList(context.Context, string, *management.DeleteManagedListParams, ...management.RequestEditorFn) (*management.DeleteManagedListResponse, error)
+	GetManagedListHistory(context.Context, string, ...management.RequestEditorFn) (*management.GetManagedListHistoryResponse, error)
+	RollbackManagedList(context.Context, string, *management.RollbackManagedListParams, management.RollbackManagedListJSONRequestBody, ...management.RequestEditorFn) (*management.RollbackManagedListResponse, error)
+	ExportManagedLists(context.Context, *management.ExportManagedListsParams, ...management.RequestEditorFn) (*management.ExportManagedListsResponse, error)
+	ImportManagedLists(context.Context, *management.ImportManagedListsParams, management.ImportManagedListsJSONRequestBody, ...management.RequestEditorFn) (*management.ImportManagedListsResponse, error)
 	LookupReputation(context.Context, management.LookupReputationJSONRequestBody, ...management.RequestEditorFn) (*management.LookupReputationResponse, error)
 	PutReputationOverride(context.Context, management.PutReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.PutReputationOverrideResponse, error)
 	DeleteReputationOverride(context.Context, management.DeleteReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.DeleteReputationOverrideResponse, error)
@@ -733,6 +742,145 @@ func (client *ManagementClient) ImportSAMLServiceProviders(
 	}
 
 	return generated.ImportSAMLServiceProvidersWithResponse(ctx, params, body, requestEditors...)
+}
+
+// ListManagedLists lists the managed lists, each with its type and the number of its elements.
+func (client *ManagementClient) ListManagedLists(
+	ctx context.Context,
+	params *management.ListManagedListsParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ListManagedListsResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ListManagedListsWithResponse(ctx, params, requestEditors...)
+}
+
+// CreateManagedList creates a managed list under the name of the body.
+func (client *ManagementClient) CreateManagedList(
+	ctx context.Context,
+	params *management.CreateManagedListParams,
+	body management.CreateManagedListJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.CreateManagedListResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.CreateManagedListWithResponse(ctx, params, body, requestEditors...)
+}
+
+// GetManagedList reads one managed list with every element. The ETag of the answer goes into IfMatch of a replace or a
+// delete.
+func (client *ManagementClient) GetManagedList(
+	ctx context.Context,
+	name string,
+	params *management.GetManagedListParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.GetManagedListResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.GetManagedListWithResponse(ctx, name, params, requestEditors...)
+}
+
+// ReplaceManagedList replaces the elements of a managed list. IfMatch of the parameters is required; the type of a list
+// cannot change.
+func (client *ManagementClient) ReplaceManagedList(
+	ctx context.Context,
+	name string,
+	params *management.ReplaceManagedListParams,
+	body management.ReplaceManagedListJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ReplaceManagedListResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ReplaceManagedListWithResponse(ctx, name, params, body, requestEditors...)
+}
+
+// DeleteManagedList deletes a managed list. IfMatch of the parameters is required.
+func (client *ManagementClient) DeleteManagedList(
+	ctx context.Context,
+	name string,
+	params *management.DeleteManagedListParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.DeleteManagedListResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.DeleteManagedListWithResponse(ctx, name, params, requestEditors...)
+}
+
+// GetManagedListHistory lists the versions the store keeps of a managed list, oldest first.
+func (client *ManagementClient) GetManagedListHistory(
+	ctx context.Context,
+	name string,
+	requestEditors ...management.RequestEditorFn,
+) (*management.GetManagedListHistoryResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.GetManagedListHistoryWithResponse(ctx, name, requestEditors...)
+}
+
+// RollbackManagedList restores the elements of an earlier version of a managed list, named by its revision. IfMatch of the
+// parameters is required.
+func (client *ManagementClient) RollbackManagedList(
+	ctx context.Context,
+	name string,
+	params *management.RollbackManagedListParams,
+	body management.RollbackManagedListJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.RollbackManagedListResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.RollbackManagedListWithResponse(ctx, name, params, body, requestEditors...)
+}
+
+// ExportManagedLists returns the managed lists as a document.
+func (client *ManagementClient) ExportManagedLists(
+	ctx context.Context,
+	params *management.ExportManagedListsParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ExportManagedListsResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ExportManagedListsWithResponse(ctx, params, requestEditors...)
+}
+
+// ImportManagedLists brings the managed lists to the state of a document. JSON200 carries the report of a complete
+// import; an import that did not finish answers 409 or 503 with the problem import-incomplete, which carries the
+// report as well.
+func (client *ManagementClient) ImportManagedLists(
+	ctx context.Context,
+	params *management.ImportManagedListsParams,
+	body management.ImportManagedListsJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ImportManagedListsResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ImportManagedListsWithResponse(ctx, params, body, requestEditors...)
 }
 
 func (client *ManagementClient) generatedClient() (generatedManagementClient, error) {

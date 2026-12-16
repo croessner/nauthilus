@@ -264,6 +264,9 @@ instance does not have is reported there as refused. See [`managed_oidc_clients.
 The managed service provider routes below `/api/v1/identity/saml/` follow the same rules with the switch and the
 bounds of `identity.saml.managed_service_providers`; a tenant with SAML off answers 404. See
 [`managed_saml_service_providers.md`](managed_saml_service_providers.md).
+Managed lists (`/api/v1/lists`) are global, like the auth controls that read them: they belong to the default
+tenant, and a request that names another tenant or arrives on a listener pinned to one answers 404. See
+[`managed_lists.md`](managed_lists.md).
 
 The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field, so it acts network-wide
 on a pinned listener as well. Pinning selects the tenant of requests; it is not an authorization boundary for

@@ -24,6 +24,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
@@ -44,6 +45,7 @@ type ConfigController interface {
 type ConfigAPI struct {
 	controller   ConfigController
 	managedStore managedstore.StatusSource
+	managedLists managedlist.StatusSource
 	logger       *slog.Logger
 }
 
@@ -59,6 +61,14 @@ func NewConfigAPI(controller ConfigController, logger *slog.Logger) *ConfigAPI {
 // WithManagedStore makes the status report the state of the managed resource store.
 func (a *ConfigAPI) WithManagedStore(source managedstore.StatusSource) *ConfigAPI {
 	a.managedStore = source
+
+	return a
+}
+
+// WithManagedLists makes the status report the references of the active configuration to managed lists that
+// do not exist.
+func (a *ConfigAPI) WithManagedLists(source managedlist.StatusSource) *ConfigAPI {
+	a.managedLists = source
 
 	return a
 }
@@ -122,6 +132,12 @@ func (a *ConfigAPI) Status(ctx *gin.Context) {
 		}
 	}
 
+	if a.managedLists != nil {
+		if status, ok := a.managedLists(); ok {
+			response.ManagedLists = newManagedListsStatusResponse(status, reasons)
+		}
+	}
+
 	ctx.JSON(http.StatusOK, response)
 }
 
@@ -149,7 +165,39 @@ func (a *ConfigAPI) logRequest(ctx *gin.Context, message string) {
 type configStatusResponse struct {
 	LastReload   *configReportResponse       `json:"last_reload,omitempty"`
 	ManagedStore *managedStoreStatusResponse `json:"managed_store,omitempty"`
+	ManagedLists *managedListsStatusResponse `json:"managed_lists,omitempty"`
 	Generation   uint64                      `json:"generation"`
+}
+
+// managedListsStatusResponse counts the references of the active configuration to managed lists that do not
+// exist. The places and names of those references are configuration keys, so only a caller that may read
+// reasons gets them.
+type managedListsStatusResponse struct {
+	References *[]managedListMissingReference `json:"missing_references,omitempty"`
+	Missing    int                            `json:"missing"`
+}
+
+// managedListMissingReference names one reference to a list that does not exist.
+type managedListMissingReference struct {
+	Reference string `json:"reference"`
+	List      string `json:"list"`
+}
+
+// newManagedListsStatusResponse renders the status of the managed lists for a caller.
+func newManagedListsStatusResponse(status managedlist.Status, reasons bool) *managedListsStatusResponse {
+	response := &managedListsStatusResponse{Missing: len(status.Missing)}
+	if !reasons {
+		return response
+	}
+
+	references := make([]managedListMissingReference, 0, len(status.Missing))
+	for _, missing := range status.Missing {
+		references = append(references, managedListMissingReference{Reference: missing.Reference, List: missing.List})
+	}
+
+	response.References = &references
+
+	return response
 }
 
 // managedStoreStatusResponse is the state of this process's copy of the managed resource store. LastError and

@@ -389,6 +389,7 @@ func registerAuthenticatedBackchannelRoutes(
 		registerOIDCSessionManagement(groups.scoped, deps)
 		handlerapiv1.NewOIDCClientsAPI(deps).Register(groups.scoped)
 		handlerapiv1.NewSAMLServiceProvidersAPI(deps).Register(groups.scoped)
+		handlerapiv1.NewListsAPI(deps).Register(groups.scoped)
 		registerConfigControl(groups.scoped, deps)
 	})
 
@@ -437,7 +438,10 @@ func registerConfigControl(authenticatedGroup *gin.RouterGroup, deps *handlerdep
 		controller = deps.ConfigControl
 	}
 
-	handlerapiv1.NewConfigAPI(controller, deps.Logger).WithManagedStore(deps.ManagedStore.Status).Register(authenticatedGroup)
+	handlerapiv1.NewConfigAPI(controller, deps.Logger).
+		WithManagedStore(deps.ManagedStore.Status).
+		WithManagedLists(deps.ManagedListStatus).
+		Register(authenticatedGroup)
 }
 
 // oidcSessionStoreFromDeps resolves the Redis-backed OIDC token storage for management routes.

@@ -55,6 +55,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/monitoring"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
@@ -561,11 +562,13 @@ func newContextStoreForRuntime(
 	managedStore *managedstorefx.Service,
 	managedClients *managedclient.Service,
 	managedServiceProviders *managedsp.Service,
+	managedLists *managedlist.Service,
 ) *contextStore {
 	store := &contextStore{
 		managedStore:            managedStore,
 		managedClients:          managedClients,
 		managedServiceProviders: managedServiceProviders,
+		managedLists:            managedLists,
 		cfgProvider:             cfgProvider,
 		env:                     env,
 		logger:                  logger,

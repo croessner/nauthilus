@@ -339,9 +339,23 @@ func (r *checkpointRuntime) guardMatches(
 	guard registry.SchedulerGuardDefinition,
 	facts decision.FactSet,
 ) bool {
-	matched := r.guardExpressionMatch(namespace, guard.Expression(), facts)
+	matched := r.guardTreeMatch(namespace, guard.Expression(), facts)
 
 	return matched == guardTrue
+}
+
+// guardTreeMatch evaluates one complete guard tree. A tree that references a managed list that is missing or
+// holds another kind of content is unknown as a whole, so that no branch of it decides without the list.
+func (r *checkpointRuntime) guardTreeMatch(
+	namespace string,
+	expression registry.PolicyExpression,
+	facts decision.FactSet,
+) guardMatch {
+	if !r.listReferencesResolve(expression) {
+		return guardUnknown
+	}
+
+	return r.guardExpressionMatch(namespace, expression, facts)
 }
 
 // guardExpressionMatch evaluates conditions with an explicit unknown state for missing facts or references.

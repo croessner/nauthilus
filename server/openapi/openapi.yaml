@@ -48,6 +48,14 @@ tags:
       the bounds of identity.saml.managed_service_providers: its URLs lie within the patterns of the file and use
       https, it releases only attributes of the list of the file, and its certificate is stored inline. Service
       providers of the configuration file are listed by entity ID and owner alone.
+  - name: ManagedLists
+    x-displayName: /api/v1/lists
+    description: >-
+      Managed lists: named lists of strings, networks or domains that are created, changed and removed through
+      this API and kept in the managed resource store, so a change on one instance reaches every instance without
+      a reload. The policy references a list as @list.<name>, the brute-force allowlists and the relay domains by
+      its name. Lists are global and belong to the default tenant; a request for another tenant answers 404. The
+      switch and the bounds are auth.controls.managed_lists.
   - name: Async
     x-displayName: /api/v1/async
     description: Asynchronous backchannel job status endpoint.
@@ -2083,6 +2091,408 @@ paths:
           $ref: "#/components/responses/SAMLServiceProviderProblem"
         "503":
           $ref: "#/components/responses/SAMLServiceProviderImportIncomplete"
+  /api/v1/lists:
+    get:
+      tags:
+        - ManagedLists
+      operationId: listManagedLists
+      summary: List the managed lists.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order
+        of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name}
+        returns the elements. The answer comes from the copy of the managed resource store this instance holds;
+        min_revision makes it wait for a write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+          description: The value of next of the previous page.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: One page of lists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListPage"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+    post:
+      tags:
+        - ManagedLists
+      operationId: createManagedList
+      summary: Create a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was
+        deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in
+        canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case
+        without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses
+        a record above its own limit. dry_run=true checks the list and stores nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagedListNewSettings"
+      responses:
+        "200":
+          description: The list passed the check of a dry run and was not stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "201":
+          description: The list was created.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+            Location:
+              schema:
+                type: string
+              description: The path of the list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists/{name}:
+    get:
+      tags:
+        - ManagedLists
+      operationId: getManagedList
+      summary: Read one managed list with every element.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the
+        record; send it in If-Match to change the list.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The list.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+    put:
+      tags:
+        - ManagedLists
+      operationId: replaceManagedList
+      summary: Replace the elements of a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes
+        the one of the path; one that names another list answers 422, and so does another type: delete the list and
+        create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list
+        whatever its revision. The elements reach every consumer on every instance as soon as the change arrives
+        there.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagedListSettings"
+      responses:
+        "200":
+          description: The list as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "428":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+    delete:
+      tags:
+        - ManagedLists
+      operationId: deleteManagedList
+      summary: Delete a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the
+        change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay
+        domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period.
+        If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      responses:
+        "200":
+          description: The list was deleted, or a dry run found that it can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientDeleted"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "428":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists/{name}/history:
+    get:
+      tags:
+        - ManagedLists
+      operationId: getManagedListHistory
+      summary: List the versions the store keeps of a managed list.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a
+        version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its
+        name is free again. The history is read from the store, so the instance needs to reach it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+      responses:
+        "200":
+          description: The versions of the list, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListHistory"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists/{name}/rollback:
+    post:
+      tags:
+        - ManagedLists
+      operationId: rollbackManagedList
+      summary: Restore the elements of an earlier version of a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a
+        replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is
+        required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientRollback"
+      responses:
+        "200":
+          description: The list as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "428":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists-export:
+    get:
+      tags:
+        - ManagedLists
+      operationId: exportManagedLists
+      summary: Export the managed lists as a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing
+        else: the lists in the order of their names under "lists", so that it can be stored, compared or imported
+        again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision
+        makes it wait for a write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListDocument"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists-import:
+    post:
+      tags:
+        - ManagedLists
+      operationId: importManagedLists
+      summary: Bring the managed lists to the state of a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB
+        and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs
+        is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list
+        the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by
+        their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list,
+        two entries that name one list, and a list of another type than the stored one. A document the reader cannot
+        take answers 400. An import that could not finish answers with the problem import-incomplete, which carries
+        the report. dry_run=true reports what the import would do and stores nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - name: prune
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Deletes the lists the document does not name. With an empty list that is every list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagedListDocument"
+      responses:
+        "200":
+          description: The import is complete, or the dry run found nothing that would fail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListImportReport"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ManagedListImportIncomplete"
+        "503":
+          $ref: "#/components/responses/ManagedListImportIncomplete"
   /api/v1/oidc/sessions/{user_id}:
     get:
       tags:
@@ -2615,6 +3025,13 @@ components:
         The entity ID of the service provider. Every spelling a login accepts for it names the same service
         provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not
         count (a path of only "/" does).
+    ManagedListName:
+      name: name
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ManagedListNameValue"
+      description: The name of the list.
     OIDCClientTenant:
       name: tenant
       in: query
@@ -2996,6 +3413,35 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/SAMLServiceProviderImportIncomplete"
+    ListProblem:
+      description: >-
+        The request did not happen. The body is an RFC 9457 problem; its type tells the cases apart: bad-request
+        (400), managed-lists-disabled and list-not-found (404), list-exists and list-deleted (409),
+        revision-mismatch and revision-not-applied (412), invalid-list (422), revision-required (428),
+        store-unavailable (503). After store-unavailable a write may or may not have happened.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the request; sent with 503, with list-deleted and with revision-not-applied.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ManagedListImportIncomplete:
+      description: >-
+        The import did not finish. The body is an RFC 9457 problem of the type import-incomplete with the report
+        of the import as extension members: 409 when a list failed for a reason of its own, 503 when the store
+        stopped answering or the import used up its time.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the import; sent with 503.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ManagedListImportIncomplete"
     SupportHistoryBadRequest:
       description: Malformed request, window above 31 days, foreign cursor, malformed attempt id, or query parameters.
       content:
@@ -5719,6 +6165,41 @@ components:
           $ref: "#/components/schemas/ConfigReport"
         managed_store:
           $ref: "#/components/schemas/ManagedStoreStatus"
+        managed_lists:
+          $ref: "#/components/schemas/ManagedListsStatus"
+    ManagedListsStatus:
+      type: object
+      description: >-
+        References of the active configuration, in the auth controls and in the policy, to managed lists that do
+        not exist. Absent when managed lists are off. A reference to a list of another type is counted by the
+        metric managed_list_unresolved_references_total when a consumer reads it.
+      required:
+        - missing
+      properties:
+        missing:
+          type: integer
+          description: Number of references to managed lists that do not exist.
+        missing_references:
+          type: array
+          description: >-
+            The references to managed lists that do not exist, ordered by place and list. Absent for a caller
+            that holds only nauthilus:config_read.
+          items:
+            $ref: "#/components/schemas/ManagedListMissingReference"
+    ManagedListMissingReference:
+      type: object
+      required:
+        - reference
+        - list
+      properties:
+        reference:
+          type: string
+          description: >-
+            The place of the reference: a configuration path such as auth.controls.relay_domains.static, the
+            account allowlists together as auth.controls.brute_force.allowlist, or policy.
+        list:
+          type: string
+          description: Name of the managed list the reference names.
     ManagedStoreStatus:
       type: object
       description: >-
@@ -6417,6 +6898,178 @@ components:
       allOf:
         - $ref: "#/components/schemas/Problem"
         - $ref: "#/components/schemas/SAMLServiceProviderImportReport"
+    ManagedListNameValue:
+      type: string
+      maxLength: 64
+      pattern: "^[a-z](?:_?[a-z0-9])*$"
+      description: >-
+        A list name: a lower-case letter, then lower-case letters and digits joined by single underscores, at most
+        64 bytes.
+    ManagedListSettings:
+      type: object
+      description: A managed list as a caller writes it.
+      required: [elements]
+      properties:
+        name:
+          $ref: "#/components/schemas/ManagedListNameValue"
+          description: The name consumers reference; required on create, the path names it on replace.
+        type:
+          type: string
+          enum: [strings, networks, domains]
+          description: >-
+            What the elements are; required on create and fixed then: a replace without it keeps the stored type.
+            strings compare exactly,
+            networks hold IP addresses and CIDR networks, domains compare without regard to case.
+        description:
+          type: string
+          maxLength: 256
+        elements:
+          type: array
+          description: >-
+            The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds
+            at most 255 bytes without control characters, a domain at least two labels. Every write names them;
+            an empty list is [], and a write without them or with null is refused.
+          items:
+            type: string
+    ManagedListNewSettings:
+      description: >-
+        A managed list as a create or a document names it: with its name and its type, which a replace may leave
+        out.
+      allOf:
+        - $ref: "#/components/schemas/ManagedListSettings"
+        - type: object
+          required: [name, type]
+    ManagedList:
+      description: A managed list as the API shows it, with every element in canonical form.
+      allOf:
+        - $ref: "#/components/schemas/ManagedListSettings"
+        - type: object
+          required: [name, type, source]
+          properties:
+            source:
+              type: string
+              enum: [managed]
+            created_at:
+              type: string
+              format: date-time
+            revision:
+              type: integer
+              format: int64
+              description: The revision of the record; its ETag.
+            dry_run:
+              type: boolean
+    ManagedListSummary:
+      type: object
+      description: A managed list as a page of lists shows it, without its elements.
+      required: [name, type, element_count]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [strings, networks, domains]
+        description:
+          type: string
+        element_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+    ManagedListPage:
+      type: object
+      required: [lists]
+      properties:
+        lists:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagedListSummary"
+        next:
+          type: string
+          description: Present when there are more lists; pass it as after.
+    ManagedListHistory:
+      type: object
+      required: [name, versions]
+      properties:
+        name:
+          type: string
+        versions:
+          type: array
+          description: The versions, oldest first.
+          items:
+            $ref: "#/components/schemas/ManagedListVersion"
+    ManagedListVersion:
+      type: object
+      description: >-
+        One version of a managed list: when it was stored, by whom and by which operation, and the list it stored.
+        The version of a deletion carries no settings.
+      required: [revision, time, operation]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The store revision of the version; name it to roll back to the version.
+        time:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The caller that wrote the version, as the audit line names it.
+        operation:
+          type: string
+          enum: [create, replace, delete, import, rollback]
+        deleted:
+          type: boolean
+          description: The version records the deletion of the list.
+        settings:
+          $ref: "#/components/schemas/ManagedListSettings"
+    ManagedListDocument:
+      type: object
+      required: [lists]
+      properties:
+        lists:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: "#/components/schemas/ManagedListNewSettings"
+    ManagedListImportReport:
+      type: object
+      description: What an import did, or with dry_run would do.
+      required: [lists, summary, revision, complete]
+      properties:
+        lists:
+          type: array
+          description: Every list of the document in its order, then the ones pruning removed.
+          items:
+            type: object
+            required: [name, outcome]
+            properties:
+              name:
+                type: string
+              outcome:
+                type: string
+                enum: [created, replaced, unchanged, deleted, failed, skipped]
+              revision:
+                type: integer
+                format: int64
+              problem:
+                $ref: "#/components/schemas/Problem"
+        summary:
+          $ref: "#/components/schemas/ManagedImportSummary"
+        revision:
+          type: integer
+          format: int64
+        complete:
+          type: boolean
+        dry_run:
+          type: boolean
+    ManagedListImportIncomplete:
+      description: The problem import-incomplete with the report of the import as extension members.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - $ref: "#/components/schemas/ManagedListImportReport"
     OIDCSessions:
       type: object
       required:

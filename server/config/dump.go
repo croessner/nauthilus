@@ -1056,6 +1056,7 @@ func configDumpDefaultProviders() map[string]configDumpValueProvider {
 	addConfigDumpDefaultProviders(providers, configDumpDynamicClientRegistrationDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpManagedClientDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpManagedServiceProviderDefaults())
+	addConfigDumpDefaultProviders(providers, configDumpManagedListDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpPluginDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBruteForceDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBackendHealthCheckDefaults())
@@ -1210,6 +1211,17 @@ func configDumpManagedServiceProviderDefaults() map[string]configDumpValueProvid
 	return map[string]configDumpValueProvider{
 		samlManagedServiceProvidersPath + "enabled":                         func() any { return managed.Enabled },
 		samlManagedServiceProvidersPath + samlManagedKeyDeletionGracePeriod: func() any { return managed.GetDeletionGracePeriod() },
+	}
+}
+
+// configDumpManagedListDefaults derives the defaults of managed lists from the runtime getters.
+func configDumpManagedListDefaults() map[string]configDumpValueProvider {
+	managed := ManagedListsConfig{}
+
+	return map[string]configDumpValueProvider{
+		managedListsPath + "enabled":                          func() any { return managed.Enabled },
+		managedListsPath + managedListsKeyDeletionGracePeriod: func() any { return managed.GetDeletionGracePeriod() },
+		managedListsPath + managedListsKeyMaxElements:         func() any { return managed.GetMaxElements() },
 	}
 }
 

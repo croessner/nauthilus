@@ -240,8 +240,14 @@ func (s SoftWhitelist) normalize() {
 	}
 }
 
-// validate checks usernames and CIDR entries using deterministic paths.
-func (s SoftWhitelist) validate(path string) error {
+// validate checks usernames and CIDR entries using deterministic paths. admitLists lets an entry reference a
+// managed list of networks instead.
+func (s SoftWhitelist) validate(path string, admitLists bool) error {
+	problem := "must be a valid CIDR network"
+	if admitLists {
+		problem = "must be a valid CIDR network or a managed list reference"
+	}
+
 	usernames := make([]string, 0, len(s))
 	for username := range s {
 		usernames = append(usernames, username)
@@ -255,8 +261,8 @@ func (s SoftWhitelist) validate(path string) error {
 		}
 
 		for index, network := range s[username] {
-			if !s.isValidNetwork(network) {
-				return NewValidationProblem(fmt.Sprintf("%s.%s[%d]", path, username, index), "must be a valid CIDR network")
+			if !s.isValidNetwork(network) && (!admitLists || !ValidManagedListReference(network)) {
+				return NewValidationProblem(fmt.Sprintf("%s.%s[%d]", path, username, index), problem)
 			}
 		}
 	}

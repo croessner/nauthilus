@@ -56,7 +56,7 @@ const (
 // RelayDomainsSection describes the exported RelayDomainsSection type.
 type RelayDomainsSection struct {
 	SoftWhitelist SoftWhitelist `mapstructure:"allowlist"`
-	StaticDomains []string      `mapstructure:"static" validate:"required,dive,hostname_rfc1123_with_opt_trailing_dot"`
+	StaticDomains []string      `mapstructure:"static" validate:"required,dive,hostname_rfc1123_with_opt_trailing_dot|managed_list_reference"`
 }
 
 func (r *RelayDomainsSection) String() string {

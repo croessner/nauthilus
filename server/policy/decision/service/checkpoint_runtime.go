@@ -78,6 +78,7 @@ type checkpointRuntimeConfig struct {
 	timeWindows       map[string]policyruntime.CompiledTimeWindow
 	namedConditions   map[string]registry.NamedConditionDefinition
 	ids               correlationIDGenerator
+	managedLists      ManagedListSource
 	evaluationTimeout time.Duration
 	postActionBudget  time.Duration
 }
@@ -91,6 +92,7 @@ type checkpointRuntime struct {
 	timeWindows       map[string]policyruntime.CompiledTimeWindow
 	namedConditions   map[string]registry.NamedConditionDefinition
 	ids               correlationIDGenerator
+	managedLists      ManagedListSource
 	evaluationTimeout time.Duration
 	postActionBudget  time.Duration
 }
@@ -172,6 +174,7 @@ func newCheckpointRuntime(config checkpointRuntimeConfig) (*checkpointRuntime, e
 		timeWindows:       cloneTimeWindows(config.timeWindows),
 		namedConditions:   maps.Clone(config.namedConditions),
 		ids:               ids,
+		managedLists:      config.managedLists,
 		evaluationTimeout: timeout,
 		postActionBudget:  budget,
 	}, nil
@@ -269,6 +272,9 @@ func (r *checkpointRuntime) Evaluate(ctx context.Context, input checkpointEvalua
 		return runtimeEvaluation{}, fmt.Errorf("%w: admitted checkpoint is absent", ErrDecisionEvaluation)
 	}
 
+	// Every rule and guard of this decision reads one revision of each managed list.
+	r = r.forDecision()
+
 	evaluationContext, cancel := context.WithTimeout(normalizeContext(ctx), r.evaluationTimeout)
 	defer cancel()
 
@@ -334,6 +340,9 @@ func (r *checkpointRuntime) Evaluate(ctx context.Context, input checkpointEvalua
 	recordComparisonSelection(&report, comparison)
 
 	selected := r.selectRule(target, checkpoint, facts, report.providers)
+	if selected.undecided {
+		return r.indeterminate(input, target, decisionID, requestID, decision.StatusCodeEvaluationFailed, report), nil
+	}
 
 	selection, selectedFinal, selectedControls, err := resolveAuthnDecisionSelection(
 		evaluationContext,

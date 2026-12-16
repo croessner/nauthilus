@@ -1421,3 +1421,100 @@ func TestSupportedManagementClientListsAndMovesSAMLServiceProviders(t *testing.T
 		t.Fatalf("import = %+v, %v", imported, err)
 	}
 }
+
+const (
+	listTestName       = "vip_users"
+	listTestCollection = "/api/v1/lists"
+	listTestOne        = listTestCollection + "/" + listTestName
+)
+
+// storedManagedList returns the test list as the server answers it.
+func storedManagedList() management.ManagedList {
+	return management.ManagedList{
+		Name: listTestName, Type: management.ManagedListTypeStrings, Source: management.ManagedListSourceManaged, Elements: []string{"alice"},
+	}
+}
+
+// TestSupportedManagementClientServesManagedLists sends every operation on one list through the supported
+// client: the name goes into the path, the answers are parsed.
+func TestSupportedManagementClientServesManagedLists(t *testing.T) {
+	ctx := context.Background()
+	stored := storedManagedList()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+	body := management.ManagedListSettings{Elements: []string{"alice", "bob"}}
+
+	read, err := oidcClientRoute(t, http.MethodGet, listTestOne, http.StatusOK, stored, nil).GetManagedList(ctx, listTestName, nil)
+	if err != nil || read.JSON200 == nil || read.JSON200.Elements[0] != "alice" {
+		t.Fatalf("read = %+v, %v", read, err)
+	}
+
+	replaced, err := oidcClientRoute(t, http.MethodPut, listTestOne, http.StatusOK, stored, conditional).
+		ReplaceManagedList(ctx, listTestName, &management.ReplaceManagedListParams{IfMatch: oidcClientTestTag}, body)
+	if err != nil || replaced.JSON200 == nil {
+		t.Fatalf("replace = %+v, %v", replaced, err)
+	}
+
+	deleted, err := oidcClientRoute(t, http.MethodDelete, listTestOne, http.StatusOK, management.OIDCClientDeleted{Revision: 9}, conditional).
+		DeleteManagedList(ctx, listTestName, &management.DeleteManagedListParams{IfMatch: oidcClientTestTag})
+	if err != nil || deleted.JSON200 == nil || deleted.JSON200.Revision != 9 {
+		t.Fatalf("delete = %+v, %v", deleted, err)
+	}
+}
+
+// TestSupportedManagementClientRestoresManagedLists sends the history and a rollback of one list through the
+// supported client.
+func TestSupportedManagementClientRestoresManagedLists(t *testing.T) {
+	ctx := context.Background()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+
+	history, err := oidcClientRoute(t, http.MethodGet, listTestOne+"/history", http.StatusOK, management.ManagedListHistory{
+		Name: listTestName, Versions: []management.ManagedListVersion{{Revision: 7, Operation: management.ManagedListVersionOperationCreate}},
+	}, nil).GetManagedListHistory(ctx, listTestName)
+	if err != nil || history.JSON200 == nil || len(history.JSON200.Versions) != 1 {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+
+	rolled, err := oidcClientRoute(t, http.MethodPost, listTestOne+"/rollback", http.StatusOK, storedManagedList(), conditional).
+		RollbackManagedList(ctx, listTestName, &management.RollbackManagedListParams{IfMatch: oidcClientTestTag}, management.OIDCClientRollback{Revision: 7})
+	if err != nil || rolled.JSON200 == nil {
+		t.Fatalf("rollback = %+v, %v", rolled, err)
+	}
+}
+
+// TestSupportedManagementClientListsAndMovesManagedLists sends list, create, export and import through the
+// supported client.
+func TestSupportedManagementClientListsAndMovesManagedLists(t *testing.T) {
+	ctx := context.Background()
+	settings := management.ManagedListNewSettings{
+		Name: listTestName, Type: management.ManagedListNewSettingsTypeStrings, Elements: []string{"alice"},
+	}
+	summary := management.ManagedListSummary{Name: listTestName, Type: management.ManagedListSummaryTypeStrings, ElementCount: 1}
+
+	listed, err := oidcClientRoute(t, http.MethodGet, listTestCollection, http.StatusOK,
+		management.ManagedListPage{Lists: []management.ManagedListSummary{summary}}, nil).ListManagedLists(ctx, nil)
+	if err != nil || listed.JSON200 == nil || listed.JSON200.Lists[0].ElementCount != 1 {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+
+	created, err := oidcClientRoute(t, http.MethodPost, listTestCollection, http.StatusCreated, storedManagedList(), nil).
+		CreateManagedList(ctx, nil, settings)
+	if err != nil || created.JSON201 == nil {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+
+	document := management.ManagedListDocument{Lists: []management.ManagedListNewSettings{settings}}
+
+	exported, err := oidcClientRoute(t, http.MethodGet, listTestCollection+"-export", http.StatusOK, document, nil).ExportManagedLists(ctx, nil)
+	if err != nil || exported.JSON200 == nil || len(exported.JSON200.Lists) != 1 {
+		t.Fatalf("export = %+v, %v", exported, err)
+	}
+
+	report := management.ManagedListImportReport{Complete: true, Revision: 9}
+	report.Summary.Unchanged = 1
+
+	imported, err := oidcClientRoute(t, http.MethodPost, listTestCollection+"-import", http.StatusOK, report, nil).
+		ImportManagedLists(ctx, &management.ImportManagedListsParams{Prune: new(true)}, document)
+	if err != nil || imported.JSON200 == nil || imported.JSON200.Summary.Unchanged != 1 {
+		t.Fatalf("import = %+v, %v", imported, err)
+	}
+}

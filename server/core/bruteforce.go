@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log/level"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/croessner/nauthilus/v4/server/util"
@@ -354,13 +355,17 @@ func (a *AuthState) isBruteForceSoftWhitelisted(ctx context.Context, span trace.
 		return true
 	}
 
-	if !util.IsSoftWhitelisted(ctx, a.Cfg(), a.Logger(), a.Request.Username, a.Request.ClientIP, a.Runtime.GUID, bfCfg.SoftWhitelist) {
+	match := a.matchSoftAllowlist(managedlist.ConsumerBruteForce, bfCfg.SoftWhitelist)
+	if !match.admitted() {
 		return false
 	}
 
 	a.markBruteForceWhitelist(definitions.SoftWhitelisted)
 	span.SetAttributes(attribute.Bool("skipped", true), attribute.String("reason", "soft_whitelisted"))
-	engine.Set(ctx, swlKey, l1.Decision{Allowed: true, Reason: "SoftWhitelist"}, time.Second)
+
+	if match.cacheable() {
+		engine.Set(ctx, swlKey, l1.Decision{Allowed: true, Reason: "SoftWhitelist"}, time.Second)
+	}
 
 	return true
 }
@@ -381,13 +386,17 @@ func (a *AuthState) isBruteForceIPWhitelisted(ctx context.Context, span trace.Sp
 		return true
 	}
 
-	if !a.IsInNetwork(bfCfg.IPWhitelist) {
+	match := a.matchAllowlist(managedlist.ConsumerBruteForce, bfCfg.IPWhitelist)
+	if !match.admitted() {
 		return false
 	}
 
 	a.markBruteForceWhitelist(definitions.Whitelisted)
 	span.SetAttributes(attribute.Bool("skipped", true), attribute.String("reason", "ip_whitelisted"))
-	engine.Set(ctx, wlKey, l1.Decision{Allowed: true, Reason: "IPWhitelist"}, time.Second)
+
+	if match.cacheable() {
+		engine.Set(ctx, wlKey, l1.Decision{Allowed: true, Reason: "IPWhitelist"}, time.Second)
+	}
 
 	return true
 }
@@ -771,7 +780,7 @@ func (a *AuthState) updateBruteForceBucketsCounter(ctx *gin.Context, learningSou
 
 // isBruteForceUpdateIPWhitelisted checks whether bucket updates should skip a whitelisted IP.
 func (a *AuthState) isBruteForceUpdateIPWhitelisted(bfCfg *config.BruteForceSection) bool {
-	return len(bfCfg.IPWhitelist) > 0 && a.IsInNetwork(bfCfg.IPWhitelist)
+	return len(bfCfg.IPWhitelist) > 0 && a.isInAllowlist(managedlist.ConsumerBruteForce, bfCfg.IPWhitelist)
 }
 
 // matchedBruteForceUpdatePeriod returns the period of the matched rule for counter updates.

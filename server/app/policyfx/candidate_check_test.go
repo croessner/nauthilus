@@ -151,6 +151,57 @@ func TestRestartBaselineTakesWrittenOutEtcdDefaultsAsNoChange(t *testing.T) {
 	}
 }
 
+// TestRestartBaselineNamesManagedLists verifies that switching managed lists or changing their bounds asks for
+// a restart: the kind and its rules are built once at start.
+func TestRestartBaselineNamesManagedLists(t *testing.T) {
+	mutations := map[string]func(*config.ManagedListsConfig){
+		"switched on":  func(lists *config.ManagedListsConfig) { lists.Enabled = true },
+		"bound":        func(lists *config.ManagedListsConfig) { lists.Enabled, lists.MaxElements = true, 5 },
+		"grace period": func(lists *config.ManagedListsConfig) { lists.Enabled, lists.DeletionGracePeriod = true, time.Hour },
+	}
+
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			fixture := newCandidateCheckFixture(t)
+			candidate := fixture.candidate(t)
+			lists := &config.ManagedListsConfig{}
+			mutate(lists)
+
+			if candidate.Auth == nil {
+				candidate.Auth = &config.AuthSection{}
+			}
+
+			candidate.Auth.Controls.ManagedLists = lists
+
+			var restart *RestartRequiredError
+			if err := fixture.coordinator.restart.Validate(candidate); !errors.As(err, &restart) {
+				t.Fatalf("Validate() error = %v, want a RestartRequiredError", err)
+			}
+
+			if got := restart.RestartClasses(); !slices.Contains(got, restartClassManagedLists) {
+				t.Fatalf("RestartClasses() = %q, want %q among them", got, restartClassManagedLists)
+			}
+		})
+	}
+
+	short := &config.FileSettings{Auth: &config.AuthSection{Controls: config.AuthControlsSection{
+		ManagedLists: &config.ManagedListsConfig{Enabled: true},
+	}}}
+	written := &config.FileSettings{Auth: &config.AuthSection{Controls: config.AuthControlsSection{
+		ManagedLists: &config.ManagedListsConfig{Enabled: true, MaxElements: 10000, DeletionGracePeriod: 15 * time.Minute},
+	}}}
+
+	if !reflect.DeepEqual(restartManagedLists(short), restartManagedLists(written)) {
+		t.Fatalf("restartManagedLists() = %+v and %+v, want the same projection", restartManagedLists(short), restartManagedLists(written))
+	}
+
+	if off := restartManagedLists(&config.FileSettings{Auth: &config.AuthSection{Controls: config.AuthControlsSection{
+		ManagedLists: &config.ManagedListsConfig{MaxElements: 3},
+	}}}); !reflect.DeepEqual(off, config.ManagedListsConfig{}) {
+		t.Fatalf("restartManagedLists() of switched-off lists = %+v, want the empty projection", off)
+	}
+}
+
 func TestCoordinatorCheckPublishesNothing(t *testing.T) {
 	fixture := newCandidateCheckFixture(t)
 	active := fixture.store.Active()

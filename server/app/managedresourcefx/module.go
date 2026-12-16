@@ -26,6 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/prometheus/client_golang/prometheus"
 	"go.uber.org/fx"
@@ -47,9 +48,9 @@ func Module() fx.Option {
 	kinds := fx.ResultTags(`group:"` + managedstorefx.KindsGroup + `"`)
 
 	return fx.Options(
-		fx.Provide(newClientRules, newServiceProviderRules),
-		fx.Provide(fx.Annotate(newClientKind, kinds), fx.Annotate(newServiceProviderKind, kinds)),
-		fx.Provide(newClientService, newServiceProviderService),
+		fx.Provide(newClientRules, newServiceProviderRules, newListRules),
+		fx.Provide(fx.Annotate(newClientKind, kinds), fx.Annotate(newServiceProviderKind, kinds), fx.Annotate(newListKind, kinds)),
+		fx.Provide(newClientService, newServiceProviderService, newListService),
 	)
 }
 
@@ -89,6 +90,25 @@ func newServiceProviderKind(rules managedsp.RuleSet) managedstore.Kind {
 // application.
 func newServiceProviderService(params Params, rules managedsp.RuleSet) *managedsp.Service {
 	service := managedsp.NewService(rules, params.Store, params.Logger)
+	attach(params, service)
+
+	return service
+}
+
+// newListRules returns the rules of the managed lists. Their switch is restart-bound like the identity
+// settings; the restart baseline names it.
+func newListRules(provider configfx.Provider) managedlist.RuleSet {
+	return managedlist.NewRuleSet(provider.Current().File)
+}
+
+// newListKind returns the resource kind of the managed lists for the store.
+func newListKind(rules managedlist.RuleSet) managedstore.Kind {
+	return managedlist.NewKind(rules)
+}
+
+// newListService returns the service of the managed lists, tied to the application.
+func newListService(params Params, rules managedlist.RuleSet) *managedlist.Service {
+	service := managedlist.NewService(rules, params.Store, params.Logger)
 	attach(params, service)
 
 	return service

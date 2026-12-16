@@ -32,6 +32,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core/localization"
 	"github.com/croessner/nauthilus/v4/server/lualib/luaseal"
 	"github.com/croessner/nauthilus/v4/server/lualib/vmpool"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
@@ -144,6 +145,7 @@ type Coordinator struct {
 	runtime *policyruntime.Coordinator
 	restart RestartBaselineValidator
 	plugins PluginReconfigurer
+	lists   decisionservice.ManagedListSource
 }
 
 // PluginReconfigurer validates plugin-owned config changes before a generation is prepared. CheckReconfigure
@@ -247,7 +249,12 @@ func NewCoordinator(
 		return nil, err
 	}
 
-	coordinator, err := policyruntime.NewCoordinator(policyruntime.CoordinatorConfig{
+	result := &Coordinator{restart: restart, plugins: noPluginReconfigurer{}}
+	for _, option := range options {
+		option(result)
+	}
+
+	result.runtime, err = policyruntime.NewCoordinator(policyruntime.CoordinatorConfig{
 		Store:  store,
 		Logger: logger,
 		Slots: policyruntime.PreparationSlots{
@@ -257,19 +264,17 @@ func NewCoordinator(
 			CallerAuthentication: callerAuthenticationPreparationSlot{tokens: tokens, transports: transports},
 			Admission:            admissionPreparationSlot{},
 			Settings:             settingsPreparationSlot{system: system, startup: startup},
-			Application:          decisionservice.NewRuntimeApplicationPreparationSlot(),
+			Application: decisionservice.NewRuntimeApplicationPreparationSlot(
+				decisionservice.WithManagedLists(result.lists),
+			),
 			Validators: []policyruntime.GenerationValidator{
 				artifactSnapshotGenerationValidator{}, bruteForceAffinityGenerationValidator{},
+				managedListGenerationValidator{},
 			},
 		},
 	})
 	if err != nil {
 		return nil, err
-	}
-
-	result := &Coordinator{runtime: coordinator, restart: restart, plugins: noPluginReconfigurer{}}
-	for _, option := range options {
-		option(result)
 	}
 
 	return result, nil
@@ -347,6 +352,7 @@ func provideCoordinator(
 	startup *StartupCatalog,
 	restart RestartBaselineValidator,
 	plugins *pluginruntime.Reconfigurer,
+	lists *managedlist.Service,
 ) (coordinatorOutput, error) {
 	if languageManager == nil {
 		return coordinatorOutput{}, fmt.Errorf("%w: language manager is required", policyruntime.ErrInvalidGeneration)
@@ -362,6 +368,7 @@ func provideCoordinator(
 		startup,
 		restart,
 		WithPluginReconfigurer(plugins),
+		WithManagedLists(lists.Resolver()),
 	)
 	if err != nil {
 		return coordinatorOutput{}, err

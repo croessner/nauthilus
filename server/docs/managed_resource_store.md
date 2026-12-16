@@ -3,8 +3,8 @@
 Managed resources are configuration objects that are written through the management API while Nauthilus runs,
 instead of in the configuration file. They live in etcd. This page describes the store itself: how an instance
 connects to it, what it does at start and while etcd is away, and how its state is observed. The resource kinds
-that use the store have pages of their own: [managed OIDC clients](managed_oidc_clients.md) and
-[managed SAML service providers](managed_saml_service_providers.md).
+that use the store have pages of their own: [managed OIDC clients](managed_oidc_clients.md),
+[managed SAML service providers](managed_saml_service_providers.md) and [managed lists](managed_lists.md).
 
 The store is opt-in. An instance without `storage.etcd.endpoints` needs no etcd, starts no connection, exports no
 store metrics, and is not affected by anything on this page.
@@ -282,7 +282,8 @@ Managed resources exist in etcd only. Two backups complement each other:
   secrets work, the users sign in again (import only two minutes after the loss or later, see
   `managed_oidc_clients.md`). It needs no access to etcd and also moves clients to another cluster. Managed
   service providers have an export of their own (`nauthilus-admin.py saml service-providers export`, see
-  `managed_saml_service_providers.md`).
+  `managed_saml_service_providers.md`), and so have managed lists (`nauthilus-admin.py lists export`, see
+  `managed_lists.md`).
 
 A restore starts a new logical cluster whose revisions begin where the snapshot ended, so the revision the
 instances of Nauthilus saw last is higher than what the store answers now. A running instance then waits for

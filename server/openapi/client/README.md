@@ -44,6 +44,15 @@ Management API:
 - `ManagementClient.RollbackSAMLServiceProvider`
 - `ManagementClient.ExportSAMLServiceProviders`
 - `ManagementClient.ImportSAMLServiceProviders`
+- `ManagementClient.ListManagedLists`
+- `ManagementClient.CreateManagedList`
+- `ManagementClient.GetManagedList`
+- `ManagementClient.ReplaceManagedList`
+- `ManagementClient.DeleteManagedList`
+- `ManagementClient.GetManagedListHistory`
+- `ManagementClient.RollbackManagedList`
+- `ManagementClient.ExportManagedLists`
+- `ManagementClient.ImportManagedLists`
 - `ManagementClient.ManageReputationAllocation`
 - `ManagementClient.LookupReputation`
 - `ManagementClient.PutReputationOverride`

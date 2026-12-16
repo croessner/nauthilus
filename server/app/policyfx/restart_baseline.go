@@ -35,6 +35,7 @@ import (
 const (
 	restartClassStorage         = "Redis, account cache, and timeouts"
 	restartClassManagedStore    = "managed resource store"
+	restartClassManagedLists    = "managed lists"
 	restartClassBackendOrder    = "backend order"
 	restartClassLDAP            = "LDAP workers, queues, pools, and resources"
 	restartClassLua             = "Lua workers, queues, pools, scripts, and HTTP client"
@@ -497,6 +498,7 @@ func projectRestartClassInputs(
 			name: restartClassManagedStore, value: restartManagedStore(configured),
 			artifacts: append([]string(nil), manifest.ManagedStoreTLS...),
 		},
+		{name: restartClassManagedLists, value: restartManagedLists(configured)},
 		{name: restartClassBackendOrder, value: restartBackendOrder(server.GetBackends())},
 		{name: restartClassLDAP, value: ldap, artifacts: append([]string(nil), manifest.LDAP...)},
 		{
@@ -553,6 +555,24 @@ func restartManagedStore(configured config.File) config.EtcdSection {
 	section.StartTimeout = section.GetStartTimeout()
 
 	return section
+}
+
+// restartManagedLists projects the switch and the bounds of managed lists. The kind and its rules are built once
+// at start, so they are restart-bound. Switched-off lists project as empty and switched-on ones with their
+// defaults in place, so that writing a default out, or a bound of switched-off lists, is no change.
+func restartManagedLists(configured config.File) config.ManagedListsConfig {
+	settings, ok := configured.(interface {
+		GetManagedLists() config.ManagedListsConfig
+	})
+	if !ok || !settings.GetManagedLists().Enabled {
+		return config.ManagedListsConfig{}
+	}
+
+	lists := settings.GetManagedLists()
+
+	return config.ManagedListsConfig{
+		Enabled: true, MaxElements: lists.GetMaxElements(), DeletionGracePeriod: lists.GetDeletionGracePeriod(),
+	}
 }
 
 // restartTimeouts projects only timeouts consumed by process-owned auth dependencies.

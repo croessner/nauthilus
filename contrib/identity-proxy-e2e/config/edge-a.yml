@@ -182,6 +182,12 @@ auth:
 
   controls:
     enabled: []
+    # The managed list check creates and deletes the list the relay domains reference; the control stays off, so
+    # the reference only shows in the configuration status.
+    managed_lists:
+      enabled: true
+    relay_domains:
+      static: ["@list.e2e_hosted_domains"]
 
   services:
     enabled: []

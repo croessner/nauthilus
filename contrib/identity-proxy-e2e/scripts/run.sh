@@ -59,6 +59,9 @@ MANAGED_CLIENTS_EVIDENCE="${ROOT_DIR}/.work/managed-clients.json"
 # The managed service provider check uses the ACS of the synthetic SP; the entity ID of the file must stay its own.
 MANAGED_SP_ACS_URL="https://localhost:39095/saml/acs"
 MANAGED_SP_FILE_ENTITY_ID="https://localhost:39095/saml/metadata"
+# The relay domains of both edges reference this list (config/edge-a.yml, config/edge-b.yml).
+MANAGED_LIST_REFERENCED="e2e_hosted_domains"
+MANAGED_LIST_REFERENCE_PATH="auth.controls.relay_domains.static"
 
 usage() {
   cat <<'USAGE'
@@ -75,6 +78,9 @@ Commands:
                  It also reads the authority log for the managed client login of the browser part.
   managed-service-providers Run one managed SAML service provider through the owner Python client: create, replace,
                  rollback, an unchanged import, and delete; both edges take its AuthnRequest only while it exists.
+  managed-lists  Run one managed list through the owner Python client: create, add, remove, roll back, export,
+                 import and delete. The configuration status of both edges names the list their relay domains
+                 reference until it exists.
   managed-store  Prove the managed resource store on both edges: isolation of its etcd, an invalid record, an etcd
                  outage with a managed client that keeps working, and the start gate. It restarts edge-b and
                  pauses etcd, so it runs after the browser.
@@ -1056,9 +1062,22 @@ providers_client() {
   managed_command saml service-providers "$@"
 }
 
+# Run one managed list command of the Python client against edge-a, like clients_client.
+lists_client() {
+  managed_command lists "$@"
+}
+
 # Run one command of the Python client on managed resources against edge-a with the write scope.
 managed_command() {
-  admin_client --url "${EDGE_API_URLS[0]}" --insecure --token-cache off --output json \
+  managed_command_at "${EDGE_API_URLS[0]}" "$@"
+}
+
+# Run one command of the Python client on managed resources against the given edge with the write scope.
+managed_command_at() {
+  local url="$1"
+  shift
+
+  admin_client --url "${url}" --insecure --token-cache off --output json \
     --client-id "${CONFIG_CLIENT_ID}" --client-secret-file "$(client_secret_file config "${CONFIG_CLIENT_SECRET}")" \
     --scopes "nauthilus:config_write" \
     "$@" >"${MANAGED_CLIENTS_EVIDENCE}" 2>"${MANAGED_CLIENTS_EVIDENCE}.stderr"
@@ -1371,6 +1390,89 @@ managed_service_providers() {
 
   rm -rf "${work}"
   echo "ok managed-service-provider-python-round-trip"
+}
+
+# Run one managed list through the owner Python client against edge-a: the list both edges reference first, then
+# a list of its own from create to delete. Lists are global, so the checks name no tenant.
+managed_lists() {
+  local name work first
+  name="e2e_round_$(date +%s)"
+  work="$(mktemp -d)"
+
+  expect_referenced_list_created "${work}"
+
+  printf '%s\n' "10.0.0.0/8" "192.0.2.1" >"${work}/elements"
+  lists_client create "${name}" --type networks --elements-file "${work}/elements" ||
+    { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['name'] == '${name}' and answer['type'] == 'networks'"
+
+  lists_client add "${name}" "2001:db8::/32" "192.0.2.1" || { show_managed_client_evidence; return 1; }
+  lists_client remove "${name}" "10.0.0.0/8" || { show_managed_client_evidence; return 1; }
+  lists_client show "${name}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "sorted(answer['elements']) == ['192.0.2.1', '2001:db8::/32']"
+
+  lists_client history "${name}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "[version['operation'] for version in answer['versions']] == ['create', 'replace', 'replace']"
+  first="$(managed_client_value "answer['versions'][0]['revision']")"
+  lists_client rollback "${name}" --to "${first}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "sorted(answer['elements']) == ['10.0.0.0/8', '192.0.2.1']"
+
+  lists_client export --file "${work}/document.json" || { show_managed_client_evidence; return 1; }
+  lists_client import "${work}/document.json" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['complete'] and answer['summary']['unchanged'] >= 2 \
+    and '${name}' in [entry['name'] for entry in answer['lists']]"
+
+  lists_client delete "${name}" || { show_managed_client_evidence; return 1; }
+  if lists_client show "${name}" || ! grep -q "list-not-found" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The deleted list ${name} is still shown, or its absence is not named:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  rm -rf "${work}"
+  echo "ok managed-list-python-round-trip"
+}
+
+# The configuration status of both edges names the list their relay domains reference while it does not exist,
+# and no longer once it does. A stack that kept the list from an earlier run proves only the second half.
+expect_referenced_list_created() {
+  local work="$1" url
+
+  if ! lists_client show "${MANAGED_LIST_REFERENCED}"; then
+    for url in "${EDGE_API_URLS[@]}"; do
+      wait_for_missing_list_references "${url}" \
+        "[(entry['reference'], entry['list']) for entry in references] == [('${MANAGED_LIST_REFERENCE_PATH}', '${MANAGED_LIST_REFERENCED}')]"
+    done
+
+    printf '%s\n' "hosted.example.test" >"${work}/domains"
+    lists_client create "${MANAGED_LIST_REFERENCED}" --type domains --elements-file "${work}/domains" ||
+      { show_managed_client_evidence; return 1; }
+  fi
+
+  for url in "${EDGE_API_URLS[@]}"; do
+    wait_for_missing_list_references "${url}" "references == []"
+  done
+
+  echo "ok managed-list-reference-status"
+}
+
+# Wait until the configuration status of an edge reports missing list references that satisfy a Python
+# expression over "references".
+wait_for_missing_list_references() {
+  local url="$1" expression="$2"
+
+  for _ in $(seq 1 30); do
+    if managed_command_at "${url}" config status && [[ "$(managed_client_value "(lambda references: bool(${expression}) \
+      and answer['managed_lists']['missing'] == len(references))(answer['managed_lists'].get('missing_references', []))")" == "True" ]]; then
+      return 0
+    fi
+
+    sleep 1
+  done
+
+  echo "${url} does not report the missing list references as expected: ${expression}" >&2
+  show_managed_client_evidence
+  return 1
 }
 
 # The login of a managed client is decided by the authority like any other: the edge that resolved the client
@@ -1690,6 +1792,7 @@ smoke() {
   rpc_post_browser
   managed_clients
   managed_service_providers
+  managed_lists
   managed_store
   managed_transfer
   plugin_reload
@@ -1731,6 +1834,9 @@ case "${command}" in
     ;;
   managed-service-providers)
     managed_service_providers
+    ;;
+  managed-lists)
+    managed_lists
     ;;
   managed-store)
     managed_store

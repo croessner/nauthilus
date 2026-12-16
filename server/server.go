@@ -24,6 +24,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
+	"github.com/croessner/nauthilus/v4/server/app/policyfx"
 	"github.com/croessner/nauthilus/v4/server/app/redifx"
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/backend"
@@ -48,6 +49,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	mdlimit "github.com/croessner/nauthilus/v4/server/middleware/limit"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
@@ -123,6 +125,8 @@ type contextStore struct {
 	// managedServiceProviders is the process-owned service of the managed SAML service providers of every
 	// tenant.
 	managedServiceProviders *managedsp.Service
+	// managedLists is the process-owned service of the managed lists the policy and the auth controls read.
+	managedLists *managedlist.Service
 
 	// bruteForceTolerate is the explicitly constructed boot-lifetime tolerance owner.
 	bruteForceTolerate tolerate.Tolerate
@@ -435,6 +439,7 @@ func prepareHTTPServerRuntime(ctx context.Context, store *contextStore) (httpSer
 		HostServices:         hostServices,
 		LDAPQueue:            priorityqueue.LDAPQueue,
 		LDAPAuthQueue:        priorityqueue.LDAPAuthQueue,
+		ManagedLists:         store.managedLists.Resolver(),
 	}, store.policyDecision)
 	if err != nil {
 		return httpServerRuntime{}, fmt.Errorf("create production auth application: %w", err)
@@ -708,6 +713,8 @@ func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerde
 		// Set before the resolver is built, which takes the managed clients of the tenant from it.
 		ManagedClients:          runtime.store.managedClients,
 		ManagedServiceProviders: runtime.store.managedServiceProviders,
+		// The brute-force allowlists and the relay domains read the managed lists through it.
+		ManagedLists: runtime.store.managedLists,
 	}
 	deps.AuthApplication = runtime.authApplication
 	deps.Svc = handlerdeps.NewDefaultServices(deps)
@@ -760,6 +767,9 @@ func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) 
 			ManagedClients:    runtime.store.managedClients,
 			// The management API writes the managed service providers through it.
 			ManagedServiceProviders: runtime.store.managedServiceProviders,
+			ManagedLists:            runtime.store.managedLists,
+			// The configuration status names the references to managed lists that do not exist.
+			ManagedListStatus: policyfx.ManagedListStatus(runtime.store.policyStore, runtime.store.managedLists),
 		}
 
 		if runtime.rateLimit != nil {

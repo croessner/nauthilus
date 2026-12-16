@@ -17,6 +17,7 @@ package registry
 
 import (
 	"errors"
+	"iter"
 	"regexp"
 	"slices"
 	"strings"
@@ -167,6 +168,7 @@ type PolicyExpression struct {
 	reference       string
 	values          []decision.Value
 	children        []PolicyExpression
+	lists           []ListReference
 	kind            ExpressionKind
 	operator        ExpressionOperator
 	factKind        decision.ValueKind
@@ -207,6 +209,7 @@ func NewPolicyExpression(input PolicyExpressionInput) (PolicyExpression, error) 
 	}
 
 	expression.compileOperands()
+	expression.lists = expression.collectListReferences(nil)
 
 	state := expressionValidationState{}
 	if err := expression.validate(1, &state); err != nil {
@@ -239,6 +242,27 @@ func (e PolicyExpression) Operator() ExpressionOperator {
 // Reference returns an optional source-owned condition-set reference.
 func (e PolicyExpression) Reference() string {
 	return e.reference
+}
+
+// AllListReferences yields each managed list the tree references, once per name and operator, in tree order.
+func (e PolicyExpression) AllListReferences() iter.Seq[ListReference] {
+	return slices.Values(e.lists)
+}
+
+// collectListReferences appends the managed list references of the tree that found does not hold yet. It walks
+// the children themselves, so that a child built without the constructor is not missed.
+func (e PolicyExpression) collectListReferences(found []ListReference) []ListReference {
+	if name, isList := ListReferenceName(e.reference); isList {
+		if reference := (ListReference{Name: name, Operator: e.operator}); !slices.Contains(found, reference) {
+			found = append(found, reference)
+		}
+	}
+
+	for _, child := range e.children {
+		found = child.collectListReferences(found)
+	}
+
+	return found
 }
 
 // Values returns detached immutable expected values.
@@ -648,7 +672,7 @@ func validateMembershipExpressionOperand(expression PolicyExpression) error {
 
 // validateMembershipExpressionReference requires a typed set family whose member kind equals the fact kind.
 func validateMembershipExpressionReference(expression PolicyExpression) error {
-	family, found := membershipReferenceFamily(expression.reference)
+	family, found := findReferenceFamily(membershipReferences, expression.reference)
 	if !found {
 		return invalidExpression(expression.factID, "operator has an incompatible condition-set reference")
 	}
@@ -657,7 +681,7 @@ func validateMembershipExpressionReference(expression PolicyExpression) error {
 		return invalidExpression(expression.factID, "condition-set reference kind is incompatible with its fact")
 	}
 
-	return requireExpressionReference(expression, family.prefix)
+	return requireFamilyReference(expression, family)
 }
 
 // validatePatternExpressionOperand checks string facts and compilable patterns.
@@ -717,7 +741,12 @@ func validateNetworkExpressionOperand(expression PolicyExpression) error {
 
 	// NetworkReferencePrefix is admitted only here; the runtime precompiles exactly this family as networks.
 	if expression.reference != "" {
-		return requireExpressionReference(expression, NetworkReferencePrefix)
+		family, found := findReferenceFamily(networkReferences, expression.reference)
+		if !found {
+			return invalidExpression(expression.factID, "operator has an incompatible condition-set reference")
+		}
+
+		return requireFamilyReference(expression, family)
 	}
 
 	if err := requireExpressionValues(expression, 1, decision.ValueKindString); err != nil {
@@ -737,13 +766,18 @@ func validateTimeWindowExpressionOperand(expression PolicyExpression) error {
 		return invalidExpression(expression.factID, "within_time_window requires a timestamp fact and source-owned reference")
 	}
 
-	return requireExpressionReference(expression, "@time_window.")
+	return requireExpressionReference(expression, TimeWindowReferencePrefix)
 }
 
 // requireExpressionReference validates an operator-specific source-owned set family.
 func requireExpressionReference(expression PolicyExpression, prefix string) error {
-	name, found := strings.CutPrefix(expression.reference, prefix)
-	if !found || !identifier.Action(name) {
+	return requireFamilyReference(expression, referenceFamily{name: identifier.Action, prefix: prefix})
+}
+
+// requireFamilyReference validates that the reference belongs to a family and names what the family admits.
+func requireFamilyReference(expression PolicyExpression, family referenceFamily) error {
+	name, found := strings.CutPrefix(expression.reference, family.prefix)
+	if !found || !family.name(name) {
 		return invalidExpression(expression.factID, "operator has an incompatible condition-set reference")
 	}
 

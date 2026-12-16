@@ -322,6 +322,8 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
 | `contrib/identity-proxy-e2e/scripts/run.sh browser`       | Run the Playwright IdP/MFA/WebAuthn smoke against an already running stack.                |
 | `contrib/identity-proxy-e2e/scripts/run.sh diagnostics`   | Read the operational diagnostics of edge-a through the support API and assert its shape.   |
 | `contrib/identity-proxy-e2e/scripts/run.sh managed-clients` | Run one managed OIDC client through the owner Python client against edge-a.              |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-service-providers` | Run one managed SAML service provider through the owner Python client against edge-a. |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-lists` | Run one managed list through the owner Python client against edge-a; read the configuration status of both edges. |
 | `contrib/identity-proxy-e2e/scripts/run.sh managed-store` | Prove the managed resource store on both edges; pauses etcd and restarts edge-b.           |
 | `contrib/identity-proxy-e2e/scripts/run.sh managed-transfer` | Export the managed clients, empty the etcd of the edges, and import them again.         |
 | `contrib/identity-proxy-e2e/scripts/run.sh smoke`         | Reset the stack, then run profile, startup, gRPC, Redis, browser, and post-browser checks. |
@@ -582,6 +584,8 @@ ok managed-client-rollback-keeps-secret
 ok managed-client-python-round-trip
 ok managed-client-reaches-authority
 ok managed-service-provider-python-round-trip
+ok managed-list-reference-status
+ok managed-list-python-round-trip
 ok managed-store-edges-synchronized
 ok managed-store-network-separation
 ok managed-store-invalid-record-reported
@@ -804,6 +808,8 @@ ok managed-client-import-prune-reconciles
 | `managed-client-rollback-keeps-secret` | Owner Python client | The history of the client of the round trip is read after create, replace and rotate, and the client is rolled back to its first version. | The history names the three writes with what each did to the secret and carries neither secret nor digest; after the rollback the client has its first name, the rotated secret still signs in on both edges, and the history ends with the rollback. |
 | `managed-client-python-round-trip` | Owner Python client | One client is created, replaced, rotated and deleted with `nauthilus-admin.py oidc clients` against edge-a. | Every step succeeds and shows on both edges; a supplied secret is never printed; a delete at a stale revision is refused and names `revision-mismatch`. |
 | `managed-service-provider-python-round-trip` | Owner Python client | One SAML service provider below the synthetic SP is created, replaced, rolled back, exported, imported unchanged and deleted with `nauthilus-admin.py saml service-providers` against edge-a. | Both edges answer an unsigned AuthnRequest of its entity ID with 400 before the create, with 302 to the login while it exists, and with 400 after the delete; the entity ID of the service provider of the file is refused with `service-provider-owned`, and the deleted one is named `service-provider-not-found`. |
+| `managed-list-reference-status` | Configuration status | The relay domains of both edges reference `@list.e2e_hosted_domains`; the check creates that list with `nauthilus-admin.py lists create` against edge-a. | Before the create, `GET /api/v1/config/status` of each edge names the reference under `managed_lists.missing_references` with its path and list; after it, each edge reports no missing reference. |
+| `managed-list-python-round-trip` | Owner Python client | One network list is created, extended with `lists add`, shortened with `lists remove`, rolled back, exported, imported unchanged and deleted against edge-a. | `lists add` skips an element the list holds; the history names one create and two replaces; the rollback restores the first elements; the deleted list is named `list-not-found`. |
 | `managed-client-reaches-authority` | Edge and authority | The authority log is read after the managed client login of the browser part. | The authority decided that login with the identifier of the managed client, which the edge resolved from its copy of the store. |
 | `managed-client-outage-keeps-serving-clients` | Managed store outage | etcd is paused while a managed client exists. | On both edges its secret authenticates and an authorization request starts a login. |
 | `managed-client-outage-refuses-writes` | Managed store outage | A client is created through the client API while etcd is paused. | Both edges answer 503 `store-unavailable`; a read answers 200. |

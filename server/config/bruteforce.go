@@ -26,7 +26,7 @@ import (
 
 // BruteForceSection describes the exported BruteForceSection type.
 type BruteForceSection struct {
-	IPWhitelist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr"`
+	IPWhitelist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr|managed_list_reference"`
 	Buckets                    []BruteForceRule   `mapstructure:"buckets" validate:"required,dive"`
 	Learning                   []*RuntimeModule   `mapstructure:"learning" validate:"omitempty,dive"`
 	CustomTolerations          []Tolerate         `mapstructure:"custom_tolerations" validate:"omitempty,dive"`

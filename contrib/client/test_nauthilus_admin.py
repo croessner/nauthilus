@@ -1408,6 +1408,131 @@ class ManagedServiceProviderCommandTest(ManagedCommandHarness, unittest.TestCase
         self.assertIn(f"  {self.ENTITY_ID}: The identifier is not free yet", stderr)
 
 
+class ManagedListCommandTest(ManagedCommandHarness, unittest.TestCase):
+    """Pin the requests of the managed list commands: the name goes into the path, no tenant is named, and add and
+    remove replace the list at the revision they read."""
+
+    COMMAND = ("lists",)
+    COLLECTION = ADMIN.DEFAULT_URL + "/api/v1/lists"
+    ONE = COLLECTION + "/vip"
+
+    def stored(self, kind="domains", elements=("example.com",), tag='"7"'):
+        """Return the answer of a read of the list vip."""
+        return self.answer({"name": "vip", "type": kind, "elements": list(elements)}, headers={"etag": tag})
+
+    def test_create_and_replace_take_the_elements_from_a_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            elements = Path(directory) / "elements"
+            elements.write_text("# relay domains\nexample.com\n\nexample.org\n", encoding="utf-8")
+
+            code, _, _, requests = self.run_command(
+                ["create", "vip", "--type", "domains", "--elements-file", str(elements)], self.answer({"name": "vip"}, 201))
+            self.assertEqual((code, requests), (0, [("POST", self.COLLECTION, {
+                "name": "vip", "type": "domains", "elements": ["example.com", "example.org"]}, None)]))
+
+            code, _, _, requests = self.run_command(["create", "empty", "--type", "strings"], self.answer({}, 201))
+            self.assertEqual((code, requests[0][2]), (0, {"name": "empty", "type": "strings", "elements": []}))
+
+            code, _, _, requests = self.run_command(["replace", "vip", "--elements-file", str(elements)],
+                                                    self.stored(), self.answer({"name": "vip"}))
+            self.assertEqual((code, requests[1]), (0, ("PUT", self.ONE, {"elements": ["example.com", "example.org"]}, '"7"')))
+
+        code, _, stderr, requests = self.run_command(["replace", "vip", "--description", "x"])
+        self.assertEqual((code, requests), (1, []))
+        self.assertIn("must name its elements", stderr)
+
+        # Lists are global: no command of them names a tenant.
+        with self.assertRaises(SystemExit) as usage, patch.object(ADMIN.sys, "stderr", io.StringIO()):
+            self.run_command(["list", "--tenant", "acme"])
+        self.assertEqual(usage.exception.code, 2)
+
+    def test_add_skips_elements_the_list_holds_in_another_spelling(self):
+        code, _, stderr, requests = self.run_command(["add", "vip", "EXAMPLE.com.", "example.net"],
+                                                     self.stored(), self.answer({"name": "vip"}))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(requests, [("GET", self.ONE, None, None),
+                                    ("PUT", self.ONE, {"elements": ["example.com", "example.net"]}, '"7"')])
+        self.assertIn("EXAMPLE.com. is already an element of vip", stderr)
+
+        code, _, _, requests = self.run_command(["add", "vip", "example.com"], self.stored())
+        self.assertEqual((code, len(requests)), (0, 1))
+
+    def test_remove_finds_networks_in_canonical_form(self):
+        stored = self.stored("networks", ("192.0.2.0/24", "198.51.100.7", "2001:db8::1"))
+        code, _, stderr, requests = self.run_command(
+            ["remove", "vip", "192.0.2.9/24", "::ffff:198.51.100.7", "203.0.113.1", "--dry-run"], stored, self.answer({}))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(requests[1], ("PUT", self.ONE + "?dry_run=true", {"elements": ["2001:db8::1"]}, '"7"'))
+        self.assertIn("203.0.113.1 is not an element of vip", stderr)
+
+        stored = self.stored("networks", ("192.0.2.0/24", "2001:db8::1"))
+        code, _, _, requests = self.run_command(["remove", "vip", "::ffff:192.0.2.77/120"], stored, self.answer({}))
+        self.assertEqual((code, requests[1][2]), (0, {"elements": ["2001:db8::1"]}))
+
+    def test_a_change_of_another_caller_makes_add_read_again(self):
+        mismatch = self.answer({"type": "urn:nauthilus:problem:revision-mismatch", "title": "Stale", "status": 412},
+                               412, content_type="application/problem+json")
+
+        code, _, _, requests = self.run_command(["add", "vip", "example.net"], self.stored(), mismatch,
+                                                self.stored(elements=("example.com", "example.org"), tag='"8"'),
+                                                self.answer({"name": "vip"}))
+        self.assertEqual(code, 0)
+        self.assertEqual(requests[3], ("PUT", self.ONE, {"elements": ["example.com", "example.org", "example.net"]}, '"8"'))
+
+        code, _, stderr, requests = self.run_command(["add", "vip", "example.net", "--revision", "7"], self.stored(), mismatch)
+        self.assertEqual((code, len(requests)), (1, 2))
+        self.assertIn("revision-mismatch", stderr)
+
+    def test_elements_the_server_refuses_match_nothing(self):
+        stored = self.stored("networks", ("192.0.2.1", "192.0.2.0/24"))
+
+        for element in ("::ffff:192.0.2.1%eth0", "192.0.2.0/255.255.255.0"):
+            with self.subTest(element=element):
+                code, _, stderr, requests = self.run_command(["remove", "vip", element], stored)
+                self.assertEqual((code, len(requests)), (0, 1))
+                self.assertIn(f"{element} is not an element of vip", stderr)
+
+    def test_a_read_again_takes_the_description_of_the_new_revision(self):
+        mismatch = self.answer({"type": "urn:nauthilus:problem:revision-mismatch", "title": "Stale", "status": 412},
+                               412, content_type="application/problem+json")
+        renamed = self.answer({"name": "vip", "type": "domains", "description": "Renamed", "elements": ["example.com"]},
+                              headers={"etag": '"8"'})
+
+        code, _, _, requests = self.run_command(["add", "vip", "example.net"], self.stored(), mismatch, renamed,
+                                                self.answer({"name": "vip"}))
+        self.assertEqual((code, requests[3]), (0, ("PUT", self.ONE, {
+            "elements": ["example.com", "example.net"], "description": "Renamed"}, '"8"')))
+
+    def test_add_and_remove_keep_the_description(self):
+        stored = self.answer({"name": "vip", "type": "domains", "description": "Hosted domains", "elements": ["example.com"]},
+                             headers={"etag": '"7"'})
+
+        for change, element, elements in (("add", "example.net", ["example.com", "example.net"]),
+                                          ("remove", "example.com", [])):
+            with self.subTest(change=change):
+                code, _, _, requests = self.run_command([change, "vip", element], stored, self.answer({"name": "vip"}))
+                self.assertEqual((code, requests[1]), (0, ("PUT", self.ONE, {
+                    "elements": elements, "description": "Hosted domains"}, '"7"')))
+
+    def test_standard_input_carries_either_the_settings_or_the_elements(self):
+        code, _, stderr, requests = self.run_command(["replace", "vip", "--data-file", "-", "--elements-file", "-"],
+                                                     stdin=io.StringIO('{"elements":["alice"]}'))
+        self.assertEqual((code, requests), (1, []))
+        self.assertIn("standard input cannot carry both", stderr)
+
+    def test_documents_move_under_lists(self):
+        document = {"lists": [{"name": "vip", "type": "strings", "elements": ["alice"]}]}
+
+        code, stdout, _, requests = self.run_command(["export"], self.answer(document))
+        self.assertEqual((code, json.loads(stdout), requests[0][1]), (0, document, self.COLLECTION + "-export"))
+
+        code, _, stderr, requests = self.run_command(["import", "-"], stdin=io.StringIO("{}"))
+        self.assertEqual((code, requests), (1, []))
+        self.assertIn("lists must be a list", stderr)
+
+
 class ClientSecretDigestCommandTest(unittest.TestCase):
     """Keep the digest helper local, exact about the bytes it hashes, and away from the argument list."""
 

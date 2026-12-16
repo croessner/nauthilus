@@ -375,11 +375,11 @@ func writeOutcome(err error, dryRun bool) string {
 	return outcomeApplied
 }
 
-// auditID returns what the audit line names a resource by: its identifier when it has the form of one, and a
-// placeholder otherwise. What a caller sent in place of an identifier can be anything, and the line repeats
-// no such text.
+// auditID returns what the audit line names a resource by: its identifier when it has the form of one and the
+// kind admits it, and a placeholder otherwise. What a caller sent in place of an identifier can be anything,
+// and the line repeats no such text.
 func (s *Service[R, T]) auditID(id string) string {
-	if s.names.Key(config.DefaultTenantName, id).Validate() != nil {
+	if s.names.Key(config.DefaultTenantName, id).Validate() != nil || (s.names.ValidID != nil && !s.names.ValidID(id)) {
 		return auditInvalidID
 	}
 

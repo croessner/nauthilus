@@ -154,7 +154,7 @@ func normalizeReferencedAttribute(
 	case configured.CIDRContains != "":
 		input.Operator = registry.ExpressionOperatorCIDRContains
 		input.FactKind = decision.ValueKindString
-		input.Reference, input.Values = referenceOrString(configured.CIDRContains, registry.NetworkReferencePrefix)
+		input.Reference, input.Values = referenceOrString(configured.CIDRContains, registry.NetworkReferencePrefix, registry.ListReferencePrefix)
 	case configured.WithinTimeWindow != "":
 		input.Operator = registry.ExpressionOperatorWithinTimeWindow
 		input.FactKind = decision.ValueKindTimestamp
@@ -435,9 +435,11 @@ func newExpression(path string, input registry.PolicyExpressionInput) (registry.
 }
 
 // referenceOrString maps an exact condition-set reference or one inline string operand.
-func referenceOrString(value string, prefix string) (string, []decision.Value) {
-	if strings.HasPrefix(value, prefix) {
-		return value, nil
+func referenceOrString(value string, prefixes ...string) (string, []decision.Value) {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(value, prefix) {
+			return value, nil
+		}
 	}
 
 	return "", mustStringOperand(value)

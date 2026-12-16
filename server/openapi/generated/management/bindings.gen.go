@@ -103,6 +103,192 @@ func (e ConfigReportOutcome) Valid() bool {
 	}
 }
 
+// Defines values for ManagedListSource.
+const (
+	ManagedListSourceManaged ManagedListSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListSource enum.
+func (e ManagedListSource) Valid() bool {
+	switch e {
+	case ManagedListSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListType.
+const (
+	ManagedListTypeDomains  ManagedListType = "domains"
+	ManagedListTypeNetworks ManagedListType = "networks"
+	ManagedListTypeStrings  ManagedListType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListType enum.
+func (e ManagedListType) Valid() bool {
+	switch e {
+	case ManagedListTypeDomains:
+		return true
+	case ManagedListTypeNetworks:
+		return true
+	case ManagedListTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListImportIncompleteListsOutcome.
+const (
+	ManagedListImportIncompleteListsOutcomeCreated   ManagedListImportIncompleteListsOutcome = "created"
+	ManagedListImportIncompleteListsOutcomeDeleted   ManagedListImportIncompleteListsOutcome = "deleted"
+	ManagedListImportIncompleteListsOutcomeFailed    ManagedListImportIncompleteListsOutcome = "failed"
+	ManagedListImportIncompleteListsOutcomeReplaced  ManagedListImportIncompleteListsOutcome = "replaced"
+	ManagedListImportIncompleteListsOutcomeSkipped   ManagedListImportIncompleteListsOutcome = "skipped"
+	ManagedListImportIncompleteListsOutcomeUnchanged ManagedListImportIncompleteListsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListImportIncompleteListsOutcome enum.
+func (e ManagedListImportIncompleteListsOutcome) Valid() bool {
+	switch e {
+	case ManagedListImportIncompleteListsOutcomeCreated:
+		return true
+	case ManagedListImportIncompleteListsOutcomeDeleted:
+		return true
+	case ManagedListImportIncompleteListsOutcomeFailed:
+		return true
+	case ManagedListImportIncompleteListsOutcomeReplaced:
+		return true
+	case ManagedListImportIncompleteListsOutcomeSkipped:
+		return true
+	case ManagedListImportIncompleteListsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListImportReportListsOutcome.
+const (
+	ManagedListImportReportListsOutcomeCreated   ManagedListImportReportListsOutcome = "created"
+	ManagedListImportReportListsOutcomeDeleted   ManagedListImportReportListsOutcome = "deleted"
+	ManagedListImportReportListsOutcomeFailed    ManagedListImportReportListsOutcome = "failed"
+	ManagedListImportReportListsOutcomeReplaced  ManagedListImportReportListsOutcome = "replaced"
+	ManagedListImportReportListsOutcomeSkipped   ManagedListImportReportListsOutcome = "skipped"
+	ManagedListImportReportListsOutcomeUnchanged ManagedListImportReportListsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListImportReportListsOutcome enum.
+func (e ManagedListImportReportListsOutcome) Valid() bool {
+	switch e {
+	case ManagedListImportReportListsOutcomeCreated:
+		return true
+	case ManagedListImportReportListsOutcomeDeleted:
+		return true
+	case ManagedListImportReportListsOutcomeFailed:
+		return true
+	case ManagedListImportReportListsOutcomeReplaced:
+		return true
+	case ManagedListImportReportListsOutcomeSkipped:
+		return true
+	case ManagedListImportReportListsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListNewSettingsType.
+const (
+	ManagedListNewSettingsTypeDomains  ManagedListNewSettingsType = "domains"
+	ManagedListNewSettingsTypeNetworks ManagedListNewSettingsType = "networks"
+	ManagedListNewSettingsTypeStrings  ManagedListNewSettingsType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListNewSettingsType enum.
+func (e ManagedListNewSettingsType) Valid() bool {
+	switch e {
+	case ManagedListNewSettingsTypeDomains:
+		return true
+	case ManagedListNewSettingsTypeNetworks:
+		return true
+	case ManagedListNewSettingsTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListSettingsType.
+const (
+	ManagedListSettingsTypeDomains  ManagedListSettingsType = "domains"
+	ManagedListSettingsTypeNetworks ManagedListSettingsType = "networks"
+	ManagedListSettingsTypeStrings  ManagedListSettingsType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListSettingsType enum.
+func (e ManagedListSettingsType) Valid() bool {
+	switch e {
+	case ManagedListSettingsTypeDomains:
+		return true
+	case ManagedListSettingsTypeNetworks:
+		return true
+	case ManagedListSettingsTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListSummaryType.
+const (
+	ManagedListSummaryTypeDomains  ManagedListSummaryType = "domains"
+	ManagedListSummaryTypeNetworks ManagedListSummaryType = "networks"
+	ManagedListSummaryTypeStrings  ManagedListSummaryType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListSummaryType enum.
+func (e ManagedListSummaryType) Valid() bool {
+	switch e {
+	case ManagedListSummaryTypeDomains:
+		return true
+	case ManagedListSummaryTypeNetworks:
+		return true
+	case ManagedListSummaryTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListVersionOperation.
+const (
+	ManagedListVersionOperationCreate   ManagedListVersionOperation = "create"
+	ManagedListVersionOperationDelete   ManagedListVersionOperation = "delete"
+	ManagedListVersionOperationImport   ManagedListVersionOperation = "import"
+	ManagedListVersionOperationReplace  ManagedListVersionOperation = "replace"
+	ManagedListVersionOperationRollback ManagedListVersionOperation = "rollback"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListVersionOperation enum.
+func (e ManagedListVersionOperation) Valid() bool {
+	switch e {
+	case ManagedListVersionOperationCreate:
+		return true
+	case ManagedListVersionOperationDelete:
+		return true
+	case ManagedListVersionOperationImport:
+		return true
+	case ManagedListVersionOperationReplace:
+		return true
+	case ManagedListVersionOperationRollback:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientAccessTokenType.
 const (
 	OIDCClientAccessTokenTypeJwt    OIDCClientAccessTokenType = "jwt"
@@ -2725,6 +2911,9 @@ type ConfigStatus struct {
 	// LastReload Result of one reload or validation. In the configuration status it is the most recent reload of the process and is absent until the process has reloaded once.
 	LastReload *ConfigReport `json:"last_reload,omitempty"`
 
+	// ManagedLists References of the active configuration, in the auth controls and in the policy, to managed lists that do not exist. Absent when managed lists are off. A reference to a list of another type is counted by the metric managed_list_unresolved_references_total when a consumer reads it.
+	ManagedLists *ManagedListsStatus `json:"managed_lists,omitempty"`
+
 	// ManagedStore State of the answering process's copy of the managed resource store. Absent when managed resources are off, which is the case without storage.etcd.endpoints. The process answers from this copy; while the store does not answer, the copy stays as it was and age_seconds rises.
 	ManagedStore *ManagedStoreStatus `json:"managed_store,omitempty"`
 }
@@ -2753,6 +2942,205 @@ type ManagedImportSummary struct {
 	Replaced  int `json:"replaced"`
 	Skipped   int `json:"skipped"`
 	Unchanged int `json:"unchanged"`
+}
+
+// ManagedList A managed list as the API shows it, with every element in canonical form.
+type ManagedList struct {
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+	Description *string    `json:"description,omitempty"`
+	DryRun      *bool      `json:"dry_run,omitempty"`
+
+	// Elements The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds at most 255 bytes without control characters, a domain at least two labels. Every write names them; an empty list is [], and a write without them or with null is refused.
+	Elements []string `json:"elements"`
+
+	// Name The name consumers reference; required on create, the path names it on replace.
+	Name ManagedListNameValue `json:"name"`
+
+	// Revision The revision of the record; its ETag.
+	Revision *int64            `json:"revision,omitempty"`
+	Source   ManagedListSource `json:"source"`
+
+	// Type What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+	Type ManagedListType `json:"type"`
+}
+
+// ManagedListSource defines model for ManagedList.Source.
+type ManagedListSource string
+
+// ManagedListType What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+type ManagedListType string
+
+// ManagedListDocument defines model for ManagedListDocument.
+type ManagedListDocument struct {
+	Lists []ManagedListNewSettings `json:"lists"`
+}
+
+// ManagedListHistory defines model for ManagedListHistory.
+type ManagedListHistory struct {
+	Name string `json:"name"`
+
+	// Versions The versions, oldest first.
+	Versions []ManagedListVersion `json:"versions"`
+}
+
+// ManagedListImportIncomplete The problem import-incomplete with the report of the import as extension members.
+type ManagedListImportIncomplete struct {
+	Complete bool    `json:"complete"`
+	Detail   *string `json:"detail,omitempty"`
+	DryRun   *bool   `json:"dry_run,omitempty"`
+
+	// Errors The fields that broke a rule. A detail names the rule and never a value of the request.
+	Errors *[]struct {
+		Detail string `json:"detail"`
+		Field  string `json:"field"`
+	} `json:"errors,omitempty"`
+
+	// FreeAt When the identifier of a deleted client can be used again.
+	FreeAt *time.Time `json:"free_at,omitempty"`
+
+	// Lists Every list of the document in its order, then the ones pruning removed.
+	Lists []struct {
+		Name    string                                  `json:"name"`
+		Outcome ManagedListImportIncompleteListsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"lists"`
+
+	// Owner The owner of a client the caller may not change.
+	Owner    *string `json:"owner,omitempty"`
+	Revision int64   `json:"revision"`
+	Status   int     `json:"status"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+	Title   string               `json:"title"`
+
+	// Type A name of the form urn:nauthilus:problem:<case>.
+	Type string `json:"type"`
+}
+
+// ManagedListImportIncompleteListsOutcome defines model for ManagedListImportIncomplete.Lists.Outcome.
+type ManagedListImportIncompleteListsOutcome string
+
+// ManagedListImportReport What an import did, or with dry_run would do.
+type ManagedListImportReport struct {
+	Complete bool  `json:"complete"`
+	DryRun   *bool `json:"dry_run,omitempty"`
+
+	// Lists Every list of the document in its order, then the ones pruning removed.
+	Lists []struct {
+		Name    string                              `json:"name"`
+		Outcome ManagedListImportReportListsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"lists"`
+	Revision int64 `json:"revision"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+}
+
+// ManagedListImportReportListsOutcome defines model for ManagedListImportReport.Lists.Outcome.
+type ManagedListImportReportListsOutcome string
+
+// ManagedListMissingReference defines model for ManagedListMissingReference.
+type ManagedListMissingReference struct {
+	// List Name of the managed list the reference names.
+	List string `json:"list"`
+
+	// Reference The place of the reference: a configuration path such as auth.controls.relay_domains.static, the account allowlists together as auth.controls.brute_force.allowlist, or policy.
+	Reference string `json:"reference"`
+}
+
+// ManagedListNameValue A list name: a lower-case letter, then lower-case letters and digits joined by single underscores, at most 64 bytes.
+type ManagedListNameValue = string
+
+// ManagedListNewSettings A managed list as a create or a document names it: with its name and its type, which a replace may leave out.
+type ManagedListNewSettings struct {
+	Description *string `json:"description,omitempty"`
+
+	// Elements The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds at most 255 bytes without control characters, a domain at least two labels. Every write names them; an empty list is [], and a write without them or with null is refused.
+	Elements []string `json:"elements"`
+
+	// Name The name consumers reference; required on create, the path names it on replace.
+	Name ManagedListNameValue `json:"name"`
+
+	// Type What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+	Type ManagedListNewSettingsType `json:"type"`
+}
+
+// ManagedListNewSettingsType What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+type ManagedListNewSettingsType string
+
+// ManagedListPage defines model for ManagedListPage.
+type ManagedListPage struct {
+	Lists []ManagedListSummary `json:"lists"`
+
+	// Next Present when there are more lists; pass it as after.
+	Next *string `json:"next,omitempty"`
+}
+
+// ManagedListSettings A managed list as a caller writes it.
+type ManagedListSettings struct {
+	Description *string `json:"description,omitempty"`
+
+	// Elements The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds at most 255 bytes without control characters, a domain at least two labels. Every write names them; an empty list is [], and a write without them or with null is refused.
+	Elements []string `json:"elements"`
+
+	// Name The name consumers reference; required on create, the path names it on replace.
+	Name *ManagedListNameValue `json:"name,omitempty"`
+
+	// Type What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+	Type *ManagedListSettingsType `json:"type,omitempty"`
+}
+
+// ManagedListSettingsType What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+type ManagedListSettingsType string
+
+// ManagedListSummary A managed list as a page of lists shows it, without its elements.
+type ManagedListSummary struct {
+	CreatedAt    *time.Time             `json:"created_at,omitempty"`
+	Description  *string                `json:"description,omitempty"`
+	ElementCount int                    `json:"element_count"`
+	Name         string                 `json:"name"`
+	Revision     *int64                 `json:"revision,omitempty"`
+	Type         ManagedListSummaryType `json:"type"`
+}
+
+// ManagedListSummaryType defines model for ManagedListSummary.Type.
+type ManagedListSummaryType string
+
+// ManagedListVersion One version of a managed list: when it was stored, by whom and by which operation, and the list it stored. The version of a deletion carries no settings.
+type ManagedListVersion struct {
+	// Actor The caller that wrote the version, as the audit line names it.
+	Actor *string `json:"actor,omitempty"`
+
+	// Deleted The version records the deletion of the list.
+	Deleted   *bool                       `json:"deleted,omitempty"`
+	Operation ManagedListVersionOperation `json:"operation"`
+
+	// Revision The store revision of the version; name it to roll back to the version.
+	Revision int64 `json:"revision"`
+
+	// Settings A managed list as a caller writes it.
+	Settings *ManagedListSettings `json:"settings,omitempty"`
+	Time     time.Time            `json:"time"`
+}
+
+// ManagedListVersionOperation defines model for ManagedListVersion.Operation.
+type ManagedListVersionOperation string
+
+// ManagedListsStatus References of the active configuration, in the auth controls and in the policy, to managed lists that do not exist. Absent when managed lists are off. A reference to a list of another type is counted by the metric managed_list_unresolved_references_total when a consumer reads it.
+type ManagedListsStatus struct {
+	// Missing Number of references to managed lists that do not exist.
+	Missing int `json:"missing"`
+
+	// MissingReferences The references to managed lists that do not exist, ordered by place and list. Absent for a caller that holds only nauthilus:config_read.
+	MissingReferences *[]ManagedListMissingReference `json:"missing_references,omitempty"`
 }
 
 // ManagedStoreSkippedRecord defines model for ManagedStoreSkippedRecord.
@@ -4842,6 +5230,9 @@ type WebAuthnDeviceRequest struct {
 	Username          string  `json:"username"`
 }
 
+// ManagedListName A list name: a lower-case letter, then lower-case letters and digits joined by single underscores, at most 64 bytes.
+type ManagedListName = ManagedListNameValue
+
 // OIDCClientDryRun defines model for OIDCClientDryRun.
 type OIDCClientDryRun = bool
 
@@ -4891,6 +5282,9 @@ type Forbidden = ErrorResponse
 type JSONValidationError struct {
 	union json.RawMessage
 }
+
+// ListProblem An RFC 9457 problem with the extension members of this API.
+type ListProblem = Problem
 
 // NotFound defines model for NotFound.
 type NotFound = ErrorResponse
@@ -5188,6 +5582,70 @@ type ImportSAMLServiceProvidersParams struct {
 	Prune *bool `form:"prune,omitempty" json:"prune,omitempty"`
 }
 
+// ListManagedListsParams defines parameters for ListManagedLists.
+type ListManagedListsParams struct {
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+
+	// After The value of next of the previous page.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateManagedListParams defines parameters for CreateManagedList.
+type CreateManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+}
+
+// ExportManagedListsParams defines parameters for ExportManagedLists.
+type ExportManagedListsParams struct {
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ImportManagedListsParams defines parameters for ImportManagedLists.
+type ImportManagedListsParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// Prune Deletes the lists the document does not name. With an empty list that is every list.
+	Prune *bool `form:"prune,omitempty" json:"prune,omitempty"`
+}
+
+// DeleteManagedListParams defines parameters for DeleteManagedList.
+type DeleteManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetManagedListParams defines parameters for GetManagedList.
+type GetManagedListParams struct {
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ReplaceManagedListParams defines parameters for ReplaceManagedList.
+type ReplaceManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// RollbackManagedListParams defines parameters for RollbackManagedList.
+type RollbackManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
 // DeleteOIDCSessionsParams defines parameters for DeleteOIDCSessions.
 type DeleteOIDCSessionsParams struct {
 	// Tenant Optional tenant name (`default` for the implicit default tenant). Restricts the request to the sessions of that tenant. An unknown tenant is rejected with 400. Omitted, the request acts on every tenant. A pinned listener ignores the parameter and acts on its own tenant only.
@@ -5259,6 +5717,18 @@ type CreateSAMLServiceProviderJSONRequestBody = SAMLServiceProviderSettings
 
 // ImportSAMLServiceProvidersJSONRequestBody defines body for ImportSAMLServiceProviders for application/json ContentType.
 type ImportSAMLServiceProvidersJSONRequestBody = SAMLServiceProviderDocument
+
+// CreateManagedListJSONRequestBody defines body for CreateManagedList for application/json ContentType.
+type CreateManagedListJSONRequestBody = ManagedListNewSettings
+
+// ImportManagedListsJSONRequestBody defines body for ImportManagedLists for application/json ContentType.
+type ImportManagedListsJSONRequestBody = ManagedListDocument
+
+// ReplaceManagedListJSONRequestBody defines body for ReplaceManagedList for application/json ContentType.
+type ReplaceManagedListJSONRequestBody = ManagedListSettings
+
+// RollbackManagedListJSONRequestBody defines body for RollbackManagedList for application/json ContentType.
+type RollbackManagedListJSONRequestBody = OIDCClientRollback
 
 // DeleteWebAuthnDevicesJSONRequestBody defines body for DeleteWebAuthnDevices for application/json ContentType.
 type DeleteWebAuthnDevicesJSONRequestBody = WebAuthnDeviceRequest
@@ -6541,6 +7011,113 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
 	ImportSAMLServiceProviders(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListManagedLists List the managed lists.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+	ListManagedLists(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateManagedListWithBody Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedListWithBody(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateManagedList Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedList(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportManagedLists Export the managed lists as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+	ExportManagedLists(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportManagedListsWithBody Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedListsWithBody(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportManagedLists Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedLists(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteManagedList Delete a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+	DeleteManagedList(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetManagedList Read one managed list with every element.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+	//
+	// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+	GetManagedList(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceManagedListWithBody Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedListWithBody(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceManagedList Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedList(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetManagedListHistory List the versions the store keeps of a managed list.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+	GetManagedListHistory(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackManagedListWithBody Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedListWithBody(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackManagedList Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedList(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteWebAuthnDevicesWithBody Delete one registered WebAuthn device of an identity, or all of them.
 	//
 	// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
@@ -7580,6 +8157,243 @@ func (c *Client) ImportSAMLServiceProvidersWithBody(ctx context.Context, params 
 // Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
 func (c *Client) ImportSAMLServiceProviders(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewImportSAMLServiceProvidersRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListManagedLists List the managed lists.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+func (c *Client) ListManagedLists(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListManagedListsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateManagedListWithBody Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *Client) CreateManagedListWithBody(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateManagedListRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateManagedList Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *Client) CreateManagedList(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateManagedListRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportManagedLists Export the managed lists as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+func (c *Client) ExportManagedLists(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportManagedListsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportManagedListsWithBody Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *Client) ImportManagedListsWithBody(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportManagedListsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportManagedLists Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *Client) ImportManagedLists(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportManagedListsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteManagedList Delete a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+func (c *Client) DeleteManagedList(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteManagedListRequest(c.Server, name, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetManagedList Read one managed list with every element.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+//
+// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+func (c *Client) GetManagedList(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetManagedListRequest(c.Server, name, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceManagedListWithBody Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *Client) ReplaceManagedListWithBody(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceManagedListRequestWithBody(c.Server, name, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceManagedList Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *Client) ReplaceManagedList(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceManagedListRequest(c.Server, name, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetManagedListHistory List the versions the store keeps of a managed list.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+func (c *Client) GetManagedListHistory(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetManagedListHistoryRequest(c.Server, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackManagedListWithBody Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *Client) RollbackManagedListWithBody(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackManagedListRequestWithBody(c.Server, name, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackManagedList Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *Client) RollbackManagedList(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackManagedListRequest(c.Server, name, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10079,6 +10893,627 @@ func NewImportSAMLServiceProvidersRequestWithBody(server string, params *ImportS
 	return req, nil
 }
 
+// NewListManagedListsRequest constructs an http.Request for the ListManagedLists method
+func NewListManagedListsRequest(server string, params *ListManagedListsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateManagedListRequest calls the generic CreateManagedList builder with application/json body
+func NewCreateManagedListRequest(server string, params *CreateManagedListParams, body CreateManagedListJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateManagedListRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateManagedListRequestWithBody constructs an http.Request for the CreateManagedList method, with any body, and a specified content type
+func NewCreateManagedListRequestWithBody(server string, params *CreateManagedListParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewExportManagedListsRequest constructs an http.Request for the ExportManagedLists method
+func NewExportManagedListsRequest(server string, params *ExportManagedListsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists-export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportManagedListsRequest calls the generic ImportManagedLists builder with application/json body
+func NewImportManagedListsRequest(server string, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportManagedListsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewImportManagedListsRequestWithBody constructs an http.Request for the ImportManagedLists method, with any body, and a specified content type
+func NewImportManagedListsRequestWithBody(server string, params *ImportManagedListsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists-import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Prune != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "prune", *params.Prune, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteManagedListRequest constructs an http.Request for the DeleteManagedList method
+func NewDeleteManagedListRequest(server string, name ManagedListName, params *DeleteManagedListParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetManagedListRequest constructs an http.Request for the GetManagedList method
+func NewGetManagedListRequest(server string, name ManagedListName, params *GetManagedListParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceManagedListRequest calls the generic ReplaceManagedList builder with application/json body
+func NewReplaceManagedListRequest(server string, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceManagedListRequestWithBody(server, name, params, "application/json", bodyReader)
+}
+
+// NewReplaceManagedListRequestWithBody constructs an http.Request for the ReplaceManagedList method, with any body, and a specified content type
+func NewReplaceManagedListRequestWithBody(server string, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetManagedListHistoryRequest constructs an http.Request for the GetManagedListHistory method
+func NewGetManagedListHistoryRequest(server string, name ManagedListName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s/history", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRollbackManagedListRequest calls the generic RollbackManagedList builder with application/json body
+func NewRollbackManagedListRequest(server string, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRollbackManagedListRequestWithBody(server, name, params, "application/json", bodyReader)
+}
+
+// NewRollbackManagedListRequestWithBody constructs an http.Request for the RollbackManagedList method, with any body, and a specified content type
+func NewRollbackManagedListRequestWithBody(server string, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s/rollback", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewDeleteWebAuthnDevicesRequest calls the generic DeleteWebAuthnDevices builder with application/json body
 func NewDeleteWebAuthnDevicesRequest(server string, body DeleteWebAuthnDevicesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -11041,6 +12476,123 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
 	ImportSAMLServiceProvidersWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error)
+
+	// ListManagedListsWithResponse List the managed lists.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+	ListManagedListsWithResponse(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*ListManagedListsResponse, error)
+
+	// CreateManagedListWithBodyWithResponse Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedListWithBodyWithResponse(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error)
+
+	// CreateManagedListWithResponse Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedListWithResponse(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error)
+
+	// ExportManagedListsWithResponse Export the managed lists as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+	ExportManagedListsWithResponse(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*ExportManagedListsResponse, error)
+
+	// ImportManagedListsWithBodyWithResponse Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedListsWithBodyWithResponse(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error)
+
+	// ImportManagedListsWithResponse Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedListsWithResponse(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error)
+
+	// DeleteManagedListWithResponse Delete a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+	DeleteManagedListWithResponse(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*DeleteManagedListResponse, error)
+
+	// GetManagedListWithResponse Read one managed list with every element.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+	GetManagedListWithResponse(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*GetManagedListResponse, error)
+
+	// ReplaceManagedListWithBodyWithResponse Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error)
+
+	// ReplaceManagedListWithResponse Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedListWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error)
+
+	// GetManagedListHistoryWithResponse List the versions the store keeps of a managed list.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+	GetManagedListHistoryWithResponse(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*GetManagedListHistoryResponse, error)
+
+	// RollbackManagedListWithBodyWithResponse Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error)
+
+	// RollbackManagedListWithResponse Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedListWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error)
 
 	// DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
 	//
@@ -14732,6 +16284,1139 @@ func (r ImportSAMLServiceProvidersResponse) ContentType() string {
 	return ""
 }
 
+// ListManagedListsResponse400Headers the declared response headers of an HTTP 400 response for ListManagedLists
+type ListManagedListsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ListManagedListsResponse404Headers the declared response headers of an HTTP 404 response for ListManagedLists
+type ListManagedListsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ListManagedListsResponse412Headers the declared response headers of an HTTP 412 response for ListManagedLists
+type ListManagedListsResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ListManagedListsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListManagedListsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ListManagedListsResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ListManagedListsResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListManagedListsResponse) GetJSON200() *ManagedListPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListManagedListsResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListManagedListsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListManagedListsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListManagedListsResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ListManagedListsResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ListManagedListsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListManagedListsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListManagedListsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListManagedListsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateManagedListResponse201Headers the declared response headers of an HTTP 201 response for CreateManagedList
+type CreateManagedListResponse201Headers struct {
+	ETag     *string
+	Location *string
+}
+
+// CreateManagedListResponse400Headers the declared response headers of an HTTP 400 response for CreateManagedList
+type CreateManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse404Headers the declared response headers of an HTTP 404 response for CreateManagedList
+type CreateManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse409Headers the declared response headers of an HTTP 409 response for CreateManagedList
+type CreateManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse422Headers the declared response headers of an HTTP 422 response for CreateManagedList
+type CreateManagedListResponse422Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse503Headers the declared response headers of an HTTP 503 response for CreateManagedList
+type CreateManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type CreateManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateManagedListResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CreateManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *CreateManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *CreateManagedListResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *CreateManagedListResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *CreateManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateManagedListResponse) GetJSON201() *ManagedList {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportManagedListsResponse400Headers the declared response headers of an HTTP 400 response for ExportManagedLists
+type ExportManagedListsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ExportManagedListsResponse404Headers the declared response headers of an HTTP 404 response for ExportManagedLists
+type ExportManagedListsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ExportManagedListsResponse412Headers the declared response headers of an HTTP 412 response for ExportManagedLists
+type ExportManagedListsResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ExportManagedListsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListDocument
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ExportManagedListsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ExportManagedListsResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ExportManagedListsResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportManagedListsResponse) GetJSON200() *ManagedListDocument {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportManagedListsResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ExportManagedListsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ExportManagedListsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportManagedListsResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ExportManagedListsResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportManagedListsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportManagedListsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportManagedListsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportManagedListsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportManagedListsResponse400Headers the declared response headers of an HTTP 400 response for ImportManagedLists
+type ImportManagedListsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse404Headers the declared response headers of an HTTP 404 response for ImportManagedLists
+type ImportManagedListsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse409Headers the declared response headers of an HTTP 409 response for ImportManagedLists
+type ImportManagedListsResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse422Headers the declared response headers of an HTTP 422 response for ImportManagedLists
+type ImportManagedListsResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse503Headers the declared response headers of an HTTP 503 response for ImportManagedLists
+type ImportManagedListsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ImportManagedListsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListImportReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ManagedListImportIncomplete
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ManagedListImportIncomplete
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ImportManagedListsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ImportManagedListsResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ImportManagedListsResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ImportManagedListsResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ImportManagedListsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ImportManagedListsResponse) GetJSON200() *ManagedListImportReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ImportManagedListsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ImportManagedListsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON409() *ManagedListImportIncomplete {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON503() *ManagedListImportIncomplete {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportManagedListsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportManagedListsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportManagedListsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportManagedListsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteManagedListResponse400Headers the declared response headers of an HTTP 400 response for DeleteManagedList
+type DeleteManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse404Headers the declared response headers of an HTTP 404 response for DeleteManagedList
+type DeleteManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse409Headers the declared response headers of an HTTP 409 response for DeleteManagedList
+type DeleteManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse412Headers the declared response headers of an HTTP 412 response for DeleteManagedList
+type DeleteManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse428Headers the declared response headers of an HTTP 428 response for DeleteManagedList
+type DeleteManagedListResponse428Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse503Headers the declared response headers of an HTTP 503 response for DeleteManagedList
+type DeleteManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type DeleteManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientDeleted
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *DeleteManagedListResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *DeleteManagedListResponse412Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *DeleteManagedListResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *DeleteManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteManagedListResponse) GetJSON200() *OIDCClientDeleted {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON428() *ListProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetManagedListResponse200Headers the declared response headers of an HTTP 200 response for GetManagedList
+type GetManagedListResponse200Headers struct {
+	ETag *string
+}
+
+// GetManagedListResponse400Headers the declared response headers of an HTTP 400 response for GetManagedList
+type GetManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListResponse404Headers the declared response headers of an HTTP 404 response for GetManagedList
+type GetManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListResponse412Headers the declared response headers of an HTTP 412 response for GetManagedList
+type GetManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+type GetManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetManagedListResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetManagedListResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *GetManagedListResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r GetManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r GetManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ReplaceManagedListResponse200Headers the declared response headers of an HTTP 200 response for ReplaceManagedList
+type ReplaceManagedListResponse200Headers struct {
+	ETag *string
+}
+
+// ReplaceManagedListResponse400Headers the declared response headers of an HTTP 400 response for ReplaceManagedList
+type ReplaceManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse404Headers the declared response headers of an HTTP 404 response for ReplaceManagedList
+type ReplaceManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse409Headers the declared response headers of an HTTP 409 response for ReplaceManagedList
+type ReplaceManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse412Headers the declared response headers of an HTTP 412 response for ReplaceManagedList
+type ReplaceManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse422Headers the declared response headers of an HTTP 422 response for ReplaceManagedList
+type ReplaceManagedListResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse428Headers the declared response headers of an HTTP 428 response for ReplaceManagedList
+type ReplaceManagedListResponse428Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse503Headers the declared response headers of an HTTP 503 response for ReplaceManagedList
+type ReplaceManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ReplaceManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ReplaceManagedListResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ReplaceManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ReplaceManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ReplaceManagedListResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ReplaceManagedListResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ReplaceManagedListResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *ReplaceManagedListResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ReplaceManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplaceManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplaceManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplaceManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON428() *ListProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetManagedListHistoryResponse400Headers the declared response headers of an HTTP 400 response for GetManagedListHistory
+type GetManagedListHistoryResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListHistoryResponse404Headers the declared response headers of an HTTP 404 response for GetManagedListHistory
+type GetManagedListHistoryResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListHistoryResponse409Headers the declared response headers of an HTTP 409 response for GetManagedListHistory
+type GetManagedListHistoryResponse409Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListHistoryResponse503Headers the declared response headers of an HTTP 503 response for GetManagedListHistory
+type GetManagedListHistoryResponse503Headers struct {
+	RetryAfter *int
+}
+
+type GetManagedListHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListHistory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetManagedListHistoryResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetManagedListHistoryResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *GetManagedListHistoryResponse409Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetManagedListHistoryResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetManagedListHistoryResponse) GetJSON200() *ManagedListHistory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetManagedListHistoryResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetManagedListHistoryResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetManagedListHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetManagedListHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetManagedListHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetManagedListHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RollbackManagedListResponse200Headers the declared response headers of an HTTP 200 response for RollbackManagedList
+type RollbackManagedListResponse200Headers struct {
+	ETag *string
+}
+
+// RollbackManagedListResponse400Headers the declared response headers of an HTTP 400 response for RollbackManagedList
+type RollbackManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse404Headers the declared response headers of an HTTP 404 response for RollbackManagedList
+type RollbackManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse409Headers the declared response headers of an HTTP 409 response for RollbackManagedList
+type RollbackManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse412Headers the declared response headers of an HTTP 412 response for RollbackManagedList
+type RollbackManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse422Headers the declared response headers of an HTTP 422 response for RollbackManagedList
+type RollbackManagedListResponse422Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse428Headers the declared response headers of an HTTP 428 response for RollbackManagedList
+type RollbackManagedListResponse428Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse503Headers the declared response headers of an HTTP 503 response for RollbackManagedList
+type RollbackManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RollbackManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RollbackManagedListResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *RollbackManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RollbackManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *RollbackManagedListResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *RollbackManagedListResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *RollbackManagedListResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *RollbackManagedListResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RollbackManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RollbackManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RollbackManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RollbackManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON428() *ListProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RollbackManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RollbackManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteWebAuthnDevicesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -16272,6 +18957,201 @@ func (c *ClientWithResponses) ImportSAMLServiceProvidersWithResponse(ctx context
 		return nil, err
 	}
 	return ParseImportSAMLServiceProvidersResponse(rsp)
+}
+
+// ListManagedListsWithResponse List the managed lists.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+func (c *ClientWithResponses) ListManagedListsWithResponse(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*ListManagedListsResponse, error) {
+	rsp, err := c.ListManagedLists(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListManagedListsResponse(rsp)
+}
+
+// CreateManagedListWithBodyWithResponse Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *ClientWithResponses) CreateManagedListWithBodyWithResponse(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error) {
+	rsp, err := c.CreateManagedListWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateManagedListResponse(rsp)
+}
+
+// CreateManagedListWithResponse Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *ClientWithResponses) CreateManagedListWithResponse(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error) {
+	rsp, err := c.CreateManagedList(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateManagedListResponse(rsp)
+}
+
+// ExportManagedListsWithResponse Export the managed lists as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+func (c *ClientWithResponses) ExportManagedListsWithResponse(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*ExportManagedListsResponse, error) {
+	rsp, err := c.ExportManagedLists(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportManagedListsResponse(rsp)
+}
+
+// ImportManagedListsWithBodyWithResponse Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *ClientWithResponses) ImportManagedListsWithBodyWithResponse(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error) {
+	rsp, err := c.ImportManagedListsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportManagedListsResponse(rsp)
+}
+
+// ImportManagedListsWithResponse Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *ClientWithResponses) ImportManagedListsWithResponse(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error) {
+	rsp, err := c.ImportManagedLists(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportManagedListsResponse(rsp)
+}
+
+// DeleteManagedListWithResponse Delete a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+func (c *ClientWithResponses) DeleteManagedListWithResponse(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*DeleteManagedListResponse, error) {
+	rsp, err := c.DeleteManagedList(ctx, name, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteManagedListResponse(rsp)
+}
+
+// GetManagedListWithResponse Read one managed list with every element.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+func (c *ClientWithResponses) GetManagedListWithResponse(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*GetManagedListResponse, error) {
+	rsp, err := c.GetManagedList(ctx, name, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetManagedListResponse(rsp)
+}
+
+// ReplaceManagedListWithBodyWithResponse Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *ClientWithResponses) ReplaceManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error) {
+	rsp, err := c.ReplaceManagedListWithBody(ctx, name, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceManagedListResponse(rsp)
+}
+
+// ReplaceManagedListWithResponse Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *ClientWithResponses) ReplaceManagedListWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error) {
+	rsp, err := c.ReplaceManagedList(ctx, name, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceManagedListResponse(rsp)
+}
+
+// GetManagedListHistoryWithResponse List the versions the store keeps of a managed list.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+func (c *ClientWithResponses) GetManagedListHistoryWithResponse(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*GetManagedListHistoryResponse, error) {
+	rsp, err := c.GetManagedListHistory(ctx, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetManagedListHistoryResponse(rsp)
+}
+
+// RollbackManagedListWithBodyWithResponse Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *ClientWithResponses) RollbackManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error) {
+	rsp, err := c.RollbackManagedListWithBody(ctx, name, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackManagedListResponse(rsp)
+}
+
+// RollbackManagedListWithResponse Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *ClientWithResponses) RollbackManagedListWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error) {
+	rsp, err := c.RollbackManagedList(ctx, name, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackManagedListResponse(rsp)
 }
 
 // DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
@@ -19944,6 +22824,1178 @@ func ParseImportSAMLServiceProvidersResponse(rsp *http.Response) (*ImportSAMLSer
 		response.Headers422 = &headers
 	case rsp.StatusCode == 503:
 		var headers ImportSAMLServiceProvidersResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListManagedListsResponse parses an HTTP response from a ListManagedListsWithResponse call
+func ParseListManagedListsResponse(rsp *http.Response) (*ListManagedListsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListManagedListsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ListManagedListsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ListManagedListsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ListManagedListsResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateManagedListResponse parses an HTTP response from a CreateManagedListWithResponse call
+func ParseCreateManagedListResponse(rsp *http.Response) (*CreateManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateManagedListResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 400:
+		var headers CreateManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers CreateManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers CreateManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers CreateManagedListResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers CreateManagedListResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportManagedListsResponse parses an HTTP response from a ExportManagedListsWithResponse call
+func ParseExportManagedListsResponse(rsp *http.Response) (*ExportManagedListsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportManagedListsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListDocument
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ExportManagedListsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ExportManagedListsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ExportManagedListsResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportManagedListsResponse parses an HTTP response from a ImportManagedListsWithResponse call
+func ParseImportManagedListsResponse(rsp *http.Response) (*ImportManagedListsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportManagedListsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListImportReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ManagedListImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ManagedListImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ImportManagedListsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ImportManagedListsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ImportManagedListsResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers ImportManagedListsResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers ImportManagedListsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteManagedListResponse parses an HTTP response from a DeleteManagedListWithResponse call
+func ParseDeleteManagedListResponse(rsp *http.Response) (*DeleteManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientDeleted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers DeleteManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers DeleteManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers DeleteManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers DeleteManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 428:
+		var headers DeleteManagedListResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers DeleteManagedListResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetManagedListResponse parses an HTTP response from a GetManagedListWithResponse call
+func ParseGetManagedListResponse(rsp *http.Response) (*GetManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetManagedListResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers GetManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers GetManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseReplaceManagedListResponse parses an HTTP response from a ReplaceManagedListWithResponse call
+func ParseReplaceManagedListResponse(rsp *http.Response) (*ReplaceManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ReplaceManagedListResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers ReplaceManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ReplaceManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ReplaceManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers ReplaceManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers ReplaceManagedListResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers ReplaceManagedListResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers ReplaceManagedListResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetManagedListHistoryResponse parses an HTTP response from a GetManagedListHistoryWithResponse call
+func ParseGetManagedListHistoryResponse(rsp *http.Response) (*GetManagedListHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetManagedListHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListHistory
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers GetManagedListHistoryResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetManagedListHistoryResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers GetManagedListHistoryResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetManagedListHistoryResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRollbackManagedListResponse parses an HTTP response from a RollbackManagedListWithResponse call
+func ParseRollbackManagedListResponse(rsp *http.Response) (*RollbackManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RollbackManagedListResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers RollbackManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers RollbackManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers RollbackManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers RollbackManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers RollbackManagedListResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers RollbackManagedListResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers RollbackManagedListResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

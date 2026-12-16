@@ -17,8 +17,6 @@ package runtime
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 
 	"github.com/croessner/nauthilus/v4/server/policy/registry"
 )
@@ -63,18 +61,5 @@ func validateNamedConditionKeys(conditions map[string]registry.NamedConditionDef
 
 // validateNamedConditionMaterial resolves every condition-set and time-window reference of the named conditions.
 func (s *BindingSet) validateNamedConditionMaterial() error {
-	for _, key := range slices.Sorted(maps.Keys(s.namedConditions)) {
-		condition := s.namedConditions[key]
-		if err := s.validateConditionExpression(condition.Namespace(), condition.Expression()); err != nil {
-			return fmt.Errorf(
-				"%w: named condition %s/%s: %v",
-				ErrInvalidGenerationBinding,
-				condition.Namespace(),
-				condition.Name(),
-				err,
-			)
-		}
-	}
-
-	return nil
+	return s.validateConditionSites(s.namedConditionSites())
 }

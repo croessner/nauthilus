@@ -232,7 +232,7 @@ func (s *Service[R, T]) successor(rules Rules[R, T], id string, stored *R, alter
 		generated = ""
 	}
 
-	if found := rules.Check(id, &resource); len(found) > 0 {
+	if found := append(rules.Check(id, &resource), checkSuccessor(rules, stored, &resource)...); len(found) > 0 {
 		return resource, "", Invalid(found...)
 	}
 

@@ -868,6 +868,8 @@ type AuthControlsSection struct {
 	RelayDomains  *RelayDomainsControl      `mapstructure:"relay_domains" validate:"omitempty"`
 	BruteForce    *BruteForceControlSection `mapstructure:"brute_force" validate:"omitempty"`
 	Lua           *LuaControlSection        `mapstructure:"lua" validate:"omitempty"`
+	// ManagedLists switches the named lists of the management API on; see ManagedListsConfig.
+	ManagedLists *ManagedListsConfig `mapstructure:"managed_lists" validate:"omitempty"`
 }
 
 // TLSEncryptionControl configures cleartext exceptions for TLS enforcement.
@@ -885,14 +887,14 @@ type RBLControlSection struct {
 
 // RelayDomainsControl configures relay-domain policy behavior.
 type RelayDomainsControl struct {
-	Static    []string      `mapstructure:"static" validate:"required,dive,hostname_rfc1123_with_opt_trailing_dot"`
+	Static    []string      `mapstructure:"static" validate:"required,dive,hostname_rfc1123_with_opt_trailing_dot|managed_list_reference"`
 	Allowlist SoftWhitelist `mapstructure:"allowlist"`
 }
 
 // BruteForceControlSection configures brute-force detection and toleration behavior.
 type BruteForceControlSection struct {
 	Protocols                  []*Protocol        `mapstructure:"protocols" validate:"omitempty,dive"`
-	IPAllowlist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr"`
+	IPAllowlist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr|managed_list_reference"`
 	Buckets                    []BruteForceRule   `mapstructure:"buckets" validate:"required,dive"`
 	Learning                   []*RuntimeModule   `mapstructure:"learning" validate:"omitempty,dive"`
 	CustomTolerations          []Tolerate         `mapstructure:"custom_tolerations" validate:"omitempty,dive"`

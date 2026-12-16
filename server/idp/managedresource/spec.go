@@ -90,6 +90,9 @@ type Names struct {
 	// AuditField names the record identifier in audit and log lines, such as "client_id". A kind whose key is
 	// derived from its identifier names the key, so that no text a caller sent reaches a log line.
 	AuditField string
+	// ValidID, when set, admits only the identifiers the kind accepts beyond the form of a record key; an audit
+	// line names any other one by a placeholder.
+	ValidID func(id string) bool
 	// CountField names the number of resources in the audit line of an export, such as "clients".
 	CountField string
 	// DocumentList is where a document of an export or an import lists the resources, in the syntax of the
@@ -156,6 +159,23 @@ type Rules[R, T any] interface {
 	Check(id string, resource *R) []FieldError
 	// Build returns the object the protocol paths use for a valid record.
 	Build(id string, resource *R) T
+}
+
+// SuccessorRules is what the rules of a kind add when a stored resource cannot become every valid resource, such
+// as a list whose type is fixed when it is created: a replace, an import and a rollback hold the successor
+// against the record it replaces. The detail of a finding repeats no value of either record.
+type SuccessorRules[R any] interface {
+	CheckSuccessor(stored, successor *R) []FieldError
+}
+
+// checkSuccessor returns what the rules find wrong with a resource as the successor of a stored one. The rules
+// of a kind without successor rules find nothing.
+func checkSuccessor[R, T any](rules Rules[R, T], stored, successor *R) []FieldError {
+	if successorRules, ok := rules.(SuccessorRules[R]); ok {
+		return successorRules.CheckSuccessor(stored, successor)
+	}
+
+	return nil
 }
 
 // TenantRule is the rules type of one kind for one tenant, such as a pointer to the rules of managed clients.

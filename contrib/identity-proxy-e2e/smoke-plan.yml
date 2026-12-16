@@ -186,6 +186,8 @@ scenarios:
   - managed-client-rollback-keeps-secret
   - managed-client-python-round-trip
   - managed-service-provider-python-round-trip
+  - managed-list-reference-status
+  - managed-list-python-round-trip
   - managed-client-reaches-authority
   - managed-client-outage-keeps-serving-clients
   - managed-client-outage-refuses-writes

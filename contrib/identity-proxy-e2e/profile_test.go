@@ -194,52 +194,51 @@ func TestManagedStoreBelongsToTheEdgesOnly(t *testing.T) {
 	}
 }
 
-// TestManagedClientsHaveOneSetOfBoundsOnBothEdges pins what the managed client checks rely on. Both edges read
-// one store, so a client that one edge accepts must be valid on the other: their bounds are the same. Both know
-// the synthetic operator, so that either can issue the service token the checks carry to the other edge.
-func TestManagedClientsHaveOneSetOfBoundsOnBothEdges(t *testing.T) {
+// TestManagedKindsHaveOneSetOfBoundsOnBothEdges pins what the checks of managed resources rely on. Both edges
+// read one store, so a resource that one edge accepts must be valid on the other: every managed kind is on with
+// the same bounds on both.
+func TestManagedKindsHaveOneSetOfBoundsOnBothEdges(t *testing.T) {
+	root := fixtureRoot(t)
+
+	for kind, path := range map[string][]string{
+		"managed clients":           {"identity", "oidc", "managed_clients"},
+		"managed service providers": {"identity", "saml", "managed_service_providers"},
+		"managed lists":             {"auth", "controls", "managed_lists"},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			bounds := map[string]map[string]any{}
+
+			for _, name := range []string{edgeAConfig, edgeBConfig} {
+				bounds[name] = mapping(loadYAML(t, filepath.Join(root, configDir, name)), path...)
+
+				if !boolValue(bounds[name], "enabled") {
+					t.Errorf("%s has %s off", name, kind)
+				}
+			}
+
+			if !reflect.DeepEqual(bounds[edgeAConfig], bounds[edgeBConfig]) {
+				t.Errorf("%s bounds differ: %v on edge-a, %v on edge-b", kind, bounds[edgeAConfig], bounds[edgeBConfig])
+			}
+		})
+	}
+}
+
+// TestBothEdgesKnowTheManagedClientOperator pins that both edges know the synthetic operator with JWT service
+// tokens, so that either can issue the service token the checks carry to the other edge; that form is the one
+// the validity rule of managed clients must not touch.
+func TestBothEdgesKnowTheManagedClientOperator(t *testing.T) {
 	const operator = "split-e2e-config"
 
 	root := fixtureRoot(t)
-	bounds := map[string]map[string]any{}
 
 	for _, name := range []string{edgeAConfig, edgeBConfig} {
 		oidc := mapping(loadYAML(t, filepath.Join(root, configDir, name)), "identity", "oidc")
-		bounds[name] = mapping(oidc, "managed_clients")
 
-		if !boolValue(bounds[name], "enabled") {
-			t.Errorf("%s has managed clients off", name)
-		}
-
-		// The operator holds JWT service tokens, the form the validity rule of managed clients must not touch.
 		if !slices.ContainsFunc(sequenceMaps(oidc, "clients"), func(client map[string]any) bool {
 			return client["client_id"] == operator && client["access_token_type"] == "jwt"
 		}) {
 			t.Errorf("%s lacks the operator client %s with JWT access tokens", name, operator)
 		}
-	}
-
-	if !reflect.DeepEqual(bounds[edgeAConfig], bounds[edgeBConfig]) {
-		t.Errorf("managed client bounds differ: %v on edge-a, %v on edge-b", bounds[edgeAConfig], bounds[edgeBConfig])
-	}
-}
-
-// TestManagedServiceProvidersHaveOneSetOfBoundsOnBothEdges pins the same for managed SAML service providers: both
-// edges read one store, so their bounds are the same.
-func TestManagedServiceProvidersHaveOneSetOfBoundsOnBothEdges(t *testing.T) {
-	root := fixtureRoot(t)
-	bounds := map[string]map[string]any{}
-
-	for _, name := range []string{edgeAConfig, edgeBConfig} {
-		bounds[name] = mapping(loadYAML(t, filepath.Join(root, configDir, name)), "identity", "saml", "managed_service_providers")
-
-		if !boolValue(bounds[name], "enabled") {
-			t.Errorf("%s has managed service providers off", name)
-		}
-	}
-
-	if !reflect.DeepEqual(bounds[edgeAConfig], bounds[edgeBConfig]) {
-		t.Errorf("managed service provider bounds differ: %v on edge-a, %v on edge-b", bounds[edgeAConfig], bounds[edgeBConfig])
 	}
 }
 

@@ -28,6 +28,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
 	"github.com/croessner/nauthilus/v4/server/idp/managedsp/managedsptest"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
+	"github.com/croessner/nauthilus/v4/server/managedlist/managedlisttest"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -59,6 +61,7 @@ func (memoryStore) Close() error {
 type services struct {
 	clients          *managedclient.Service
 	serviceProviders *managedsp.Service
+	lists            *managedlist.Service
 }
 
 // startApplication starts an application with the store module and this module over a configuration, and
@@ -79,7 +82,7 @@ func startApplication(t *testing.T, settings *config.FileSettings) (services, *p
 		fx.Provide(func() *slog.Logger { return slog.New(slog.DiscardHandler) }),
 		managedstorefx.Module(),
 		Module(),
-		fx.Populate(&started.clients, &started.serviceProviders),
+		fx.Populate(&started.clients, &started.serviceProviders, &started.lists),
 	)
 
 	if err := app.Start(t.Context()); err != nil {
@@ -187,6 +190,28 @@ func TestModuleServesManagedServiceProvidersOfTheStore(t *testing.T) {
 
 	if got := testutil.ToFloat64(singleMetric{registry: registry, name: "managed_oidc_clients"}); got != 0 {
 		t.Fatalf("managed_oidc_clients = %v, want 0", got)
+	}
+}
+
+// TestModuleServesManagedListsOfTheStore pins that the module serves the managed lists: a list written through
+// the service is what a consumer looks up by name, and its metrics are exported.
+func TestModuleServesManagedListsOfTheStore(t *testing.T) {
+	settings := managedlisttest.Config(0)
+	settings.Storage.Etcd.StartTimeout = 5 * time.Second
+
+	started, registry := startApplication(t, settings)
+	resource := managedlist.NewResource(managedlist.Settings{Name: "vip", Type: managedlist.TypeStrings, Elements: []string{"alice"}})
+
+	if _, err := started.lists.Create(t.Context(), managedlisttest.Write("vip"), resource); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	if found, ok := started.lists.Lookup("vip"); !ok || !found.Contains("alice") {
+		t.Fatal("the list is not served after its create")
+	}
+
+	if got := testutil.ToFloat64(singleMetric{registry: registry, name: "managed_lists"}); got != 1 {
+		t.Fatalf("managed_lists = %v, want 1", got)
 	}
 }
 

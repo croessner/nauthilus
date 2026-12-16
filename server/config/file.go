@@ -2525,6 +2525,8 @@ func (f *FileSettings) validate() (err error) {
 		f.validateBackchannelBasicAuth,
 		f.validateHistory,
 		f.validateEtcd,
+		f.validateManagedLists,
+		f.validateManagedListReferences,
 		f.validateOperationsDiagnostics,
 		f.validateOpenAPIValidation,
 		f.validateBackendHealthCheckTLSModes,
@@ -4248,6 +4250,7 @@ func newConfigValidator() (*validator.Validate, error) {
 		{"response_message", isResponseMessage},
 		{"master_user_format", isMasterUserFormat},
 		{"hostname_rfc1123_with_opt_trailing_dot", hostnameRFC1123WithOptionalTrailingDot},
+		{"managed_list_reference", isManagedListReference},
 	}
 
 	for _, registration := range registrations {
@@ -4328,19 +4331,19 @@ func (f *FileSettings) validatePolicySoftAllowlists() error {
 	}
 
 	if bruteForce := f.Auth.Controls.BruteForce; bruteForce != nil {
-		if err := bruteForce.Allowlist.validate("auth.controls.brute_force.allowlist"); err != nil {
+		if err := bruteForce.Allowlist.validate("auth.controls.brute_force.allowlist", true); err != nil {
 			return err
 		}
 	}
 
 	if relayDomains := f.Auth.Controls.RelayDomains; relayDomains != nil {
-		if err := relayDomains.Allowlist.validate("auth.controls.relay_domains.allowlist"); err != nil {
+		if err := relayDomains.Allowlist.validate("auth.controls.relay_domains.allowlist", false); err != nil {
 			return err
 		}
 	}
 
 	if rbl := f.Auth.Controls.RBL; rbl != nil {
-		if err := rbl.Allowlist.validate("auth.controls.rbl.allowlist"); err != nil {
+		if err := rbl.Allowlist.validate("auth.controls.rbl.allowlist", false); err != nil {
 			return err
 		}
 	}
