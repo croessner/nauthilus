@@ -80,6 +80,18 @@ const browserClient = {
   secret: 'split-e2e-browser-secret',
 };
 
+// File client of both edges whose token_introspection block has managed_clients on.
+const managedResourceServer = {
+  id: 'split-e2e-managed-rs',
+  secret: 'split-e2e-managed-rs-secret',
+};
+
+// Synthetic support console of edge-a; its configuration carries only the digest of this secret.
+const digestClient = {
+  id: 'split-e2e-support',
+  secret: 'split-e2e-support-secret',
+};
+
 const mfaClient = {
   id: 'split-e2e-mfa',
   secret: 'split-e2e-mfa-secret',
@@ -123,6 +135,14 @@ const tenantBClient = {
   secret: 'tenant-b-browser-secret',
 };
 
+// Synthetic operator of the client API on both edges; it asks for the write scope of the configuration state.
+const configOperator = {
+  id: 'split-e2e-config',
+  secret: 'split-e2e-config-secret',
+};
+const managedClientsPath = '/api/v1/identity/oidc/clients';
+const problemType = (name) => `urn:nauthilus:problem:${name}`;
+
 async function main() {
   await guardSelfTest;
 
@@ -148,6 +168,7 @@ async function main() {
     const webAuthnCredentials = await runPasswordlessLoginFlows(browser, mfaWebAuthnCredentials);
     await runMultiEdgeContinuity(browser);
     await runMultiEdgeWebAuthnContinuity(browser, webAuthnCredentials);
+    await runManagedClientFlows(browser);
     await maybeRunSAMLFlow(browser);
     await assertSuiteWideGuards();
   } finally {
@@ -730,6 +751,30 @@ async function openOIDCConsentPage(page) {
   await page.waitForURL(/\/oidc\/consent/, {timeout: 15000});
 }
 
+// A client whose configuration holds only the digest of its secret authenticates with the secret itself, and
+// neither the digest, a wrong secret nor an empty one is accepted in its place.
+async function runClientSecretDigest() {
+  const request = {grant_type: 'client_credentials', scope: 'nauthilus:history_read'};
+  const basic = (secret) => ({
+    headers: {authorization: `Basic ${Buffer.from(`${digestClient.id}:${secret}`).toString('base64')}`},
+  });
+  const digest = `sha256:${crypto.createHash('sha256').update(digestClient.secret).digest('hex')}`;
+
+  const granted = await postFormResponse(`${edgeAAPI}/oidc/token`, request, basic(digestClient.secret));
+
+  assert.equal(granted.status, 200, `the secret behind a digest was refused: ${granted.text}`);
+  assert.ok(granted.payload.access_token, 'the secret behind a digest must yield an access token');
+
+  for (const presented of [digest, `${digestClient.secret}-wrong`, '']) {
+    const refused = await postFormResponse(`${edgeAAPI}/oidc/token`, request, basic(presented));
+
+    assert.equal(refused.status, 401, `a client with a digest accepted another secret: ${refused.text}`);
+    assert.equal(refused.payload.error, 'invalid_client', 'a refused secret must answer invalid_client');
+  }
+
+  console.log('ok oidc-client-secret-digest');
+}
+
 async function runTokenEndpointFailures(browser) {
   await expectFormError(`${edgeAAPI}/oidc/token`, {
     grant_type: 'authorization_code',
@@ -738,6 +783,8 @@ async function runTokenEndpointFailures(browser) {
     code: 'invalid-code',
     redirect_uri: defaultRedirectURI(),
   }, 401, 'invalid_client', 'oidc-token-invalid-client-secret');
+
+  await runClientSecretDigest();
 
   await expectFormError(`${edgeAAPI}/oidc/token`, {
     grant_type: 'authorization_code',
@@ -3186,6 +3233,551 @@ async function runMultiEdgeWebAuthnContinuity(browser, webAuthnCredentials) {
   console.log('ok oidc-heavy-webauthn-login-both-edges');
 
   await context.close();
+}
+
+// ManagedClientAPI calls the client API of one edge as the synthetic operator.
+class ManagedClientAPI {
+  constructor(base, token) {
+    this.base = base;
+    this.token = token;
+  }
+
+  // open returns the API of both edges with one token of the operator, which edge-a issues.
+  static async open() {
+    const granted = await postFormResponse(`${edgeAAPI}/oidc/token`, {
+      grant_type: 'client_credentials', scope: 'nauthilus:config_write',
+    }, {headers: {authorization: basicAuthorization(configOperator.id, configOperator.secret)}});
+
+    assert.equal(granted.status, 200, `the config operator received no token: ${granted.text}`);
+
+    return [new ManagedClientAPI(edgeAAPI, granted.payload.access_token),
+      new ManagedClientAPI(edgeBAPI, granted.payload.access_token)];
+  }
+
+  // send performs one request and returns the status, the parsed body and the entity tag.
+  async send(method, pathName, options = {}) {
+    const headers = {authorization: `Bearer ${this.token}`};
+    if (options.body !== undefined) {
+      headers['content-type'] = 'application/json';
+    }
+
+    if (options.ifMatch) {
+      headers['if-match'] = options.ifMatch;
+    }
+
+    const response = await hostAwareFetch(`${this.base}${managedClientsPath}${pathName}`, {
+      method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+    const text = await response.text();
+
+    return {status: response.status, payload: text === '' ? {} : JSON.parse(text), etag: response.headers.get('etag'), text};
+  }
+
+  // create stores a client and fails unless the edge answers 201.
+  async create(settings) {
+    const created = await this.send('POST', '', {body: settings});
+
+    assert.equal(created.status, 201, `creating ${settings.client_id} failed: ${created.text}`);
+
+    return created;
+  }
+
+  // remove deletes a client at its current revision and returns the revision of the store after it.
+  async remove(clientID) {
+    const deleted = await this.send('DELETE', `/${clientID}`, {ifMatch: '*'});
+
+    assert.equal(deleted.status, 200, `deleting ${clientID} failed: ${deleted.text}`);
+
+    return deleted.payload.revision;
+  }
+}
+
+function basicAuthorization(id, secret) {
+  return `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`;
+}
+
+// managedClientToken sends a token request of a confidential managed client, which authenticates with HTTP
+// Basic: a managed client has one authentication method, and the token endpoint accepts no other from it.
+async function managedClientToken(base, client, fields) {
+  return postFormResponse(`${base}/oidc/token`, fields, {
+    headers: {authorization: basicAuthorization(client.id, client.secret)},
+  });
+}
+
+// clientAuthenticates reports whether an edge accepts a secret of a managed client. The request asks for the
+// client credentials grant, which no managed client has: a client that authenticated is told so, any other
+// secret is refused as invalid_client before the grant is looked at.
+async function clientAuthenticates(base, clientID, secret) {
+  const answer = await postFormResponse(`${base}/oidc/token`, {grant_type: 'client_credentials'}, {
+    headers: {authorization: basicAuthorization(clientID, secret)},
+  });
+
+  if (answer.status === 400 && answer.payload.error === 'unauthorized_client') {
+    return true;
+  }
+
+  assert.equal(answer.status, 401, `unexpected answer to a client secret: ${answer.text}`);
+  assert.equal(answer.payload.error, 'invalid_client', `unexpected answer to a client secret: ${answer.text}`);
+  assert.equal(answer.payload.access_token, undefined, 'a managed client must never receive a service token');
+
+  return false;
+}
+
+// runManagedClientFlows proves managed clients on complete instances: a client created through one edge serves
+// logins on the other, within the bounds of the file, and ends with everything that was issued to it.
+async function runManagedClientFlows(browser) {
+  const [apiA, apiB] = await ManagedClientAPI.open();
+  // A deleted identifier stays unusable for the grace period, so every run names its clients anew.
+  const run = Date.now().toString(36);
+  const web = {id: `e2e-managed-web-${run}`};
+  const settings = {
+    client_id: web.id,
+    name: 'Managed E2E application',
+    redirect_uris: [defaultRedirectURI()],
+    scopes: ['openid', 'profile', 'email', 'offline_access'],
+    grant_types: ['authorization_code', 'refresh_token'],
+  };
+
+  const created = await apiA.create(settings);
+  web.secret = created.payload.client_secret;
+  assert.ok(web.secret, 'a confidential client created without a secret gets a generated one');
+
+  const token = await runManagedClientLogin(browser, apiB, web, created);
+  await runManagedClientIntrospection(token);
+  await runManagedClientBounds(apiA, apiB, web, settings, created);
+  await runManagedClientSecrets(apiA, apiB, run);
+  await runManagedNativeClient(browser, apiA, apiB, run);
+  await runManagedKeyClient(browser, apiA, apiB, run);
+  await runManagedClientDeletion(apiA, apiB, web, settings, token);
+}
+
+// introspectedAs returns what an edge tells a file client about a token. The caller authenticates with the one
+// method of its configuration: HTTP Basic, or its credentials in the form when postsSecret is set.
+async function introspectedAs(base, caller, token, postsSecret = false) {
+  const answer = postsSecret
+    ? await postFormResponse(`${base}/oidc/introspect`, {token, client_id: caller.id, client_secret: caller.secret})
+    : await postFormResponse(`${base}/oidc/introspect`, {token}, {
+      headers: {authorization: basicAuthorization(caller.id, caller.secret)},
+    });
+
+  assert.equal(answer.status, 200, `${base} refused the introspection request of ${caller.id}: ${answer.text}`);
+
+  return answer.payload;
+}
+
+// runManagedClientIntrospection proves the switch of a resource server for managed clients on both edges: the
+// file client that has it sees the user token of a managed client, and a file client without it does not.
+async function runManagedClientIntrospection(token) {
+  for (const base of [edgeAAPI, edgeBAPI]) {
+    const seen = await introspectedAs(base, managedResourceServer, token.access_token);
+
+    assert.equal(seen.active, true, `${base} hides the token of a managed client from the resource server with the switch`);
+    assert.ok(seen.sub || seen.username, `${base} names no user for an active token`);
+
+    const hidden = await introspectedAs(base, browserClient, token.access_token, true);
+
+    assert.equal(hidden.active, false, `${base} shows the token of a managed client to a client without the switch`);
+  }
+
+  console.log('ok managed-client-introspection-by-switch');
+}
+
+// clientAssertion returns a private_key_jwt assertion a client signs with its Ed25519 key for the token endpoint.
+// Every assertion has an identifier of its own; the server accepts each one once.
+// Both edges serve the issuer of edge-a, so the token endpoint has one name on both.
+function clientAssertion(clientID, privateKey) {
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const signed = `${encode({alg: 'EdDSA', typ: 'JWT'})}.${encode({
+    iss: clientID, sub: clientID, aud: `${edgeA}/oidc/token`, iat: now, exp: now + 60, jti: crypto.randomUUID(),
+  })}`;
+
+  return `${signed}.${crypto.sign(null, Buffer.from(signed), privateKey).toString('base64url')}`;
+}
+
+// keyClientToken sends a token request that authenticates with an assertion.
+async function keyClientToken(base, clientID, assertion, fields) {
+  return postFormResponse(`${base}/oidc/token`, {
+    ...fields, client_id: clientID,
+    client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: assertion,
+  });
+}
+
+// runManagedKeyClient creates a client that signs in with private_key_jwt on one edge and completes a login on
+// the other: the registered key is accepted once per assertion, and neither another key, a replayed assertion,
+// a guessed secret nor a request without credentials gets in. The client holds no secret, so the secret
+// operation refuses it, and its key field takes a public key and nothing beside it.
+async function runManagedKeyClient(browser, apiA, apiB, run) {
+  const clientID = `e2e-managed-keyed-${run}`;
+  const key = crypto.generateKeyPairSync('ed25519');
+  const foreign = crypto.generateKeyPairSync('ed25519');
+  const settings = {
+    client_id: clientID, name: 'Managed keyed E2E application', token_endpoint_auth_method: 'private_key_jwt',
+    client_public_key: key.publicKey.export({type: 'spki', format: 'pem'}), client_public_key_algorithm: 'EdDSA',
+    redirect_uris: [defaultRedirectURI()], scopes: ['openid', 'profile'],
+  };
+  const withPrivateKey = await apiA.send('POST', '', {body: {
+    ...settings, client_public_key: settings.client_public_key + key.privateKey.export({type: 'pkcs8', format: 'pem'}),
+  }});
+
+  assert.equal(withPrivateKey.status, 422, `a key field that also holds the private key was stored: ${withPrivateKey.text}`);
+
+  const created = await apiA.create(settings);
+
+  assert.equal(created.payload.client_secret, undefined, 'a key based client gets no secret');
+  assert.equal(created.payload.has_secret, false, 'a key based client holds no secret');
+  assert.equal(created.payload.require_pkce, true, 'a client without a secret must use PKCE');
+  assert.equal((await apiB.send('GET', `/${clientID}?min_revision=${created.payload.revision}`)).status, 200);
+  assert.equal((await apiA.send('POST', `/${clientID}/secret`)).status, 422, 'a key based client took a secret');
+
+  const verifier = pkceVerifier();
+  const context = await newBrowserContext(browser, edgeB);
+  const page = await context.newPage();
+  const callback = await withPageState(page, 'managed keyed client login', async () =>
+    withCallbackServer('managed keyed client login', async (redirectURI, callbackPromise) => {
+      await page.goto(buildAuthorizeURL(edgeB, clientID, redirectURI, 'openid profile', {
+        code_challenge: pkceChallenge(verifier), code_challenge_method: 'S256',
+      }));
+      await submitPasswordLogin(page, username, password);
+      await page.waitForURL(/\/oidc\/consent/, {timeout: 15000});
+      await page.click('button[name="submit"][value="allow"]');
+
+      return callbackPromise;
+    }));
+
+  await context.close();
+
+  const grant = {
+    grant_type: 'authorization_code', code: callback.code, redirect_uri: callback.redirectURI, code_verifier: verifier,
+  };
+  const refused = await keyClientToken(edgeBAPI, clientID, clientAssertion(clientID, foreign.privateKey), grant);
+
+  assert.equal(refused.status, 401, `an assertion of another key was accepted: ${refused.text}`);
+
+  const withoutKey = await postFormResponse(`${edgeBAPI}/oidc/token`, {...grant, client_id: clientID});
+
+  assert.equal(withoutKey.status, 401, `a key based client got in without an assertion: ${withoutKey.text}`);
+
+  const withSecret = await postFormResponse(`${edgeBAPI}/oidc/token`, grant, {
+    headers: {authorization: basicAuthorization(clientID, 'a-guessed-secret-0123456789abcdef0123456789')},
+  });
+
+  assert.equal(withSecret.status, 401, `a key based client got in with a secret: ${withSecret.text}`);
+
+  const assertion = clientAssertion(clientID, key.privateKey);
+  const exchanged = await keyClientToken(edgeBAPI, clientID, assertion, grant);
+
+  assert.equal(exchanged.status, 200, `the assertion of the registered key was refused: ${exchanged.text}`);
+  assert.equal(decodeJWTClaims(exchanged.payload.id_token).aud, clientID, 'the ID token is issued to the key based client');
+
+  const replayed = await keyClientToken(edgeAAPI, clientID, assertion, grant);
+
+  assert.equal(replayed.status, 401, `a replayed assertion was accepted on the other edge: ${replayed.text}`);
+  console.log('ok managed-client-private-key-jwt-login');
+
+  const revision = await apiA.remove(clientID);
+
+  assert.equal((await apiB.send('GET', `/${clientID}?min_revision=${revision}`)).status, 404);
+
+  const gone = await keyClientToken(edgeBAPI, clientID, clientAssertion(clientID, key.privateKey), grant);
+
+  assert.equal(gone.status, 401, `a deleted key based client still signs in: ${gone.text}`);
+  console.log('ok managed-client-key-ends-with-client');
+}
+
+// runManagedClientLogin reads the new client on the other edge at the revision of its creation and completes an
+// authorization-code login there.
+async function runManagedClientLogin(browser, apiB, web, created) {
+  const seen = await apiB.send('GET', `/${web.id}?min_revision=${created.payload.revision}`);
+
+  assert.equal(seen.status, 200, `edge-b does not hold the client created on edge-a: ${seen.text}`);
+  assert.equal(seen.etag, created.etag, 'both edges must report the client at one revision');
+  assert.equal(seen.payload.client_secret, undefined, 'a read never returns a secret');
+
+  const context = await newBrowserContext(browser, edgeB);
+  const page = await context.newPage();
+  const callback = await withPageState(page, 'managed client login', async () =>
+    withCallbackServer('managed client login', async (redirectURI, callbackPromise) => {
+      await page.goto(buildAuthorizeURL(edgeB, web.id, redirectURI, 'openid profile email offline_access'));
+      await submitPasswordLogin(page, username, password);
+      await page.waitForURL(/\/oidc\/consent/, {timeout: 15000});
+      assert.match(await page.content(), /Managed E2E application/, 'the consent page names the managed client');
+      await page.click('button[name="submit"][value="allow"]');
+
+      return callbackPromise;
+    }));
+
+  const posted = await postFormResponse(`${edgeBAPI}/oidc/token`, {
+    grant_type: 'authorization_code', code: 'not-a-code', redirect_uri: callback.redirectURI,
+    client_id: web.id, client_secret: web.secret,
+  });
+
+  assert.equal(posted.status, 401, `a managed client authenticated with a method it does not have: ${posted.text}`);
+
+  const exchanged = await managedClientToken(edgeBAPI, web, {
+    grant_type: 'authorization_code', code: callback.code, redirect_uri: callback.redirectURI,
+  });
+
+  assert.equal(exchanged.status, 200, `the code of a managed client was refused: ${exchanged.text}`);
+
+  const token = exchanged.payload;
+  assert.ok(token.access_token && token.id_token && token.refresh_token, 'a managed client receives its tokens');
+  assert.equal(decodeJWTClaims(token.id_token).aud, web.id, 'the ID token is issued to the managed client');
+  await context.close();
+  console.log('ok managed-client-login-across-edges');
+
+  return token;
+}
+
+// runManagedClientBounds covers what the API refuses: a stale revision, a write without one, the identifier of a
+// file client and settings outside the bounds of the file. It also shows that a client belongs to one tenant.
+async function runManagedClientBounds(apiA, apiB, web, settings, created) {
+  const renamed = {...settings, name: 'Managed E2E application, renamed'};
+  const replaced = await apiB.send('PUT', `/${web.id}`, {body: renamed, ifMatch: created.etag});
+
+  assert.equal(replaced.status, 200, `a replace at the current revision failed: ${replaced.text}`);
+
+  const stale = await apiA.send('PUT', `/${web.id}?min_revision=${replaced.payload.revision}`, {
+    body: settings, ifMatch: created.etag,
+  });
+
+  assert.equal(stale.status, 412, `a replace at a stale revision was accepted: ${stale.text}`);
+  assert.equal(stale.payload.type, problemType('revision-mismatch'));
+  assert.equal((await apiA.send('PUT', `/${web.id}`, {body: settings})).status, 428, 'a replace needs If-Match');
+  console.log('ok managed-client-stale-revision-refused');
+
+  const owned = await apiA.send('POST', '', {body: {...settings, client_id: browserClient.id}});
+
+  assert.equal(owned.status, 409, `the identifier of a file client was accepted: ${owned.text}`);
+  assert.equal(owned.payload.type, problemType('client-owned'));
+  console.log('ok managed-client-file-collision-refused');
+
+  const outside = await apiA.send('POST', '', {body: {
+    ...settings,
+    client_id: `${web.id}-outside`,
+    redirect_uris: ['https://elsewhere.example.test/callback'],
+    scopes: ['openid', 'nauthilus:admin'],
+    grant_types: ['authorization_code', 'client_credentials'],
+  }});
+
+  assert.equal(outside.status, 422, `a client outside the bounds was accepted: ${outside.text}`);
+  assert.deepEqual(outside.payload.errors.map((entry) => entry.field).sort(),
+    ['grant_types[1]', 'redirect_uris[0]', 'scopes[1]'], `unexpected findings: ${outside.text}`);
+  assert.ok(!outside.text.includes('elsewhere.example.test'), 'a problem never repeats a value of the request');
+
+  // offline_access stands for a refresh token, so it needs the refresh grant.
+  const refreshless = await apiA.send('POST', '', {body: {
+    ...settings,
+    client_id: `${web.id}-refreshless`,
+    scopes: ['openid', 'offline_access'],
+    grant_types: ['authorization_code'],
+  }});
+
+  assert.equal(refreshless.status, 422, `offline_access without the refresh grant was accepted: ${refreshless.text}`);
+  assert.deepEqual(refreshless.payload.errors.map((entry) => entry.field), ['scopes[1]']);
+  console.log('ok managed-client-bounds-enforced');
+
+  await expectTextResponse(buildAuthorizeURL(tenantB, web.id, defaultRedirectURI(), 'openid'), 400,
+    /Invalid client_id/, 'managed-client-unknown-in-other-tenant');
+
+  // The named tenant inherits the switch and the bounds of the identity section; its clients are its own.
+  const other = await apiA.send('GET', '?tenant=tenant-b');
+
+  assert.equal(other.status, 200, `the clients of tenant-b cannot be listed: ${other.text}`);
+  assert.deepEqual(other.payload.clients, [{client_id: tenantBClient.id, source: 'file'}],
+    'tenant-b lists its own file client by identifier and owner, and no client of the default tenant');
+  assert.equal((await apiA.send('GET', `/${web.id}?tenant=tenant-b`)).payload.type, problemType('client-not-found'));
+  assert.equal((await apiA.send('GET', `/${web.id}?tenant=default`)).status, 200);
+  assert.equal((await apiA.send('GET', '?tenant=nowhere')).payload.type, problemType('managed-clients-disabled'));
+  console.log('ok managed-client-api-scoped-to-tenant');
+}
+
+// runManagedClientSecrets follows the secret of a client through its three sources: supplied at creation,
+// generated by a rotation, and set by the operator. After each change only the newest secret authenticates, on
+// both edges; none of them yields a service token.
+async function runManagedClientSecrets(apiA, apiB, run) {
+  const clientID = `e2e-managed-secrets-${run}`;
+  const supplied = crypto.randomBytes(24).toString('hex');
+  const created = await apiA.create({
+    client_id: clientID, redirect_uris: [defaultRedirectURI()], scopes: ['openid'], client_secret: supplied,
+  });
+
+  assert.equal(created.payload.client_secret, undefined, 'a supplied secret is not returned');
+
+  const short = await apiA.send('POST', `/${clientID}/secret`, {body: {client_secret: 'too-short'}});
+
+  assert.equal(short.status, 422, `a short secret was accepted: ${short.text}`);
+
+  // expectOnly waits until edge-b applied a revision and checks which secrets both edges accept.
+  const expectOnly = async (revision, valid, former) => {
+    assert.equal((await apiB.send('GET', `/${clientID}?min_revision=${revision}`)).status, 200);
+
+    for (const base of [edgeAAPI, edgeBAPI]) {
+      assert.ok(await clientAuthenticates(base, clientID, valid), `${base} refuses the current secret`);
+
+      for (const secret of former) {
+        assert.ok(!await clientAuthenticates(base, clientID, secret), `${base} accepts a former secret`);
+      }
+    }
+  };
+
+  await expectOnly(created.payload.revision, supplied, [`${supplied}-wrong`]);
+
+  const rotated = await apiB.send('POST', `/${clientID}/secret`);
+
+  assert.equal(rotated.status, 200, `the rotation failed: ${rotated.text}`);
+  assert.ok(rotated.payload.client_secret, 'a rotation returns the generated secret');
+  await expectOnly(rotated.payload.revision, rotated.payload.client_secret, [supplied]);
+
+  const chosen = crypto.randomBytes(24).toString('hex');
+  const set = await apiA.send('POST', `/${clientID}/secret`, {body: {client_secret: chosen}});
+
+  assert.equal(set.status, 200, `setting a secret failed: ${set.text}`);
+  await expectOnly(set.payload.revision, chosen, [supplied, rotated.payload.client_secret]);
+  console.log('ok managed-client-secrets-authenticate');
+  console.log('ok managed-client-no-client-credentials');
+
+  await apiA.remove(clientID);
+}
+
+// formActionSources returns the form-action sources of the login page an edge answers an authorization request
+// of a file client with. The browser session is dropped first: with one, the edge would answer with the
+// redirect to the client instead of a page.
+async function formActionSources(page, base) {
+  await page.context().clearCookies();
+
+  const response = await page.goto(buildAuthorizeURL(base, browserClient.id, defaultRedirectURI(), 'openid'));
+  const policy = response.headers()['content-security-policy'] || '';
+  const directive = policy.split(';').map((part) => part.trim()).find((part) => part.startsWith('form-action '));
+
+  assert.ok(directive, `the login page carries no form-action directive: ${policy}`);
+
+  return directive.split(/\s+/).slice(1);
+}
+
+// runManagedNativeClient creates a public client with a loopback redirect on one edge and logs in through the
+// other. The browser follows the redirect of the consent form to plain HTTP on 127.0.0.1 only when the content
+// security policy of that edge admits it, which it does while the client exists.
+async function runManagedNativeClient(browser, apiA, apiB, run) {
+  const clientID = `e2e-managed-native-${run}`;
+  const loopbackSource = 'http://127.0.0.1:*';
+  let resolveCallback;
+  const callbackPromise = new Promise((resolve) => {
+    resolveCallback = resolve;
+  });
+  const server = http.createServer((request, response) => {
+    resolveCallback(new URL(request.url, 'http://127.0.0.1').searchParams);
+    response.writeHead(200, {'content-type': 'text/plain'});
+    response.end('OK');
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+  const redirectURI = `http://127.0.0.1:${server.address().port}/callback`;
+  const context = await newBrowserContext(browser, edgeB);
+  const page = await context.newPage();
+
+  try {
+    assert.ok(!(await formActionSources(page, edgeB)).includes(loopbackSource),
+      'without a native client the policy admits no loopback redirect');
+
+    const created = await apiA.create({
+      client_id: clientID, name: 'Managed native E2E application', token_endpoint_auth_method: 'none',
+      redirect_uris: [redirectURI], scopes: ['openid', 'profile'],
+    });
+
+    assert.equal(created.payload.client_secret, undefined, 'a public client holds no secret');
+    assert.equal(created.payload.require_pkce, true, 'a public client must use PKCE');
+    assert.equal((await apiB.send('GET', `/${clientID}?min_revision=${created.payload.revision}`)).status, 200);
+    assert.ok((await formActionSources(page, edgeB)).includes(loopbackSource),
+      'the policy of edge-b must admit the loopback redirect of a client created on edge-a');
+
+    const verifier = pkceVerifier();
+
+    await withPageState(page, 'managed native client login', async () => {
+      await page.goto(buildAuthorizeURL(edgeB, clientID, redirectURI, 'openid profile', {
+        code_challenge: pkceChallenge(verifier), code_challenge_method: 'S256',
+      }));
+      await submitPasswordLogin(page, username, password);
+      await page.waitForURL(/\/oidc\/consent/, {timeout: 15000});
+      await page.click('button[name="submit"][value="allow"]');
+    });
+
+    const callback = await Promise.race([callbackPromise, delay(callbackTimeoutMS).then(() => {
+      throw new Error('the loopback redirect of the managed native client never arrived');
+    })]);
+    const token = await postForm(`${edgeBAPI}/oidc/token`, {
+      grant_type: 'authorization_code', client_id: clientID, code: callback.get('code'),
+      redirect_uri: redirectURI, code_verifier: verifier,
+    });
+
+    assert.ok(token.access_token, 'a managed native client receives an access token');
+    console.log('ok managed-client-native-loopback-login');
+
+    const revision = await apiA.remove(clientID);
+
+    assert.equal((await apiB.send('GET', `/${clientID}?min_revision=${revision}`)).status, 404);
+    assert.ok(!(await formActionSources(page, edgeB)).includes(loopbackSource),
+      'the policy must drop the loopback source with the last native client');
+    console.log('ok managed-client-form-action-follows-store');
+  } finally {
+    await context.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+// runManagedClientDeletion deletes the client of the login and proves on both edges that what was issued to it
+// ended with it, and that its identifier is not free at once.
+async function runManagedClientDeletion(apiA, apiB, web, settings, issued) {
+  let token = issued;
+  const userInfo = async (base) => (await hostAwareFetch(`${base}/oidc/userinfo`, {
+    headers: {authorization: `Bearer ${token.access_token}`},
+  })).status;
+
+  for (const base of [edgeAAPI, edgeBAPI]) {
+    assert.equal(await userInfo(base), 200, `${base} refuses the access token of a live managed client`);
+  }
+
+  // A refresh on the other edge works while the client lives; its answer replaces the tokens under test.
+  const live = await managedClientToken(edgeAAPI, web, {grant_type: 'refresh_token', refresh_token: token.refresh_token});
+
+  assert.equal(live.status, 200, `the refresh token of a live managed client was refused: ${live.text}`);
+  token = live.payload;
+
+  const revision = await apiA.remove(web.id);
+  const gone = await apiB.send('GET', `/${web.id}?min_revision=${revision}`);
+
+  assert.equal(gone.status, 404, `edge-b still serves the deleted client: ${gone.text}`);
+
+  for (const base of [edgeAAPI, edgeBAPI]) {
+    assert.equal(await userInfo(base), 401, `${base} accepts the access token of a deleted client`);
+
+    const refreshed = await managedClientToken(base, web, {
+      grant_type: 'refresh_token', refresh_token: token.refresh_token,
+    });
+
+    assert.ok([400, 401].includes(refreshed.status), `${base} refreshed a token of a deleted client: ${refreshed.text}`);
+    assert.equal(refreshed.payload.access_token, undefined, `${base} issued a token to a deleted client`);
+
+    const authorize = await hostAwareFetch(buildAuthorizeURL(base, web.id, defaultRedirectURI(), 'openid'));
+
+    assert.equal(authorize.status, 400, `${base} still starts a login for a deleted client`);
+    assert.match(await authorize.text(), /Invalid client_id/);
+  }
+
+  for (const base of [edgeAAPI, edgeBAPI]) {
+    assert.equal((await introspectedAs(base, managedResourceServer, token.access_token)).active, false,
+      `${base} still shows the token of a deleted client to the resource server`);
+  }
+
+  console.log('ok managed-client-delete-revokes-tokens');
+
+  const again = await apiB.send('POST', '', {body: settings});
+
+  assert.equal(again.status, 409, `the identifier of a deleted client was free at once: ${again.text}`);
+  assert.equal(again.payload.type, problemType('client-deleted'));
+  assert.ok(Date.parse(again.payload.free_at) > Date.now(), `the problem names no time in the future: ${again.text}`);
+  console.log('ok managed-client-identifier-kept-after-delete');
 }
 
 // runTenantIsolationChecks proves that the public edge-a listener serves the named tenant "tenant-b" by host name

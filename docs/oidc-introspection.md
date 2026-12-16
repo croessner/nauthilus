@@ -19,6 +19,7 @@ clients.
 | `token_introspection.resources` | list of strings | `[]` | RFC 8707 resource indicators this client owns. Clients may request them with the `resource` parameter; the issued user access token then carries the resource in `aud` and only this client may introspect it. Each resource has exactly one owner. |
 | `token_introspection.clients` | list of strings | `[]` | Static clients whose plain user access tokens (issued without a resource indicator) this client may introspect. The same list decides which static clients may request the resources above. |
 | `token_introspection.dynamic_client_profiles` | list of strings | `[]` | Dynamic client registration profiles (currently `mail-client-v1`) treated like `clients` for dynamically registered clients. |
+| `token_introspection.managed_clients` | boolean | `false` | Treat every managed client of the tenant (written through `/api/v1/identity/oidc/clients`) like an entry of `clients`. A managed client is never matched by `clients` itself, and the management API has no field that grants this. |
 
 Configuration validation rejects enabling this flag for public clients, dynamic
 clients, unsupported authentication methods, secret authentication without a
@@ -34,8 +35,9 @@ contain a fragment or whitespace, use the reserved `nauthilus:` scheme, equal a
 configured `client_id`, or are already owned by another client; `clients`
 entries that are unknown or name the client itself; `dynamic_client_profiles`
 entries other than the configured registration profile, or any entry while
-dynamic client registration is disabled; and `resources` without at least one
-`clients` or `dynamic_client_profiles` entry.
+dynamic client registration is disabled; `managed_clients` while
+`identity.oidc.managed_clients.enabled` is off; and `resources` without at least
+one `clients` or `dynamic_client_profiles` entry or `managed_clients`.
 
 The flag is included in the typed configuration schema, with a zero-value default
 of `false`, and in configured dumps. The canonical default dump keeps
@@ -98,8 +100,10 @@ when:
   even when its issuer is allowlisted), or
 - it carries no resource and its issuing client, taken from `azp` (legacy tokens:
   the single-string audience), is listed in `clients`, or is a dynamic client
-  whose registration profile is listed in `dynamic_client_profiles`. A dynamic
-  issuer that cannot be resolved denies the request.
+  whose registration profile is listed in `dynamic_client_profiles`, or is a
+  managed client while `managed_clients` is on. A dynamic or managed issuer
+  that cannot be resolved denies the request, and so does a token that was
+  issued before the managed client that now holds the identifier was created.
 
 Service tokens stay inactive for callers that only have `token_introspection`.
 The existing rules (own audience, `allow_backchannel_introspection`) are

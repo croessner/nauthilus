@@ -121,7 +121,7 @@ func newAuthorityTokenSource(
 	deps core.AuthDeps,
 ) authorityclient.BearerTokenSource {
 	oidc := authorityCfg.GetCallerAuth().OIDCBearer
-	if !oidc.IsEnabled() && oidc.GetStaticTokenFile() == "" {
+	if !oidc.IsEnabled() && !oidc.HasStaticToken() {
 		return nil
 	}
 
@@ -131,7 +131,7 @@ func newAuthorityTokenSource(
 		Config:           &oidc,
 		Redis:            deps.Redis,
 		StrictSplitMode:  authorityCfg.IsSplitStrictMode(),
-		StaticTokenFiles: oidc.GetStaticTokenFile() != "",
+		StaticTokenFiles: oidc.HasStaticToken(),
 	})
 }
 
@@ -1023,6 +1023,8 @@ func classifyAuthorityError(err error) error {
 	return unavailable(err)
 }
 
+// authDTOFromState builds the structured request an edge sends to its authority from the auth state, including
+// the facts of the request's OIDC client, which the authority may not know.
 func authDTOFromState(auth *core.AuthState) authdto.Request {
 	if auth == nil {
 		return authdto.Request{}
@@ -1069,6 +1071,7 @@ func authDTOFromState(auth *core.AuthState) authdto.Request {
 		SSLSerial:           auth.Request.SSLSerial,
 		SSLFingerprint:      auth.Request.SSLFingerprint,
 		OIDCCID:             auth.Request.OIDCCID,
+		OIDCClient:          auth.OIDCClientFacts(),
 		AuthLoginAttempt:    auth.Request.AuthLoginAttempt,
 	}
 }

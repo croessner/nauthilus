@@ -812,6 +812,10 @@ Each reload logs one record per module (`plugin_module`, `plugin_reload_result`)
 was valid but the reload was rejected elsewhere). A change outside the modules, such as `plugins.trust`, is recorded once
 with an empty module label. Neither log nor metric contains config values or error text.
 
+A configuration validation (`POST /api/v1/config/validate`) calls `ValidateReconfigure` of every changed reloadable
+module, exactly as a reload does, but it is no reload: it calls no `Reconfigure`, logs no reload record, and counts
+nothing in `plugin_reconfigure_total`. A plugin must therefore keep `ValidateReconfigure` free of side effects.
+
 Bundled plugins that reload their config: `clickhouse`, `geoip`, and `haveibeenpwnd`. Their
 READMEs list the keys that stay restart-bound.
 

@@ -27,7 +27,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp"
-	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/gin-gonic/gin"
 )
@@ -69,9 +68,7 @@ func readOIDCAuthorizeRequest(ctx *gin.Context) (oidcAuthorizeRequest, bool) {
 func (h *OIDCHandler) validateOIDCAuthorizeRequest(ctx *gin.Context, request *oidcAuthorizeRequest) (*config.OIDCClient, bool) {
 	client, err := h.idp.ResolveClient(ctx.Request.Context(), request.clientID)
 	if err != nil {
-		if strings.HasPrefix(request.clientID, dcr.ClientIDPrefix) && !errors.Is(err, dcr.ErrNotFound) {
-			ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
-
+		if writeOIDCClientOwnerFailure(ctx, err) {
 			return nil, false
 		}
 
@@ -117,7 +114,7 @@ func (h *OIDCHandler) validateOIDCAuthorizeRequest(ctx *gin.Context, request *oi
 
 // rejectOIDCAuthorizeMetadata redirects dynamic-client errors only after validating the redirect URI.
 func rejectOIDCAuthorizeMetadata(ctx *gin.Context, response oidcAuthorizationResponse, client *config.OIDCClient, request oidcAuthorizeRequest, errorCode string, message string) (*config.OIDCClient, bool) {
-	if client.Dynamic {
+	if client.IsDynamic() {
 		response.redirectError(ctx, request.redirectURI, request.state, errorCode)
 
 		return nil, false
@@ -200,7 +197,7 @@ func (h *OIDCHandler) handleAuthorizationCodeTokenExchange(ctx *gin.Context, cli
 
 	redemption := h.newOIDCCodeRedemption(ctx, session)
 
-	if rejection, rejected := authorizationCodeRequestMismatch(ctx, clientID, session); rejected {
+	if rejection, rejected := authorizationCodeRequestMismatch(ctx, client, session); rejected {
 		redemption.report(rejection)
 		ctx.JSON(http.StatusBadRequest, gin.H{definitions.LogKeyError: oidcErrorInvalidGrant})
 
@@ -219,7 +216,7 @@ func (h *OIDCHandler) handleAuthorizationCodeTokenExchange(ctx *gin.Context, cli
 
 	if err := h.idp.TouchDynamicClient(ctx.Request.Context(), client, "authorization_code_exchange"); err != nil {
 		_ = h.storage.DeleteAccessToken(ctx.Request.Context(), accessToken)
-		if refreshToken != "" && client.Dynamic {
+		if refreshToken != "" && client.IsDynamic() {
 			_ = h.storage.DeleteDynamicRefreshToken(ctx.Request.Context(), refreshToken)
 		}
 

@@ -18,6 +18,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +34,8 @@ import (
 
 const (
 	restartClassStorage         = "Redis, account cache, and timeouts"
+	restartClassManagedStore    = "managed resource store"
+	restartClassManagedLists    = "managed lists"
 	restartClassBackendOrder    = "backend order"
 	restartClassLDAP            = "LDAP workers, queues, pools, and resources"
 	restartClassLua             = "Lua workers, queues, pools, scripts, and HTTP client"
@@ -45,6 +48,7 @@ const (
 	restartClassTransport       = "HTTP and gRPC listener and router graph"
 	restartClassPlugins         = "native plugin startup"
 	restartClassPluginVisible   = "native plugin host configuration"
+	restartClassDiagnostics     = "operations diagnostics service and sources"
 )
 
 var secretValueType = reflect.TypeFor[secret.Value]()
@@ -325,17 +329,46 @@ func (b *restartBaseline) Validate(candidate config.File) error {
 		return fmt.Errorf("%w: process-owned configuration classes changed", pluginruntime.ErrRestartRequired)
 	}
 
-	for index := range b.classes {
-		if b.classes[index] != classes[index] {
-			return fmt.Errorf(
-				"%w: %s configuration changed",
-				pluginruntime.ErrRestartRequired,
-				b.classes[index].name,
-			)
-		}
+	if changed := b.changedClasses(classes); len(changed) > 0 {
+		return &RestartRequiredError{classes: changed}
 	}
 
 	return nil
+}
+
+// changedClasses names every class whose candidate fingerprint differs from the boot fingerprint, in baseline order.
+func (b *restartBaseline) changedClasses(candidate []restartClassFingerprint) []string {
+	var changed []string
+
+	for index := range b.classes {
+		if b.classes[index] != candidate[index] {
+			changed = append(changed, b.classes[index].name)
+		}
+	}
+
+	return changed
+}
+
+// RestartRequiredError names every process-owned configuration class in which a candidate differs from the boot
+// baseline. It wraps pluginruntime.ErrRestartRequired.
+type RestartRequiredError struct {
+	classes []string
+}
+
+// Error lists the differing classes in baseline order. The text names no plugin: most classes belong to the
+// server itself, and callers of the management API read it.
+func (e *RestartRequiredError) Error() string {
+	return "restart required: changed configuration classes: " + strings.Join(e.classes, "; ")
+}
+
+// Unwrap lets callers match the shared restart-required cause.
+func (e *RestartRequiredError) Unwrap() error {
+	return pluginruntime.ErrRestartRequired
+}
+
+// RestartClasses returns the names of the differing classes in baseline order.
+func (e *RestartRequiredError) RestartClasses() []string {
+	return slices.Clone(e.classes)
 }
 
 // Close releases the process-lifecycle reference after all live artifact owners stop.
@@ -462,6 +495,11 @@ func projectRestartClassInputs(
 			},
 			artifacts: append([]string(nil), manifest.RedisTLS...),
 		},
+		{
+			name: restartClassManagedStore, value: restartManagedStore(configured),
+			artifacts: append([]string(nil), manifest.ManagedStoreTLS...),
+		},
+		{name: restartClassManagedLists, value: restartManagedLists(configured)},
 		{name: restartClassBackendOrder, value: restartBackendOrder(server.GetBackends())},
 		{name: restartClassLDAP, value: ldap, artifacts: append([]string(nil), manifest.LDAP...)},
 		{
@@ -500,7 +538,82 @@ func projectRestartClassInputs(
 			artifacts: paths.plugins,
 		},
 		{name: restartClassPluginVisible, value: restartPluginVisibleConfig(configured, plugins)},
+		{
+			name: restartClassDiagnostics, value: restartOperationsDiagnostics(configured),
+			artifacts: append([]string(nil), manifest.Diagnostics...),
+		},
 	}
+}
+
+// restartManagedStore projects the connection to the managed resource store. The process opens it once at
+// start, so every setting of it is restart-bound. A configured section is projected with its defaults in
+// place, so that writing a default out is no change.
+func restartManagedStore(configured config.File) config.EtcdSection {
+	section := *config.EtcdSectionOf(configured)
+	if !section.IsEnabled() {
+		return section
+	}
+
+	section.Root = section.GetRoot()
+	section.DialTimeout = section.GetDialTimeout()
+	section.RequestTimeout = section.GetRequestTimeout()
+	section.StartTimeout = section.GetStartTimeout()
+
+	return section
+}
+
+// restartManagedLists projects the switch and the bounds of managed lists. The kind and its rules are built once
+// at start, so they are restart-bound. Switched-off lists project as empty and switched-on ones with their
+// defaults in place, so that writing a default out, or a bound of switched-off lists, is no change.
+func restartManagedLists(configured config.File) config.ManagedListsConfig {
+	settings, ok := configured.(interface {
+		GetManagedLists() config.ManagedListsConfig
+	})
+	if !ok || !settings.GetManagedLists().Enabled {
+		return config.ManagedListsConfig{}
+	}
+
+	lists := settings.GetManagedLists()
+
+	return config.ManagedListsConfig{
+		Enabled: true, MaxElements: lists.GetMaxElements(), DeletionGracePeriod: lists.GetDeletionGracePeriod(),
+	}
+}
+
+// restartOperationsDiagnostics projects the operations diagnostics service. The process builds it once at start
+// with its sources and their credentials, so all of it is restart-bound while it is enabled. Defaults are
+// filled in, so that writing a default out is no change.
+func restartOperationsDiagnostics(configured config.File) config.OperationsDiagnosticsSection {
+	provider, ok := configured.(interface {
+		GetOperationsDiagnostics() *config.OperationsDiagnosticsSection
+	})
+	if !ok || !provider.GetOperationsDiagnostics().Enabled {
+		return config.OperationsDiagnosticsSection{}
+	}
+
+	section := *provider.GetOperationsDiagnostics()
+	runtimeEnabled := section.Sources.NauthilusRuntime.IsEnabled()
+
+	section.Sources.NauthilusRuntime = config.RuntimeDiagnosticsSource{Enabled: &runtimeEnabled}
+	section.Sources.Loki = restartHistoricalSource(section.Sources.Loki)
+	section.Sources.Prometheus = restartHistoricalSource(section.Sources.Prometheus)
+
+	return section
+}
+
+// restartHistoricalSource projects one historical source with its defaults; a disabled source is empty.
+func restartHistoricalSource(source config.HistoricalDiagnosticsSource) config.HistoricalDiagnosticsSource {
+	if !source.Enabled {
+		return config.HistoricalDiagnosticsSource{}
+	}
+
+	source.Timeout = source.GetTimeout()
+	source.MaxTimeWindow = source.GetMaxTimeWindow()
+	source.MaxSeries = source.GetMaxSeries()
+	source.MaxResponseBytes = source.GetMaxResponseBytes()
+	source.QueryProfile = source.GetQueryProfile()
+
+	return source
 }
 
 // restartTimeouts projects only timeouts consumed by process-owned auth dependencies.

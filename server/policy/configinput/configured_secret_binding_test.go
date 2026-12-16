@@ -8,6 +8,7 @@
 package configinput
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -15,53 +16,39 @@ import (
 	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
-// TestPreparePolicyRejectsSecretsWithoutTypedBinding proves configured credentials cannot become inert material.
-func TestPreparePolicyRejectsSecretsWithoutTypedBinding(t *testing.T) {
+// TestPreparePolicyRefusesConfiguredProviderAndEffectSecrets keeps refusing provider and effect secrets, however
+// they were delivered, until a typed credential carrier exists; the refusal names the path, never the value.
+func TestPreparePolicyRefusesConfiguredProviderAndEffectSecrets(t *testing.T) {
+	const value = "resolved-from-a-secret-file"
+
 	tests := []struct {
-		name string
-		path string
-		edit func(*policyconfig.NamespaceConfig)
+		namespace policyconfig.NamespaceConfig
+		name      string
+		wantPath  string
 	}{
 		{
-			name: "generic native provider",
-			path: "policy.namespaces.mail.providers.signer.secrets",
-			edit: func(namespace *policyconfig.NamespaceConfig) {
-				namespace.Providers = map[string]policyconfig.ProviderConfig{
-					"signer": {
-						Kind: policyconfig.ProviderKindNative, Module: "signer", Failure: "indeterminate",
-						Secrets: map[string]secret.Value{"token": secret.New("provider-secret")},
-					},
-				}
-			},
+			name: "provider",
+			namespace: policyconfig.NamespaceConfig{Providers: map[string]policyconfig.ProviderConfig{
+				"reputation": {Secrets: map[string]secret.Value{"token": secret.New(value)}},
+			}},
+			wantPath: "policy.namespaces.mail.providers.reputation.secrets",
 		},
 		{
-			name: "configured effect",
-			path: "policy.namespaces.mail.effects.notify.secrets",
-			edit: func(namespace *policyconfig.NamespaceConfig) {
-				namespace.Effects = map[string]policyconfig.EffectConfig{
-					"notify": {
-						Kind: "obligation", Execution: "return_only",
-						Secrets: map[string]secret.Value{"webhook": secret.New("effect-secret")},
-					},
-				}
-			},
+			name: "effect",
+			namespace: policyconfig.NamespaceConfig{Effects: map[string]policyconfig.EffectConfig{
+				"notify": {Secrets: map[string]secret.Value{"token": secret.New(value)}},
+			}},
+			wantPath: "policy.namespaces.mail.effects.notify.secrets",
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			namespace := policyconfig.NamespaceConfig{}
-			test.edit(&namespace)
+			configured := policyconfig.PolicyConfig{Namespaces: map[string]policyconfig.NamespaceConfig{"mail": test.namespace}}
 
-			_, err := PreparePolicy(t.Context(), 1, policyconfig.PolicyConfig{
-				Namespaces: map[string]policyconfig.NamespaceConfig{"mail": namespace},
-			})
-			if err == nil || !strings.Contains(err.Error(), test.path) {
-				t.Fatalf("PreparePolicy() error = %v, want secret-binding path %s", err, test.path)
-			}
-
-			if strings.Contains(err.Error(), "provider-secret") || strings.Contains(err.Error(), "effect-secret") {
-				t.Fatalf("PreparePolicy() exposed configured secret: %v", err)
+			_, err := PreparePolicy(context.Background(), 1, configured)
+			if err == nil || !strings.Contains(err.Error(), test.wantPath) || strings.Contains(err.Error(), value) {
+				t.Fatalf("PreparePolicy() error = %v, want a refusal that names %s and not the value", err, test.wantPath)
 			}
 		})
 	}

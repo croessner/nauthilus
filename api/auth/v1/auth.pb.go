@@ -106,8 +106,10 @@ type AuthRequest struct {
 	SslFingerprint     string                 `protobuf:"bytes,28,opt,name=ssl_fingerprint,json=sslFingerprint,proto3" json:"ssl_fingerprint,omitempty"`
 	OidcCid            string                 `protobuf:"bytes,29,opt,name=oidc_cid,json=oidcCid,proto3" json:"oidc_cid,omitempty"`
 	AuthLoginAttempt   uint32                 `protobuf:"varint,30,opt,name=auth_login_attempt,json=authLoginAttempt,proto3" json:"auth_login_attempt,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+	OidcClient    *v1.OIDCClientFacts `protobuf:"bytes,31,opt,name=oidc_client,json=oidcClient,proto3" json:"oidc_client,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuthRequest) Reset() {
@@ -350,6 +352,13 @@ func (x *AuthRequest) GetAuthLoginAttempt() uint32 {
 	return 0
 }
 
+func (x *AuthRequest) GetOidcClient() *v1.OIDCClientFacts {
+	if x != nil {
+		return x.OidcClient
+	}
+	return nil
+}
+
 type ListAccountsRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	Username          string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
@@ -364,8 +373,10 @@ type ListAccountsRequest struct {
 	Protocol          string                 `protobuf:"bytes,10,opt,name=protocol,proto3" json:"protocol,omitempty"`
 	Method            string                 `protobuf:"bytes,11,opt,name=method,proto3" json:"method,omitempty"`
 	OidcCid           string                 `protobuf:"bytes,12,opt,name=oidc_cid,json=oidcCid,proto3" json:"oidc_cid,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+	OidcClient    *v1.OIDCClientFacts `protobuf:"bytes,13,opt,name=oidc_client,json=oidcClient,proto3" json:"oidc_client,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListAccountsRequest) Reset() {
@@ -482,6 +493,13 @@ func (x *ListAccountsRequest) GetOidcCid() string {
 	return ""
 }
 
+func (x *ListAccountsRequest) GetOidcClient() *v1.OIDCClientFacts {
+	if x != nil {
+		return x.OidcClient
+	}
+	return nil
+}
+
 type LookupIdentityRequest struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Username           string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
@@ -512,8 +530,10 @@ type LookupIdentityRequest struct {
 	SslSerial          string                 `protobuf:"bytes,26,opt,name=ssl_serial,json=sslSerial,proto3" json:"ssl_serial,omitempty"`
 	SslFingerprint     string                 `protobuf:"bytes,27,opt,name=ssl_fingerprint,json=sslFingerprint,proto3" json:"ssl_fingerprint,omitempty"`
 	OidcCid            string                 `protobuf:"bytes,28,opt,name=oidc_cid,json=oidcCid,proto3" json:"oidc_cid,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+	OidcClient    *v1.OIDCClientFacts `protobuf:"bytes,29,opt,name=oidc_client,json=oidcClient,proto3" json:"oidc_client,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LookupIdentityRequest) Reset() {
@@ -742,6 +762,13 @@ func (x *LookupIdentityRequest) GetOidcCid() string {
 	return ""
 }
 
+func (x *LookupIdentityRequest) GetOidcClient() *v1.OIDCClientFacts {
+	if x != nil {
+		return x.OidcClient
+	}
+	return nil
+}
+
 type AuthResponse struct {
 	state             protoimpl.MessageState         `protogen:"open.v1"`
 	Ok                bool                           `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
@@ -954,7 +981,7 @@ var File_api_auth_v1_auth_proto protoreflect.FileDescriptor
 
 const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x16api/auth/v1/auth.proto\x12\x11nauthilus.auth.v1\x1a\x1aapi/common/v1/common.proto\"\xb4\b\n" +
+	"\x16api/auth/v1/auth.proto\x12\x11nauthilus.auth.v1\x1a\x1aapi/common/v1/common.proto\"\xfb\b\n" +
 	"\vAuthRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x1b\n" +
@@ -992,7 +1019,9 @@ const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"ssl_serial\x18\x1b \x01(\tR\tsslSerial\x12'\n" +
 	"\x0fssl_fingerprint\x18\x1c \x01(\tR\x0esslFingerprint\x12\x19\n" +
 	"\boidc_cid\x18\x1d \x01(\tR\aoidcCid\x12,\n" +
-	"\x12auth_login_attempt\x18\x1e \x01(\rR\x10authLoginAttempt\"\x8d\x03\n" +
+	"\x12auth_login_attempt\x18\x1e \x01(\rR\x10authLoginAttempt\x12E\n" +
+	"\voidc_client\x18\x1f \x01(\v2$.nauthilus.common.v1.OIDCClientFactsR\n" +
+	"oidcClient\"\xd4\x03\n" +
 	"\x13ListAccountsRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1b\n" +
 	"\tclient_ip\x18\x02 \x01(\tR\bclientIp\x12\x1f\n" +
@@ -1009,7 +1038,9 @@ const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"\bprotocol\x18\n" +
 	" \x01(\tR\bprotocol\x12\x16\n" +
 	"\x06method\x18\v \x01(\tR\x06method\x12\x19\n" +
-	"\boidc_cid\x18\f \x01(\tR\aoidcCid\"\xf4\a\n" +
+	"\boidc_cid\x18\f \x01(\tR\aoidcCid\x12E\n" +
+	"\voidc_client\x18\r \x01(\v2$.nauthilus.common.v1.OIDCClientFactsR\n" +
+	"oidcClient\"\xbb\b\n" +
 	"\x15LookupIdentityRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1b\n" +
 	"\tclient_ip\x18\x02 \x01(\tR\bclientIp\x12\x1f\n" +
@@ -1045,7 +1076,9 @@ const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"ssl_serial\x18\x1a \x01(\tR\tsslSerial\x12'\n" +
 	"\x0fssl_fingerprint\x18\x1b \x01(\tR\x0esslFingerprint\x12\x19\n" +
-	"\boidc_cid\x18\x1c \x01(\tR\aoidcCid\"\xd9\x05\n" +
+	"\boidc_cid\x18\x1c \x01(\tR\aoidcCid\x12E\n" +
+	"\voidc_client\x18\x1d \x01(\v2$.nauthilus.common.v1.OIDCClientFactsR\n" +
+	"oidcClient\"\xd9\x05\n" +
 	"\fAuthResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12;\n" +
 	"\bdecision\x18\x02 \x01(\x0e2\x1f.nauthilus.auth.v1.AuthDecisionR\bdecision\x12\x18\n" +
@@ -1104,25 +1137,29 @@ var file_api_auth_v1_auth_proto_goTypes = []any{
 	(*AuthResponse)(nil),          // 4: nauthilus.auth.v1.AuthResponse
 	(*ListAccountsResponse)(nil),  // 5: nauthilus.auth.v1.ListAccountsResponse
 	nil,                           // 6: nauthilus.auth.v1.AuthResponse.AttributesEntry
-	(*v1.BackendRef)(nil),         // 7: nauthilus.common.v1.BackendRef
-	(*v1.AttributeValues)(nil),    // 8: nauthilus.common.v1.AttributeValues
+	(*v1.OIDCClientFacts)(nil),    // 7: nauthilus.common.v1.OIDCClientFacts
+	(*v1.BackendRef)(nil),         // 8: nauthilus.common.v1.BackendRef
+	(*v1.AttributeValues)(nil),    // 9: nauthilus.common.v1.AttributeValues
 }
 var file_api_auth_v1_auth_proto_depIdxs = []int32{
-	0, // 0: nauthilus.auth.v1.AuthResponse.decision:type_name -> nauthilus.auth.v1.AuthDecision
-	6, // 1: nauthilus.auth.v1.AuthResponse.attributes:type_name -> nauthilus.auth.v1.AuthResponse.AttributesEntry
-	7, // 2: nauthilus.auth.v1.AuthResponse.backend_ref:type_name -> nauthilus.common.v1.BackendRef
-	8, // 3: nauthilus.auth.v1.AuthResponse.AttributesEntry.value:type_name -> nauthilus.common.v1.AttributeValues
-	1, // 4: nauthilus.auth.v1.AuthService.Authenticate:input_type -> nauthilus.auth.v1.AuthRequest
-	3, // 5: nauthilus.auth.v1.AuthService.LookupIdentity:input_type -> nauthilus.auth.v1.LookupIdentityRequest
-	2, // 6: nauthilus.auth.v1.AuthService.ListAccounts:input_type -> nauthilus.auth.v1.ListAccountsRequest
-	4, // 7: nauthilus.auth.v1.AuthService.Authenticate:output_type -> nauthilus.auth.v1.AuthResponse
-	4, // 8: nauthilus.auth.v1.AuthService.LookupIdentity:output_type -> nauthilus.auth.v1.AuthResponse
-	5, // 9: nauthilus.auth.v1.AuthService.ListAccounts:output_type -> nauthilus.auth.v1.ListAccountsResponse
-	7, // [7:10] is the sub-list for method output_type
-	4, // [4:7] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	7,  // 0: nauthilus.auth.v1.AuthRequest.oidc_client:type_name -> nauthilus.common.v1.OIDCClientFacts
+	7,  // 1: nauthilus.auth.v1.ListAccountsRequest.oidc_client:type_name -> nauthilus.common.v1.OIDCClientFacts
+	7,  // 2: nauthilus.auth.v1.LookupIdentityRequest.oidc_client:type_name -> nauthilus.common.v1.OIDCClientFacts
+	0,  // 3: nauthilus.auth.v1.AuthResponse.decision:type_name -> nauthilus.auth.v1.AuthDecision
+	6,  // 4: nauthilus.auth.v1.AuthResponse.attributes:type_name -> nauthilus.auth.v1.AuthResponse.AttributesEntry
+	8,  // 5: nauthilus.auth.v1.AuthResponse.backend_ref:type_name -> nauthilus.common.v1.BackendRef
+	9,  // 6: nauthilus.auth.v1.AuthResponse.AttributesEntry.value:type_name -> nauthilus.common.v1.AttributeValues
+	1,  // 7: nauthilus.auth.v1.AuthService.Authenticate:input_type -> nauthilus.auth.v1.AuthRequest
+	3,  // 8: nauthilus.auth.v1.AuthService.LookupIdentity:input_type -> nauthilus.auth.v1.LookupIdentityRequest
+	2,  // 9: nauthilus.auth.v1.AuthService.ListAccounts:input_type -> nauthilus.auth.v1.ListAccountsRequest
+	4,  // 10: nauthilus.auth.v1.AuthService.Authenticate:output_type -> nauthilus.auth.v1.AuthResponse
+	4,  // 11: nauthilus.auth.v1.AuthService.LookupIdentity:output_type -> nauthilus.auth.v1.AuthResponse
+	5,  // 12: nauthilus.auth.v1.AuthService.ListAccounts:output_type -> nauthilus.auth.v1.ListAccountsResponse
+	10, // [10:13] is the sub-list for method output_type
+	7,  // [7:10] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_api_auth_v1_auth_proto_init() }

@@ -68,7 +68,7 @@ func delegatedIntrospectionPolicy(clients []config.OIDCClient, dynamicProfile st
 		}
 
 		if clientID == introspectionTestDynamicClient {
-			return &config.OIDCClient{ClientID: clientID, Dynamic: true, DynamicProfile: dynamicProfile}, nil
+			return &config.OIDCClient{ClientID: clientID, Source: config.OIDCClientSourceDCR, DynamicProfile: dynamicProfile}, nil
 		}
 
 		return nil, errors.New("client not found")
@@ -121,7 +121,7 @@ func TestAccessTokenIntrospectionPolicyDelegatedUserTokens(t *testing.T) {
 		{name: "id token", caller: &clients[0], claims: idToken},
 		{name: "caller without token introspection", caller: &clients[2], claims: userTokenClaims("webmail", "webmail")},
 		{name: "own token keeps working", caller: &clients[1], claims: userTokenClaims([]any{"webmail", introspectionTestMailResource}, "webmail"), want: true},
-		{name: "dynamic caller", caller: &config.OIDCClient{ClientID: "mail-rs", Dynamic: true, TokenIntrospection: clients[0].TokenIntrospection}, claims: userTokenClaims("webmail", "webmail")},
+		{name: "dynamic caller", caller: &config.OIDCClient{ClientID: "mail-rs", Source: config.OIDCClientSourceDCR, TokenIntrospection: clients[0].TokenIntrospection}, claims: userTokenClaims("webmail", "webmail")},
 	}
 
 	for _, tc := range cases {

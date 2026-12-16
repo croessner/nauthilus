@@ -28,7 +28,34 @@ tags:
     description: Backchannel cache administration endpoints.
   - name: Config
     x-displayName: /api/v1/config
-    description: Backchannel configuration inspection endpoint.
+    description: >-
+      Configuration state and control of the answering process. No endpoint returns configuration content, and
+      each one acts on the instance that answers the request, not on a fleet.
+  - name: OIDCClients
+    x-displayName: /api/v1/identity/oidc/clients
+    description: >-
+      Managed OIDC clients: clients that are created, changed and removed through this API instead of the
+      configuration file. They are kept in the managed resource store, so a change on one instance reaches every
+      instance. A managed client is restricted: it uses the authorization code and refresh token grants only and
+      stays within the bounds of identity.oidc.managed_clients. Clients of the configuration file are listed by
+      identifier and owner alone.
+  - name: SAMLServiceProviders
+    x-displayName: /api/v1/identity/saml/service-providers
+    description: >-
+      Managed SAML service providers: service providers that are created, changed and removed through this API
+      instead of the configuration file, kept in the managed resource store like managed OIDC clients. A service
+      provider is named by its entity ID in the entity_id query parameter. A managed service provider stays within
+      the bounds of identity.saml.managed_service_providers: its URLs lie within the patterns of the file and use
+      https, it releases only attributes of the list of the file, and its certificate is stored inline. Service
+      providers of the configuration file are listed by entity ID and owner alone.
+  - name: ManagedLists
+    x-displayName: /api/v1/lists
+    description: >-
+      Managed lists: named lists of strings, networks or domains that are created, changed and removed through
+      this API and kept in the managed resource store, so a change on one instance reaches every instance without
+      a reload. The policy references a list as @list.<name>, the brute-force allowlists and the relay domains by
+      its name. Lists are global and belong to the default tenant; a request for another tenant answers 404. The
+      switch and the bounds are auth.controls.managed_lists.
   - name: Async
     x-displayName: /api/v1/async
     description: Asynchronous backchannel job status endpoint.
@@ -1025,6 +1052,1447 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/Error"
+  /api/v1/config/status:
+    get:
+      tags:
+        - Config
+      operationId: getConfigStatus
+      summary: Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the
+        published configurations of this process and starts again after a restart. The reasons of the last
+        reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin,
+        because they are error text of the document, of plugins, and of components. The same holds for the
+        reasons of the managed resource store (last_error and skipped). The answer carries no configuration
+        content and no content of a managed resource.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      responses:
+        "200":
+          description: Configuration state of the answering process.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConfigForbidden"
+        "503":
+          $ref: "#/components/responses/ConfigUnavailable"
+  /api/v1/config/validate:
+    post:
+      tags:
+        - Config
+      operationId: validateConfig
+      summary: Check the on-disk configuration document without publishing it.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding
+        and validating the document, the restart-bound classes, the validation hooks of reloadable native
+        plugins, and the preparation of the policy generation. It changes neither the active configuration nor
+        the last reload result, and native plugins count no reload for it. The checks run in the order of a
+        reload: a candidate that changes restart-bound configuration is refused before the policy generation is
+        prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds
+        the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      responses:
+        "200":
+          description: A reload would publish the candidate now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConfigForbidden"
+        "409":
+          description: >-
+            Every reason found is a change of configuration that is bound to the process start. Nothing was
+            published. restart_classes names every differing class of the restart baseline; a restart-bound
+            change that a native plugin declares appears in errors only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "422":
+          description: >-
+            The candidate is invalid or could not be prepared. Nothing was published. restart_classes is not
+            empty when the candidate changes restart-bound configuration as well.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "503":
+          $ref: "#/components/responses/ConfigUnavailable"
+  /api/v1/config/reload:
+    post:
+      tags:
+        - Config
+      operationId: reloadConfig
+      summary: Reload the configuration document, like the reload signal.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller
+        disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to
+        apply it; the errors name the component.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      responses:
+        "200":
+          description: The candidate is the active configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ConfigForbidden"
+        "409":
+          description: >-
+            Every reason found is a change of configuration that is bound to the process start. Nothing was
+            published. restart_classes names every differing class of the restart baseline; a restart-bound
+            change that a native plugin declares appears in errors only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "422":
+          description: >-
+            The candidate is invalid or could not be prepared. Nothing was published. restart_classes is not
+            empty when the candidate changes restart-bound configuration as well.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigReport"
+        "503":
+          $ref: "#/components/responses/ConfigUnavailable"
+  /api/v1/identity/oidc/clients:
+    get:
+      tags:
+        - OIDCClients
+      operationId: listOIDCClients
+      summary: List the OIDC clients of a tenant.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the clients of the
+        configuration file and the managed clients in the order of their identifiers. A client of the file
+        carries its identifier and its owner alone. Dynamically registered clients are not listed. The answer
+        comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a
+        write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [file, managed]
+          description: Restricts the list to the clients of one owner.
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+          description: The value of next of the previous page.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: One page of clients.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientList"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+    post:
+      tags:
+        - OIDCClients
+      operationId: createOIDCClient
+      summary: Create a managed OIDC client.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of
+        client_secret (at least 32 characters) or, without one, a secret the server generates and returns this
+        once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in
+        client_public_key. An identifier a client of the configuration file holds answers 409, and so does the
+        identifier of a client that was deleted less than the grace period ago (free_at tells when it is free).
+        dry_run=true checks the client and stores nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientWrite"
+      responses:
+        "200":
+          description: The client passed the check of a dry run and was not stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClient"
+        "201":
+          description: The client was created.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+            Location:
+              schema:
+                type: string
+              description: The path of the client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClient"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients/{client_id}:
+    get:
+      tags:
+        - OIDCClients
+      operationId: getOIDCClient
+      summary: Read one OIDC client.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed client is
+        the revision of its record; send it in If-Match to change the client. A client of the configuration
+        file answers with its identifier and its owner alone.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The client.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClient"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+    put:
+      tags:
+        - OIDCClients
+      operationId: replaceOIDCClient
+      summary: Replace the settings of a managed OIDC client.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out
+        returns to its default. The secret and the creation time stay as they are; a new secret is set through
+        the secret operation. If-Match is required: the ETag the caller read, or * to replace the client
+        whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientWrite"
+      responses:
+        "200":
+          description: The client as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClient"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "428":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+    delete:
+      tags:
+        - OIDCClients
+      operationId: deleteOIDCClient
+      summary: Delete a managed OIDC client.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The client stops resolving on every instance as soon
+        as the change arrives there, which ends its tokens, refresh tokens and remembered consent: nothing that
+        was issued to it is accepted again, also not for a later client with the same identifier. That
+        identifier stays unusable for the grace period of identity.oidc.managed_clients.deletion_grace_period.
+        If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      responses:
+        "200":
+          description: The client was deleted, or a dry run found that it can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientDeleted"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "428":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients/{client_id}/secret:
+    post:
+      tags:
+        - OIDCClients
+      operationId: setOIDCClientSecret
+      summary: Give a managed OIDC client a new secret.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and
+        returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The
+        previous secret stops working on every instance as soon as the change arrives there. A client that does
+        not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientIfMatch"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientSecret"
+      responses:
+        "200":
+          description: The client with its new revision, and the secret when the server generated it.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClient"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients/{client_id}/history:
+    get:
+      tags:
+        - OIDCClients
+      operationId: getOIDCClientHistory
+      summary: List the versions the store keeps of a managed OIDC client.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client
+        stores a version in the same transaction as the client: the store keeps the newest 20. No version
+        carries a secret or its digest. A deleted client keeps its history until its identifier is free again;
+        a new client under the identifier starts a history of its own. The history is read from the store, so
+        the instance needs to reach it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+      responses:
+        "200":
+          description: The versions of the client, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientHistory"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients/{client_id}/rollback:
+    post:
+      tags:
+        - OIDCClients
+      operationId: rollbackOIDCClient
+      summary: Restore the settings of an earlier version of a managed OIDC client.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version,
+        as a replace with them would: the client keeps its secret and its creation time, a version without a
+        secret drops the secret, and a version that signs in with a secret while the client holds none gives the
+        client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a
+        new client. If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientRollback"
+      responses:
+        "200":
+          description: The client as stored, or as checked by a dry run, and the secret when the server generated one.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClient"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "428":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients-export:
+    get:
+      tags:
+        - OIDCClients
+      operationId: exportOIDCClients
+      summary: Export the managed OIDC clients of a tenant as a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client
+        secrets, which are what a secret is checked against, so a read scope does not open it. The body is the
+        document and nothing else: the managed clients in the order of their identifiers, in the syntax of the
+        configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or
+        included by a configuration file to hand a client over to the file (the client list of the file is
+        read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads
+        it as it is. Clients of the configuration file, deleted clients and
+        dynamically registered clients are no part of it. Every export writes an audit line that names the
+        caller. The answer comes from the copy of the managed resource store this instance holds; min_revision
+        makes it wait for a write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientDocument"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "412":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+  /api/v1/identity/oidc/clients-import:
+    post:
+      tags:
+        - OIDCClients
+      operationId: importOIDCClients
+      summary: Bring the managed OIDC clients of a tenant to the state of a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most
+        8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and
+        keeps its creation time, one that is stored as the document names it is left alone; prune=true also
+        deletes every managed client the document does not name. The document decides: the import asks for no
+        revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422
+        (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing
+        is written; that includes a document without the client list, an identifier a client of the
+        configuration file holds, and a client_secret, because a document carries digests only. A digest is
+        taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot
+        take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is
+        named twice. The writes are single changes, each with its audit line, and not one
+        transaction. An import that could not finish answers with the problem import-incomplete, which carries
+        the report: 409 when a client failed for a reason of its own (such as the identifier of a client that
+        was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or
+        the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every
+        write only moves a client towards the document. A created client is a new client: what was issued to
+        a client of the same identifier before does not belong to it. dry_run=true reports what the import
+        would do and stores nothing; it holds the document against the copy of the store this instance
+        holds and does not ask the store. Every import also decides by that copy which clients need no write
+        and which ones to prune: a change another instance stored a moment before, and a record this instance
+        refuses as invalid, can escape it. A second run shows the first, the configuration status the
+        second.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - name: prune
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: >-
+            Deletes the managed clients the document does not name. With an empty client list that is every
+            managed client of the tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientDocument"
+      responses:
+        "200":
+          description: The import is complete, or the dry run found nothing that would fail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientImportReport"
+        "400":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "409":
+          $ref: "#/components/responses/OIDCClientImportIncomplete"
+        "422":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OIDCClientProblem"
+        "503":
+          $ref: "#/components/responses/OIDCClientImportIncomplete"
+  /api/v1/identity/saml/service-providers:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: listSAMLServiceProviders
+      summary: List the SAML service providers of a tenant.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of
+        the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the
+        canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer
+        comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a
+        write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [file, managed]
+          description: Restricts the list to the service providers of one owner.
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+          description: The value of next of the previous page.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: One page of service providers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderList"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+    post:
+      tags:
+        - SAMLServiceProviders
+      operationId: createSAMLServiceProvider
+      summary: Create a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every
+        spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new
+        service provider. An entity ID a service provider of the configuration file has answers 409, and so does
+        the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it
+        is free). dry_run=true checks the service provider and stores nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SAMLServiceProviderSettings"
+      responses:
+        "200":
+          description: The service provider passed the check of a dry run and was not stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "201":
+          description: The service provider was created.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+            Location:
+              schema:
+                type: string
+              description: The path of the service provider with its entity ID in the query.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-provider:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: getSAMLServiceProvider
+      summary: Read one SAML service provider.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service
+        provider is the revision of its record; send it in If-Match to change it. A service provider of the
+        configuration file answers with its entity ID and its owner alone.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The service provider.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+    put:
+      tags:
+        - SAMLServiceProviders
+      operationId: replaceSAMLServiceProvider
+      summary: Replace the settings of a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns
+        to its default. A body without entity_id takes the one of the query; one that names another service
+        provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or
+        * to replace the service provider whatever its revision.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SAMLServiceProviderSettings"
+      responses:
+        "200":
+          description: The service provider as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "428":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+    delete:
+      tags:
+        - SAMLServiceProviders
+      operationId: deleteSAMLServiceProvider
+      summary: Delete a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on
+        every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of
+        identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      responses:
+        "200":
+          description: The service provider was deleted, or a dry run found that it can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientDeleted"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "428":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-provider/history:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: getSAMLServiceProviderHistory
+      summary: List the versions the store keeps of a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service
+        provider stores a version in the same transaction: the store keeps the newest 20. A deleted service
+        provider keeps its history until its entity ID is free again. The history is read from the store, so the
+        instance needs to reach it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+      responses:
+        "200":
+          description: The versions of the service provider, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderHistory"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-provider/rollback:
+    post:
+      tags:
+        - SAMLServiceProviders
+      operationId: rollbackSAMLServiceProvider
+      summary: Restore the settings of an earlier version of a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as
+        a replace with them would; the service provider keeps its creation time. A deleted service provider cannot
+        be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientRollback"
+      responses:
+        "200":
+          description: The service provider as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "428":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-providers-export:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: exportSAMLServiceProviders
+      summary: Export the managed SAML service providers of a tenant as a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the
+        document and nothing else: the managed service providers in the order of their record identifiers, in the
+        syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or
+        imported again. Service providers of the configuration file and deleted ones are no part of it. Every
+        export writes an audit line that names the caller. min_revision makes it wait for a write another
+        instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderDocument"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-providers-import:
+    post:
+      tags:
+        - SAMLServiceProviders
+      operationId: importSAMLServiceProviders
+      summary: Bring the managed SAML service providers of a tenant to the state of a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB
+        and 10000 service providers, and works like the import of managed clients: a service provider the store
+        does not hold is created, one that differs is replaced, one that is stored as the document names it is
+        left alone, and prune=true also deletes every managed service provider the document does not name. A
+        document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as
+        identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the
+        list, an entity ID a service provider of the file has, and two entries that name one service provider. A
+        document the reader cannot take answers 400. An import that could not finish answers with the problem
+        import-incomplete, which carries the report. dry_run=true reports what the import would do and stores
+        nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - name: prune
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: >-
+            Deletes the managed service providers the document does not name. With an empty list that is every
+            managed service provider of the tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SAMLServiceProviderDocument"
+      responses:
+        "200":
+          description: The import is complete, or the dry run found nothing that would fail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderImportReport"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderImportIncomplete"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderImportIncomplete"
+  /api/v1/lists:
+    get:
+      tags:
+        - ManagedLists
+      operationId: listManagedLists
+      summary: List the managed lists.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order
+        of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name}
+        returns the elements. The answer comes from the copy of the managed resource store this instance holds;
+        min_revision makes it wait for a write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+          description: The value of next of the previous page.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: One page of lists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListPage"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+    post:
+      tags:
+        - ManagedLists
+      operationId: createManagedList
+      summary: Create a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was
+        deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in
+        canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case
+        without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses
+        a record above its own limit. dry_run=true checks the list and stores nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagedListNewSettings"
+      responses:
+        "200":
+          description: The list passed the check of a dry run and was not stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "201":
+          description: The list was created.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+            Location:
+              schema:
+                type: string
+              description: The path of the list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists/{name}:
+    get:
+      tags:
+        - ManagedLists
+      operationId: getManagedList
+      summary: Read one managed list with every element.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the
+        record; send it in If-Match to change the list.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The list.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+    put:
+      tags:
+        - ManagedLists
+      operationId: replaceManagedList
+      summary: Replace the elements of a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes
+        the one of the path; one that names another list answers 422, and so does another type: delete the list and
+        create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list
+        whatever its revision. The elements reach every consumer on every instance as soon as the change arrives
+        there.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagedListSettings"
+      responses:
+        "200":
+          description: The list as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "428":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+    delete:
+      tags:
+        - ManagedLists
+      operationId: deleteManagedList
+      summary: Delete a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the
+        change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay
+        domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period.
+        If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      responses:
+        "200":
+          description: The list was deleted, or a dry run found that it can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientDeleted"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "428":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists/{name}/history:
+    get:
+      tags:
+        - ManagedLists
+      operationId: getManagedListHistory
+      summary: List the versions the store keeps of a managed list.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a
+        version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its
+        name is free again. The history is read from the store, so the instance needs to reach it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+      responses:
+        "200":
+          description: The versions of the list, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListHistory"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists/{name}/rollback:
+    post:
+      tags:
+        - ManagedLists
+      operationId: rollbackManagedList
+      summary: Restore the elements of an earlier version of a managed list.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a
+        replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is
+        required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/ManagedListName"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientRollback"
+      responses:
+        "200":
+          description: The list as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedList"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "428":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "503":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists-export:
+    get:
+      tags:
+        - ManagedLists
+      operationId: exportManagedLists
+      summary: Export the managed lists as a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing
+        else: the lists in the order of their names under "lists", so that it can be stored, compared or imported
+        again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision
+        makes it wait for a write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListDocument"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "412":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+  /api/v1/lists-import:
+    post:
+      tags:
+        - ManagedLists
+      operationId: importManagedLists
+      summary: Bring the managed lists to the state of a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB
+        and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs
+        is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list
+        the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by
+        their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list,
+        two entries that name one list, and a list of another type than the stored one. A document the reader cannot
+        take answers 400. An import that could not finish answers with the problem import-incomplete, which carries
+        the report. dry_run=true reports what the import would do and stores nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - name: prune
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Deletes the lists the document does not name. With an empty list that is every list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManagedListDocument"
+      responses:
+        "200":
+          description: The import is complete, or the dry run found nothing that would fail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManagedListImportReport"
+        "400":
+          $ref: "#/components/responses/ListProblem"
+        "422":
+          $ref: "#/components/responses/ListProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ListProblem"
+        "409":
+          $ref: "#/components/responses/ManagedListImportIncomplete"
+        "503":
+          $ref: "#/components/responses/ManagedListImportIncomplete"
   /api/v1/oidc/sessions/{user_id}:
     get:
       tags:
@@ -1496,6 +2964,10 @@ paths:
                 $ref: "#/components/schemas/SupportOperationsError"
 components:
   headers:
+    OIDCClientETag:
+      schema:
+        type: string
+      description: The revision of the record of a managed client, in quotes.
     SupportHistoryNoStore:
       description: Support history answers are never cached.
       schema:
@@ -1527,10 +2999,84 @@ components:
         authentication endpoints and these OpenAPI documents, nauthilus:security_read for brute-force and OIDC
         session listings, nauthilus:security_write for cache and brute-force flushes and OIDC session deletion
         (either of them for the status of an asynchronous job), the MFA and WebAuthn scopes for the MFA backchannel,
-        and the support scopes for /api/v1/support. nauthilus:security includes both security scopes, and
-        nauthilus:admin is accepted on the security and MFA routes as well; neither opens the authentication
-        endpoints or the support routes.
+        nauthilus:config_read for the configuration status, nauthilus:config_write for configuration validation and
+        reload and for the status with its reasons, and the support scopes for /api/v1/support. nauthilus:security includes both security scopes, and
+        nauthilus:admin is accepted on the security, MFA, and configuration routes as well; neither opens the
+        authentication endpoints or the support routes, and nauthilus:security does not open the configuration
+        routes.
   parameters:
+    OIDCClientID:
+      name: client_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$"
+      description: The identifier of the client.
+    SAMLServiceProviderEntityID:
+      name: entity_id
+      in: query
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 1024
+      description: >-
+        The entity ID of the service provider. Every spelling a login accepts for it names the same service
+        provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not
+        count (a path of only "/" does).
+    ManagedListName:
+      name: name
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/ManagedListNameValue"
+      description: The name of the list.
+    OIDCClientTenant:
+      name: tenant
+      in: query
+      required: false
+      schema:
+        type: string
+      description: >-
+        Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A
+        tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter
+        and acts on its own tenant only.
+    OIDCClientDryRun:
+      name: dry_run
+      in: query
+      required: false
+      schema:
+        type: boolean
+        default: false
+      description: Checks the request with every rule and stores nothing.
+    OIDCClientMinRevision:
+      name: min_revision
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+      description: >-
+        The revision a write returned. The instance waits up to two seconds until its copy of the store has
+        applied that revision and answers 412 when it has not by then; the caller repeats the request.
+    OIDCClientIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      schema:
+        type: string
+      description: The ETag of the client as a read returned it, or * for any revision.
+    OIDCClientIfMatchRequired:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+      description: >-
+        The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428
+        revision-required.
     SessionTenant:
       name: tenant
       in: query
@@ -1805,6 +3351,97 @@ components:
         type: string
       description: Client certificate fingerprint.
   responses:
+    OIDCClientProblem:
+      description: >-
+        The request did not happen. The body is an RFC 9457 problem; its type tells the cases apart:
+        bad-request (400), managed-clients-disabled and client-not-found (404), client-owned, client-exists and
+        client-deleted (409), revision-mismatch and revision-not-applied (412), invalid-client (422),
+        revision-required (428), store-unavailable (503). After store-unavailable a write may or may not have
+        happened. An import that did not finish answers with import-incomplete instead, see
+        OIDCClientImportIncomplete.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the request; sent with 503, with client-deleted and with revision-not-applied.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    OIDCClientImportIncomplete:
+      description: >-
+        The import did not finish. The body is an RFC 9457 problem of the type import-incomplete with the
+        report of the import as extension members: 409 when a client failed for a reason of its own, 503 when
+        the store stopped answering or the import used up its time. An import that left clients untried and
+        also has a client that failed answers 409; repeating it gets to the untried ones.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the import; sent with 503.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/OIDCClientImportIncomplete"
+    SAMLServiceProviderProblem:
+      description: >-
+        The request did not happen. The body is an RFC 9457 problem; its type tells the cases apart: bad-request
+        (400), managed-service-providers-disabled and service-provider-not-found (404), service-provider-owned,
+        service-provider-exists and service-provider-deleted (409), revision-mismatch and revision-not-applied
+        (412), invalid-service-provider (422), revision-required (428), store-unavailable (503). After
+        store-unavailable a write may or may not have happened.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the request; sent with 503, with service-provider-deleted and with revision-not-applied.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    SAMLServiceProviderImportIncomplete:
+      description: >-
+        The import did not finish. The body is an RFC 9457 problem of the type import-incomplete with the report
+        of the import as extension members: 409 when a service provider failed for a reason of its own, 503 when
+        the store stopped answering or the import used up its time.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the import; sent with 503.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/SAMLServiceProviderImportIncomplete"
+    ListProblem:
+      description: >-
+        The request did not happen. The body is an RFC 9457 problem; its type tells the cases apart: bad-request
+        (400), managed-lists-disabled and list-not-found (404), list-exists and list-deleted (409),
+        revision-mismatch and revision-not-applied (412), invalid-list (422), revision-required (428),
+        store-unavailable (503). After store-unavailable a write may or may not have happened.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the request; sent with 503, with list-deleted and with revision-not-applied.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    ManagedListImportIncomplete:
+      description: >-
+        The import did not finish. The body is an RFC 9457 problem of the type import-incomplete with the report
+        of the import as extension members: 409 when a list failed for a reason of its own, 503 when the store
+        stopped answering or the import used up its time.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the import; sent with 503.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ManagedListImportIncomplete"
     SupportHistoryBadRequest:
       description: Malformed request, window above 31 days, foreign cursor, malformed attempt id, or query parameters.
       content:
@@ -2047,6 +3684,22 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/AsyncAcceptedResult"
+    ConfigForbidden:
+      description: >-
+        The caller lacks the required configuration scope, or the entry point belongs to one tenant, through a
+        pinned listener or a tenant host name, and does not serve the process-wide configuration.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ConfigUnavailable:
+      description: >-
+        The process has no configuration control, cannot check a candidate without publishing it, or its native
+        plugin runtime is starting or stopping. The answer says nothing about the document.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     Error:
       description: Error response.
       content:
@@ -4499,6 +6152,972 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FieldError"
+    ConfigStatus:
+      type: object
+      description: >-
+        State of the configuration of this process. The blocks are read one after another, not from one
+        snapshot: while a reload publishes a new generation, generation and the blocks derived from the active
+        configuration (managed_lists, secrets) can describe neighbouring generations. A second read after the
+        reload agrees.
+      required:
+        - generation
+      properties:
+        generation:
+          type: integer
+          format: uint64
+          description: Active configuration generation of this process.
+        last_reload:
+          $ref: "#/components/schemas/ConfigReport"
+        managed_store:
+          $ref: "#/components/schemas/ManagedStoreStatus"
+        managed_lists:
+          $ref: "#/components/schemas/ManagedListsStatus"
+        secrets:
+          $ref: "#/components/schemas/SecretSourcesStatus"
+    SecretSourcesStatus:
+      type: object
+      description: >-
+        Where the secret values of the active configuration come from. A secret value is a non-empty field of a
+        secret type, such as storage.redis.password or identity.oidc.clients[0].client_secret. It never carries a
+        value.
+      required:
+        - strict
+        - inline
+        - env
+        - file
+        - vault
+      properties:
+        strict:
+          type: boolean
+          description: Whether runtime.secrets.strict refuses inline secrets.
+        inline:
+          type: integer
+          description: >-
+            Number of secret values written in the document, including text with an embedded ${NAME}
+            placeholder.
+        env:
+          type: integer
+          description: >-
+            Number of secret values that are one whole ${NAME} or ${env:NAME} reference, or that a NAUTHILUS_
+            environment variable overrides.
+        file:
+          type: integer
+          description: Number of secret values that are one whole ${file:/path} reference.
+        vault:
+          type: integer
+          description: >-
+            Number of secret values that are one whole ${vault:path#key} reference into a KV v2 secret of
+            HashiCorp Vault or OpenBao.
+        inline_paths:
+          type: array
+          description: >-
+            The configuration paths of the inline secret values, sorted. Absent for a caller that holds only
+            nauthilus:config_read.
+          items:
+            type: string
+    ManagedListsStatus:
+      type: object
+      description: >-
+        References of the active configuration, in the auth controls and in the policy, to managed lists that do
+        not exist. Absent when managed lists are off. A reference to a list of another type is counted by the
+        metric managed_list_unresolved_references_total when a consumer reads it.
+      required:
+        - missing
+      properties:
+        missing:
+          type: integer
+          description: Number of references to managed lists that do not exist.
+        missing_references:
+          type: array
+          description: >-
+            The references to managed lists that do not exist, ordered by place and list. Absent for a caller
+            that holds only nauthilus:config_read.
+          items:
+            $ref: "#/components/schemas/ManagedListMissingReference"
+    ManagedListMissingReference:
+      type: object
+      required:
+        - reference
+        - list
+      properties:
+        reference:
+          type: string
+          description: >-
+            The place of the reference: a configuration path such as auth.controls.relay_domains.static, the
+            account allowlists together as auth.controls.brute_force.allowlist, or policy.
+        list:
+          type: string
+          description: Name of the managed list the reference names.
+    ManagedStoreStatus:
+      type: object
+      description: >-
+        State of the answering process's copy of the managed resource store. Absent when managed resources are
+        off, which is the case without storage.etcd.endpoints. The process answers from this copy; while the
+        store does not answer, the copy stays as it was and age_seconds rises.
+      required:
+        - synchronized
+        - connected
+        - applied_revision
+        - records
+        - skipped_records
+        - full_reads
+        - divergences
+        - failures
+      properties:
+        synchronized:
+          type: boolean
+          description: Whether the first complete read of the store has completed. A process opens its listeners only after it.
+        connected:
+          type: boolean
+          description: Whether the latest attempt to reach the store succeeded.
+        applied_revision:
+          type: integer
+          format: int64
+          description: Store revision up to which the copy is complete. Two processes with the same value answer alike.
+        last_contact:
+          type: string
+          format: date-time
+          description: Time of the last answer of the store. Absent before the first one.
+        age_seconds:
+          type: number
+          format: double
+          description: Seconds since last_contact. Absent before the first answer.
+        records:
+          type: integer
+          description: Number of valid managed resources in the copy.
+        skipped_records:
+          type: integer
+          description: >-
+            Number of records in the store that this process refused and does not serve: a record at a location
+            that is no resource key, of a kind or schema version it does not understand, or one that fails
+            validation.
+        full_reads:
+          type: integer
+          format: uint64
+          description: Completed full reads of the store since the process started.
+        divergences:
+          type: integer
+          format: uint64
+          description: >-
+            Full reads that found the copy to lack or differ in a record it should have held. A lower bound: a
+            lost delete shows only in a read at exactly the applied revision.
+        failures:
+          type: integer
+          format: uint64
+          description: Attempts that ended because the store could not be read or followed.
+        last_error:
+          type: string
+          description: >-
+            Reason of the latest failed attempt; empty when the latest attempt succeeded. Absent for a caller that
+            holds only nauthilus:config_read.
+        skipped:
+          type: array
+          description: >-
+            The refused records with the reason for each, ordered by location; at most 100 of them, while
+            skipped_records counts all. Absent for a caller that holds only nauthilus:config_read.
+          items:
+            $ref: "#/components/schemas/ManagedStoreSkippedRecord"
+    ManagedStoreSkippedRecord:
+      type: object
+      required:
+        - location
+        - reason
+        - revision
+      properties:
+        location:
+          type: string
+          description: >-
+            Location of the record below the root of the store, for example tenants/default/oidc/clients/app,
+            cut to 256 bytes.
+        reason:
+          type: string
+          description: Why this process refused the record.
+        revision:
+          type: integer
+          format: int64
+          description: Revision of the refused record.
+    ConfigReport:
+      type: object
+      description: >-
+        Result of one reload or validation. In the configuration status it is the most recent reload of the
+        process and is absent until the process has reloaded once.
+      required:
+        - outcome
+        - generation
+        - started_at
+        - duration_seconds
+        - restart_classes
+      properties:
+        outcome:
+          type: string
+          enum:
+            - applied
+            - applied_with_errors
+            - valid
+            - restart_required
+            - rejected
+          description: >-
+            applied and applied_with_errors mean the candidate is the active configuration; valid is the success
+            of a validation; restart_required and rejected mean nothing was published. restart_required is
+            reported only when every reason found is a restart-bound change; a candidate that is also invalid is
+            rejected.
+        generation:
+          type: integer
+          format: uint64
+          description: Active configuration generation after the attempt.
+        started_at:
+          type: string
+          format: date-time
+        duration_seconds:
+          type: number
+          format: double
+          description: Time the attempt held the operations gate of the process.
+        restart_classes:
+          type: array
+          description: >-
+            Process-owned configuration classes of the restart baseline in which the candidate differs from the
+            configuration the process started with. All of them are listed, not only the first.
+          items:
+            type: string
+        errors:
+          type: array
+          description: >-
+            One message per reason for a rejection or for a component failure; empty for a success. Always
+            present in the answer of a validation or reload. In the configuration status it is absent for a
+            caller that holds only nauthilus:config_read.
+          items:
+            type: string
+    Problem:
+      type: object
+      description: An RFC 9457 problem with the extension members of this API.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: A name of the form urn:nauthilus:problem:<case>.
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        errors:
+          type: array
+          description: The fields that broke a rule. A detail names the rule and never a value of the request.
+          items:
+            type: object
+            required: [field, detail]
+            properties:
+              field:
+                type: string
+              detail:
+                type: string
+        owner:
+          type: string
+          description: The owner of a client the caller may not change.
+        free_at:
+          type: string
+          format: date-time
+          description: When the identifier of a deleted client can be used again.
+    OIDCClientWrite:
+      description: >-
+        The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns
+        (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back
+        what it read; client_id has to name the client of the path. A field the API does not know is refused.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientSettings"
+        - type: object
+          properties:
+            client_id:
+              type: string
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$"
+              description: Must not start with dcr_, the prefix of dynamically registered clients.
+            client_secret:
+              type: string
+              minLength: 32
+              description: >-
+                Optional secret of a client that signs in with one and has none yet. Without it the server
+                generates one. An existing secret is changed through the secret operation only.
+    OIDCClient:
+      description: >-
+        A client. A managed client carries its settings; a client of the configuration file carries client_id
+        and source alone.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientSettings"
+        - type: object
+          required: [client_id, source]
+          properties:
+            client_id:
+              type: string
+            client_secret:
+              type: string
+              description: The secret the server generated for this write. It is returned this once.
+            dry_run:
+              type: boolean
+              description: The write was checked and not stored.
+    OIDCClientSettings:
+      description: >-
+        The settings of a managed client and what a read adds to them. They are shared by what a caller writes
+        and what the server returns.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientCommonSettings"
+        - $ref: "#/components/schemas/OIDCClientLifetimes"
+        - type: object
+          properties:
+            source:
+              type: string
+              enum: [file, managed]
+              description: The owner of the client.
+            revision:
+              type: integer
+              format: int64
+              description: The revision of the record of a managed client; also its ETag.
+            has_secret:
+              type: boolean
+              description: Whether a managed client holds a secret. The secret and its digest are never returned.
+            created_at:
+              type: string
+              format: date-time
+    OIDCClientLifetimes:
+      type: object
+      description: The lifetimes of the tokens of a managed client, in seconds.
+      properties:
+        access_token_lifetime:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+        refresh_token_lifetime:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+    OIDCClientHistory:
+      type: object
+      required: [client_id, versions]
+      properties:
+        client_id:
+          type: string
+        versions:
+          type: array
+          description: The versions, oldest first.
+          items:
+            $ref: "#/components/schemas/OIDCClientVersion"
+    OIDCClientVersion:
+      type: object
+      description: >-
+        One version of a managed client: when it was stored, by whom and by which operation, what the write did
+        to the secret, and the settings it stored. No version carries a secret or its digest. The version of a
+        deletion carries no settings.
+      required: [revision, time, operation]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The store revision of the version; name it to roll back to the version.
+        time:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The caller that wrote the version, as the audit line names it.
+        operation:
+          type: string
+          enum: [create, replace, secret, delete, import, rollback]
+        secret:
+          type: string
+          enum: [set, kept, none]
+          description: >-
+            set when the write gave the client a new secret, kept when the client kept its secret, none when the
+            client holds no secret. Absent for a deletion.
+        deleted:
+          type: boolean
+          description: The version records the deletion of the client.
+        settings:
+          description: The settings the version stored.
+          allOf:
+            - $ref: "#/components/schemas/OIDCClientCommonSettings"
+            - $ref: "#/components/schemas/OIDCClientLifetimes"
+    OIDCClientRollback:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The revision of the version to restore, from the history of the client.
+    OIDCClientCommonSettings:
+      type: object
+      description: >-
+        The settings of a managed client that read alike in the API and in a document: everything but the
+        lifetimes, which the API counts in seconds and a document writes as the configuration file does.
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: Display name of the application.
+        redirect_uris:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+          description: >-
+            Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris:
+            https, http to a loopback host, or a private-use scheme of a native application.
+        scopes:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+          description: Scopes the client may ask for, within the scopes allowed for managed clients.
+        grant_types:
+          type: array
+          items:
+            type: string
+            enum: [authorization_code, refresh_token]
+          description: Defaults to authorization_code. The client credentials grant is never available.
+        token_endpoint_auth_method:
+          type: string
+          enum: [none, client_secret_basic, client_secret_post, private_key_jwt]
+          description: >-
+            Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with
+            an assertion signed by its private key; it then holds client_public_key and no secret. A client
+            without a secret has to use PKCE.
+        client_public_key:
+          type: string
+          maxLength: 8192
+          description: >-
+            The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public
+            exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and
+            nothing else: text around the block, PEM headers, a certificate or a second block are refused.
+            It is stored inline and returned by every read; a managed client names no key file and no JWKS
+            URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an
+            instance stops accepting the previous one as soon as the change arrives there.
+        client_public_key_algorithm:
+          type: string
+          enum: [RS256, EdDSA]
+          description: The algorithm of the assertions the client signs. Defaults to RS256.
+        post_logout_redirect_uris:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+        frontchannel_logout_uri:
+          type: string
+        frontchannel_logout_session_required:
+          type: boolean
+        backchannel_logout_uri:
+          type: string
+          description: Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+        access_token_type:
+          type: string
+          enum: [jwt, opaque]
+        require_pkce:
+          type: boolean
+          description: >-
+            Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off,
+            and to false otherwise.
+        require_mfa:
+          type: array
+          items:
+            type: string
+        supported_mfa:
+          type: array
+          items:
+            type: string
+        required_mfa_level:
+          type: integer
+          minimum: 0
+    OIDCClientDocument:
+      type: object
+      description: >-
+        The managed clients of a tenant in the syntax of the configuration file. An import refuses a document
+        without the client list; an empty list names no client.
+      required: [identity]
+      properties:
+        identity:
+          type: object
+          required: [oidc]
+          properties:
+            oidc:
+              type: object
+              required: [clients]
+              properties:
+                clients:
+                  type: array
+                  maxItems: 10000
+                  items:
+                    $ref: "#/components/schemas/OIDCClientDocumentEntry"
+    OIDCClientDocumentEntry:
+      description: >-
+        One client of a document, with the keys of identity.oidc.clients in the configuration file. An export
+        writes every switch out and leaves out a lifetime of zero. An import gives a key the document leaves
+        out the default of a create. A key the API does not know is refused.
+      allOf:
+        - $ref: "#/components/schemas/OIDCClientCommonSettings"
+        - type: object
+          required: [client_id]
+          properties:
+            client_id:
+              type: string
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$"
+            client_secret_digest:
+              type: string
+              pattern: "^sha256:[0-9A-Fa-f]{64}$"
+              description: >-
+                The digest of the secret of a client that signs in with one: sha256: and the SHA-256 of the
+                secret in hexadecimal digits. An export writes them as they are stored: in lower case for a
+                secret the API digested, as the document wrote them for a digest an import stored. An import takes
+                either case, and a digest that differs only in case is the same digest. It is what a secret is checked against; treat a document like a secret store. A
+                document never carries client_secret, with no value at all.
+            access_token_lifetime:
+              type: string
+              description: >-
+                A duration of whole seconds as the configuration file writes it, such as 1h0m0s or 3600s.
+                Absent selects the default of the provider. Bounded by maximum_access_token_lifetime.
+            refresh_token_lifetime:
+              type: string
+              description: >-
+                A duration of whole seconds as the configuration file writes it. Absent selects the default
+                of the provider. Bounded by maximum_refresh_token_lifetime.
+    OIDCClientImportReport:
+      type: object
+      description: What an import did, or with dry_run would do.
+      required: [clients, summary, revision, complete]
+      properties:
+        clients:
+          type: array
+          description: Every client of the document in its order, then the clients pruning removed.
+          items:
+            type: object
+            required: [client_id, outcome]
+            properties:
+              client_id:
+                type: string
+              outcome:
+                type: string
+                enum: [created, replaced, unchanged, deleted, failed, skipped]
+                description: >-
+                  failed carries the reason in problem. skipped marks a client the import did not get to,
+                  because the store stopped answering or the time of the import was used up.
+              revision:
+                type: integer
+                format: int64
+                description: The store revision of the write of this client.
+              problem:
+                $ref: "#/components/schemas/Problem"
+        summary:
+          $ref: "#/components/schemas/ManagedImportSummary"
+        revision:
+          type: integer
+          format: int64
+          description: >-
+            The highest store revision the import wrote; 0 when it wrote nothing. Pass it as min_revision to
+            another instance.
+        complete:
+          type: boolean
+          description: Whether every client is in the state of the document; false when one failed or was skipped.
+        dry_run:
+          type: boolean
+          description: The import was checked and not stored.
+    OIDCClientImportIncomplete:
+      description: The problem import-incomplete with the report of the import as extension members.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - $ref: "#/components/schemas/OIDCClientImportReport"
+    OIDCClientList:
+      type: object
+      required: [clients]
+      properties:
+        clients:
+          type: array
+          items:
+            $ref: "#/components/schemas/OIDCClient"
+        next:
+          type: string
+          description: Present when there are more clients; pass it as after.
+    OIDCClientSecret:
+      type: object
+      additionalProperties: false
+      properties:
+        client_secret:
+          type: string
+          minLength: 32
+          description: The new secret. Without it the server generates one.
+    OIDCClientDeleted:
+      type: object
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The store revision of the delete; 0 for a dry run. Pass it as min_revision to another instance.
+        dry_run:
+          type: boolean
+    ManagedImportSummary:
+      type: object
+      description: The number of resources of an import by outcome.
+      required: [created, replaced, unchanged, deleted, failed, skipped]
+      properties:
+        created:
+          type: integer
+        replaced:
+          type: integer
+        unchanged:
+          type: integer
+        deleted:
+          type: integer
+        failed:
+          type: integer
+        skipped:
+          type: integer
+    SAMLServiceProviderSettings:
+      type: object
+      description: >-
+        The settings of a managed service provider, under the names of the configuration file. A setting that is
+        left out takes its default.
+      properties:
+        entity_id:
+          type: string
+          description: An absolute URI of at most 1024 bytes without space; required.
+        name:
+          type: string
+          description: The name the login page shows; at most 200 characters.
+        acs_url:
+          type: string
+          description: The assertion consumer service URL; required, https, within allowed_acs_urls.
+        slo_url:
+          type: string
+          description: The single logout URL of the front channel; https, within allowed_logout_urls.
+        slo_back_channel_url:
+          type: string
+          description: The URL the server sends a logout to; https, within allowed_backchannel_logout_urls.
+        logout_redirect_uri:
+          type: string
+          description: Where a browser goes after a logout; https, within allowed_logout_urls.
+        cert:
+          type: string
+          description: >-
+            One PEM certificate of at most 16 KiB the service provider signs with, and nothing else. Required
+            when a signed flag is set.
+        authn_requests_signed:
+          type: boolean
+        logout_requests_signed:
+          type: boolean
+        logout_responses_signed:
+          type: boolean
+        allowed_attributes:
+          type: array
+          items:
+            type: string
+          description: >-
+            The attributes the service provider receives, each from allowed_attributes of the file. Without the
+            list it receives every attribute of that list.
+        require_mfa:
+          type: array
+          items:
+            type: string
+        supported_mfa:
+          type: array
+          items:
+            type: string
+        required_mfa_level:
+          type: integer
+          minimum: 0
+    SAMLServiceProvider:
+      description: >-
+        A service provider as the API shows it. One of the configuration file carries entity_id and source alone.
+      allOf:
+        - $ref: "#/components/schemas/SAMLServiceProviderSettings"
+        - type: object
+          required: [entity_id, source]
+          properties:
+            source:
+              type: string
+              enum: [file, managed]
+            created_at:
+              type: string
+              format: date-time
+            revision:
+              type: integer
+              format: int64
+              description: The revision of the record; its ETag.
+            dry_run:
+              type: boolean
+    SAMLServiceProviderList:
+      type: object
+      required: [service_providers]
+      properties:
+        service_providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SAMLServiceProvider"
+        next:
+          type: string
+          description: Present when there are more service providers; pass it as after.
+    SAMLServiceProviderHistory:
+      type: object
+      required: [entity_id, versions]
+      properties:
+        entity_id:
+          type: string
+        versions:
+          type: array
+          description: The versions, oldest first.
+          items:
+            $ref: "#/components/schemas/SAMLServiceProviderVersion"
+    SAMLServiceProviderVersion:
+      type: object
+      description: >-
+        One version of a managed service provider: when it was stored, by whom and by which operation, and the
+        settings it stored. The version of a deletion carries no settings.
+      required: [revision, time, operation]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The store revision of the version; name it to roll back to the version.
+        time:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The caller that wrote the version, as the audit line names it.
+        operation:
+          type: string
+          enum: [create, replace, delete, import, rollback]
+        deleted:
+          type: boolean
+          description: The version records the deletion of the service provider.
+        settings:
+          $ref: "#/components/schemas/SAMLServiceProviderSettings"
+    SAMLServiceProviderDocument:
+      type: object
+      required: [identity]
+      properties:
+        identity:
+          type: object
+          required: [saml]
+          properties:
+            saml:
+              type: object
+              required: [service_providers]
+              properties:
+                service_providers:
+                  type: array
+                  maxItems: 10000
+                  items:
+                    $ref: "#/components/schemas/SAMLServiceProviderSettings"
+    SAMLServiceProviderImportReport:
+      type: object
+      description: What an import did, or with dry_run would do.
+      required: [service_providers, summary, revision, complete]
+      properties:
+        service_providers:
+          type: array
+          description: Every service provider of the document in its order, then the ones pruning removed.
+          items:
+            type: object
+            required: [entity_id, outcome]
+            properties:
+              entity_id:
+                type: string
+              outcome:
+                type: string
+                enum: [created, replaced, unchanged, deleted, failed, skipped]
+              revision:
+                type: integer
+                format: int64
+              problem:
+                $ref: "#/components/schemas/Problem"
+        summary:
+          $ref: "#/components/schemas/ManagedImportSummary"
+        revision:
+          type: integer
+          format: int64
+        complete:
+          type: boolean
+        dry_run:
+          type: boolean
+    SAMLServiceProviderImportIncomplete:
+      description: The problem import-incomplete with the report of the import as extension members.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - $ref: "#/components/schemas/SAMLServiceProviderImportReport"
+    ManagedListNameValue:
+      type: string
+      maxLength: 64
+      pattern: "^[a-z](?:_?[a-z0-9])*$"
+      description: >-
+        A list name: a lower-case letter, then lower-case letters and digits joined by single underscores, at most
+        64 bytes.
+    ManagedListSettings:
+      type: object
+      description: A managed list as a caller writes it.
+      required: [elements]
+      properties:
+        name:
+          $ref: "#/components/schemas/ManagedListNameValue"
+          description: The name consumers reference; required on create, the path names it on replace.
+        type:
+          type: string
+          enum: [strings, networks, domains]
+          description: >-
+            What the elements are; required on create and fixed then: a replace without it keeps the stored type.
+            strings compare exactly,
+            networks hold IP addresses and CIDR networks, domains compare without regard to case.
+        description:
+          type: string
+          maxLength: 256
+        elements:
+          type: array
+          description: >-
+            The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds
+            at most 255 bytes without control characters, a domain at least two labels. Every write names them;
+            an empty list is [], and a write without them or with null is refused.
+          items:
+            type: string
+    ManagedListNewSettings:
+      description: >-
+        A managed list as a create or a document names it: with its name and its type, which a replace may leave
+        out.
+      allOf:
+        - $ref: "#/components/schemas/ManagedListSettings"
+        - type: object
+          required: [name, type]
+    ManagedList:
+      description: A managed list as the API shows it, with every element in canonical form.
+      allOf:
+        - $ref: "#/components/schemas/ManagedListSettings"
+        - type: object
+          required: [name, type, source]
+          properties:
+            source:
+              type: string
+              enum: [managed]
+            created_at:
+              type: string
+              format: date-time
+            revision:
+              type: integer
+              format: int64
+              description: The revision of the record; its ETag.
+            dry_run:
+              type: boolean
+    ManagedListSummary:
+      type: object
+      description: A managed list as a page of lists shows it, without its elements.
+      required: [name, type, element_count]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [strings, networks, domains]
+        description:
+          type: string
+        element_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+    ManagedListPage:
+      type: object
+      required: [lists]
+      properties:
+        lists:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManagedListSummary"
+        next:
+          type: string
+          description: Present when there are more lists; pass it as after.
+    ManagedListHistory:
+      type: object
+      required: [name, versions]
+      properties:
+        name:
+          type: string
+        versions:
+          type: array
+          description: The versions, oldest first.
+          items:
+            $ref: "#/components/schemas/ManagedListVersion"
+    ManagedListVersion:
+      type: object
+      description: >-
+        One version of a managed list: when it was stored, by whom and by which operation, and the list it stored.
+        The version of a deletion carries no settings.
+      required: [revision, time, operation]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The store revision of the version; name it to roll back to the version.
+        time:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The caller that wrote the version, as the audit line names it.
+        operation:
+          type: string
+          enum: [create, replace, delete, import, rollback]
+        deleted:
+          type: boolean
+          description: The version records the deletion of the list.
+        settings:
+          $ref: "#/components/schemas/ManagedListSettings"
+    ManagedListDocument:
+      type: object
+      required: [lists]
+      properties:
+        lists:
+          type: array
+          maxItems: 10000
+          items:
+            $ref: "#/components/schemas/ManagedListNewSettings"
+    ManagedListImportReport:
+      type: object
+      description: What an import did, or with dry_run would do.
+      required: [lists, summary, revision, complete]
+      properties:
+        lists:
+          type: array
+          description: Every list of the document in its order, then the ones pruning removed.
+          items:
+            type: object
+            required: [name, outcome]
+            properties:
+              name:
+                type: string
+              outcome:
+                type: string
+                enum: [created, replaced, unchanged, deleted, failed, skipped]
+              revision:
+                type: integer
+                format: int64
+              problem:
+                $ref: "#/components/schemas/Problem"
+        summary:
+          $ref: "#/components/schemas/ManagedImportSummary"
+        revision:
+          type: integer
+          format: int64
+        complete:
+          type: boolean
+        dry_run:
+          type: boolean
+    ManagedListImportIncomplete:
+      description: The problem import-incomplete with the report of the import as extension members.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - $ref: "#/components/schemas/ManagedListImportReport"
     OIDCSessions:
       type: object
       required:

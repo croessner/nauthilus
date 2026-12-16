@@ -43,6 +43,8 @@ message AuthRequest {
   string ssl_fingerprint = 28;
   string oidc_cid = 29;
   uint32 auth_login_attempt = 30;
+  // oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+  .nauthilus.common.v1.OIDCClientFacts oidc_client = 31;
 }
 
 message ListAccountsRequest {
@@ -58,6 +60,8 @@ message ListAccountsRequest {
   string protocol = 10;
   string method = 11;
   string oidc_cid = 12;
+  // oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+  .nauthilus.common.v1.OIDCClientFacts oidc_client = 13;
 }
 
 message LookupIdentityRequest {
@@ -89,6 +93,8 @@ message LookupIdentityRequest {
   string ssl_serial = 26;
   string ssl_fingerprint = 27;
   string oidc_cid = 28;
+  // oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+  .nauthilus.common.v1.OIDCClientFacts oidc_client = 29;
 }
 
 enum AuthDecision {

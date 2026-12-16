@@ -41,6 +41,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/errors"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
@@ -436,6 +437,11 @@ type AuthRequest struct {
 type AuthRuntime struct {
 	// IDPContext carries typed request-local protocol facts for canonical browser flows.
 	IDPContext *IDPRequestContext
+
+	// OIDCClient carries the facts of the request's OIDC client that the protocol path or an edge resolved; nil
+	// means the pipeline knows only what the configuration file says about the client. Read it through
+	// AuthState.OIDCClientFacts, which applies the precedence of the file.
+	OIDCClient *OIDCClientFacts
 
 	// StartTime is the time when the authentication request started.
 	StartTime time.Time
@@ -2568,15 +2574,9 @@ func (a *AuthState) findOIDCClient(clientID string) *config.OIDCClient {
 		return nil
 	}
 
-	clients := a.tenant().IDP().OIDC.Clients
+	client, _ := clientregistry.Find(a.tenant().IDP().OIDC.Clients, clientID)
 
-	for i := range clients {
-		if clients[i].ClientID == clientID {
-			return &clients[i]
-		}
-	}
-
-	return nil
+	return client
 }
 
 // fillIDPFields enriches the CommonRequest with explicit typed protocol data and
@@ -2594,12 +2594,11 @@ func (a *AuthState) fillIDPFields(cr *lualib.CommonRequest) {
 		cr.MFAMethod = typed.MFAMethod
 	}
 
-	if a.Request.OIDCCID != "" {
-		if client := a.findOIDCClient(a.Request.OIDCCID); client != nil {
-			cr.OIDCClientName = client.Name
-			cr.AllowedClientScopes = client.GetAllowedScopes()
-			cr.AllowedClientGrantTypes = client.GetGrantTypes()
-		}
+	if client := a.OIDCClientFacts(); client != nil {
+		cr.OIDCClientName = client.Name
+		cr.OIDCClientSource = client.Source
+		cr.AllowedClientScopes = client.AllowedScopes
+		cr.AllowedClientGrantTypes = client.AllowedGrantTypes
 	}
 
 	cr.UserGroups = a.GetGroups()

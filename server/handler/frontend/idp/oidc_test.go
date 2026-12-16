@@ -20,10 +20,8 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"fmt"
 	"io"
 	"log/slog"
@@ -49,6 +47,7 @@ import (
 	mdcors "github.com/croessner/nauthilus/v4/server/middleware/cors"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
@@ -302,17 +301,7 @@ func generateTestClientKeyPair(t testing.TB) (*rsa.PrivateKey, string) {
 		t.Fatalf("generate client key: %v", err)
 	}
 
-	publicKey, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
-	if err != nil {
-		t.Fatalf("marshal client public key: %v", err)
-	}
-
-	publicPEM := pem.EncodeToMemory(&pem.Block{
-		Type:  "PUBLIC KEY",
-		Bytes: publicKey,
-	})
-
-	return key, string(publicPEM)
+	return key, testpki.PublicKeyPEM(&key.PublicKey)
 }
 
 // signTestClientAssertion signs a private_key_jwt assertion for the given audience.

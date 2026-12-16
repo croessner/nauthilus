@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
+	"github.com/croessner/nauthilus/v4/server/config/secretref"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/errors"
 	"github.com/croessner/nauthilus/v4/server/log"
@@ -393,6 +394,7 @@ type File interface {
 type FileSettings struct {
 	artifactSnapshot atomic.Pointer[ArtifactSnapshot] `mapstructure:"-" validate:"-"`
 	rawSettings      map[string]any                   `mapstructure:"-" validate:"-"`
+	secretSources    *secretref.Provenance            `mapstructure:"-" validate:"-"`
 	Runtime          *RuntimeSection                  `mapstructure:"runtime" validate:"omitempty"`
 	Observability    *ObservabilitySection            `mapstructure:"observability" validate:"omitempty"`
 	Storage          *StorageSection                  `mapstructure:"storage" validate:"omitempty"`
@@ -2524,6 +2526,10 @@ func (f *FileSettings) validate() (err error) {
 		f.validateMetricsEndpointAuth,
 		f.validateBackchannelBasicAuth,
 		f.validateHistory,
+		f.validateEtcd,
+		f.validateSecretsVault,
+		f.validateManagedLists,
+		f.validateManagedListReferences,
 		f.validateOperationsDiagnostics,
 		f.validateOpenAPIValidation,
 		f.validateBackendHealthCheckTLSModes,
@@ -2753,8 +2759,35 @@ func validateRemoteAuthorityCallerAuth(
 		return err
 	}
 
-	if oidc.GetStaticTokenFile() != "" && !developerMode && !oidc.StaticTokenAllowed() {
-		return fmt.Errorf("%s.caller_auth.oidc_bearer.static_token_file requires developer_mode=true or static_token_emergency_mode=true", path)
+	if err := validateAuthorityBearerCredentialForms(path, oidc); err != nil {
+		return err
+	}
+
+	if oidc.HasStaticToken() && !developerMode && !oidc.StaticTokenAllowed() {
+		return fmt.Errorf(
+			"%s.caller_auth.oidc_bearer.%s requires developer_mode=true or static_token_emergency_mode=true",
+			path, credentialFieldName("static_token", oidc.StaticToken),
+		)
+	}
+
+	return nil
+}
+
+// validateAuthorityBearerCredentialForms refuses a credential written both inline and as a file.
+func validateAuthorityBearerCredentialForms(path string, oidc *AuthorityOIDCBearerSection) error {
+	prefix := path + ".caller_auth.oidc_bearer."
+
+	if err := validateSecretOrFile(prefix+"static_token", oidc.StaticToken, oidc.StaticTokenFile); err != nil {
+		return err
+	}
+
+	return validateSecretOrFile(prefix+"client_private_key", oidc.ClientPrivateKey, oidc.ClientPrivateKeyFile)
+}
+
+// validateSecretOrFile refuses a secret field that is set together with its deprecated *_file variant.
+func validateSecretOrFile(path string, inline secret.Value, file string) error {
+	if !inline.IsZero() && strings.TrimSpace(file) != "" {
+		return fmt.Errorf("%s and %s_file are exclusive; set one of them", path, path)
 	}
 
 	return nil
@@ -2803,8 +2836,8 @@ func validateRemoteAuthorityOIDCMethod(path string, oidc *AuthorityOIDCBearerSec
 			return fmt.Errorf("%s.caller_auth.oidc_bearer.client_secret is required for %s", path, oidc.GetTokenEndpointAuthMethod())
 		}
 	case AuthorityPrivateKeyJWTAuth:
-		if strings.TrimSpace(oidc.ClientPrivateKeyFile) == "" {
-			return fmt.Errorf("%s.caller_auth.oidc_bearer.client_private_key_file is required for %s", path, AuthorityPrivateKeyJWTAuth)
+		if !oidc.HasClientPrivateKey() {
+			return fmt.Errorf("%s.caller_auth.oidc_bearer.client_private_key or client_private_key_file is required for %s", path, AuthorityPrivateKeyJWTAuth)
 		}
 	default:
 		return fmt.Errorf("%s.caller_auth.oidc_bearer.token_endpoint_auth_method is required", path)
@@ -3398,6 +3431,11 @@ func (f *FileSettings) warnDeprecatedConfig() {
 	// IDP remember_me_ttl moved from per-client/per-SP settings to a global IDP setting.
 	warnDeprecatedIDPRememberMe(f.GetIDP())
 
+	// Secret *_file keys: the reference syntax ${file:/path} replaces them.
+	for _, warning := range f.deprecatedSecretFileWarnings() {
+		safeWarn("msg", "deprecated configuration parameter", "warning", warning)
+	}
+
 	// Brute force: brute_force learning is retired because ban rejections are never counted.
 	for _, warning := range f.GetBruteForce().retiredLearningWarnings() {
 		safeWarn("msg", "deprecated configuration parameter", "warning", warning)
@@ -3821,15 +3859,17 @@ func processBackends(input any) (any, error) {
 // createDecoderOption returns a viper.DecoderConfigOption to configure a mapstructure decoder with custom DecodeHook functions.
 // The DecodeHook functions handle conversions to specific types such as Verbosity, DbgModule, Control, Service, Protocol, and Backend.
 func createDecoderOption() viper.DecoderConfigOption {
+	return func(config *mapstructure.DecoderConfig) {
+		config.DecodeHook = mapstructure.ComposeDecodeHookFunc(config.DecodeHook, projectDecodeHook())
+	}
+}
+
+// projectDecodeHook converts decoded values into the project's own configuration types, such as secret.Value.
+func projectDecodeHook() mapstructure.DecodeHookFunc {
 	types := newDecoderHookTypes()
 
-	return func(config *mapstructure.DecoderConfig) {
-		config.DecodeHook = mapstructure.ComposeDecodeHookFunc(
-			config.DecodeHook,
-			func(_ reflect.Type, to reflect.Type, data any) (any, error) {
-				return types.decode(to, data)
-			},
-		)
+	return func(_ reflect.Type, to reflect.Type, data any) (any, error) {
+		return types.decode(to, data)
 	}
 }
 
@@ -3954,6 +3994,11 @@ func (f *FileSettings) handleFile(reader *viper.Viper) (err error) {
 	}
 
 	if err = f.validateLoadedConfig(validate); err != nil {
+		return err
+	}
+
+	// Strict mode refuses the candidate before any credential file is captured.
+	if err = f.bindSecretSources(f.secretSources); err != nil {
 		return err
 	}
 
@@ -4247,6 +4292,7 @@ func newConfigValidator() (*validator.Validate, error) {
 		{"response_message", isResponseMessage},
 		{"master_user_format", isMasterUserFormat},
 		{"hostname_rfc1123_with_opt_trailing_dot", hostnameRFC1123WithOptionalTrailingDot},
+		{"managed_list_reference", isManagedListReference},
 	}
 
 	for _, registration := range registrations {
@@ -4292,11 +4338,7 @@ func secretValueForValidation(field reflect.Value) any {
 
 // validateLoadedConfig runs structural and semantic validation for loaded settings.
 func (f *FileSettings) validateLoadedConfig(validate *validator.Validate) error {
-	if err := validate.Struct(f); err != nil {
-		if validationErrors, ok := stderrors.AsType[validator.ValidationErrors](err); ok {
-			return formatValidationErrors(validationErrors)
-		}
-
+	if err := validateConfigStruct(validate, f, ""); err != nil {
 		return err
 	}
 
@@ -4306,9 +4348,25 @@ func (f *FileSettings) validateLoadedConfig(validate *validator.Validate) error 
 
 	f.warnDeprecatedConfig()
 	f.warnUnsupportedConfig()
+	f.warnInsecureVaultTransport()
 	f.Other = nil
 
 	return nil
+}
+
+// validateConfigStruct applies the validation tags of value and reports a failure with configuration paths; root
+// names the validator namespace of value inside the document and stays empty for the document itself.
+func validateConfigStruct(validate *validator.Validate, value any, root string) error {
+	err := validate.Struct(value)
+	if err == nil {
+		return nil
+	}
+
+	if validationErrors, ok := stderrors.AsType[validator.ValidationErrors](err); ok {
+		return formatValidationErrorsBelow(validationErrors, root)
+	}
+
+	return err
 }
 
 // registerValidation registers a named validator and adds context to setup errors.
@@ -4327,19 +4385,19 @@ func (f *FileSettings) validatePolicySoftAllowlists() error {
 	}
 
 	if bruteForce := f.Auth.Controls.BruteForce; bruteForce != nil {
-		if err := bruteForce.Allowlist.validate("auth.controls.brute_force.allowlist"); err != nil {
+		if err := bruteForce.Allowlist.validate("auth.controls.brute_force.allowlist", true); err != nil {
 			return err
 		}
 	}
 
 	if relayDomains := f.Auth.Controls.RelayDomains; relayDomains != nil {
-		if err := relayDomains.Allowlist.validate("auth.controls.relay_domains.allowlist"); err != nil {
+		if err := relayDomains.Allowlist.validate("auth.controls.relay_domains.allowlist", false); err != nil {
 			return err
 		}
 	}
 
 	if rbl := f.Auth.Controls.RBL; rbl != nil {
-		if err := rbl.Allowlist.validate("auth.controls.rbl.allowlist"); err != nil {
+		if err := rbl.Allowlist.validate("auth.controls.rbl.allowlist", false); err != nil {
 			return err
 		}
 	}
@@ -4543,7 +4601,7 @@ func bindMapElementEnvs(target *viper.Viper, mapType reflect.Type, parts ...stri
 		return nil
 	}
 
-	envPrefix := "NAUTHILUS_" + strings.ToUpper(strings.ReplaceAll(strings.Join(parts, "_"), ".", "_")) + "_"
+	envPrefix := configEnvName(strings.Join(parts, "_")) + "_"
 	for _, entry := range os.Environ() {
 		if err := bindMapElementEnvEntry(target, entry, envPrefix, parts, leafPaths); err != nil {
 			return err
@@ -4689,7 +4747,7 @@ func PrepareFile() (File, error) {
 
 // prepareFileWithReader decodes and validates one file using an explicit settings owner.
 func prepareFileWithReader(reader *viper.Viper) (File, error) {
-	mergedSettings, rootPath, err := loadMergedConfigSettings(ConfigFileType)
+	mergedSettings, provenance, rootPath, err := loadMergedConfigSettings(ConfigFileType)
 	if err != nil {
 		return nil, err
 	}
@@ -4706,7 +4764,7 @@ func prepareFileWithReader(reader *viper.Viper) (File, error) {
 		return nil, err
 	}
 
-	candidate := &FileSettings{}
+	candidate := &FileSettings{secretSources: provenance}
 	if err = candidate.handleFile(reader); err != nil {
 		return nil, err
 	}

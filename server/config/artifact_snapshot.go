@@ -748,6 +748,35 @@ func (s *ArtifactSnapshot) ReadFile(path string) ([]byte, error) {
 	return bytes.Clone(artifact.content), nil
 }
 
+// ReadCredential returns one captured credential file and names the credential in a failure.
+func (s *ArtifactSnapshot) ReadCredential(path string, label string) ([]byte, error) {
+	content, err := s.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", label, err)
+	}
+
+	return content, nil
+}
+
+// CredentialContent returns inline credential material when it is set and the captured file otherwise. With
+// neither set it returns an empty string.
+func (s *ArtifactSnapshot) CredentialContent(raw any, path string, label string) (string, error) {
+	content, err := GetContent(raw, "")
+	if err != nil || content != "" || path == "" {
+		return content, err
+	}
+
+	contentBytes, err := s.ReadCredential(path, label)
+	if err != nil {
+		return "", err
+	}
+
+	content = string(contentBytes)
+	clear(contentBytes)
+
+	return content, nil
+}
+
 // Fingerprint returns the sealed digest for one captured path.
 func (s *ArtifactSnapshot) Fingerprint(path string) (ArtifactFingerprint, error) {
 	if s == nil {

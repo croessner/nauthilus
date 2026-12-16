@@ -63,6 +63,7 @@ func TestCommonRequestResetIDPFields(t *testing.T) {
 	cr := &CommonRequest{
 		GrantType:               "authorization_code",
 		OIDCClientName:          "Test Client",
+		OIDCClientSource:        "dcr",
 		RedirectURI:             "https://example.com/callback",
 		MFAMethod:               "totp",
 		MFACompleted:            true,
@@ -80,6 +81,10 @@ func TestCommonRequestResetIDPFields(t *testing.T) {
 
 	if cr.OIDCClientName != "" {
 		t.Errorf("expected OIDCClientName to be empty, got %q", cr.OIDCClientName)
+	}
+
+	if cr.OIDCClientSource != "" {
+		t.Errorf("expected OIDCClientSource to be empty, got %q", cr.OIDCClientSource)
 	}
 
 	if cr.RedirectURI != "" {
@@ -174,6 +179,7 @@ func idpSetupRequestFixture() *CommonRequest {
 	return &CommonRequest{
 		GrantType:               "authorization_code",
 		OIDCClientName:          "My App",
+		OIDCClientSource:        "managed",
 		RedirectURI:             "https://app.example.com/cb",
 		MFAMethod:               "webauthn",
 		MFACompleted:            true,
@@ -194,6 +200,7 @@ func commonRequestIDPStringExpectations() []luaStringExpectation {
 	return []luaStringExpectation{
 		{definitions.LuaRequestGrantType, "authorization_code"},
 		{definitions.LuaRequestOIDCClientName, "My App"},
+		{definitions.LuaRequestOIDCClientSource, "managed"},
 		{definitions.LuaRequestRedirectURI, "https://app.example.com/cb"},
 		{definitions.LuaRequestMFAMethod, "webauthn"},
 	}

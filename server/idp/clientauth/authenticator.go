@@ -14,12 +14,11 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 // Package clientauth provides OOP abstractions for OIDC client authentication endpoints.
-// It supports client_secret_basic, client_secret_post, and private_key_jwt (RFC 7523).
+// It names the supported methods and verifies private_key_jwt assertions (RFC 7523); a shared secret is verified
+// by the client itself (config.OIDCClient.VerifyClientSecret).
 package clientauth
 
 import (
-	"bytes"
-	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -28,7 +27,6 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/idp/signing"
-	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -57,7 +55,7 @@ type ClientAuthenticator interface {
 	// Authenticate verifies the client credentials and returns nil on success.
 	Authenticate(request *AuthRequest) error
 
-	// Method returns the authentication method name (e.g. "client_secret_basic", "private_key_jwt").
+	// Method returns the authentication method name (e.g. "private_key_jwt").
 	Method() string
 }
 
@@ -65,9 +63,6 @@ type ClientAuthenticator interface {
 type AuthRequest struct {
 	// ClientID is the client identifier.
 	ClientID string
-
-	// ClientSecret is the client secret (for client_secret_basic/post).
-	ClientSecret secret.Value
 
 	// ClientAssertion is the JWT assertion (for private_key_jwt).
 	ClientAssertion string
@@ -86,63 +81,6 @@ type PrivateKeyJWTClaims struct {
 	JWTID     string
 	IssuedAt  time.Time
 	ExpiresAt time.Time
-}
-
-// ClientSecretAuthenticator authenticates clients using a shared secret.
-// It supports both client_secret_basic and client_secret_post methods.
-type ClientSecretAuthenticator struct {
-	expectedSecret secret.Value
-	method         string
-}
-
-// NewClientSecretAuthenticator creates a new ClientSecretAuthenticator.
-// The method parameter should be MethodClientSecretBasic or MethodClientSecretPost.
-func NewClientSecretAuthenticator(expectedSecret secret.Value, method string) *ClientSecretAuthenticator {
-	return &ClientSecretAuthenticator{
-		expectedSecret: expectedSecret,
-		method:         method,
-	}
-}
-
-// Authenticate verifies the client secret using constant-time comparison.
-func (a *ClientSecretAuthenticator) Authenticate(request *AuthRequest) error {
-	if request == nil {
-		return fmt.Errorf("auth request is nil")
-	}
-
-	if request.ClientSecret.IsZero() {
-		return fmt.Errorf("client secret is empty")
-	}
-
-	var expectedSecret []byte
-	a.expectedSecret.WithBytes(func(value []byte) {
-		if len(value) == 0 {
-			return
-		}
-
-		expectedSecret = bytes.Clone(value)
-	})
-
-	var providedSecret []byte
-
-	request.ClientSecret.WithBytes(func(value []byte) {
-		if len(value) == 0 {
-			return
-		}
-
-		providedSecret = bytes.Clone(value)
-	})
-
-	if subtle.ConstantTimeCompare(expectedSecret, providedSecret) != 1 {
-		return fmt.Errorf("client secret mismatch")
-	}
-
-	return nil
-}
-
-// Method returns the authentication method name.
-func (a *ClientSecretAuthenticator) Method() string {
-	return a.method
 }
 
 // PrivateKeyJWTAuthenticator authenticates clients using a signed JWT assertion (RFC 7523).

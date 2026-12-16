@@ -343,6 +343,78 @@ func (x *BackendRef) GetOpaqueToken() string {
 	return ""
 }
 
+// OIDCClientFacts describes the OIDC client a request names, as the sender resolved it, for policy code on the
+// receiving side. The client ID is the oidc_cid of the request that carries the facts. A receiver uses them only
+// for a client its own configuration file does not know.
+type OIDCClientFacts struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Name              string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	AllowedScopes     []string               `protobuf:"bytes,2,rep,name=allowed_scopes,json=allowedScopes,proto3" json:"allowed_scopes,omitempty"`
+	AllowedGrantTypes []string               `protobuf:"bytes,3,rep,name=allowed_grant_types,json=allowedGrantTypes,proto3" json:"allowed_grant_types,omitempty"`
+	// source names the owner of the client: "file", "managed" or "dcr". A message without it describes no client.
+	Source        string `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OIDCClientFacts) Reset() {
+	*x = OIDCClientFacts{}
+	mi := &file_api_common_v1_common_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OIDCClientFacts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OIDCClientFacts) ProtoMessage() {}
+
+func (x *OIDCClientFacts) ProtoReflect() protoreflect.Message {
+	mi := &file_api_common_v1_common_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OIDCClientFacts.ProtoReflect.Descriptor instead.
+func (*OIDCClientFacts) Descriptor() ([]byte, []int) {
+	return file_api_common_v1_common_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *OIDCClientFacts) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *OIDCClientFacts) GetAllowedScopes() []string {
+	if x != nil {
+		return x.AllowedScopes
+	}
+	return nil
+}
+
+func (x *OIDCClientFacts) GetAllowedGrantTypes() []string {
+	if x != nil {
+		return x.AllowedGrantTypes
+	}
+	return nil
+}
+
+func (x *OIDCClientFacts) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
 var File_api_common_v1_common_proto protoreflect.FileDescriptor
 
 const file_api_common_v1_common_proto_rawDesc = "" +
@@ -367,7 +439,12 @@ const file_api_common_v1_common_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
 	"\bprotocol\x18\x03 \x01(\tR\bprotocol\x12\x1c\n" +
 	"\tauthority\x18\x04 \x01(\tR\tauthority\x12!\n" +
-	"\fopaque_token\x18\x05 \x01(\tR\vopaqueToken*\xe2\x01\n" +
+	"\fopaque_token\x18\x05 \x01(\tR\vopaqueToken\"\x94\x01\n" +
+	"\x0fOIDCClientFacts\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12%\n" +
+	"\x0eallowed_scopes\x18\x02 \x03(\tR\rallowedScopes\x12.\n" +
+	"\x13allowed_grant_types\x18\x03 \x03(\tR\x11allowedGrantTypes\x12\x16\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source*\xe2\x01\n" +
 	"\x0fOperationResult\x12 \n" +
 	"\x1cOPERATION_RESULT_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13OPERATION_RESULT_OK\x10\x01\x12\x19\n" +
@@ -390,13 +467,14 @@ func file_api_common_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_api_common_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_api_common_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_api_common_v1_common_proto_goTypes = []any{
 	(OperationResult)(0),    // 0: nauthilus.common.v1.OperationResult
 	(*ErrorDetail)(nil),     // 1: nauthilus.common.v1.ErrorDetail
 	(*OperationStatus)(nil), // 2: nauthilus.common.v1.OperationStatus
 	(*AttributeValues)(nil), // 3: nauthilus.common.v1.AttributeValues
 	(*BackendRef)(nil),      // 4: nauthilus.common.v1.BackendRef
+	(*OIDCClientFacts)(nil), // 5: nauthilus.common.v1.OIDCClientFacts
 }
 var file_api_common_v1_common_proto_depIdxs = []int32{
 	0, // 0: nauthilus.common.v1.OperationStatus.result:type_name -> nauthilus.common.v1.OperationResult
@@ -419,7 +497,7 @@ func file_api_common_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_common_v1_common_proto_rawDesc), len(file_api_common_v1_common_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

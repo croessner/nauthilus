@@ -9,9 +9,12 @@ output-options:
     - Cache
     - BruteForce
     - Config
+    - OIDCClients
     - OIDCSessions
     - Policy
     - Reputation
+    - ManagedLists
+    - SAMLServiceProviders
     - SupportHistory
     - WebAuthnDevices
 output: server/openapi/generated/management/bindings.gen.go

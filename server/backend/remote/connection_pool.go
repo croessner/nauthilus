@@ -2,6 +2,7 @@
 package remote
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	stderrors "errors"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	authorityclient "github.com/croessner/nauthilus/v4/server/grpcclient/authority"
+	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
 var (
@@ -103,6 +105,8 @@ func authorityConnectionKey(
 		oidc.ClientPrivateKeyFile,
 		authorityArtifactDigest(artifacts, oidc.GetStaticTokenFile()),
 		authorityArtifactDigest(artifacts, oidc.ClientPrivateKeyFile),
+		authoritySecretDigest(oidc.StaticToken),
+		authoritySecretDigest(oidc.ClientPrivateKey),
 	}
 
 	return strings.Join(parts, "\x00")
@@ -122,6 +126,22 @@ func authorityArtifactDigest(artifacts *config.ArtifactSnapshot, path string) st
 	if err != nil {
 		return authorityArtifactUncaptured
 	}
+
+	return hex.EncodeToString(digest[:])
+}
+
+// authoritySecretDigest maps one inline credential into a non-secret cache identity, like the digest of a
+// credential file.
+func authoritySecretDigest(value secret.Value) string {
+	if value.IsZero() {
+		return ""
+	}
+
+	var digest [sha256.Size]byte
+
+	value.WithBytes(func(content []byte) {
+		digest = sha256.Sum256(content)
+	})
 
 	return hex.EncodeToString(digest[:])
 }

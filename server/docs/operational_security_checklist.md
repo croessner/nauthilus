@@ -21,10 +21,38 @@ This checklist is intended for release readiness and recurring security operatio
       scopes (`nauthilus:authenticate` for `/api/v1/auth/*` and the management OpenAPI documents,
       `nauthilus:security_read` for brute-force and OIDC-session listings, `nauthilus:security_write` for cache
       and brute-force flushes and OIDC-session deletion, either of them for the status of an asynchronous job, the
-      MFA and WebAuthn scopes for `/api/v1/mfa-backchannel/*`, the support scopes for `/api/v1/support/*`); no route
-      asks for a scope of another family. `nauthilus:security` includes both security scopes, and
-      `nauthilus:admin` is accepted on the security and MFA routes as well; neither opens the authentication
-      endpoints or the support routes. Grant these two only where the narrower scope does not suffice.
+      MFA and WebAuthn scopes for `/api/v1/mfa-backchannel/*`, `nauthilus:config_read` for the configuration
+      status and `nauthilus:config_write` for configuration validation, reload, and the status with the reasons
+      of the last reload under `/api/v1/config/*`, the
+      support scopes for `/api/v1/support/*`); no route asks for a scope of another family. `nauthilus:security`
+      includes both security scopes, and `nauthilus:admin` is accepted on the security, MFA, and configuration
+      routes as well; neither opens the authentication endpoints or the support routes, and `nauthilus:security`
+      does not open the configuration routes. Grant these two only where the narrower scope does not suffice.
+- [ ] `nauthilus:config_write` is held only by callers that may reload an instance. A reload through the API is
+      the reload signal with a result; it publishes whatever document is on disk. The unrestricted Basic credential
+      passes this check like every other management scope check.
+- [ ] Where managed OIDC clients are on (`identity.oidc.managed_clients.enabled`), `nauthilus:config_write` also
+      creates, changes and deletes clients under `/api/v1/identity/oidc/clients`. The bounds in the configuration
+      file limit what such a caller can create: `allowed_redirect_uris` is as narrow as the applications allow,
+      `allowed_backchannel_logout_uris` is set only where needed, and `allowed_scopes` releases no scope a
+      self-service application must not get. `token_introspection.managed_clients` is on only for resource
+      servers that are meant to accept the user tokens of every managed client, because such a caller can then
+      create a client that resource server trusts. Alerts or reviews cover the audit line
+      `Managed OIDC client write` and `managed_oidc_client_writes_total`. See
+      [`managed_oidc_clients.md`](managed_oidc_clients.md).
+- [ ] Where managed SAML service providers are on (`identity.saml.managed_service_providers.enabled`),
+      `nauthilus:config_write` also creates, changes and deletes service providers below
+      `/api/v1/identity/saml/`. `allowed_acs_urls` and `allowed_logout_urls` are as narrow as the applications
+      allow, `allowed_backchannel_logout_urls` is set only where needed, and `allowed_attributes` releases no
+      attribute a self-service application must not receive. Alerts or reviews cover the audit line
+      `Managed SAML service provider write` and `managed_saml_service_provider_writes_total`. See
+      [`managed_saml_service_providers.md`](managed_saml_service_providers.md).
+- [ ] Where managed lists are on (`auth.controls.managed_lists.enabled`), `nauthilus:config_write` also changes
+      what the policy, the brute-force allowlists and the static relay domains admit through the lists they
+      reference. Lists referenced by an allowlist are written only by those who may widen it. Alerts or reviews
+      cover the audit line `Managed list write`, `managed_list_writes_total` and
+      `managed_list_unresolved_references_total`, which counts references that read nothing. See
+      [`managed_lists.md`](managed_lists.md).
 - [ ] Basic callers use scoped credentials under `auth.backchannel.basic_auth.users`, one per person or tool. The
       unrestricted credential (`auth.backchannel.basic_auth.username` and `password`) grants full management access
       and is announced with a warning at startup; remove it where scoped credentials or Bearer tokens suffice.
@@ -127,6 +155,11 @@ Evidence:
 - [ ] HTTP and gRPC listeners use `min_tls_version: "TLS1.3"` wherever all clients support it. Only TLS 1.3 negotiates
       the hybrid post-quantum key exchange (X25519MLKEM768) that Go enables by default.
 - [ ] Redis ACLs follow least privilege.
+- [ ] Where the managed resource store is used (`storage.etcd`), etcd is reachable only from the Nauthilus
+      instances, uses TLS and authentication, and the role of the Nauthilus user is limited to the prefixes
+      `<root>tenants/` and `<root>history/`. Whoever can write the first can create OIDC clients within the
+      bounds of the file; whoever can write the second can plant versions a rollback restores. See
+      [`managed_resource_store.md`](managed_resource_store.md).
 - [ ] `runtime.servers.http.trusted_proxies` is explicitly configured (no broad trust).
 
 Evidence:
@@ -137,6 +170,12 @@ Evidence:
 ## 8. Secrets and Key Management
 
 - [ ] No secrets in repository or plaintext deployment artifacts.
+- [ ] Secrets reach the document as [secret references](secret_references.md) (`${file:...}`), and
+      `runtime.secrets.strict` is on, so that no inline secret can return in a secret field. Passwords in the
+      settings of native plugin modules are outside strict mode and are checked separately.
+- [ ] With `${vault:...}` references, `runtime.secrets.vault.address` uses `https://`, the AppRole or Kubernetes
+      role only reads the referenced KV v2 paths, its token TTL is short, and the AppRole secret ID comes from a
+      file.
 - [ ] OIDC signing keys have a rotation process and owner.
 - [ ] New signing keys and certificates (OIDC, SAML, TLS) use RSA-3072 or larger, or ECDSA P-384, not P-256 or
       Ed25519. Current US government guidance flags 256-bit elliptic curves and names these sizes as the base.

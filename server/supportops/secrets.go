@@ -39,7 +39,7 @@ const (
 
 // secretPairs are two-word name endings that hold a secret, such as api_key, password_hash, or code_verifier.
 var secretPairs = []string{"api key", "private key", "secret key", "signing key", "access key", "client key",
-	"recovery code", "totp code", "otp code", "password hash", "code verifier"}
+	"recovery code", "totp code", "otp code", "password hash", "code verifier", "secret digest"}
 
 // nameWordSeparators split a field name into words besides case changes.
 const nameWordSeparators = "_-. /:[]"

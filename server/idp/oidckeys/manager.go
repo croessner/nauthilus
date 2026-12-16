@@ -372,29 +372,15 @@ func (m *Manager) activeStaticKeyContent() (string, string, error) {
 	return "", "", fmt.Errorf("no signing key configured")
 }
 
-// staticKeyContent resolves inline material or immutable candidate-captured file bytes.
+// staticKeyContent resolves inline material or immutable candidate-captured file bytes. Without a snapshot a
+// key file fails with config.ErrArtifactNotCaptured.
 func (m *Manager) staticKeyContent(key config.OIDCKey) (string, error) {
-	if !key.Key.IsZero() {
-		return config.GetContent(key.Key, "")
+	var artifacts *config.ArtifactSnapshot
+	if m != nil {
+		artifacts = m.artifacts
 	}
 
-	if key.KeyFile == "" {
-		return "", nil
-	}
-
-	if m == nil || m.artifacts == nil {
-		return "", fmt.Errorf("read OIDC signing key: %w", config.ErrArtifactNotCaptured)
-	}
-
-	raw, err := m.artifacts.ReadFile(key.KeyFile)
-	if err != nil {
-		return "", fmt.Errorf("read OIDC signing key: %w", err)
-	}
-
-	content := string(raw)
-	clear(raw)
-
-	return content, nil
+	return artifacts.CredentialContent(key.Key, key.KeyFile, "OIDC signing key")
 }
 
 // loadRSAKeysFromRedis loads RSA keys from Redis into the provided map.

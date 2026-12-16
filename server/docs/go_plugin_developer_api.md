@@ -774,8 +774,8 @@ Evidence sources: `server/lualib/request.go`, `server/definitions/const.go`, bun
 | `TOTPRecoveryCodes` | `totp_recovery_codes` | Optional `RecoveryCodeBackend` operations. | `helper-facade` | Native API is operation-scoped and does not expose raw codes on `RequestSnapshot`. |
 | `RequestedScopes` | `requested_scopes` | `RequestSnapshot.IDP.RequestedScopes`. | `exposed` | Populated by auth adapter from IDP session state and by hook metadata. |
 | `UserGroups` | `user_groups` | `RequestSnapshot.IDP.UserGroups`. | `exposed` | Populated from resolved auth groups and by hook metadata. |
-| `AllowedClientScopes` | `allowed_client_scopes` | `RequestSnapshot.IDP.AllowedClientScopes`. | `exposed` | Populated from the configured OIDC client and by hook metadata. |
-| `AllowedClientGrantTypes` | `allowed_client_grant_types` | `RequestSnapshot.IDP.AllowedClientGrantTypes`. | `exposed` | Populated from the configured OIDC client and by hook metadata. |
+| `AllowedClientScopes` | `allowed_client_scopes` | `RequestSnapshot.IDP.AllowedClientScopes`. | `exposed` | Populated from the OIDC client of the request and by hook metadata. A client of the configuration file is always known; a managed or dynamically registered client is known on IdP protocol paths and, on an authority, when the edge sent its facts. |
+| `AllowedClientGrantTypes` | `allowed_client_grant_types` | `RequestSnapshot.IDP.AllowedClientGrantTypes`. | `exposed` | Populated from the OIDC client of the request and by hook metadata. A client of the configuration file is always known; a managed or dynamically registered client is known on IdP protocol paths and, on an authority, when the edge sent its facts. |
 | `Service` | `service` | `RequestSnapshot.Service`. | `exposed` | Populated by auth and hook adapters. |
 | `Session` | `session` | `RequestSnapshot.Session`. | `exposed` | Populated from the request GUID or hook metadata. |
 | `ExternalSessionID` | `external_session` | `RequestSnapshot.ExternalSessionID`. | `exposed` | Populated by auth and hook adapters. |
@@ -802,7 +802,8 @@ Evidence sources: `server/lualib/request.go`, `server/definitions/const.go`, bun
 | `SAMLEntityID` | `saml_entity_id` | `RequestSnapshot.SAMLEntityID`. | `exposed` | Populated by auth and hook adapters where metadata exists. |
 | `AuthLoginAttempt` | `auth_login_attempt` | `RequestSnapshot.AuthLoginAttempt`; Lua `CommonRequest.AuthLoginAttempt`. | `exposed` | Populated from structured/core request metadata. |
 | `GrantType` | `grant_type` | `RequestSnapshot.IDP.GrantType`. | `exposed` | Populated from IDP session state, grant-type context, or hook metadata. |
-| `OIDCClientName` | `oidc_client_name` | `RequestSnapshot.IDP.ClientName`. | `exposed` | Populated from configured OIDC client metadata and hook metadata. |
+| `OIDCClientName` | `oidc_client_name` | `RequestSnapshot.IDP.ClientName`. | `exposed` | Populated from the OIDC client of the request and by hook metadata. A client of the configuration file is always known; a managed or dynamically registered client is known on IdP protocol paths and, on an authority, when the edge sent its facts. |
+| `OIDCClientSource` | `oidc_client_source` | `RequestSnapshot.IDP.ClientSource`. | `exposed` | Owner of the OIDC client: `file`, `managed` or `dcr`; empty when the client is unknown. Populated like `oidc_client_name`. On an authority, the owner of a client that its own file does not know is what the calling edge reported; `file` then means the file of the edge. |
 | `RedirectURI` | `redirect_uri` | `RequestSnapshot.IDP.RedirectURI`. | `exposed` | Populated from IDP session state and hook metadata. |
 | `MFAMethod` | `mfa_method` | `RequestSnapshot.IDP.MFAMethod`. | `exposed` | Populated from IDP session state and hook metadata. |
 | `BruteForceName` | `brute_force_bucket` | `RequestSnapshot.Diagnostics.BruteForceName`. | `exposed` | Populated from auth brute-force state and hook metadata. |

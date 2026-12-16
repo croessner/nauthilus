@@ -9,6 +9,7 @@
 package testpki
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -24,6 +25,17 @@ import (
 type Material struct {
 	CertificatePEM []byte
 	PrivateKeyPEM  []byte
+}
+
+// PublicKeyPEM returns the PKIX form of a public key as one PEM block, the form a client key is configured
+// in. A key of a kind that has no such form is a mistake of the test and panics.
+func PublicKeyPEM(public crypto.PublicKey) string {
+	der, err := x509.MarshalPKIXPublicKey(public)
+	if err != nil {
+		panic(err)
+	}
+
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
 }
 
 // NewSelfSigned creates one in-memory CA-capable client identity without opening a listener.

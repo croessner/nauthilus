@@ -37,6 +37,7 @@ func TestCommonProtoContract(t *testing.T) {
 	assertOperationStatusShape(t, fileDescriptor)
 	assertAttributeValuesShape(t, fileDescriptor)
 	assertBackendRefShape(t, fileDescriptor)
+	assertOIDCClientFactsShape(t, fileDescriptor)
 }
 
 func assertOperationResultValues(t *testing.T) {
@@ -103,4 +104,19 @@ func assertBackendRefShape(t *testing.T, fileDescriptor protoreflect.FileDescrip
 	prototest.AssertFieldNumber(t, message, "protocol", 3)
 	prototest.AssertFieldNumber(t, message, "authority", 4)
 	prototest.AssertFieldNumber(t, message, "opaque_token", 5)
+}
+
+// assertOIDCClientFactsShape pins the facts about an OIDC client that an edge sends to its authority.
+func assertOIDCClientFactsShape(t *testing.T, fileDescriptor protoreflect.FileDescriptor) {
+	t.Helper()
+
+	message := prototest.Message(t, fileDescriptor, "OIDCClientFacts")
+	prototest.AssertFieldNumber(t, message, "name", 1)
+	prototest.AssertFieldNumber(t, message, "allowed_scopes", 2)
+	prototest.AssertFieldNumber(t, message, "allowed_grant_types", 3)
+	prototest.AssertFieldNumber(t, message, "source", 4)
+
+	if got := message.Fields().Len(); got != 4 {
+		t.Fatalf("OIDCClientFacts has %d fields, want 4", got)
+	}
 }

@@ -457,6 +457,14 @@ func idpRequestContextMiddleware() gin.HandlerFunc {
 	}
 }
 
+// securityHeadersMiddleware returns the security-header middleware of the IdP routes of one tenant. The CSP
+// form-action sources come from the dependencies, which compute them once for a bound configuration.
+func securityHeadersMiddleware(d *deps.Deps) gin.HandlerFunc {
+	return securityheaders.New(securityheaders.MiddlewareConfig{
+		Config: d.Cfg, FormActionSources: d.FormActionSources,
+	}).Handler()
+}
+
 // newFrontendRouteMiddlewares builds the shared middleware chain for frontend pages.
 func (h *FrontendHandler) newFrontendRouteMiddlewares() frontendRouteMiddlewares {
 	csrfMiddleware := csrf.NewHandler(csrf.WithBaseCookie(http.Cookie{
@@ -465,7 +473,7 @@ func (h *FrontendHandler) newFrontendRouteMiddlewares() frontendRouteMiddlewares
 	})).Middleware()
 
 	return frontendRouteMiddlewares{
-		security: securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler(),
+		security: securityHeadersMiddleware(h.deps),
 		csrf:     csrfMiddleware,
 		canonicalStep: cookie.CanonicalMiddlewareWithRejection(
 			h.canonicalRuntime, cookie.CanonicalContinuation, h.abortLostLoginStep,
@@ -704,16 +712,16 @@ func BasePageData(ctx *gin.Context, cfg config.File, langManager corelang.Manage
 
 func canonicalBasePageData(
 	ctx *gin.Context,
-	cfg config.File,
-	langManager corelang.Manager,
+	d *deps.Deps,
 	identity cookie.SessionIdentity,
 	flowType string,
 	oidcClientID string,
 	samlEntityID string,
 ) gin.H {
-	return basePageDataForSession(ctx, cfg, langManager, basePageSessionData{
+	return basePageDataForSession(ctx, d.Cfg, d.LangManager, basePageSessionData{
 		username: identity.Account, flowType: flowType,
 		oidcClientID: oidcClientID, samlEntityID: samlEntityID,
+		operatorClient: d.FindOperatorClient, serviceProvider: d.FindServiceProvider,
 	})
 }
 
@@ -724,12 +732,7 @@ func basePageDataForSession(
 	sessionData basePageSessionData,
 ) gin.H {
 	languageData := basePageLanguageDataFromContext(ctx, langManager)
-	idpClientName := resolveIDPClientName(
-		cfg,
-		sessionData.flowType,
-		sessionData.oidcClientID,
-		sessionData.samlEntityID,
-	)
+	idpClientName := resolveIDPClientName(sessionData)
 	data := gin.H{
 		templateDataLanguageTag:         languageData.tag,
 		templateDataLanguageCurrentName: languageData.currentName,
@@ -756,10 +759,14 @@ func basePageDataForSession(
 }
 
 type basePageSessionData struct {
-	username     string
-	flowType     string
-	oidcClientID string
-	samlEntityID string
+	// operatorClient looks an OIDC client up among those an operator set up; nil when the page names no client.
+	operatorClient func(clientID string) (*config.OIDCClient, bool)
+	// serviceProvider looks a SAML service provider up by its entity ID; nil when the page names none.
+	serviceProvider func(entityID string) (*config.SAML2ServiceProvider, bool)
+	username        string
+	flowType        string
+	oidcClientID    string
+	samlEntityID    string
 }
 
 type basePageLanguageData struct {
@@ -864,21 +871,19 @@ func setLegalLinksData(ctx *gin.Context, cfg config.File, data gin.H) {
 	data["PasswordForgottenLabel"] = frontend.GetLocalized(ctx, cfg, nil, "Forgot password?")
 }
 
-func resolveIDPClientName(cfg config.File, flowType string, oidcClientID string, samlEntityID string) string {
-	if flowType == definitions.ProtoOIDC && oidcClientID != "" {
-		clients := cfg.GetIDP().OIDC.Clients
-		for i := range clients {
-			if clients[i].ClientID == oidcClientID {
-				return clients[i].Name
-			}
+// resolveIDPClientName returns the display name of the relying party of a flow: the name of an OIDC client an
+// operator set up, in the file or as a managed client, or of the SAML service provider. A dynamically
+// registered client chose its name itself, so a page never shows it.
+func resolveIDPClientName(sessionData basePageSessionData) string {
+	if sessionData.flowType == definitions.ProtoOIDC && sessionData.oidcClientID != "" && sessionData.operatorClient != nil {
+		if client, ok := sessionData.operatorClient(sessionData.oidcClientID); ok {
+			return client.Name
 		}
 	}
 
-	if flowType == definitions.ProtoSAML && samlEntityID != "" {
-		for _, sp := range cfg.GetIDP().SAML2.ServiceProviders {
-			if sp.EntityID == samlEntityID {
-				return sp.Name
-			}
+	if sessionData.flowType == definitions.ProtoSAML && sessionData.samlEntityID != "" && sessionData.serviceProvider != nil {
+		if sp, ok := sessionData.serviceProvider(sessionData.samlEntityID); ok {
+			return sp.Name
 		}
 	}
 

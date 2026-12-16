@@ -1,0 +1,367 @@
+// Copyright (C) 2026 Christian Rößner
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+package managedclient
+
+import (
+	"bytes"
+	"crypto/rsa"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+
+	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/idp/dcr"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
+	"github.com/croessner/nauthilus/v4/server/idp/signing"
+)
+
+const (
+	maxURIs   = 32
+	maxScopes = 64
+	// maxGrantTypes bounds the grant types of a client far above the two a managed client may use, so that a
+	// check never compares a long list entry by entry.
+	maxGrantTypes = 8
+
+	maxPublicKeyBytes = 8192
+	minRSAKeyBits     = 2048
+	maxRSAKeyBits     = 8192
+	rsaPublicExponent = 65537
+	publicKeyPEMType  = "PUBLIC KEY"
+
+	fieldClientID       = "client_id"
+	fieldRedirectURIs   = "redirect_uris"
+	fieldScopes         = "scopes"
+	fieldGrantTypes     = "grant_types"
+	fieldAuthMethod     = "token_endpoint_auth_method"
+	fieldSecret         = "client_secret"
+	fieldSecretDigest   = "client_secret_digest"
+	fieldPublicKey      = "client_public_key"
+	fieldKeyAlgorithm   = "client_public_key_algorithm"
+	fieldPostLogoutURIs = "post_logout_redirect_uris"
+	fieldFrontChannel   = "frontchannel_logout_uri"
+	fieldBackChannel    = "backchannel_logout_uri"
+	fieldRequireMFA     = managedresource.FieldRequireMFA
+
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+
+	detailNoSecret = "only a client that signs in with a secret holds one"
+)
+
+// loopbackHosts are the hosts a plain http redirect may name: a native application listens there.
+var loopbackHosts = []string{"127.0.0.1", "localhost", "::1"}
+
+// CheckClientID reports why an identifier cannot name a managed client: it has to fit a record key, and the
+// prefix of dynamically registered clients belongs to them.
+func CheckClientID(clientID string) []FieldError {
+	if err := Key(config.DefaultTenantName, clientID).Validate(); err != nil {
+		return []FieldError{{
+			Field:  fieldClientID,
+			Detail: "must be 1 to 128 characters of letters, digits and \"._~-\" and start with a letter or a digit",
+		}}
+	}
+
+	if strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
+		return []FieldError{{Field: fieldClientID, Detail: "must not start with the prefix of dynamically registered clients"}}
+	}
+
+	return nil
+}
+
+// Check reports every rule a resource breaks. It needs nothing but the resource and the rules of the tenant,
+// so the instance that writes a record and every instance that reads it reach the same verdict.
+func (r *Rules) Check(clientID string, resource *Resource) []FieldError {
+	var found managedresource.Findings
+
+	found = append(found, CheckClientID(clientID)...)
+
+	managedresource.CheckName(resource.Name, &found)
+
+	r.checkRedirectURIs(resource, &found)
+	r.checkScopes(resource, &found)
+	r.checkGrantTypes(resource, &found)
+	r.checkAuthentication(resource, &found)
+	r.checkLogout(resource, &found)
+	r.checkTokens(resource, &found)
+	r.checkMFA(resource, &found)
+
+	return found
+}
+
+// checkRedirectURIs requires at least one redirect URI, each a plain URI within a pattern of the file.
+func (r *Rules) checkRedirectURIs(resource *Resource, found *managedresource.Findings) {
+	if len(resource.RedirectURIs) == 0 {
+		found.Add(fieldRedirectURIs, "must list at least one URI")
+	}
+
+	checkURIList(fieldRedirectURIs, resource.RedirectURIs, r.redirects, checkRedirectForm, found)
+}
+
+// checkURIList applies the form rule and the patterns to every URI of a list and refuses repeated ones.
+func checkURIList(
+	field string, uris []string, patterns []config.OIDCRedirectURIPattern, form func(*url.URL) error, found *managedresource.Findings,
+) {
+	if len(uris) > maxURIs {
+		found.Add(field, fmt.Sprintf("must list at most %d URIs", maxURIs))
+
+		return
+	}
+
+	for index, uri := range uris {
+		path := fmt.Sprintf("%s[%d]", field, index)
+
+		if slices.Contains(uris[:index], uri) {
+			found.Add(path, managedresource.DetailDuplicate)
+
+			continue
+		}
+
+		if err := managedresource.CheckURI(uri, patterns, form); err != nil {
+			found.Add(path, err.Error())
+		}
+	}
+}
+
+// checkRedirectForm admits https, plain http to a loopback host, and a private-use scheme of a native
+// application, which carries a dot and names no host (RFC 8252).
+func checkRedirectForm(parsed *url.URL) error {
+	switch scheme := strings.ToLower(parsed.Scheme); {
+	case scheme == schemeHTTPS && parsed.Hostname() != "":
+		return nil
+	case scheme == schemeHTTP && slices.Contains(loopbackHosts, strings.ToLower(parsed.Hostname())):
+		return nil
+	case scheme != schemeHTTP && scheme != schemeHTTPS && strings.Contains(scheme, ".") && parsed.Host == "":
+		return nil
+	}
+
+	return errors.New("must use https, http to a loopback host, or a private-use scheme with a dot and no host")
+}
+
+// checkScopes requires at least one scope, each allowed for managed clients. The scope offline_access stands for
+// a refresh token, so it needs the refresh grant: without this rule a client could hold refresh tokens although
+// the bound of the file leaves that grant out.
+func (r *Rules) checkScopes(resource *Resource, found *managedresource.Findings) {
+	if len(resource.Scopes) == 0 || len(resource.Scopes) > maxScopes {
+		found.Add(fieldScopes, fmt.Sprintf("must list 1 to %d scopes", maxScopes))
+
+		return
+	}
+
+	for index, scope := range resource.Scopes {
+		path := fmt.Sprintf("%s[%d]", fieldScopes, index)
+
+		switch {
+		case slices.Contains(resource.Scopes[:index], scope):
+			found.Add(path, managedresource.DetailDuplicate)
+		case !r.scopes[scope]:
+			found.Add(path, "is no scope a managed client may ask for")
+		case scope == definitions.ScopeOfflineAccess && !slices.Contains(resource.GrantTypes, definitions.OIDCFlowRefreshToken):
+			found.Add(path, "needs the grant type refresh_token")
+		}
+	}
+}
+
+// checkGrantTypes requires the authorization code grant and admits only the grants of the file's bound. The
+// client credentials grant is in no bound: a client the API can create must never become a service caller.
+func (r *Rules) checkGrantTypes(resource *Resource, found *managedresource.Findings) {
+	if len(resource.GrantTypes) > maxGrantTypes {
+		found.Add(fieldGrantTypes, fmt.Sprintf("must list at most %d grant types", maxGrantTypes))
+
+		return
+	}
+
+	if !slices.Contains(resource.GrantTypes, definitions.OIDCFlowAuthorizationCode) {
+		found.Add(fieldGrantTypes, "must include authorization_code")
+	}
+
+	for index, grantType := range resource.GrantTypes {
+		path := fmt.Sprintf("%s[%d]", fieldGrantTypes, index)
+
+		switch {
+		case slices.Contains(resource.GrantTypes[:index], grantType):
+			found.Add(path, managedresource.DetailDuplicate)
+		case !slices.Contains(r.grantTypes, grantType):
+			found.Add(path, "is no grant type a managed client may use")
+		}
+	}
+}
+
+// checkAuthentication ties the credentials to the authentication method: a client that signs in with a
+// secret holds a usable digest; a public client and a client that signs in with its key hold none and have to
+// use PKCE, as the protocol paths ask of every client without a secret.
+func (r *Rules) checkAuthentication(resource *Resource, found *managedresource.Findings) {
+	digest := config.OIDCClientSecretDigest(resource.ClientSecretDigest)
+
+	switch resource.TokenEndpointAuthMethod {
+	case AuthMethodNone, config.AuthorityPrivateKeyJWTAuth:
+		if !digest.IsZero() {
+			found.Add(fieldSecret, detailNoSecret)
+		}
+
+		if !resource.RequirePKCE {
+			found.Add("require_pkce", "a client without a secret has to use PKCE")
+		}
+	case config.AuthorityClientSecretBasicAuth, config.AuthorityClientSecretPostAuth:
+		if digest.IsZero() {
+			found.Add(fieldSecret, "a client that signs in with a secret needs one")
+		} else if err := digest.Validate(); err != nil {
+			found.Add(fieldSecretDigest, err.Error())
+		}
+	default:
+		found.Add(fieldAuthMethod, "must be none, client_secret_basic, client_secret_post or private_key_jwt")
+	}
+
+	checkPublicKey(resource, found)
+}
+
+// checkPublicKey ties the public key to key based authentication: such a client holds one usable key of a
+// known algorithm, and no other client holds a key.
+func checkPublicKey(resource *Resource, found *managedresource.Findings) {
+	if !resource.UsesKey() {
+		if resource.ClientPublicKey != "" {
+			found.Add(fieldPublicKey, "only a private_key_jwt client holds a public key")
+		}
+
+		if resource.ClientPublicKeyAlgorithm != "" {
+			found.Add(fieldKeyAlgorithm, "only a private_key_jwt client names a key algorithm")
+		}
+
+		return
+	}
+
+	// The names are held to their exact spelling, so that every reader of a record sees one form.
+	if !slices.Contains([]string{"", signing.AlgorithmRS256, signing.AlgorithmEdDSA}, resource.ClientPublicKeyAlgorithm) {
+		found.Add(fieldKeyAlgorithm, "must be RS256 or EdDSA")
+
+		return
+	}
+
+	if detail := publicKeyFault(resource.ClientPublicKey, resource.ClientPublicKeyAlgorithm); detail != "" {
+		found.Add(fieldPublicKey, detail)
+	}
+}
+
+// publicKeyFault returns the rule a public key breaks, or nothing for a usable key. The parse error is not
+// passed on: a reason never repeats content of the client.
+func publicKeyFault(key, algorithm string) string {
+	switch {
+	case key == "":
+		return "a private_key_jwt client needs a public key"
+	case len(key) > maxPublicKeyBytes:
+		return fmt.Sprintf("must be at most %d bytes", maxPublicKeyBytes)
+	case !isOnePublicKeyBlock(key):
+		return "must be one PEM block of type PUBLIC KEY and nothing else"
+	}
+
+	verifier, err := signing.NewPublicKeyVerifier(key, algorithm)
+	if err != nil {
+		return "must be a PEM-encoded public key of the algorithm"
+	}
+
+	if rsaVerifier, ok := verifier.(*signing.RS256Verifier); ok && !isAcceptedRSAKey(rsaVerifier.PublicKey()) {
+		return fmt.Sprintf("an RSA key must have %d to %d bits and the public exponent %d", minRSAKeyBits, maxRSAKeyBits, rsaPublicExponent)
+	}
+
+	return ""
+}
+
+// isOnePublicKeyBlock reports whether the text is one PEM block of a public key in its standard form and
+// nothing else. The field is stored and returned by every read, so it must not carry what a parser would pass
+// over: text around the block, headers, a second block such as the private key of a combined file, or bytes
+// behind the key inside its encoding.
+func isOnePublicKeyBlock(key string) bool {
+	block, ok := managedresource.OnePEMBlock(key, publicKeyPEMType)
+
+	return ok && isStandardKeyEncoding(block.Bytes)
+}
+
+// isStandardKeyEncoding reports whether the bytes are the one standard encoding of the public key they hold:
+// encoding the key that was read gives the same bytes again.
+func isStandardKeyEncoding(der []byte) bool {
+	key, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return false
+	}
+
+	standard, err := x509.MarshalPKIXPublicKey(key)
+
+	return err == nil && bytes.Equal(standard, der)
+}
+
+// isAcceptedRSAKey bounds an RSA key: long enough to be safe, short enough that checking a signature stays
+// cheap for a request nobody authenticated yet, and with the one exponent every common tool generates.
+func isAcceptedRSAKey(key *rsa.PublicKey) bool {
+	bits := key.N.BitLen()
+
+	return bits >= minRSAKeyBits && bits <= maxRSAKeyBits && key.E == rsaPublicExponent
+}
+
+// checkLogout bounds the URIs a logout uses. A back-channel logout URI makes the server send a request, so it
+// needs a pattern of its own and is refused without one.
+func (r *Rules) checkLogout(resource *Resource, found *managedresource.Findings) {
+	checkURIList(fieldPostLogoutURIs, resource.PostLogoutRedirectURIs, r.postLogout, checkRedirectForm, found)
+
+	if uri := resource.FrontChannelLogoutURI; uri != "" {
+		if err := managedresource.CheckURI(uri, r.postLogout, managedresource.HTTPSForm); err != nil {
+			found.Add(fieldFrontChannel, err.Error())
+		}
+	} else if resource.FrontChannelLogoutSessionRequired {
+		found.Add("frontchannel_logout_session_required", "needs a front-channel logout URI")
+	}
+
+	if uri := resource.BackChannelLogoutURI; uri != "" {
+		if err := managedresource.CheckURI(uri, r.backchannel, managedresource.HTTPSForm); err != nil {
+			found.Add(fieldBackChannel, err.Error())
+		}
+	}
+}
+
+// checkTokens bounds the token type and the lifetimes.
+func (r *Rules) checkTokens(resource *Resource, found *managedresource.Findings) {
+	if !slices.Contains([]string{"", accessTokenTypeJWT, accessTokenTypeOpaque}, resource.AccessTokenType) {
+		found.Add("access_token_type", "must be jwt or opaque")
+	}
+
+	managed := r.section.OIDC.ManagedClients
+
+	for _, lifetime := range []struct {
+		field   string
+		value   int64
+		maximum int64
+	}{
+		{"access_token_lifetime", resource.AccessTokenLifetime, int64(managed.GetMaximumAccessTokenLifetime().Seconds())},
+		{"refresh_token_lifetime", resource.RefreshTokenLifetime, int64(managed.GetMaximumRefreshTokenLifetime().Seconds())},
+	} {
+		if lifetime.value < 0 || lifetime.value > lifetime.maximum {
+			found.Add(lifetime.field, fmt.Sprintf("must be 0 to %d seconds", lifetime.maximum))
+		}
+	}
+}
+
+// checkMFA applies the MFA rules of file clients.
+func (r *Rules) checkMFA(resource *Resource, found *managedresource.Findings) {
+	probe := &config.OIDCClient{
+		RequireMFA: resource.RequireMFA, SupportedMFA: resource.SupportedMFA, RequiredMFALevel: resource.RequiredMFALevel,
+	}
+
+	if err := r.section.ValidateClientMFA("", probe); err != nil {
+		*found = append(*found, managedresource.MFAFinding(err))
+	}
+}

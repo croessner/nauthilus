@@ -96,7 +96,9 @@ tenants:
 - A domain belongs to one tenant only and must not be a host of the default tenant (see Host dispatch), such as the
   host of the global OIDC issuer or of the global SAML `entity_id`. The issuer must be an
   absolute `https` URL on a tenant domain (`http` is accepted in developer mode only). Issuers and SAML entity IDs
-  are unique across all tenants.
+  are unique across all tenants. Inside one identity section with OIDC enabled, global or tenant, every
+  `client_id` is unique and not empty; a configuration that breaks the rule does not load. Two tenants, or a
+  tenant and the global section, may use the same `client_id`, because each resolves only its own clients.
 - The WebAuthn `rp_id` defaults to the issuer host and must equal a tenant domain or a parent domain of one. A tenant
   `webauthn` block overrides only the fields it sets; the authenticator settings come from the global block and the
   origins from the issuer. Every `rp_origins` entry must be on the `rp_id` domain. The issuer yields a relying party
@@ -252,6 +254,19 @@ field or parameter is ignored and, when it names another tenant, logged at debug
   tenant's own account mappings.
 
 - A restricted session request lists, deletes or flushes only the sessions stored in the tenant's identity state.
+
+The managed client routes `/api/v1/identity/oidc/clients` take the same `tenant` query parameter with another
+default: a managed client belongs to exactly one tenant, so a request without the parameter acts on the default
+tenant. The switch and the bounds (`identity.oidc.managed_clients`) belong to the identity section all tenants
+share, so every tenant with OIDC enabled inherits them; an unknown tenant answers 404. A client of one tenant is
+unknown in every other. Instances that share a store must know the same tenants: a record of a tenant an
+instance does not have is reported there as refused. See [`managed_oidc_clients.md`](managed_oidc_clients.md).
+The managed service provider routes below `/api/v1/identity/saml/` follow the same rules with the switch and the
+bounds of `identity.saml.managed_service_providers`; a tenant with SAML off answers 404. See
+[`managed_saml_service_providers.md`](managed_saml_service_providers.md).
+Managed lists (`/api/v1/lists`) are global, like the auth controls that read them: they belong to the default
+tenant, and a request that names another tenant or arrives on a listener pinned to one answers 404. See
+[`managed_lists.md`](managed_lists.md).
 
 The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field, so it acts network-wide
 on a pinned listener as well. Pinning selects the tenant of requests; it is not an authorization boundary for

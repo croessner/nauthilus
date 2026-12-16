@@ -29,6 +29,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
@@ -60,6 +61,7 @@ const (
 	bindPWConfigLeaf                = "bind_pw"
 	encryptionSecretConfigLeaf      = "encryption_secret"
 	clientSecretConfigLeaf          = "client_secret"
+	clientSecretDigestConfigLeaf    = "client_secret_digest"
 	clientPrivateKeyConfigLeaf      = "client_private_key"
 	connectionStringConfigLeaf      = "connection_string"
 	dataSourceNameConfigLeaf        = "data_source_name"
@@ -144,6 +146,8 @@ func RenderNonDefaultConfigDumpWithFormat(settings map[string]any, format DumpFo
 	if err != nil {
 		return "", err
 	}
+
+	settings, _ = schemaIndex.root.withSecretValues(settings).(map[string]any)
 
 	defaults := make(map[string]string)
 	for path, provider := range configDumpDefaultProviders() {
@@ -697,6 +701,8 @@ func collectConfiguredObjectValues(node *configSchemaNode, value any, prefix str
 	}
 }
 
+// collectConfiguredListValues records a list for the dump: a list of objects or lists element by element, a list
+// of scalars, or a value that is no list, as one value.
 func collectConfiguredListValues(node *configSchemaNode, value any, prefix string, out map[string]string) {
 	elements, ok := value.([]any)
 	if !ok || node.element == nil || node.element.kind == configSchemaScalar {
@@ -706,7 +712,7 @@ func collectConfiguredListValues(node *configSchemaNode, value any, prefix strin
 	}
 
 	for index := range elements {
-		collectConfiguredConfigDumpValues(node.element, elements[index], fmt.Sprintf("%s[%d]", prefix, index), out)
+		collectConfiguredConfigDumpValues(node.element, elements[index], indexConfigPath(prefix, index), out)
 	}
 }
 
@@ -958,7 +964,7 @@ func shouldRedactConfigDumpValue(path string, value any) bool {
 	}
 
 	switch configPathLeaf(path) {
-	case passwordConfigLeaf, passwordEncodedConfigLeaf, passwordNonceConfigLeaf, encryptionSecretConfigLeaf, bindPWConfigLeaf, clientSecretConfigLeaf, clientPrivateKeyConfigLeaf, connectionStringConfigLeaf, dataSourceNameConfigLeaf, dsnConfigLeaf, staticTokenConfigLeaf, testPasswordConfigLeaf:
+	case passwordConfigLeaf, passwordEncodedConfigLeaf, passwordNonceConfigLeaf, encryptionSecretConfigLeaf, bindPWConfigLeaf, clientSecretConfigLeaf, clientSecretDigestConfigLeaf, clientPrivateKeyConfigLeaf, connectionStringConfigLeaf, dataSourceNameConfigLeaf, dsnConfigLeaf, staticTokenConfigLeaf, testPasswordConfigLeaf:
 		return true
 	default:
 		return false
@@ -1043,6 +1049,8 @@ func slicesSortedKeys[K ~string, V any](input map[K]V) []K {
 	return keys
 }
 
+// configDumpDefaultProviders returns the providers of the defaults a dump shows for settings the file leaves
+// out, by setting path, gathered from every section that has such defaults.
 func configDumpDefaultProviders() map[string]configDumpValueProvider {
 	providers := make(map[string]configDumpValueProvider)
 	addConfigDumpDefaultProviders(providers, configDumpRuntimeDefaults())
@@ -1050,6 +1058,9 @@ func configDumpDefaultProviders() map[string]configDumpValueProvider {
 	addConfigDumpDefaultProviders(providers, configDumpRedisDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpIdentityDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpDynamicClientRegistrationDefaults())
+	addConfigDumpDefaultProviders(providers, configDumpManagedClientDefaults())
+	addConfigDumpDefaultProviders(providers, configDumpManagedServiceProviderDefaults())
+	addConfigDumpDefaultProviders(providers, configDumpManagedListDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpPluginDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBruteForceDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBackendHealthCheckDefaults())
@@ -1163,6 +1174,10 @@ func configDumpRedisDefaults() map[string]configDumpValueProvider {
 		"storage.redis.max_retries":                          func() any { return 1 },
 		"storage.redis.protocol":                             func() any { return 2 },
 		"storage.redis.prefix":                               func() any { return defaultRedisKeyPrefix },
+		"storage.etcd.root":                                  func() any { return managedstore.DefaultRoot },
+		"storage.etcd.dial_timeout":                          func() any { return managedstore.DefaultDialTimeout },
+		"storage.etcd.request_timeout":                       func() any { return managedstore.DefaultRequestTimeout },
+		"storage.etcd.start_timeout":                         func() any { return defaultEtcdStartTimeout },
 		"storage.redis.batching.max_batch_size":              func() any { return 16 },
 		"storage.redis.batching.max_wait":                    func() any { return 2 * time.Millisecond },
 		"storage.redis.batching.queue_capacity":              func() any { return 8192 },
@@ -1170,6 +1185,47 @@ func configDumpRedisDefaults() map[string]configDumpValueProvider {
 		"storage.redis.account_local_cache.ttl":              func() any { return 60 * time.Second },
 		"storage.redis.account_local_cache.shards":           func() any { return 32 },
 		"storage.redis.account_local_cache.cleanup_interval": func() any { return 10 * time.Minute },
+	}
+}
+
+// configDumpManagedClientDefaults derives the defaults of managed clients from the runtime getters.
+func configDumpManagedClientDefaults() map[string]configDumpValueProvider {
+	managed := OIDCManagedClientsConfig{}
+	values := map[string]any{
+		"enabled":                                 managed.Enabled,
+		"allowed_grant_types":                     managed.GetAllowedGrantTypes(),
+		oidcManagedKeyMaximumAccessTokenLifetime:  managed.GetMaximumAccessTokenLifetime(),
+		oidcManagedKeyMaximumRefreshTokenLifetime: managed.GetMaximumRefreshTokenLifetime(),
+		oidcManagedKeyDeletionGracePeriod:         managed.GetDeletionGracePeriod(),
+	}
+
+	providers := make(map[string]configDumpValueProvider, len(values))
+	for key, value := range values {
+		providers[oidcManagedClientsPath+key] = func() any { return value }
+	}
+
+	return providers
+}
+
+// configDumpManagedServiceProviderDefaults derives the defaults of managed service providers from the runtime
+// getters.
+func configDumpManagedServiceProviderDefaults() map[string]configDumpValueProvider {
+	managed := SAMLManagedServiceProvidersConfig{}
+
+	return map[string]configDumpValueProvider{
+		samlManagedServiceProvidersPath + "enabled":                         func() any { return managed.Enabled },
+		samlManagedServiceProvidersPath + samlManagedKeyDeletionGracePeriod: func() any { return managed.GetDeletionGracePeriod() },
+	}
+}
+
+// configDumpManagedListDefaults derives the defaults of managed lists from the runtime getters.
+func configDumpManagedListDefaults() map[string]configDumpValueProvider {
+	managed := ManagedListsConfig{}
+
+	return map[string]configDumpValueProvider{
+		managedListsPath + "enabled":                          func() any { return managed.Enabled },
+		managedListsPath + managedListsKeyDeletionGracePeriod: func() any { return managed.GetDeletionGracePeriod() },
+		managedListsPath + managedListsKeyMaxElements:         func() any { return managed.GetMaxElements() },
 	}
 }
 

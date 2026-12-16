@@ -17,6 +17,7 @@ package identitymapper
 
 import (
 	identityv1 "github.com/croessner/nauthilus/v4/api/identity/v1"
+	"github.com/croessner/nauthilus/v4/server/grpcapi/commonmapper"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 )
 
@@ -51,6 +52,7 @@ func DTOToRequestContext(dto authdto.Request) *identityv1.RequestContext {
 		SslSerial:          dto.SSLSerial,
 		SslFingerprint:     dto.SSLFingerprint,
 		OidcCid:            dto.OIDCCID,
+		OidcClient:         commonmapper.OIDCClientFactsToProto(dto.OIDCClient),
 		AuthLoginAttempt:   uint32(dto.AuthLoginAttempt),
 	}
 }

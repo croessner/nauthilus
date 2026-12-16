@@ -26,8 +26,13 @@ type IDPInfo struct {
 	GrantType               string
 	ClientID                string
 	ClientName              string
-	RedirectURI             string
-	MFAMethod               string
+	// ClientSource names the owner of the OIDC client: "file" for the configuration file, "managed" for the managed
+	// store, "dcr" for dynamic client registration. It is empty when the client is unknown to the host. On an
+	// authority, the owner of a client that its own file does not know is what the calling edge reported: "file"
+	// then means the file of the edge.
+	ClientSource string
+	RedirectURI  string
+	MFAMethod    string
 	// FlowRef is a non-authorizing digest of the IdP browser flow that lets analytics join the password request with
 	// later step events of the same flow. It is empty outside IdP browser flows and never equals a flow handle.
 	FlowRef      string

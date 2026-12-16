@@ -114,6 +114,7 @@ func newProductionPolicyCoordinator(
 	configured config.File,
 	store *policyruntime.GenerationStore,
 	tokens AccessTokenValidatorFactory,
+	options ...CoordinatorOption,
 ) *Coordinator {
 	t.Helper()
 
@@ -128,6 +129,7 @@ func newProductionPolicyCoordinator(
 		localization.NewMapCatalog(nil),
 		mustStartupCatalog(t, configured, nil),
 		mustRestartBaseline(t, configured),
+		options...,
 	)
 	if err != nil {
 		t.Fatalf("NewCoordinator() error = %v", err)

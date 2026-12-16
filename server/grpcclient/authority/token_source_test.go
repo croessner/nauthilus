@@ -153,6 +153,54 @@ func TestBearerTokenSourceBuildsPrivateKeyJWTAssertion(t *testing.T) {
 	}
 
 	keyPath := writeEd25519PrivateKey(t, privateKey)
+	cfg := privateKeyJWTConfig(keyPath)
+	artifacts := mustCaptureAuthorityArtifacts(t, keyPath)
+
+	if err = os.WriteFile(keyPath, []byte("mutated after candidate seal\n"), 0o600); err != nil {
+		t.Fatalf("mutate private_key_jwt key after seal: %v", err)
+	}
+
+	assertPrivateKeyJWTTokenRequest(t, cfg, artifacts)
+}
+
+func TestBearerTokenSourceSignsWithAnInlinePrivateKey(t *testing.T) {
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey() error = %v", err)
+	}
+
+	cfg := privateKeyJWTConfig("")
+	cfg.ClientPrivateKey = secret.New(string(encodeEd25519PrivateKeyPEM(t, privateKey)))
+
+	assertPrivateKeyJWTTokenRequest(t, cfg, nil)
+}
+
+func TestBearerTokenSourceUsesAnInlineStaticToken(t *testing.T) {
+	cfg := clientCredentialsConfig(tokenSourceEndpoint)
+	cfg.Enabled = false
+	cfg.StaticToken = secret.New("inline-opaque-token\n")
+
+	source := newTestBearerTokenSource(BearerTokenSourceOptions{
+		AuthorityName:    tokenSourceAuthorityName,
+		Config:           cfg,
+		StrictSplitMode:  true,
+		Now:              fixedTokenSourceNow,
+		StaticTokenFiles: true,
+	})
+
+	token, err := source.Token(context.Background())
+	if err != nil {
+		t.Fatalf("Token() error = %v", err)
+	}
+
+	if token != "inline-opaque-token" {
+		t.Fatalf("Token() = %q, want inline-opaque-token", token)
+	}
+}
+
+// assertPrivateKeyJWTTokenRequest fetches one token with private_key_jwt and checks the client assertion.
+func assertPrivateKeyJWTTokenRequest(t *testing.T, cfg *config.AuthorityOIDCBearerSection, artifacts *config.ArtifactSnapshot) {
+	t.Helper()
 
 	var assertion string
 
@@ -160,12 +208,6 @@ func TestBearerTokenSourceBuildsPrivateKeyJWTAssertion(t *testing.T) {
 
 	db, mock := redismock.NewClientMock()
 	redisClient := rediscli.NewTestClient(db)
-	cfg := privateKeyJWTConfig(keyPath)
-	artifacts := mustCaptureAuthorityArtifacts(t, keyPath)
-
-	if err = os.WriteFile(keyPath, []byte("mutated after candidate seal\n"), 0o600); err != nil {
-		t.Fatalf("mutate private_key_jwt key after seal: %v", err)
-	}
 
 	source := newTestBearerTokenSource(BearerTokenSourceOptions{
 		AuthorityName: tokenSourceAuthorityName,
@@ -341,7 +383,21 @@ func mustEncodeCachedToken(t *testing.T, token cachedBearerToken) string {
 	return raw
 }
 
+// writeEd25519PrivateKey writes the PEM form of an Ed25519 private key to an owner-only file and returns its path.
 func writeEd25519PrivateKey(t *testing.T, privateKey ed25519.PrivateKey) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "edge-key.pem")
+
+	if err := os.WriteFile(path, encodeEd25519PrivateKeyPEM(t, privateKey), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+
+	return path
+}
+
+// encodeEd25519PrivateKeyPEM encodes a private key as a PKCS#8 PEM block.
+func encodeEd25519PrivateKeyPEM(t *testing.T, privateKey ed25519.PrivateKey) []byte {
 	t.Helper()
 
 	der, err := x509.MarshalPKCS8PrivateKey(privateKey)
@@ -349,14 +405,7 @@ func writeEd25519PrivateKey(t *testing.T, privateKey ed25519.PrivateKey) string 
 		t.Fatalf("MarshalPKCS8PrivateKey() error = %v", err)
 	}
 
-	path := filepath.Join(t.TempDir(), "edge-key.pem")
-
-	raw := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	if err = os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	return path
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }
 
 // mustCaptureAuthorityArtifacts seals exact authority credential bytes for one test candidate.

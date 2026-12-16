@@ -18,6 +18,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -123,5 +125,30 @@ func TestPGOLoadStillReportsAFailureBeforeTheDeadline(t *testing.T) {
 
 	if err := load.work(ctx, 0, []pgoLoadOperation{func(context.Context, string) error { return stalled }}); !errors.Is(err, stalled) {
 		t.Fatalf("error=%v, want %v", err, stalled)
+	}
+}
+
+// TestReadSecretFileTrimsAndRefusesEmptyFiles pins that the load client reads its secret from a file without
+// the line break of the file, and refuses a missing, unnamed or empty file.
+func TestReadSecretFileTrimsAndRefusesEmptyFiles(t *testing.T) {
+	directory := t.TempDir()
+	filled, empty := filepath.Join(directory, "filled"), filepath.Join(directory, "empty")
+
+	if err := os.WriteFile(filled, []byte("synthetic\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(empty, []byte(" \n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if secret, err := readSecretFile(filled); err != nil || secret != "synthetic" {
+		t.Fatalf("readSecretFile(filled) = %q, %v", secret, err)
+	}
+
+	for _, path := range []string{"", empty, filepath.Join(directory, "missing")} {
+		if _, err := readSecretFile(path); err == nil {
+			t.Errorf("readSecretFile(%q) took no secret as one", path)
+		}
 	}
 }

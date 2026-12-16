@@ -229,7 +229,7 @@ func TestCanonicalSessionRecordsBoundedTypedOIDCLogoutContext(t *testing.T) {
 	}
 
 	for _, clientID := range []string{"client-b", "client-a", "client-b"} {
-		if err = session.RecordOIDCClient(context.Background(), identity, clientID); err != nil {
+		if err = session.RecordOIDCClient(context.Background(), identity, clientID, time.Time{}); err != nil {
 			t.Fatalf("record canonical OIDC logout client %q: %v", clientID, err)
 		}
 	}
@@ -247,19 +247,82 @@ func TestCanonicalSessionRecordsBoundedTypedOIDCLogoutContext(t *testing.T) {
 	staleIdentity := identity
 
 	staleIdentity.Reference = "identity-99"
-	if err = session.RecordOIDCClient(context.Background(), staleIdentity, "client-c"); !errors.Is(err, sessionstate.ErrBindingMismatch) {
+	if err = session.RecordOIDCClient(context.Background(), staleIdentity, "client-c", time.Time{}); !errors.Is(err, sessionstate.ErrBindingMismatch) {
 		t.Fatalf("mismatched OIDC logout identity error = %v, want binding mismatch", err)
 	}
 
 	for index := 2; index < 16; index++ {
 		clientID := fmt.Sprintf("client-%02d", index)
-		if err = session.RecordOIDCClient(context.Background(), identity, clientID); err != nil {
+		if err = session.RecordOIDCClient(context.Background(), identity, clientID, time.Time{}); err != nil {
 			t.Fatalf("fill canonical OIDC logout index %q: %v", clientID, err)
 		}
 	}
 
-	if err = session.RecordOIDCClient(context.Background(), identity, "client-overflow"); !errors.Is(err, sessionstate.ErrActiveFlowLimit) {
+	if err = session.RecordOIDCClient(context.Background(), identity, "client-overflow", time.Time{}); !errors.Is(err, sessionstate.ErrActiveFlowLimit) {
 		t.Fatalf("oversized canonical OIDC logout index error = %v, want active-flow limit", err)
+	}
+}
+
+// TestCanonicalSessionRenewsTheRecordingOfAReissuedClient covers the time beside a recorded client. A client
+// that is recorded again keeps its recording and costs no write; only a recording older than the time its
+// current holder exists from is renewed.
+func TestCanonicalSessionRenewsTheRecordingOfAReissuedClient(t *testing.T) {
+	t.Parallel()
+
+	runtime := newCanonicalMiddlewareRuntime(t, miniredis.RunT(t), "canonical-oidc-recording")
+
+	session, err := runtime.Create(context.Background(), httptest.NewRecorder(), false)
+	if err != nil {
+		t.Fatalf("create canonical session: %v", err)
+	}
+
+	if err = session.CommitIdentity(context.Background(), IdentityUpdate{
+		Reference: "identity-42", Account: "alice", Subject: "identity-42", Protocol: "oidc",
+	}); err != nil {
+		t.Fatalf("commit canonical identity: %v", err)
+	}
+
+	identity, _ := session.Identity()
+	now := session.EvaluationTime()
+
+	// record stores the client and returns the revision of the index after it.
+	record := func(since time.Time) sessionstate.Revision {
+		t.Helper()
+
+		if err := session.RecordOIDCClient(context.Background(), identity, "client-a", since); err != nil {
+			t.Fatalf("record client: %v", err)
+		}
+
+		index, err := session.Stores.Logout.Load(context.Background(), sessionstate.Reference{Session: session.Handle, Record: session.Handle})
+		if err != nil {
+			t.Fatalf("load logout index: %v", err)
+		}
+
+		return index.Revision
+	}
+
+	first := record(time.Time{})
+
+	logout, err := session.OIDCLogoutContext(context.Background())
+	if err != nil || !logout.RecordedAt["client-a"].Equal(now) {
+		t.Fatalf("recording time = %v, err = %v, want %v", logout.RecordedAt, err, now)
+	}
+
+	if again := record(time.Time{}); again != first {
+		t.Fatalf("recording a known client again wrote the index: revision %d after %d", again, first)
+	}
+
+	if again := record(now.Add(-time.Hour)); again != first {
+		t.Fatalf("a client that existed before its recording was recorded anew: revision %d after %d", again, first)
+	}
+
+	if renewed := record(now.Add(time.Minute)); renewed == first {
+		t.Fatal("a recording older than the client that holds the identifier now was kept")
+	}
+
+	logout, err = session.OIDCLogoutContext(context.Background())
+	if err != nil || len(logout.ClientIDs) != 1 || len(logout.RecordedAt) != 1 {
+		t.Fatalf("logout context after the renewal = %#v, err = %v", logout, err)
 	}
 }
 

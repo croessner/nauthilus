@@ -60,6 +60,8 @@ message RequestContext {
   string edge_instance = 32;
   string edge_request_id = 33;
   string requested_language = 34;
+  // oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
+  .nauthilus.common.v1.OIDCClientFacts oidc_client = 35;
 }
 
 // AttributeRequest selects which identity attributes the authority may release.

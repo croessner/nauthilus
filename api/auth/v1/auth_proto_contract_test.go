@@ -29,6 +29,7 @@ const (
 	authFieldPassword         protoreflect.Name = "password"
 	authFieldOIDCCID          protoreflect.Name = "oidc_cid"
 	authFieldAuthLoginAttempt protoreflect.Name = "auth_login_attempt"
+	authFieldOIDCClient       protoreflect.Name = "oidc_client"
 	authFieldClientIP         protoreflect.Name = "client_ip"
 	authFieldSSLFingerprint   protoreflect.Name = "ssl_fingerprint"
 	authFieldMethod           protoreflect.Name = "method"
@@ -51,6 +52,7 @@ const (
 const (
 	commonAttributeValuesFullName protoreflect.FullName = "nauthilus.common.v1.AttributeValues"
 	commonBackendRefFullName      protoreflect.FullName = "nauthilus.common.v1.BackendRef"
+	commonOIDCClientFactsFullName protoreflect.FullName = "nauthilus.common.v1.OIDCClientFacts"
 )
 
 func TestAuthProtoContract(t *testing.T) {
@@ -132,6 +134,7 @@ func assertAuthRequestFieldNumbers(t *testing.T, fileDescriptor protoreflect.Fil
 	assertFieldNumber(t, requestMessage, authFieldPassword, 2)
 	assertFieldNumber(t, requestMessage, authFieldOIDCCID, 29)
 	assertFieldNumber(t, requestMessage, authFieldAuthLoginAttempt, 30)
+	assertOIDCClientFactsField(t, requestMessage, 31)
 }
 
 func assertLookupIdentityRequestFieldNumbers(t *testing.T, fileDescriptor protoreflect.FileDescriptor) {
@@ -148,6 +151,7 @@ func assertLookupIdentityRequestFieldNumbers(t *testing.T, fileDescriptor protor
 	assertFieldNumber(t, requestMessage, authFieldClientIP, 2)
 	assertFieldNumber(t, requestMessage, authFieldSSLFingerprint, 27)
 	assertFieldNumber(t, requestMessage, authFieldOIDCCID, 28)
+	assertOIDCClientFactsField(t, requestMessage, 29)
 
 	if field := requestMessage.Fields().ByName(authFieldPassword); field != nil {
 		t.Fatal("LookupIdentityRequest must not expose a password field")
@@ -168,6 +172,23 @@ func assertListAccountsRequestFieldNumbers(t *testing.T, fileDescriptor protoref
 	assertFieldNumber(t, requestMessage, authFieldClientIP, 2)
 	assertFieldNumber(t, requestMessage, authFieldMethod, 11)
 	assertFieldNumber(t, requestMessage, authFieldOIDCCID, 12)
+	assertOIDCClientFactsField(t, requestMessage, 13)
+}
+
+// assertOIDCClientFactsField verifies that a request carries the shared client facts message under the number.
+func assertOIDCClientFactsField(
+	t *testing.T,
+	message protoreflect.MessageDescriptor,
+	expectedNumber protoreflect.FieldNumber,
+) {
+	t.Helper()
+
+	assertFieldNumber(t, message, authFieldOIDCClient, expectedNumber)
+
+	field := message.Fields().ByName(authFieldOIDCClient)
+	if field.Message() == nil || field.Message().FullName() != commonOIDCClientFactsFullName {
+		t.Fatalf("%s.%s must be a %s message", message.Name(), authFieldOIDCClient, commonOIDCClientFactsFullName)
+	}
 }
 
 func assertAuthResponseFieldNumbers(t *testing.T, fileDescriptor protoreflect.FileDescriptor) {

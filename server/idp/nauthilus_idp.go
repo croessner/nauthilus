@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/backend"
@@ -28,6 +29,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	"github.com/croessner/nauthilus/v4/server/idp/oidckeys"
 	"github.com/croessner/nauthilus/v4/server/idp/signing"
@@ -50,6 +52,15 @@ type NauthilusIDP struct {
 	tokenGen        TokenGenerator
 	dynamicClients  *dcr.Repository
 	authApplication *idpAuthApplicationBridge
+	// clients resolves a client from every owner; see NewClientResolver.
+	clients clientregistry.ClientResolver
+	// resources is the resource registry kept for dependencies bound to a configuration snapshot; see
+	// ResourceRegistry.
+	resources *ResourceRegistry
+	// resourcesOnce guards the one build of resources. It makes the provider a value that must not be copied.
+	resourcesOnce sync.Once
+	// keepResources says that the configuration is a bound snapshot, so the registry is built once and kept.
+	keepResources bool
 }
 
 var (
@@ -59,24 +70,68 @@ var (
 	ErrInvalidRefreshToken = errors.New("invalid refresh token")
 	// ErrRefreshTokenClientMismatch indicates the refresh token was not issued to the requesting client.
 	ErrRefreshTokenClientMismatch = errors.New("refresh token client mismatch")
+	// errStateOfFormerClient refuses a token or a session that no client owns any more: its client was deleted,
+	// or it is older than the client that carries the identifier now.
+	errStateOfFormerClient = errors.New("the client this was issued to no longer exists")
 	// errSelfServiceMasterUserLogin is the cause of a master-user login refused on the self-service portal.
 	errSelfServiceMasterUserLogin = errors.New("master-user login is not available on the self-service portal")
 )
 
 // NewNauthilusIDP creates a new instance of NauthilusIDP.
 func NewNauthilusIDP(d *deps.Deps) *NauthilusIDP {
-	prefix := config.IdentityKeyPrefix(d.Cfg)
-	dynamicPolicy := d.Cfg.GetIDP().OIDC.DynamicClientRegistration
+	dynamicClients := newDynamicClientRepository(d)
+
+	clients := d.ClientResolver
+	if clients == nil {
+		clients = newClientResolver(d, dynamicClients)
+	}
 
 	return &NauthilusIDP{
-		deps:            d,
-		storage:         NewRedisTokenStorageWithConfig(d.Redis, prefix, d.Cfg, dcr.NewSlogAuditor(d.Logger)),
+		deps: d,
+		storage: NewRedisTokenStorageWithConfig(
+			d.Redis, config.IdentityKeyPrefix(d.Cfg), d.Cfg, dcr.NewSlogAuditor(d.Logger),
+		),
 		tracer:          monittrace.New("nauthilus/idp"),
 		keyMgr:          oidckeys.NewManager(d),
 		tokenGen:        NewDefaultTokenGenerator(),
-		dynamicClients:  dcr.NewRepository(d.Redis, prefix, dynamicPolicy.GetLifecycle(), dcr.NewSlogAuditor(d.Logger)),
-		authApplication: newIDPAuthApplicationBridge(d),
+		dynamicClients:  dynamicClients,
+		authApplication: newIDPAuthApplicationBridge(d, clients),
+		clients:         clients,
+		keepResources:   d.FileViewsBound(),
 	}
+}
+
+// newDynamicClientRepository returns the repository of the dynamically registered clients of the configuration
+// the dependencies carry.
+func newDynamicClientRepository(d *deps.Deps) *dcr.Repository {
+	lifecycle := d.Cfg.GetIDP().OIDC.DynamicClientRegistration.GetLifecycle()
+
+	return dcr.NewRepository(d.Redis, config.IdentityKeyPrefix(d.Cfg), lifecycle, dcr.NewSlogAuditor(d.Logger))
+}
+
+// NewClientResolver returns the resolver over every owner of the OIDC clients of the configuration the
+// dependencies carry: the file first, then the managed clients, then dynamic client registration. The
+// composition root builds it once for the handler dependencies of a tenant, so the identity providers built
+// per request over them share it.
+func NewClientResolver(d *deps.Deps) clientregistry.ClientResolver {
+	return newClientResolver(d, newDynamicClientRepository(d))
+}
+
+// newClientResolver builds the resolver over the file clients of the dependencies and a repository of
+// dynamically registered clients. The file lookup and the registration policy are read from the configuration
+// of the dependencies on every resolution, so they agree when unbound dependencies are handed another one; the
+// repository keeps the key prefix and the lifecycle of its construction.
+func newClientResolver(d *deps.Deps, dynamicClients *dcr.Repository) clientregistry.ClientResolver {
+	owners := make([]clientregistry.ClientResolver, 0, 2)
+
+	// The managed clients answer from memory, so they come before the owner that reads Redis.
+	if managed := d.ManagedClientSource(); managed != nil {
+		owners = append(owners, managed)
+	}
+
+	owners = append(owners, dcr.NewClientSource(dynamicClients, func() *config.IDPSection { return d.Cfg.GetIDP() }))
+
+	return clientregistry.NewResolver(clientregistry.LookupFunc(d.FindFileClient), owners...)
 }
 
 // GetKeyManager returns the OIDC key manager.
@@ -181,40 +236,27 @@ func oidcClientID(client *config.OIDCClient) string {
 	return client.ClientID
 }
 
-// FindClient returns an OIDC client by its ID.
+// FindClient returns the file-owned OIDC client with the given ID. It never sees a client of another source.
 func (n *NauthilusIDP) FindClient(clientID string) (*config.OIDCClient, bool) {
-	clients := n.deps.Cfg.GetIDP().OIDC.Clients
-	for index := range clients {
-		if clients[index].ClientID == clientID {
-			return &clients[index], true
-		}
-	}
-
-	return nil, false
+	return n.deps.FindFileClient(clientID)
 }
 
-// ResolveClient returns a static client or authoritatively resolves a dynamic client.
+// FindOperatorClient returns the OIDC client with the given ID that an operator set up, from the file or from
+// the managed clients. It costs no request to a store and never sees a dynamically registered client.
+func (n *NauthilusIDP) FindOperatorClient(clientID string) (*config.OIDCClient, bool) {
+	return n.deps.FindOperatorClient(clientID)
+}
+
+// ResolveClient returns the client with the given ID from whichever owner knows it: the file, the managed
+// clients, or dynamic client registration, which is resolved authoritatively. An error that matches clientregistry.ErrNotFound
+// means that no owner knows the ID; any other error means that an owner could not answer.
 func (n *NauthilusIDP) ResolveClient(ctx context.Context, clientID string) (*config.OIDCClient, error) {
-	if client, ok := n.FindClient(clientID); ok {
-		return client, nil
-	}
-
-	registration := n.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration
-	if !registration.Enabled || !strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
-		return nil, dcr.ErrNotFound
-	}
-
-	record, err := n.dynamicClients.Get(ctx, clientID)
-	if err != nil {
-		return nil, err
-	}
-
-	return dcr.NewRuntimePolicy(registration, n.deps.Cfg.GetIDP().GetMFAPolicyLevels()).Resolve(record)
+	return n.clients.Resolve(ctx, clientID)
 }
 
 // TouchDynamicClient records activity after successful protocol validation.
 func (n *NauthilusIDP) TouchDynamicClient(ctx context.Context, client *config.OIDCClient, operation string) error {
-	if client == nil || !client.Dynamic {
+	if client == nil || !client.IsDynamic() {
 		return nil
 	}
 
@@ -241,7 +283,7 @@ func (n *NauthilusIDP) auditDynamicClient(ctx context.Context, operation string,
 
 // FindSAMLServiceProvider returns a SAML service provider by its entity ID.
 func (n *NauthilusIDP) FindSAMLServiceProvider(entityID string) (*config.SAML2ServiceProvider, bool) {
-	return config.FindSAMLServiceProviderByEntityID(n.deps.Cfg.GetIDP().SAML2.ServiceProviders, entityID)
+	return n.deps.FindServiceProvider(entityID)
 }
 
 // IsDelayedResponse returns true if delayed response is enabled for the given client.
@@ -266,7 +308,7 @@ func (n *NauthilusIDP) ValidateRedirectURI(client *config.OIDCClient, redirectUR
 		return false
 	}
 
-	if client.Dynamic {
+	if client.IsDynamic() {
 		return dcr.MatchRedirectURI(client.RedirectURIs, redirectURI)
 	}
 
@@ -306,7 +348,7 @@ func (n *NauthilusIDP) IssueTokensWithOptions(
 		return "", "", "", 0, err
 	}
 
-	if client.Dynamic {
+	if client.IsDynamic() {
 		if err := n.validateDynamicSessionPolicy(client, session); err != nil {
 			return "", "", "", 0, err
 		}
@@ -324,7 +366,7 @@ func (n *NauthilusIDP) IssueTokensWithOptions(
 
 // validateDynamicSessionPolicy rejects stale sessions after operator-policy narrowing.
 func (n *NauthilusIDP) validateDynamicSessionPolicy(client *config.OIDCClient, session *OIDCSession) error {
-	if client == nil || session == nil || !client.Dynamic {
+	if client == nil || session == nil || !client.IsDynamic() {
 		return nil
 	}
 
@@ -365,7 +407,7 @@ func (n *NauthilusIDP) issueTokensForClient(
 	hasOfflineAccess := slices.Contains(session.Scopes, definitions.ScopeOfflineAccess)
 
 	if hasOfflineAccess {
-		if client.Dynamic {
+		if client.IsDynamic() {
 			refreshTokenString, err = n.storeInitialDynamicRefreshToken(ctx, client, session, accessTokenString)
 			if err != nil {
 				_ = n.storage.DeleteAccessToken(ctx, accessTokenString)
@@ -683,6 +725,11 @@ func (n *NauthilusIDP) ExchangeRefreshTokenWithOptions(
 		return nil, "", "", "", 0, fmt.Errorf("client not found")
 	}
 
+	// A rotated refresh token inherits the time of the authorization it goes back to.
+	if !client.OwnsStateFrom(session.GrantedAt) {
+		return nil, "", "", "", 0, fmt.Errorf("%w: %w", ErrInvalidRefreshToken, errStateOfFormerClient)
+	}
+
 	accessResources, err := n.grantAccessTokenResources(client, session, options)
 	if err != nil {
 		return nil, "", "", "", 0, err
@@ -736,7 +783,7 @@ func (n *NauthilusIDP) loadDynamicRefreshGrant(ctx context.Context, refreshToken
 	}
 
 	client, err := n.ResolveClient(ctx, clientID)
-	if err != nil || !client.Dynamic || !client.SupportsGrantType(dcr.GrantRefreshToken) || session.RefreshFamilyID == "" {
+	if err != nil || !client.IsDynamic() || !client.SupportsGrantType(dcr.GrantRefreshToken) || session.RefreshFamilyID == "" {
 		return nil, nil, fmt.Errorf("client not found")
 	}
 
@@ -968,7 +1015,7 @@ func (n *NauthilusIDP) validateDynamicJWTAccessToken(ctx context.Context, claims
 	}
 
 	if !strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
-		return nil
+		return n.validateManagedJWTAccessToken(ctx, claims)
 	}
 
 	client, err := n.ResolveClient(ctx, clientID)
@@ -988,6 +1035,58 @@ func (n *NauthilusIDP) validateDynamicJWTAccessToken(ctx context.Context, claims
 
 	if !issuedOK || !expiresOK || time.Duration(expiresAt-issuedAt)*time.Second > client.AccessTokenLifetime {
 		return fmt.Errorf("dynamic access token has invalid lifetime metadata")
+	}
+
+	return nil
+}
+
+// validateManagedJWTAccessToken applies the validity rule of managed clients to a JWT access token of a user.
+// Such a token names its client as the authorized party. A token without that claim is a service token, whose
+// audience is a resource and no client, or was issued before the claim existed; neither can belong to a managed
+// client, which never holds a service token.
+func (n *NauthilusIDP) validateManagedJWTAccessToken(ctx context.Context, claims jwt.MapClaims) error {
+	clientID, _ := claims[definitions.ClaimAuthorizedParty].(string)
+	if clientID == "" {
+		return nil
+	}
+
+	issuedAt, _ := claims[oidcClaimIssuedAt].(float64)
+
+	return n.validateManagedClientState(ctx, clientID, time.Unix(int64(issuedAt), 0))
+}
+
+// validateManagedSessionState applies the validity rule of managed clients to the session behind an opaque
+// access token. A service token belongs to a client of the file, the only owner that can hold one, so the rule
+// does not concern it.
+func (n *NauthilusIDP) validateManagedSessionState(ctx context.Context, session *OIDCSession) error {
+	if session.ServiceToken {
+		return nil
+	}
+
+	return n.validateManagedClientState(ctx, session.ClientID, session.AccessTokenIssuedAt)
+}
+
+// validateManagedClientState ends what was issued to a managed client that is gone. Where managed clients
+// exist, an identifier outside the file and outside dynamic registration can only be a managed one: its
+// client has to resolve, and it has to be the client the state was issued to and not a later one under the
+// same identifier. That rule replaces a sweep through the runtime state when a client is deleted. Providers
+// without managed clients keep accepting what they issued, as before.
+func (n *NauthilusIDP) validateManagedClientState(ctx context.Context, clientID string, issuedAt time.Time) error {
+	if n.deps.ManagedClientSource() == nil {
+		return nil
+	}
+
+	if _, owned := n.deps.FindFileClient(clientID); owned {
+		return nil
+	}
+
+	client, err := n.ResolveClient(ctx, clientID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errStateOfFormerClient, err)
+	}
+
+	if !client.OwnsStateFrom(issuedAt) {
+		return errStateOfFormerClient
 	}
 
 	return nil
@@ -1119,6 +1218,10 @@ func (n *NauthilusIDP) opaqueTokenClaims(
 			if lifetimeErr := validateDynamicAccessTokenLifetime(session, client.AccessTokenLifetime, time.Now()); lifetimeErr != nil {
 				return nil, lifetimeErr
 			}
+		} else if stateErr := n.validateManagedSessionState(ctx, session); stateErr != nil {
+			parentSpan.RecordError(stateErr)
+
+			return nil, stateErr
 		}
 
 		if validateSession != nil {
@@ -1241,7 +1344,14 @@ func (n *NauthilusIDP) AuthenticateWithBackend(
 		return PasswordAuthentication{}, refusal
 	}
 
+	if ctx == nil || ctx.Request == nil {
+		return PasswordAuthentication{}, errIDPAuthApplicationNeedsRequest
+	}
+
+	binding := n.newPasswordProtocolBinding(ctx.Request.Context(), oidcCID, samlEntityID)
+
 	outcome, _, err := n.authApplication.authenticate(ctx, idpAuthApplicationRequest{
+		clients:         binding,
 		protocolContext: typedContext,
 		username:        username,
 		password:        password,
@@ -1258,7 +1368,6 @@ func (n *NauthilusIDP) AuthenticateWithBackend(
 		err = authFailureFromOutcome(outcome)
 	}
 
-	binding := n.newPasswordProtocolBinding(ctx.Request.Context(), oidcCID, samlEntityID)
 	delayed := err != nil && delayedPasswordFailureEligible(err) && binding.delayedResponse()
 
 	if delayed {
@@ -1386,6 +1495,7 @@ func (n *NauthilusIDP) lookupPasswordIdentity(
 
 	outcome, _, err := n.authApplication.lookupIdentity(ctx, idpAuthApplicationRequest{
 		attributeRequest: attributeRequest,
+		clients:          binding,
 		protocolContext:  typedContext,
 		username:         username,
 		oidcClientID:     binding.oidcClientID,
@@ -1510,6 +1620,7 @@ func (n *NauthilusIDP) GetUserByUsernameForOIDCClaimsCanonical(
 
 	outcome, _, err := n.authApplication.lookupIdentity(ctx, idpAuthApplicationRequest{
 		attributeRequest: attributeRequest,
+		clients:          resolvedClient(client),
 		protocolContext:  typedContext,
 		backendRef:       backendRef,
 		username:         username,

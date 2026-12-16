@@ -35,15 +35,16 @@ func TestDecodeStrict(t *testing.T) {
 		raw  string
 		want bool
 	}{
-		"object":          {`{"name":"a"}`, true},
-		"padded object":   {" \n{\"name\":\"a\"}\n", true},
-		"unknown field":   {`{"name":"a","role":"admin"}`, false},
-		"duplicate name":  {`{"name":"a","name":"b"}`, false},
-		"trailing value":  {`{"name":"a"}{}`, false},
-		"array":           {`[{"name":"a"}]`, false},
-		"empty":           {``, false},
-		"malformed":       {`{"name":`, false},
-		"case variant ok": {`{"Name":"a"}`, true},
+		"object":                     {`{"name":"a"}`, true},
+		"padded object":              {" \n{\"name\":\"a\"}\n", true},
+		"unknown field":              {`{"name":"a","role":"admin"}`, false},
+		"duplicate name":             {`{"name":"a","name":"b"}`, false},
+		"duplicate in two spellings": {`{"name":"a","Name":"b"}`, false},
+		"trailing value":             {`{"name":"a"}{}`, false},
+		"array":                      {`[{"name":"a"}]`, false},
+		"empty":                      {``, false},
+		"malformed":                  {`{"name":`, false},
+		"case variant ok":            {`{"Name":"a"}`, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var target request

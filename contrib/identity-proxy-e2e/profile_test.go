@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -46,6 +47,10 @@ const (
 	authorityGRPC             = "authority-grpc"
 	authorityRedisAddr        = "authority-redis:6379"
 	edgeData                  = "edge-data"
+	edgeConfig                = "edge-config"
+	edgeEtcdService           = "edge-etcd"
+	edgeEtcdAddr              = "edge-etcd:2379"
+	pluginReloadConfig        = "plugin-reload.yml"
 	edgeRedisAddr             = "edge-redis:6379"
 	edgeClusterID             = "edge-e2e"
 	samlSPPublic              = "saml-sp-public"
@@ -138,8 +143,8 @@ func TestComposeNetworksPreventDirectCrossRedisAccess(t *testing.T) {
 	assertServiceNetworks(t, compose, "authority-redis", []string{authorityData})
 	assertServiceNetworks(t, compose, "edge-redis", []string{edgeData})
 	assertServiceNetworks(t, compose, "authority", []string{authorityData, authorityGRPC})
-	assertServiceNetworks(t, compose, "edge-a", []string{edgeData, authorityGRPC})
-	assertServiceNetworks(t, compose, "edge-b", []string{edgeData, authorityGRPC})
+	assertServiceNetworks(t, compose, "edge-a", []string{edgeData, edgeConfig, authorityGRPC})
+	assertServiceNetworks(t, compose, "edge-b", []string{edgeData, edgeConfig, authorityGRPC})
 	assertServiceNetworks(t, compose, samlSPService, []string{edgeData, samlSPPublic})
 	assertServicePorts(t, compose, "authority", []string{"127.0.0.1:38081:38081", "127.0.0.1:39444:39444"})
 	assertServicePorts(t, compose, samlSPService, []string{"127.0.0.1:39095:39095"})
@@ -148,6 +153,93 @@ func TestComposeNetworksPreventDirectCrossRedisAccess(t *testing.T) {
 	assertServicePorts(t, compose, "plugin-reload", []string{"127.0.0.1:38083:38083"})
 	assertServiceNetworks(t, compose, prometheusService, []string{edgeData, authorityGRPC})
 	assertServicePorts(t, compose, prometheusService, []string{"127.0.0.1:39090:9090"})
+}
+
+// TestManagedStoreBelongsToTheEdgesOnly pins the topology of the managed resource store: its etcd sits on a
+// network of its own that only the two edges join, publishes no host port, and is configured on both edges and
+// on no other instance, so every run also proves that an instance without the section needs no etcd.
+func TestManagedStoreBelongsToTheEdgesOnly(t *testing.T) {
+	root := fixtureRoot(t)
+	compose := loadYAML(t, filepath.Join(root, composeFile))
+
+	assertServiceNetworks(t, compose, edgeEtcdService, []string{edgeConfig})
+
+	if ports := sequence(compose, "services", edgeEtcdService, "ports"); len(ports) != 0 {
+		t.Errorf("%s publishes %v, want no host port", edgeEtcdService, ports)
+	}
+
+	if !boolValue(mapping(compose, "networks", edgeConfig), "internal") {
+		t.Errorf("network %s must be internal", edgeConfig)
+	}
+
+	for name := range mapping(compose, "services") {
+		joins := slices.Contains(serviceNetworks(compose, name), edgeConfig)
+		if want := name == "edge-a" || name == "edge-b" || name == edgeEtcdService; joins != want {
+			t.Errorf("service %s on network %s = %v, want %v", name, edgeConfig, joins, want)
+		}
+	}
+
+	for _, name := range []string{edgeAConfig, edgeBConfig} {
+		etcd := mapping(loadYAML(t, filepath.Join(root, configDir, name)), storageSection, "etcd")
+		if endpoints := sequence(etcd, "endpoints"); !slices.Equal(endpoints, []string{edgeEtcdAddr}) {
+			t.Errorf("%s storage.etcd.endpoints = %v, want [%s]", name, endpoints, edgeEtcdAddr)
+		}
+	}
+
+	for _, name := range []string{authorityConfig, pluginReloadConfig} {
+		storage := mapping(loadYAML(t, filepath.Join(root, configDir, name)), storageSection)
+		if _, configured := storage["etcd"]; configured {
+			t.Errorf("%s configures storage.etcd, want an instance without managed resources", name)
+		}
+	}
+}
+
+// TestManagedKindsHaveOneSetOfBoundsOnBothEdges pins what the checks of managed resources rely on. Both edges
+// read one store, so a resource that one edge accepts must be valid on the other: every managed kind is on with
+// the same bounds on both.
+func TestManagedKindsHaveOneSetOfBoundsOnBothEdges(t *testing.T) {
+	root := fixtureRoot(t)
+
+	for kind, path := range map[string][]string{
+		"managed clients":           {"identity", "oidc", "managed_clients"},
+		"managed service providers": {"identity", "saml", "managed_service_providers"},
+		"managed lists":             {"auth", "controls", "managed_lists"},
+	} {
+		t.Run(kind, func(t *testing.T) {
+			bounds := map[string]map[string]any{}
+
+			for _, name := range []string{edgeAConfig, edgeBConfig} {
+				bounds[name] = mapping(loadYAML(t, filepath.Join(root, configDir, name)), path...)
+
+				if !boolValue(bounds[name], "enabled") {
+					t.Errorf("%s has %s off", name, kind)
+				}
+			}
+
+			if !reflect.DeepEqual(bounds[edgeAConfig], bounds[edgeBConfig]) {
+				t.Errorf("%s bounds differ: %v on edge-a, %v on edge-b", kind, bounds[edgeAConfig], bounds[edgeBConfig])
+			}
+		})
+	}
+}
+
+// TestBothEdgesKnowTheManagedClientOperator pins that both edges know the synthetic operator with JWT service
+// tokens, so that either can issue the service token the checks carry to the other edge; that form is the one
+// the validity rule of managed clients must not touch.
+func TestBothEdgesKnowTheManagedClientOperator(t *testing.T) {
+	const operator = "split-e2e-config"
+
+	root := fixtureRoot(t)
+
+	for _, name := range []string{edgeAConfig, edgeBConfig} {
+		oidc := mapping(loadYAML(t, filepath.Join(root, configDir, name)), "identity", "oidc")
+
+		if !slices.ContainsFunc(sequenceMaps(oidc, "clients"), func(client map[string]any) bool {
+			return client["client_id"] == operator && client["access_token_type"] == "jwt"
+		}) {
+			t.Errorf("%s lacks the operator client %s with JWT access tokens", name, operator)
+		}
+	}
 }
 
 // TestPrometheusDiagnosticsSourceIsWired pins the metrics half of the operational diagnostics check: Prometheus scrapes
@@ -194,15 +286,38 @@ func TestPrometheusDiagnosticsSourceIsWired(t *testing.T) {
 	}
 }
 
+// TestSupportConsoleCarriesItsSecretAsADigest pins the client behind the oidc-client-secret-digest scenario and
+// every history and diagnostics check: its configuration holds the digest form only, so each of them proves that
+// a client authenticates with the secret behind a digest.
+func TestSupportConsoleCarriesItsSecretAsADigest(t *testing.T) {
+	root := fixtureRoot(t)
+	client := oidcClient(t, loadYAML(t, filepath.Join(root, configDir, edgeAConfig)), "split-e2e-support")
+
+	if digest, _ := client["client_secret_digest"].(string); !strings.HasPrefix(digest, "sha256:") {
+		t.Errorf("client_secret_digest = %q, want a sha256 digest", digest)
+	}
+
+	if _, plain := client["client_secret"]; plain {
+		t.Error("the synthetic support console must not carry client_secret next to its digest")
+	}
+}
+
 // clientScopes returns the scopes of one configured OIDC client.
 func clientScopes(t *testing.T, cfg map[string]any, clientID string) []string {
+	t.Helper()
+
+	return sequence(oidcClient(t, cfg, clientID), "scopes")
+}
+
+// oidcClient returns one configured OIDC client.
+func oidcClient(t *testing.T, cfg map[string]any, clientID string) map[string]any {
 	t.Helper()
 
 	clients, _ := mapping(cfg, identitySection, "oidc")["clients"].([]any)
 	for _, raw := range clients {
 		client, _ := raw.(map[string]any)
 		if client["client_id"] == clientID {
-			return sequence(client, "scopes")
+			return client
 		}
 	}
 
@@ -378,7 +493,13 @@ func requiredSmokePlanScenarios() []string {
 		samlSmokePlanScenarios(),
 		continuitySmokePlanScenarios(),
 		failureSmokePlanScenarios(),
+		managedClientSmokePlanScenarios(),
+		managedStoreSmokePlanScenarios(),
+		managedTransferSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
+		configControlSmokePlanScenarios(),
+		secretReferenceSmokePlanScenarios(),
+		vaultReferenceSmokePlanScenarios(),
 		tenancySmokePlanScenarios(),
 		suiteGuardSmokePlanScenarios(),
 		routeCoverageSmokePlanScenarios(),
@@ -459,6 +580,7 @@ func oidcAuthorizationSmokePlanScenarios() []string {
 func oidcTokenSmokePlanScenarios() []string {
 	return []string{
 		"oidc-token-invalid-client-secret",
+		"oidc-client-secret-digest",
 		"oidc-token-invalid-code",
 		"oidc-token-unsupported-grant",
 		"oidc-token-json-body-rejected",
@@ -633,6 +755,57 @@ func tenancySmokePlanScenarios() []string {
 	}
 }
 
+// managedClientSmokePlanScenarios returns the required checks of managed OIDC clients: the browser part
+// creates and uses them on both edges, the runner drives the owner Python client and the outage.
+func managedClientSmokePlanScenarios() []string {
+	return []string{
+		"managed-client-login-across-edges",
+		"managed-client-introspection-by-switch",
+		"managed-client-stale-revision-refused",
+		"managed-client-file-collision-refused",
+		"managed-client-bounds-enforced",
+		"managed-client-unknown-in-other-tenant",
+		"managed-client-api-scoped-to-tenant",
+		"managed-client-secrets-authenticate",
+		"managed-client-no-client-credentials",
+		"managed-client-native-loopback-login",
+		"managed-client-form-action-follows-store",
+		"managed-client-private-key-jwt-login",
+		"managed-client-key-ends-with-client",
+		"managed-client-delete-revokes-tokens",
+		"managed-client-identifier-kept-after-delete",
+		"managed-client-rollback-keeps-secret",
+		"managed-client-python-round-trip",
+		"managed-service-provider-python-round-trip",
+		"managed-client-reaches-authority",
+		"managed-client-outage-keeps-serving-clients",
+		"managed-client-outage-refuses-writes",
+	}
+}
+
+// managedStoreSmokePlanScenarios returns the required checks of the managed resource store on both edges.
+func managedStoreSmokePlanScenarios() []string {
+	return []string{
+		"managed-store-edges-synchronized",
+		"managed-store-network-separation",
+		"managed-store-invalid-record-reported",
+		"managed-store-reasons-need-write-scope",
+		"managed-store-outage-keeps-serving",
+		"managed-store-start-gate",
+		"managed-store-follows-after-outage",
+	}
+}
+
+// managedTransferSmokePlanScenarios returns the required checks of the export and the import of managed OIDC
+// clients, which empty the store and therefore run after every other check of managed clients.
+func managedTransferSmokePlanScenarios() []string {
+	return []string{
+		"managed-client-export-carries-digests",
+		"managed-client-import-restores-after-reset",
+		"managed-client-import-prune-reconciles",
+	}
+}
+
 // pluginReloadSmokePlanScenarios returns required native plugin reload checks.
 func pluginReloadSmokePlanScenarios() []string {
 	return []string{
@@ -642,12 +815,50 @@ func pluginReloadSmokePlanScenarios() []string {
 	}
 }
 
+// configControlSmokePlanScenarios returns required configuration status, validation, and reload checks.
+func configControlSmokePlanScenarios() []string {
+	return []string{
+		"config-validate-publishes-nothing",
+		"config-control-needs-write-scope",
+		"config-reload-through-api-applied",
+		"config-reload-reports-every-restart-class",
+		"config-status-reasons-need-write-scope",
+		"config-validate-rejects-broken-document",
+		"config-control-without-restart",
+		"config-routes-refuse-security-scope",
+	}
+}
+
+// secretReferenceSmokePlanScenarios returns the checks of the file secret references of the plugin reload instance.
+func secretReferenceSmokePlanScenarios() []string {
+	return []string{
+		"secret-references-counted-by-origin",
+		"secret-reference-unresolvable-fails-validate",
+		"secret-strict-mode-refuses-inline",
+		"secret-rotation-refused-until-restart",
+		"secret-rotation-applies-after-restart",
+	}
+}
+
+// vaultReferenceSmokePlanScenarios returns the checks of the Vault secret references of the plugin reload instance
+// against the OpenBao dev server.
+func vaultReferenceSmokePlanScenarios() []string {
+	return []string{
+		"vault-reference-resolved-at-start",
+		"vault-token-revoked-after-load",
+		"vault-reference-refused-for-bootstrap",
+		"vault-login-refused-fails-validate",
+	}
+}
+
 func TestSmokeRunnerUsesGeneratedOpenAPIManagementClient(t *testing.T) {
 	assertFileMarkers(t, filepath.Join(fixtureRoot(t), "cmd", "smoke", "main.go"), "smoke runner", []string{
 		`openapiclient "github.com/croessner/nauthilus/v4/server/openapi/client"`,
 		`openapiclient.NewManagementClient`,
 		`management.EnqueueUserCacheFlushJSONRequestBody`,
 		`GetAsyncJobStatus`,
+		`GetConfigStatus`,
+		`ReloadConfig`,
 		openAPIManagementScenario,
 	})
 }
@@ -810,11 +1021,102 @@ func TestRunScriptIncludesExecutablePositiveNegativeAndTopologyChecks(t *testing
 		"redis-cli -h authority-redis",
 		"NAUTHILUS_E2E_SAML_URL",
 		"kill -s HUP plugin-reload",
-		"plugin_reload || status=$?",
+		`--token-cache off --output json config "${command}"`,
+		"compgen -e | grep '^NAUTHILUS_'", "--client-secret-file", "curl -ksS -K -",
+		"expect_config_outcome reload 6 restart_required",
+		"expect_config_reader_refused reload",
 		`up -d prometheus`,
-		"diagnostics_check || status=$?",
 		"/api/v1/support/operations/diagnostics",
 	})
+}
+
+// TestAdminClientDropsTheOperatorEnvironment runs admin_client against a stand-in for python3: no NAUTHILUS_
+// setting of the environment reaches the Python client, also none set in front of the call, while the options
+// of the call pass unchanged. Since such an assignment would be dropped, no call may make one, and no curl call
+// may carry Basic credentials in its arguments.
+func TestAdminClientDropsTheOperatorEnvironment(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(fixtureRoot(t), runScript))
+	if err != nil {
+		t.Fatalf("read run script: %v", err)
+	}
+
+	script := string(raw)
+	if found := regexp.MustCompile(`NAUTHILUS_[A-Z_]+=\S+\s+admin_client|curl[^|\n]*\s-u\s`).FindString(script); found != "" {
+		t.Fatalf("run script passes settings past the isolation: %q", found)
+	}
+
+	bin := t.TempDir()
+	stand := "#!/bin/sh\nprintf 'settings=%s args=%s\\n' \"$(env | grep -c '^NAUTHILUS_')\" \"$*\"\n"
+
+	if err = os.WriteFile(filepath.Join(bin, "python3"), []byte(stand), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	command := exec.CommandContext(t.Context(), "bash", "-c", "set -euo pipefail\nREPO_DIR=/repo\n"+
+		shellFunction(t, script, "admin_client")+"\nNAUTHILUS_URL=https://ignored admin_client --url https://edge status")
+
+	command.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"NAUTHILUS_CLIENT_SECRET=operator", "NAUTHILUS_TOKEN_URL=https://operator.example")
+
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("admin_client failed: %v\n%s", err, output)
+	}
+
+	want := "settings=0 args=/repo/contrib/client/nauthilus-admin.py --url https://edge status\n"
+	if string(output) != want {
+		t.Fatalf("admin_client gave the Python client %q, want %q", output, want)
+	}
+}
+
+// shellFunction returns the definition of a function of a shell script, from its name to the closing brace at
+// the start of a line.
+func shellFunction(t *testing.T, script, name string) string {
+	t.Helper()
+
+	_, body, found := strings.Cut(script, "\n"+name+"() {\n")
+	if !found {
+		t.Fatalf("run script has no %s function", name)
+	}
+
+	body, _, found = strings.Cut(body, "\n}\n")
+	if !found {
+		t.Fatalf("the %s function does not end", name)
+	}
+
+	return name + "() {\n" + body + "\n}"
+}
+
+// TestSmokeSequenceKeepsErrexitActiveInEveryStep guards the smoke sequence against swallowed failures: bash
+// ignores errexit inside a function called on the left of ||, so a failed check in such a step would not stop it.
+func TestSmokeSequenceKeepsErrexitActiveInEveryStep(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(fixtureRoot(t), runScript))
+	if err != nil {
+		t.Fatalf("read run script: %v", err)
+	}
+
+	_, body, found := strings.Cut(string(raw), "\nsmoke() {\n")
+	if !found {
+		t.Fatal("run script has no smoke function")
+	}
+
+	body, _, _ = strings.Cut(body, "\n}\n")
+	steps := strings.Fields(body)
+
+	for _, step := range []string{
+		"rpc_pre_browser", "redis_check", "browser", "clickhouse_events_check", "clickhouse_history_check",
+		"diagnostics_check", "rpc_post_browser", "plugin_reload", "config_control", "pgo_workload",
+	} {
+		if !slices.Contains(steps, step) {
+			t.Fatalf("smoke sequence lacks step %q", step)
+		}
+	}
+
+	for line := range strings.SplitSeq(body, "\n") {
+		if len(strings.Fields(line)) > 1 {
+			t.Fatalf("smoke sequence must be plain calls, one per line, so errexit stays active; got %q", line)
+		}
+	}
 }
 
 // assertFileMarkers fails when the file at path lacks one of the markers; label names the file in failures.
@@ -1087,15 +1389,24 @@ func assertRequiredMFAJourneyClient(t *testing.T, cfg map[string]any, label stri
 	}
 }
 
+// serviceNetworks returns the sorted networks of a Compose service, whether it lists or maps them.
+func serviceNetworks(compose map[string]any, service string) []string {
+	networks := sequence(compose, "services", service, "networks")
+	if len(networks) == 0 {
+		networks = sortedMapKeys(mapping(compose, "services", service, "networks"))
+	}
+
+	sort.Strings(networks)
+
+	return networks
+}
+
+// assertServiceNetworks verifies that a Compose service joins exactly the given networks.
 func assertServiceNetworks(t *testing.T, compose map[string]any, service string, want []string) {
 	t.Helper()
 
-	got := sequence(compose, "services", service, "networks")
-	if len(got) == 0 {
-		got = sortedMapKeys(mapping(compose, "services", service, "networks"))
-	}
+	got := serviceNetworks(compose, service)
 
-	sort.Strings(got)
 	sort.Strings(want)
 
 	if !reflect.DeepEqual(got, want) {

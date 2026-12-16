@@ -32,6 +32,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core/localization"
 	"github.com/croessner/nauthilus/v4/server/lualib/luaseal"
 	"github.com/croessner/nauthilus/v4/server/lualib/vmpool"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
@@ -144,11 +145,14 @@ type Coordinator struct {
 	runtime *policyruntime.Coordinator
 	restart RestartBaselineValidator
 	plugins PluginReconfigurer
+	lists   decisionservice.ManagedListSource
 }
 
-// PluginReconfigurer validates plugin-owned config changes before a generation is prepared.
+// PluginReconfigurer validates plugin-owned config changes before a generation is prepared. CheckReconfigure
+// gives the verdict of PrepareReconfigure for a candidate that no reload will apply.
 type PluginReconfigurer interface {
 	PrepareReconfigure(context.Context, config.File) (*pluginruntime.ReconfigurePlan, error)
+	CheckReconfigure(context.Context, config.File) error
 }
 
 // CoordinatorOption customizes optional production coordinator collaborators.
@@ -191,11 +195,17 @@ func (noPluginReconfigurer) PrepareReconfigure(context.Context, config.File) (*p
 	return nil, nil
 }
 
+// CheckReconfigure accepts every candidate, because no running plugin state depends on it.
+func (noPluginReconfigurer) CheckReconfigure(context.Context, config.File) error {
+	return nil
+}
+
 type coordinatorOutput struct {
 	fx.Out
 
 	Coordinator *Coordinator
 	Reload      reloadfx.GenerationCoordinator
+	Check       reloadfx.CandidateChecker
 }
 
 type decisionServiceOutput struct {
@@ -239,7 +249,12 @@ func NewCoordinator(
 		return nil, err
 	}
 
-	coordinator, err := policyruntime.NewCoordinator(policyruntime.CoordinatorConfig{
+	result := &Coordinator{restart: restart, plugins: noPluginReconfigurer{}}
+	for _, option := range options {
+		option(result)
+	}
+
+	result.runtime, err = policyruntime.NewCoordinator(policyruntime.CoordinatorConfig{
 		Store:  store,
 		Logger: logger,
 		Slots: policyruntime.PreparationSlots{
@@ -249,19 +264,17 @@ func NewCoordinator(
 			CallerAuthentication: callerAuthenticationPreparationSlot{tokens: tokens, transports: transports},
 			Admission:            admissionPreparationSlot{},
 			Settings:             settingsPreparationSlot{system: system, startup: startup},
-			Application:          decisionservice.NewRuntimeApplicationPreparationSlot(),
+			Application: decisionservice.NewRuntimeApplicationPreparationSlot(
+				decisionservice.WithManagedLists(result.lists),
+			),
 			Validators: []policyruntime.GenerationValidator{
 				artifactSnapshotGenerationValidator{}, bruteForceAffinityGenerationValidator{},
+				managedListGenerationValidator{},
 			},
 		},
 	})
 	if err != nil {
 		return nil, err
-	}
-
-	result := &Coordinator{runtime: coordinator, restart: restart, plugins: noPluginReconfigurer{}}
-	for _, option := range options {
-		option(result)
 	}
 
 	return result, nil
@@ -339,6 +352,7 @@ func provideCoordinator(
 	startup *StartupCatalog,
 	restart RestartBaselineValidator,
 	plugins *pluginruntime.Reconfigurer,
+	lists *managedlist.Service,
 ) (coordinatorOutput, error) {
 	if languageManager == nil {
 		return coordinatorOutput{}, fmt.Errorf("%w: language manager is required", policyruntime.ErrInvalidGeneration)
@@ -354,12 +368,13 @@ func provideCoordinator(
 		startup,
 		restart,
 		WithPluginReconfigurer(plugins),
+		WithManagedLists(lists.Resolver()),
 	)
 	if err != nil {
 		return coordinatorOutput{}, err
 	}
 
-	return coordinatorOutput{Coordinator: coordinator, Reload: coordinator}, nil
+	return coordinatorOutput{Coordinator: coordinator, Reload: coordinator, Check: coordinator}, nil
 }
 
 // provideDecisionService exposes every transport and internal-session view over one captured store source.
@@ -384,30 +399,20 @@ func provideDecisionService(store *policyruntime.GenerationStore, logger *slog.L
 
 // Apply prepares, validates, and commits one complete config-derived generation.
 func (c *Coordinator) Apply(ctx context.Context, snapshot configfx.Snapshot) error {
-	if c == nil || c.runtime == nil || c.restart == nil || snapshot.File == nil || snapshot.Version == 0 {
-		return policyruntime.ErrInvalidGeneration
-	}
-
-	ctx, resource, err := claimCandidateArtifactContext(ctx, snapshot.File)
+	ctx, resource, err := c.claim(ctx, snapshot)
 	if err != nil {
 		return err
 	}
 
-	plan, err := c.plugins.PrepareReconfigure(ctx, snapshot.File)
-	if err != nil {
-		_ = resource.Dispose(ctx)
-
-		return err
-	}
-
-	if err = c.restart.Validate(snapshot.File); err != nil {
+	plan, pluginErr := c.plugins.PrepareReconfigure(ctx, snapshot.File)
+	if err = errors.Join(pluginErr, c.restart.Validate(snapshot.File)); err != nil {
 		plan.Discard()
 		_ = resource.Dispose(ctx)
 
 		return err
 	}
 
-	generation, err := c.runtime.Apply(ctx, policyruntime.PrepareInput{Config: snapshot.File, ID: snapshot.Version})
+	generation, err := c.runtime.Apply(ctx, prepareInput(snapshot))
 	if generation == nil {
 		plan.Discard()
 		_ = resource.Dispose(ctx)
@@ -416,6 +421,55 @@ func (c *Coordinator) Apply(ctx context.Context, snapshot configfx.Snapshot) err
 	}
 
 	return commitPluginPlan(ctx, plan, err)
+}
+
+// Check runs every step of Apply up to the commit and then releases the candidate. It answers whether Apply
+// would publish the snapshot now; it changes neither the active generation nor any plugin configuration, and
+// plugins report no reload for it.
+func (c *Coordinator) Check(ctx context.Context, snapshot configfx.Snapshot) error {
+	ctx, resource, err := c.claim(ctx, snapshot)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = resource.Dispose(ctx) }()
+
+	if err = errors.Join(c.plugins.CheckReconfigure(ctx, snapshot.File), c.restart.Validate(snapshot.File)); err != nil {
+		return err
+	}
+
+	candidate, err := c.runtime.Prepare(ctx, prepareInput(snapshot))
+	if err != nil {
+		return err
+	}
+
+	if err = c.runtime.Validate(ctx, candidate); err != nil {
+		// A failed validation has disposed the candidate and names a cleanup failure in its own error.
+		_ = c.runtime.Discard(ctx, candidate)
+
+		return err
+	}
+
+	return c.runtime.Discard(ctx, candidate)
+}
+
+// claim rejects an incomplete snapshot and seals the artifacts of a complete one. The plugin verdict and the
+// restart baseline, which Apply and Check evaluate next, both run even when the first one fails, so that the
+// caller learns every reason for a rejection at once.
+func (c *Coordinator) claim(
+	ctx context.Context,
+	snapshot configfx.Snapshot,
+) (context.Context, *artifactSnapshotResource, error) {
+	if c == nil || c.runtime == nil || c.restart == nil || snapshot.File == nil || snapshot.Version == 0 {
+		return ctx, nil, policyruntime.ErrInvalidGeneration
+	}
+
+	return claimCandidateArtifactContext(ctx, snapshot.File)
+}
+
+// prepareInput returns the policy runtime input of a snapshot.
+func prepareInput(snapshot configfx.Snapshot) policyruntime.PrepareInput {
+	return policyruntime.PrepareInput{Config: snapshot.File, ID: snapshot.Version}
 }
 
 // commitPluginPlan applies validated plugin changes after publication and keeps the result marked as committed.
@@ -1389,5 +1443,8 @@ func preparedPolicy(model policyruntime.PolicyModel) (*configinput.PreparedPolic
 	return prepared, nil
 }
 
-var _ reloadfx.GenerationCoordinator = (*Coordinator)(nil)
+var (
+	_ reloadfx.GenerationCoordinator = (*Coordinator)(nil)
+	_ reloadfx.CandidateChecker      = (*Coordinator)(nil)
+)
 var _ policyruntime.CandidateResource = (*supervisorResource)(nil)

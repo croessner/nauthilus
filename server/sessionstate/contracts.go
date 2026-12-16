@@ -344,12 +344,16 @@ type ConsentGrant struct {
 
 // LogoutIndex is the bounded per-browser list of issued OIDC client sessions.
 // It is current-v1 session-owned state and never contains tokens or browser data.
+// OIDCClientRecordedAt tells when the session last recorded a client, so that a logout can tell the client the
+// session used from a later one that holds the same identifier. An index written before the field existed
+// carries no times.
 type LogoutIndex struct {
 	Record
-	Session           Handle
-	IdentityReference string
-	Account           string
-	OIDCClientIDs     []string
+	OIDCClientRecordedAt map[string]time.Time
+	Session              Handle
+	IdentityReference    string
+	Account              string
+	OIDCClientIDs        []string
 }
 
 // EventKind is a bounded identifier-free session telemetry classification.

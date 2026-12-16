@@ -102,8 +102,231 @@ Repeated `--resolve` flags replace `NAUTHILUS_RESOLVE`; without CLI overrides,
 the process environment takes precedence over the env file. Comma-separated
 environment values remain supported.
 
+A secret (`client-secret`, `bearer-token`, `basic-password`) comes from the
+first of the command line, the process environment and the env file that names
+it, by its value or by its `*-file` form: `--client-secret-file` therefore wins
+over a `NAUTHILUS_CLIENT_SECRET` that is set for another instance.
+
 The `raw` subcommand is deliberately included so operators can reach future
 backchannel routes before the convenience layer grows first-class subcommands.
+
+## Managed lists
+
+The `lists` commands read and change the named lists that are kept in the
+managed resource store. They need `auth.controls.managed_lists.enabled` and
+`storage.etcd`. The policy, the brute-force allowlists and the static relay
+domains reference a list as `@list.<name>`. A change reaches every instance
+without a reload. Lists are global, so no
+command takes `--tenant`.
+
+```sh
+./nauthilus-admin.py lists list
+./nauthilus-admin.py lists show relay_domains
+# Create from a file of elements, one per line; the type is fixed from now on
+./nauthilus-admin.py lists create relay_domains --type domains --elements-file domains.txt
+# Replace every element; the type stays
+./nauthilus-admin.py lists replace relay_domains --elements-file domains.txt
+# Add or remove single elements; the list is replaced at the revision read
+./nauthilus-admin.py lists add relay_domains example.org example.net
+./nauthilus-admin.py lists remove relay_domains example.net
+./nauthilus-admin.py lists history relay_domains
+./nauthilus-admin.py lists rollback relay_domains --to 1234
+./nauthilus-admin.py lists delete relay_domains
+./nauthilus-admin.py lists export --file lists.json
+./nauthilus-admin.py lists import lists.json --prune
+```
+
+A list has the type `strings`, `networks` or `domains`. The server stores the
+elements in canonical form: a network as its masked prefix, an address in its
+standard form, a domain in lower case without a final dot. `add` skips an
+element the list already holds in another spelling and `remove` finds it; both
+note an element that changed nothing. When another caller changed the list in
+between, they read it again, unless `--revision` binds them, and they keep the
+description of the list; `replace` sets the description it is given and clears
+it without `--description`. An IPv4-mapped address or network counts as the
+IPv4 one it maps. Standard input carries either `--data-file -` or
+`--elements-file -`, not both. The document of `export` and `import` lists the
+lists under `lists`. See `server/docs/managed_lists.md`.
+
+## Managed SAML service providers
+
+The `saml service-providers` commands work like `oidc clients` (below) for the
+SAML service providers that are kept in the managed resource store. They need
+`identity.saml.managed_service_providers.enabled` and `storage.etcd`. A service
+provider is named by its entity ID; the commands send it as the `entity_id`
+query parameter, so a URL or a URN needs no escaping on the command line.
+
+```sh
+./nauthilus-admin.py saml service-providers list
+./nauthilus-admin.py saml service-providers show https://sp.example.test/saml/metadata
+# Create from a JSON object; the certificate comes from a PEM file
+./nauthilus-admin.py saml service-providers create https://sp.example.test/saml/metadata \
+  --data-file sp.json --cert-file sp.pem
+./nauthilus-admin.py saml service-providers replace https://sp.example.test/saml/metadata --data-file sp.json
+./nauthilus-admin.py saml service-providers history https://sp.example.test/saml/metadata
+./nauthilus-admin.py saml service-providers rollback https://sp.example.test/saml/metadata --to 1234
+./nauthilus-admin.py saml service-providers delete https://sp.example.test/saml/metadata
+./nauthilus-admin.py saml service-providers export --file service-providers.json
+./nauthilus-admin.py saml service-providers import service-providers.json --prune
+```
+
+The settings carry the keys of `identity.saml.service_providers`, such as
+`name`, `acs_url`, `slo_url` and `allowed_attributes`; their URLs and
+attributes must lie within the bounds of the file. `replace`, `delete` and
+`rollback` read the revision first, as for clients. The document of `export`
+and `import` lists the service providers under
+`identity.saml.service_providers`. See
+`server/docs/managed_saml_service_providers.md`.
+
+## Managed OIDC clients
+
+The `oidc clients` commands read and change the OIDC clients that are kept in
+the managed resource store instead of the configuration file. They work on an
+instance that has `identity.oidc.managed_clients.enabled` and `storage.etcd`
+set; elsewhere the server answers 404. Without `--tenant` they act in the
+default tenant.
+
+```sh
+# Clients of both owners; file clients are listed by identifier and owner only
+./nauthilus-admin.py oidc clients list
+./nauthilus-admin.py oidc clients show app-one
+# Create from a JSON object; the server generates the secret and shows it once
+./nauthilus-admin.py oidc clients create --data-file app-one.json
+# Check a request without changing anything
+./nauthilus-admin.py oidc clients create --data-file app-one.json --dry-run
+# Edit the output of show and send it back
+./nauthilus-admin.py oidc clients show app-one > app-one.json
+./nauthilus-admin.py oidc clients replace app-one --data-file app-one.json
+./nauthilus-admin.py oidc clients delete app-one
+# A client that signs in with private_key_jwt: its public key comes from a PEM file
+./nauthilus-admin.py oidc clients create --data-file app-one.json --public-key-file app-one.pub.pem
+# Change that key: the file takes the place of the key in the settings
+./nauthilus-admin.py oidc clients replace app-one --data-file app-one.json --public-key-file new.pub.pem
+# New secret: generated by the server, or supplied without an argument
+./nauthilus-admin.py oidc clients secret rotate app-one
+./nauthilus-admin.py oidc clients secret set app-one --secret-file /run/secrets/app-one
+# The newest versions of a client, and back to one of them; the secret stays
+./nauthilus-admin.py oidc clients history app-one
+./nauthilus-admin.py oidc clients rollback app-one --to 1234 --dry-run
+./nauthilus-admin.py oidc clients rollback app-one --to 1234
+# All managed clients as one document, and back
+./nauthilus-admin.py oidc clients export --file clients.json
+./nauthilus-admin.py oidc clients import clients.json --dry-run
+./nauthilus-admin.py oidc clients import clients.json
+# Make the server equal to the document: also delete what it does not name
+./nauthilus-admin.py oidc clients import clients.json --prune
+```
+
+The settings are a JSON object with the fields of the API, for example:
+
+```json
+{
+  "client_id": "app-one",
+  "name": "Example application",
+  "redirect_uris": ["https://app.example.test/callback"],
+  "scopes": ["openid", "profile"],
+  "grant_types": ["authorization_code", "refresh_token"]
+}
+```
+
+A managed client is restricted by the bounds of
+`identity.oidc.managed_clients`: redirect and logout URIs must match an allowed
+pattern, scopes must be allowed, and the `client_credentials` grant is never
+available. A request outside the bounds is refused with the fields it breaks;
+the message names fields and rules and repeats no value.
+
+Secrets:
+
+- A client that signs in with a secret and is created without `--secret-file` or `--ask-secret` gets
+  a secret the server generates. The answer of `create` and of `secret rotate`
+  shows it once; the server keeps only its digest, and no command reads a
+  secret back.
+- A supplied secret has at least 32 characters. It comes from a prompt
+  (`--ask-secret`, or `secret set` without options), from a file, or from
+  standard input with `--secret-file -`, and is never an argument. `--data`
+  refuses a `client_secret` field for the same reason; a settings file may
+  carry one.
+- `replace` keeps the secret. Use the `secret` commands to change it.
+
+`replace` and `delete` are conditional: the command reads the revision of the
+client first and sends it as `If-Match`, so that a change made in between is
+refused with `revision-mismatch` instead of being overwritten. `--revision N`
+names the revision instead, for example the one a script read earlier.
+
+`delete` ends the client at once: its tokens and the consents users gave it are
+no longer accepted. The identifier stays unusable for the grace period of the
+instance (`deletion_grace_period`, 15 minutes by default); a `create` in that
+time is refused and names the time the identifier is free.
+
+`export` fetches the managed clients of a tenant as one JSON document in the
+syntax of the configuration file (`identity.oidc.clients`). It carries the
+digests of the client secrets and no secret, so a confidential client keeps its
+secret through an export and an import. `--file` writes the document for its
+owner alone (mode 0600) and replaces an existing file as a whole; without it the
+document goes to standard output. Clients of the configuration file are no part
+of it.
+
+`import` sends such a document, from a file or from standard input with `-`.
+The server creates the clients it does not hold, replaces those that differ and
+leaves the others alone; the document decides, whatever another caller stored
+in the meantime (a change stored a moment before that the instance has not
+seen yet can escape one run; the next run catches it). `--prune` also deletes the managed clients the document does
+not name, and all of them when its client list is empty. `--dry-run` reports
+what would happen and changes nothing. A document that breaks a rule changes
+nothing either: the error lists the fields by their place, such as
+`identity.oidc.clients[3].redirect_uris[0]`. A JSON text that names a key
+twice is refused before anything is sent, for `import` as for `create` and
+`replace`: the parser would keep the last one, and a repeated, empty client
+list would prune everything.
+
+An import is a series of single writes, not one transaction. The server cuts a
+long one short after a few seconds, and stops it when the store stops
+answering; the command repeats it as long as clients were skipped and the last
+run made progress, in at most 100 requests, and says so; a run that only failed
+clients is not repeated. A client that cannot be stored,
+for example because a deleted client still holds its identifier, does not stop
+the others. When clients are left in the end, the command prints the report,
+names the clients that failed and counts those it did not get to on standard
+error, and exits with status 9. Running the same import again finishes the work. A client that
+an import creates is a new client: the secret works as before, tokens and
+consents of an earlier client of that identifier do not, except what was issued
+up to a minute before the import; after the loss of the store, import two
+minutes later or more.
+
+Reads need `nauthilus:config_read` or `nauthilus:config_write`, writes need
+`nauthilus:config_write`; `nauthilus:admin` includes both. `export` counts as a
+write, because of the digests.
+
+## Client secret digest
+
+`oidc clients digest` prints the value of the configuration key
+`client_secret_digest` for a client secret, so that a configuration can carry
+the digest instead of the secret (`sha256:` and the hexadecimal SHA-256
+digest). The digest is computed locally: no server is contacted, and the
+management configuration and its credentials are not read.
+
+The secret is never an argument, which would leave it in the shell history
+and the process list. Without options the command asks for it twice without
+echo. `--secret-file FILE` reads it from a file and `--secret-file -` from
+standard input, which must not be a terminal. The bytes are hashed as they
+are, except for one line break at the end, which the command leaves out and
+reports on stderr. An empty secret has no digest.
+
+The server compares the secret byte for byte and trims nothing. The command
+therefore warns on stderr when the secret still contains a line break or
+control character, starts with a byte order mark, or has white space at its
+edge: a client that reads or trims its secret differently would present
+another value. Pipe only the line that holds the secret.
+
+```sh
+./nauthilus-admin.py oidc clients digest
+./nauthilus-admin.py oidc clients digest --secret-file /run/secrets/m2m-client
+pass show nauthilus/m2m-client | head -n 1 | ./nauthilus-admin.py oidc clients digest --secret-file -
+```
+
+A plain digest is only as strong as the secret behind it: use a long random
+secret, for example `openssl rand -hex 32`. A secret of letters and digits also
+needs no encoding when a client sends it with HTTP Basic.
 
 ## Reputation administration
 
@@ -163,6 +386,66 @@ On the managed mailhost, the canonical installation is `/usr/local/sbin/auth-cli
 `auth-cli-prod` selects the host-local `/etc/nauthilus/admin-client.env` file;
 updating the client does not replace that wrapper, credentials or token cache.
 The new commands return 404 until the server-side reputation plugin is deployed.
+
+## Configuration state and control
+
+The `config` commands read the configuration state of one instance and make it
+check or reload its configuration document. They return no configuration
+content. Each command acts on the instance that answers the request: behind a
+load balancer, address every instance on its own.
+
+```sh
+# Active configuration generation and the result of the last reload
+./nauthilus-admin.py config status
+# Would a reload publish the document on disk? Nothing is changed.
+./nauthilus-admin.py config validate
+# Reload the document, like SIGHUP, and get the result
+./nauthilus-admin.py config reload
+```
+
+`config validate` and `config reload` need `nauthilus:config_write`.
+`config status` needs `nauthilus:config_read` or `nauthilus:config_write`; the
+reasons of the last reload (`errors`) are shown only with the write scope,
+because they are error text of the document, of plugins, and of components.
+`nauthilus:admin` includes both scopes, `nauthilus:security` neither. The
+unrestricted Basic credential (`auth.backchannel.basic_auth.username`) passes
+every management scope check and can therefore reload as well. An entry point
+that belongs to one tenant, through a pinned listener or a tenant host name,
+refuses the commands, because the configuration belongs to the whole process.
+
+`validate` runs every step of a reload up to the commit: the document is
+decoded and validated, compared with the configuration the process started
+with, checked by the reloadable native plugins, and the policy generation is
+prepared and discarded. It is no reload: nothing is published, the last reload
+result stays as it is, and native plugins count no reload for it.
+
+The report names every restart-bound configuration class of the restart
+baseline in which the document differs from the configuration the process
+started with, not only the first one; a restart-bound change that a native
+plugin declares appears in `errors` only. Such a document is not published.
+`restart required` means that every reason found is a restart-bound change. It
+does not promise that a restart accepts the document: a restart-bound document
+is refused before its policy is prepared, so check the document again after
+the restart-bound part is settled, or start the instance with it in a test
+environment. A document that is invalid and also changes restart-bound
+configuration is `rejected`, with the classes listed.
+
+`duration_seconds` is the time the instance held its operations gate. A
+validation holds it like a reload; reloads, restarts, and other validations
+wait for it. A reload runs to its end on the server even when the client gives
+up: with the default `--timeout`, a reload that takes longer ends the command
+with exit code 1, and `config status` shows its result afterwards.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The document is valid (`validate`) or is the active configuration (`reload`) |
+| 6 | Restart required; nothing was published (HTTP 409) |
+| 7 | Rejected: the document is invalid; nothing was published (HTTP 422) |
+| 8 | Applied with errors: the document is active, but a component failed to apply it |
+| 1 | Any other error |
+
+The report is printed on standard output for every one of these outcomes; the
+reasons are repeated as notes on standard error.
 
 ## Support history
 

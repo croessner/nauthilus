@@ -78,6 +78,10 @@ type Request struct {
 	// OIDCCID represents the OIDC Client ID used for authentication.
 	OIDCCID string `json:"oidc_cid,omitempty"`
 
+	// OIDCClient carries the facts of the client that OIDCCID names, when the sender resolved it. Only a trusted
+	// gRPC peer can set it: no HTTP body decodes into it.
+	OIDCClient *OIDCClientFacts `json:"-" cbor:"-"`
+
 	// AuthLoginAttempt is a flag indicating if the request is an attempt to authenticate (login). This is expressed as an unsigned integer where applicable flags/types are usually interpreted from the application's specific logic.
 	AuthLoginAttempt uint `json:"auth_login_attempt,omitempty"`
 }

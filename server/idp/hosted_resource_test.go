@@ -62,7 +62,8 @@ func TestHostedResourceAdmission(t *testing.T) {
 	}{
 		"listed static client":         {listed, true},
 		"unlisted static client":       {&config.OIDCClient{ClientID: "other"}, false},
-		"dynamic client under that id": {&config.OIDCClient{ClientID: testClientID, Dynamic: true}, false},
+		"dynamic client under that id": {&config.OIDCClient{ClientID: testClientID, Source: config.OIDCClientSourceDCR}, false},
+		"managed client under that id": {&config.OIDCClient{ClientID: testClientID, Source: config.OIDCClientSourceManaged}, false},
 		"missing client":               {nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {

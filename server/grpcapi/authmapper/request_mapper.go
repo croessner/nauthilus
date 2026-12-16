@@ -17,6 +17,8 @@ package authmapper
 
 import (
 	authv1 "github.com/croessner/nauthilus/v4/api/auth/v1"
+	commonv1 "github.com/croessner/nauthilus/v4/api/common/v1"
+	"github.com/croessner/nauthilus/v4/server/grpcapi/commonmapper"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 )
 
@@ -52,6 +54,7 @@ func ListAccountsRequestToDTO(request *authv1.ListAccountsRequest) authdto.Reque
 		Protocol:          request.GetProtocol(),
 		Method:            request.GetMethod(),
 		OIDCCID:           request.GetOidcCid(),
+		OIDCClient:        commonmapper.OIDCClientFactsFromProto(request.GetOidcCid(), request.GetOidcClient()),
 	}
 }
 
@@ -93,6 +96,7 @@ type structuredAuthRequest interface {
 	GetSslSerial() string
 	GetSslFingerprint() string
 	GetOidcCid() string
+	GetOidcClient() *commonv1.OIDCClientFacts
 }
 
 // structuredAuthRequestToDTO maps fields shared by auth and identity lookup requests.
@@ -126,5 +130,6 @@ func structuredAuthRequestToDTO(request structuredAuthRequest) authdto.Request {
 		SSLSerial:           request.GetSslSerial(),
 		SSLFingerprint:      request.GetSslFingerprint(),
 		OIDCCID:             request.GetOidcCid(),
+		OIDCClient:          commonmapper.OIDCClientFactsFromProto(request.GetOidcCid(), request.GetOidcClient()),
 	}
 }

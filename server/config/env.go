@@ -68,6 +68,12 @@ func setDefaultEnvVars() {
 	setDefaultEnvVarsFor(viper.GetViper())
 }
 
+// configEnvName returns the NAUTHILUS_ variable that overrides a configuration path, as Viper derives it from the
+// prefix and the key replacer below: storage.redis.password becomes NAUTHILUS_STORAGE_REDIS_PASSWORD.
+func configEnvName(path string) string {
+	return "NAUTHILUS_" + strings.ToUpper(strings.ReplaceAll(path, ".", "_"))
+}
+
 // setDefaultEnvVarsFor configures environment resolution on one explicit Viper owner.
 func setDefaultEnvVarsFor(target *viper.Viper) {
 	target.SetEnvPrefix("nauthilus")

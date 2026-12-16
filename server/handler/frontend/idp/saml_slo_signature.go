@@ -382,30 +382,25 @@ func (h *SAMLHandler) resolveMetadataLogoutRequestSigningCerts(issuer string) ([
 	return certs, len(certs) > 0, nil
 }
 
-// resolveConfiguredLogoutRequestSigningCerts loads signing certificates from configured SP entries.
+// resolveConfiguredLogoutRequestSigningCerts loads the signing certificates of the service provider an issuer
+// names, found by the lookup every reader shares.
 func (h *SAMLHandler) resolveConfiguredLogoutRequestSigningCerts(issuer string) ([]*x509.Certificate, bool, error) {
-	samlCfg := h.deps.Cfg.GetIDP().SAML2
-
-	for i := range samlCfg.ServiceProviders {
-		sp := &samlCfg.ServiceProviders[i]
-		if sp.EntityID != issuer {
-			continue
-		}
-
-		certStr, err := identityArtifactContent(h.artifacts, sp.Cert, sp.CertFile, "SAML SP certificate")
-		if err != nil {
-			return nil, false, fmt.Errorf("failed to read SP certificate for %q: %w", issuer, err)
-		}
-
-		certs, err := parsePEMCertificates(certStr)
-		if err != nil {
-			return nil, false, fmt.Errorf("invalid SP signing certificate for %q: %w", issuer, err)
-		}
-
-		return certs, true, nil
+	sp, found := h.findConfiguredSAMLServiceProvider(issuer)
+	if !found {
+		return nil, false, nil
 	}
 
-	return nil, false, nil
+	certStr, err := h.artifacts.CredentialContent(sp.Cert, sp.CertFile, "SAML SP certificate")
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to read SP certificate for %q: %w", issuer, err)
+	}
+
+	certs, err := parsePEMCertificates(certStr)
+	if err != nil {
+		return nil, false, fmt.Errorf("invalid SP signing certificate for %q: %w", issuer, err)
+	}
+
+	return certs, true, nil
 }
 
 func parseMetadataSigningCertificates(entityDescriptor *saml.EntityDescriptor) ([]*x509.Certificate, error) {

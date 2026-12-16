@@ -21,6 +21,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 )
 
 // passwordProtocolBinding is the OIDC client or SAML service provider of one password attempt, or the IdP's own
@@ -67,6 +68,27 @@ func (b *passwordProtocolBinding) oidcClient() (*config.OIDCClient, error) {
 	}
 
 	return b.client, b.clientErr
+}
+
+// Resolve answers for the bound OIDC client with the memoized resolution, so that every reader of one attempt
+// shares one read of the client's owner. The binding knows no other client.
+func (b *passwordProtocolBinding) Resolve(_ context.Context, clientID string) (*config.OIDCClient, error) {
+	if clientID == "" || clientID != b.oidcClientID {
+		return nil, clientregistry.ErrNotFound
+	}
+
+	return b.oidcClient()
+}
+
+// resolvedClient answers for a client its caller already holds, without asking any owner.
+func resolvedClient(client *config.OIDCClient) clientregistry.ClientResolver {
+	return clientregistry.ResolverFunc(func(_ context.Context, clientID string) (*config.OIDCClient, error) {
+		if client == nil || clientID != client.ClientID {
+			return nil, clientregistry.ErrNotFound
+		}
+
+		return client, nil
+	})
 }
 
 // delayedResponse reports whether the bound peer enables delayed login-failure presentation.

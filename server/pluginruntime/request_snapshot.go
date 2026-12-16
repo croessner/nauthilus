@@ -333,6 +333,7 @@ func idPInfoFromAuthState(auth *core.AuthState) pluginapi.IDPInfo {
 	info.GrantType = request.GrantType
 	info.ClientID = request.OIDCCID
 	info.ClientName = request.OIDCClientName
+	info.ClientSource = request.OIDCClientSource
 	info.RedirectURI = request.RedirectURI
 	info.MFAMethod = request.MFAMethod
 	info.MFACompleted = request.MFACompleted

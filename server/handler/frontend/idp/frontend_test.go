@@ -259,7 +259,7 @@ func assertBasePageIDPClientName(
 		lm := &mockLangManager{}
 		ctx.Set(definitions.CtxLocalizedKey, i18n.NewLocalizer(lm.GetBundle(), "en"))
 		data := canonicalBasePageData(
-			ctx, cfg, lm, cookie.SessionIdentity{},
+			ctx, &deps.Deps{Cfg: cfg, LangManager: lm}, cookie.SessionIdentity{},
 			stringValue(sessionData[definitions.SessionKeyIDPFlowType]),
 			stringValue(sessionData[definitions.SessionKeyIDPClientID]),
 			stringValue(sessionData[definitions.SessionKeyIDPSAMLEntityID]),
@@ -1389,7 +1389,7 @@ func renderIDPHeader(t *testing.T, cfg config.File, sessionData map[string]any) 
 		lm := &mockLangManager{}
 		ctx.Set(definitions.CtxLocalizedKey, i18n.NewLocalizer(lm.GetBundle(), "en"))
 		data := canonicalBasePageData(
-			ctx, cfg, lm, cookie.SessionIdentity{},
+			ctx, &deps.Deps{Cfg: cfg, LangManager: lm}, cookie.SessionIdentity{},
 			stringValue(sessionData[definitions.SessionKeyIDPFlowType]),
 			stringValue(sessionData[definitions.SessionKeyIDPClientID]),
 			stringValue(sessionData[definitions.SessionKeyIDPSAMLEntityID]),
@@ -1401,4 +1401,87 @@ func renderIDPHeader(t *testing.T, cfg config.File, sessionData map[string]any) 
 	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/test", nil))
 
 	return output.String()
+}
+
+// TestResolveIDPClientNameReadsFileClients pins what pages show without managed clients: the name of a file
+// client or of a SAML service provider, and nothing for a client ID no file client carries.
+func TestResolveIDPClientNameReadsFileClients(t *testing.T) {
+	cfg := &config.FileSettings{IDP: &config.IDPSection{
+		OIDC: config.OIDCConfig{Clients: []config.OIDCClient{
+			{ClientID: "portal", Name: "Portal"}, {ClientID: "mail", Name: "Mail"},
+		}},
+		SAML2: config.SAML2Config{ServiceProviders: []config.SAML2ServiceProvider{{EntityID: "urn:sp", Name: "Wiki"}}},
+	}}
+
+	tests := []struct {
+		name, flow, clientID, entityID, want string
+	}{
+		{name: "file client", flow: definitions.ProtoOIDC, clientID: "mail", want: "Mail"},
+		{name: "unknown client", flow: definitions.ProtoOIDC, clientID: "dcr_unknown"},
+		{name: "no client", flow: definitions.ProtoOIDC},
+		{name: "service provider", flow: definitions.ProtoSAML, entityID: "urn:sp", want: "Wiki"},
+		{name: "unknown service provider", flow: definitions.ProtoSAML, entityID: "urn:other"},
+		{name: "client ID in a SAML flow", flow: definitions.ProtoSAML, clientID: "mail"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			sessionData := basePageSessionData{
+				flowType: test.flow, oidcClientID: test.clientID, samlEntityID: test.entityID,
+				operatorClient: (&deps.Deps{Cfg: cfg}).FindOperatorClient, serviceProvider: (&deps.Deps{Cfg: cfg}).FindServiceProvider,
+			}
+
+			if got := resolveIDPClientName(sessionData); got != test.want {
+				t.Fatalf("resolveIDPClientName() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+// TestSecurityHeadersMiddlewareTakesItsFormActionSourcesFromTheDependencies pins the wiring of the IdP routes:
+// the middleware asks its dependencies on every request. Dependencies with bound file views answer with the
+// sources of their snapshot; unbound ones follow their configuration, also after the routes were registered.
+func TestSecurityHeadersMiddlewareTakesItsFormActionSourcesFromTheDependencies(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	tests := []struct {
+		name, want string
+		bound      bool
+	}{
+		{name: "bound", bound: true, want: "form-action 'self' http://127.0.0.1:*"},
+		{name: "unbound", want: "form-action 'self'"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			enabled := true
+			settings := &config.FileSettings{
+				Server: &config.ServerSection{Frontend: config.Frontend{SecurityHeaders: config.FrontendSecurityHeaders{
+					Enabled:               &enabled,
+					ContentSecurityPolicy: config.NewContentSecurityPolicyValueFromString("form-action 'self'"),
+				}}},
+				IDP: &config.IDPSection{OIDC: config.OIDCConfig{
+					Enabled: true,
+					Clients: []config.OIDCClient{{ClientID: "native", RedirectURIs: []string{"http://127.0.0.1/callback"}}},
+				}},
+			}
+
+			handlerDeps := &deps.Deps{Cfg: settings}
+			if test.bound {
+				handlerDeps.BindFileViews()
+			}
+
+			engine := gin.New()
+			engine.GET("/", securityHeadersMiddleware(handlerDeps), func(ctx *gin.Context) { ctx.Status(http.StatusNoContent) })
+
+			settings.IDP.OIDC.Clients = nil
+
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+
+			if got := recorder.Header().Get("Content-Security-Policy"); got != test.want {
+				t.Fatalf("Content-Security-Policy = %q, want %q", got, test.want)
+			}
+		})
+	}
 }

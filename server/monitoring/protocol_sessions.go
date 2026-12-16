@@ -271,7 +271,7 @@ func (s *smtpSession) executeAuth(selection AuthSelection) error {
 
 // executePlain performs SMTP-family SASL PLAIN in initial-response or classic form.
 func (s *smtpSession) executePlain(selection AuthSelection) error {
-	payload := plainInitialResponse(s.server.TestUsername, s.server.TestPassword)
+	payload := plainInitialResponse(s.server.TestUsername, s.server.GetTestPassword())
 	if selection.InitialResponse {
 		if _, err := fmt.Fprintf(s.conn, "AUTH PLAIN %s\r\n", payload); err != nil {
 			return err
@@ -325,7 +325,7 @@ func (s *smtpSession) executePlain(selection AuthSelection) error {
 // executeLogin performs SMTP-family SASL LOGIN in initial-response or classic form.
 func (s *smtpSession) executeLogin(selection AuthSelection) error {
 	username := loginResponse(s.server.TestUsername)
-	password := loginResponse(s.server.TestPassword)
+	password := loginResponse(s.server.GetTestPassword())
 
 	response, err := s.beginLogin(selection, username)
 	if err != nil {
@@ -562,7 +562,7 @@ func (s *imapSession) authenticate(selection AuthSelection) error {
 
 // authenticatePlain performs IMAP SASL PLAIN with SASL-IR only when selected.
 func (s *imapSession) authenticatePlain(selection AuthSelection) error {
-	payload := plainInitialResponse(s.server.TestUsername, s.server.TestPassword)
+	payload := plainInitialResponse(s.server.TestUsername, s.server.GetTestPassword())
 	if selection.InitialResponse {
 		if _, err := fmt.Fprintf(s.conn, "a2 AUTHENTICATE PLAIN %s\r\n", payload); err != nil {
 			return err
@@ -589,7 +589,7 @@ func (s *imapSession) authenticatePlain(selection AuthSelection) error {
 // authenticateLogin performs IMAP SASL LOGIN with SASL-IR only when selected.
 func (s *imapSession) authenticateLogin(selection AuthSelection) error {
 	username := loginResponse(s.server.TestUsername)
-	password := loginResponse(s.server.TestPassword)
+	password := loginResponse(s.server.GetTestPassword())
 
 	if selection.InitialResponse {
 		if _, err := fmt.Fprintf(s.conn, "a2 AUTHENTICATE LOGIN %s\r\n", username); err != nil {
@@ -818,7 +818,7 @@ func (s *pop3Session) authenticateUserPass() error {
 		return fmt.Errorf("POP3 USER command failed: %s", response)
 	}
 
-	if _, err := fmt.Fprintf(s.conn, "PASS %s\r\n", s.server.TestPassword); err != nil {
+	if _, err := fmt.Fprintf(s.conn, "PASS %s\r\n", s.server.GetTestPassword()); err != nil {
 		return err
 	}
 
@@ -844,7 +844,7 @@ func (s *pop3Session) authenticateSASLPlain() error {
 		return err
 	}
 
-	if _, err := fmt.Fprintf(s.conn, "%s\r\n", plainInitialResponse(s.server.TestUsername, s.server.TestPassword)); err != nil {
+	if _, err := fmt.Fprintf(s.conn, "%s\r\n", plainInitialResponse(s.server.TestUsername, s.server.GetTestPassword())); err != nil {
 		return err
 	}
 
@@ -869,7 +869,7 @@ func (s *pop3Session) authenticateSASLLogin() error {
 		return err
 	}
 
-	if _, err := fmt.Fprintf(s.conn, "%s\r\n", loginResponse(s.server.TestPassword)); err != nil {
+	if _, err := fmt.Fprintf(s.conn, "%s\r\n", loginResponse(s.server.GetTestPassword())); err != nil {
 		return err
 	}
 
@@ -1127,7 +1127,7 @@ func (s *sieveSession) authenticate(selection AuthSelection) error {
 
 // authenticatePlain performs ManageSieve SASL PLAIN with SASL-IR only when selected.
 func (s *sieveSession) authenticatePlain(selection AuthSelection) error {
-	payload := plainInitialResponse(s.server.TestUsername, s.server.TestPassword)
+	payload := plainInitialResponse(s.server.TestUsername, s.server.GetTestPassword())
 	if selection.InitialResponse {
 		if _, err := fmt.Fprintf(s.conn, "AUTHENTICATE \"PLAIN\" \"%s\"\r\n", payload); err != nil {
 			return err
@@ -1286,7 +1286,7 @@ func checkHTTP(logger *slog.Logger, conn net.Conn, server *config.BackendServer)
 			return err
 		}
 
-		authHeader = "Authorization: Basic " + basicAuthResponse(server.TestUsername, server.TestPassword) + "\r\n"
+		authHeader = "Authorization: Basic " + basicAuthResponse(server.TestUsername, server.GetTestPassword()) + "\r\n"
 	}
 
 	requestURI := server.RequestURI
@@ -1516,7 +1516,7 @@ func isOkResponseHTTP(response string) bool {
 
 // hasBackendCredentials reports whether a backend target has credentials for deep authentication.
 func hasBackendCredentials(server *config.BackendServer) bool {
-	return server != nil && server.TestUsername != "" && server.TestPassword != ""
+	return server != nil && server.TestUsername != "" && server.GetTestPassword() != ""
 }
 
 // loginCredentials returns base64-encoded username and password values for LOGIN exchanges.
@@ -1525,7 +1525,7 @@ func loginCredentials(server *config.BackendServer) (string, string) {
 		return "", ""
 	}
 
-	return loginResponse(server.TestUsername), loginResponse(server.TestPassword)
+	return loginResponse(server.TestUsername), loginResponse(server.GetTestPassword())
 }
 
 // writeProtocolLine sends a best-effort protocol command during teardown.

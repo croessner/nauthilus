@@ -44,3 +44,14 @@ message BackendRef {
   string authority = 4;
   string opaque_token = 5;
 }
+
+// OIDCClientFacts describes the OIDC client a request names, as the sender resolved it, for policy code on the
+// receiving side. The client ID is the oidc_cid of the request that carries the facts. A receiver uses them only
+// for a client its own configuration file does not know.
+message OIDCClientFacts {
+  string name = 1;
+  repeated string allowed_scopes = 2;
+  repeated string allowed_grant_types = 3;
+  // source names the owner of the client: "file", "managed" or "dcr". A message without it describes no client.
+  string source = 4;
+}

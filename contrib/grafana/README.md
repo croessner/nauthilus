@@ -8,6 +8,16 @@ This directory contains Grafana dashboard configurations for monitoring Nauthilu
 
 General Nauthilus metrics dashboard.
 
+The row `Managed resource store` shows whether the instances agree on the managed resources they serve: the
+spread between the newest and the oldest applied store revision, how far each instance is behind, the age of
+each copy, refused records, and full reads with divergences and failures. For each resource kind it shows the
+records and tombstones in the copy and the writes by operation and outcome: managed OIDC clients, SAML service
+providers and lists. List references that read no live list are counted by consumer; a value above zero means a
+policy rule cannot be decided, an allowlist admits nobody through that list, or a relay domain list knows no
+domain. The panels stay empty on a deployment without `storage.etcd` and managed resources. See
+`server/docs/managed_resource_store.md`, `managed_oidc_clients.md`, `managed_saml_service_providers.md` and
+`managed_lists.md` for the metrics behind them.
+
 ### 2. nauthilus-rest-admin-infinity.json
 
 `Nauthilus REST Admin Center` is a Grafana Infinity dashboard for the authenticated backchannel API. It does not expose runtime configuration readback.

@@ -91,10 +91,32 @@ flowchart TB
     EdgeBGRPC["edge-b"]
   end
 
+  subgraph edge_config["edge-config network"]
+    EdgeEtcd["edge-etcd"]
+    EdgeAConfig["edge-a"]
+    EdgeBConfig["edge-b"]
+  end
+
   EdgeA -. "no route" .-> AuthorityRedis
   EdgeB -. "no route" .-> AuthorityRedis
   Authority -. "no route" .-> EdgeRedis
+  Authority -. "no route" .-> EdgeEtcd
+  EdgeRedis -. "no route" .-> EdgeEtcd
 ```
+
+Both edges follow the managed resource store in `edge-etcd` (`storage.etcd`, see
+[`server/docs/managed_resource_store.md`](../../server/docs/managed_resource_store.md)). The authority and the plugin
+reload instance carry no such section, so every run also proves that an instance without it needs no etcd.
+
+Both edges have managed OIDC clients on (`identity.oidc.managed_clients`) with the same bounds, because they read
+one store: a client that one edge accepts has to be valid on the other. The synthetic operator `split-e2e-config`
+is a file client of both edges, so that either can issue its token, and the only client here with JWT access
+tokens. Its token of one edge opens the client API of the other: a service token names a resource and no client,
+and the rule that ends the tokens of a deleted managed client leaves it alone. The file client
+`split-e2e-managed-rs` of both edges is a resource server with `token_introspection.managed_clients: true`: it
+may introspect the user tokens of every managed client, which no `clients` list can express.
+The named tenant `tenant-b` of edge-a inherits the switch and the bounds. The checks create clients in the default
+tenant only: edge-b has no tenant `tenant-b` and would report a record of it as refused.
 
 ## Communication Paths
 
@@ -181,10 +203,12 @@ sequenceDiagram
 |-------------------|----------------------------------------------------------|--------------------------------------|------------------------------------|
 | `authority`       | local backend owner, gRPC authority, caller-token issuer | `127.0.0.1:38081`, `127.0.0.1:39444` | `authority-data`, `authority-grpc` |
 | `authority-redis` | authority-owned state                                    | none                                 | `authority-data`                   |
-| `edge-a`          | public edge IdP instance; internal metrics listener      | `127.0.0.1:38080`, `127.0.0.1:38084` | `edge-data`, `authority-grpc`      |
-| `edge-b`          | second edge for continuity checks                        | `127.0.0.1:38082`                    | `edge-data`, `authority-grpc`      |
+| `edge-a`          | public edge IdP instance; internal metrics listener      | `127.0.0.1:38080`, `127.0.0.1:38084` | `edge-data`, `edge-config`, `authority-grpc` |
+| `edge-b`          | second edge for continuity checks                        | `127.0.0.1:38082`                    | `edge-data`, `edge-config`, `authority-grpc` |
 | `edge-redis`      | edge-owned flow/session/token-cache state                | none                                 | `edge-data`                        |
+| `edge-etcd`       | managed resource store of the edges; data in memory      | none                                 | `edge-config`                      |
 | `prometheus`      | disposable metrics store scraping all three instances    | `127.0.0.1:39090`                    | `edge-data`, `authority-grpc`      |
+| `openbao`         | OpenBao dev server of the Vault secret check; data in memory | none                             | `plugin-reload-data`               |
 
 The browser smoke maps `split.example.test`, `tenant-b.example.test` and `authority.example.test` to `127.0.0.1` with Chromium host resolver rules; its Node-side requests to these names connect to `127.0.0.1` and keep the public `Host` header. The WebAuthn RP ID of the default tenant is `split.example.test`, and the checked origins are `https://split.example.test:38080` and `https://split.example.test:38082`.
 
@@ -298,6 +322,11 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
 | `contrib/identity-proxy-e2e/scripts/run.sh redis-check`   | Prove Redis network separation with cross-network `redis-cli` probes.                      |
 | `contrib/identity-proxy-e2e/scripts/run.sh browser`       | Run the Playwright IdP/MFA/WebAuthn smoke against an already running stack.                |
 | `contrib/identity-proxy-e2e/scripts/run.sh diagnostics`   | Read the operational diagnostics of edge-a through the support API and assert its shape.   |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-clients` | Run one managed OIDC client through the owner Python client against edge-a.              |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-service-providers` | Run one managed SAML service provider through the owner Python client against edge-a. |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-lists` | Run one managed list through the owner Python client against edge-a; read the configuration status of both edges. |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-store` | Prove the managed resource store on both edges; pauses etcd and restarts edge-b.           |
+| `contrib/identity-proxy-e2e/scripts/run.sh managed-transfer` | Export the managed clients, empty the etcd of the edges, and import them again.         |
 | `contrib/identity-proxy-e2e/scripts/run.sh smoke`         | Reset the stack, then run profile, startup, gRPC, Redis, browser, and post-browser checks. |
 | `contrib/identity-proxy-e2e/scripts/run.sh down`          | Stop and remove containers, networks, and volumes.                                         |
 
@@ -307,7 +336,7 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
 
 1. `profile-check`: verifies the static split-profile invariants.
 2. `down -v`: removes any previous stack state for a clean run.
-3. `up`: starts the authority, edges, Prometheus, local SAML SP, and Redis services.
+3. `up`: starts the authority, edges, Prometheus, local SAML SP, Redis services, and the etcd of the edges.
 4. `rpc --mode pre-browser`: checks gRPC auth, generated OpenAPI management usage, and negative cases before browser state exists.
 5. `redis-check`: checks that authority Redis and edge Redis cannot reach each other.
 6. `browser`: drives positive and negative OIDC, device-code, TOTP, recovery-code, WebAuthn, SAML, and multi-edge flows.
@@ -318,12 +347,64 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    `route-inventory.json` was never reached; the report lands in `.work/route-coverage.json`. A new router route fails
    `TestIDPRoutesMatchE2ERouteInventory` in `server/router` until the inventory lists it, either reached by a scenario
    or with an `exempt` reason.
+   The managed client part runs at the end of the browser step. It creates clients through the client API of one
+   edge as the synthetic config operator and uses them on the other: an authorization-code login with consent, a
+   public native client whose loopback redirect the browser follows only because the content security policy
+   admits it, a client that signs in with `private_key_jwt` and an inline public key, the introspection of a
+   managed client's token by the resource server with the switch, and the secrets of a client from all three
+   sources. It then deletes the client of the login and
+   shows on both edges that its access token, its refresh token and its identifier ended with it. Every run names
+   its clients anew, because a deleted identifier stays unusable for the grace period.
 7. `rpc --mode post-browser`: reads authority-side WebAuthn state and confirms sign-count advancement. Between the
    browser and this step, `clickhouse-events`, `clickhouse-history`, and `diagnostics` read what the browser flows left:
    `diagnostics` fetches `POST /api/v1/support/operations/diagnostics` from edge-a with the synthetic support console
    (scope `nauthilus:operations_read`) and requires both sources: the runtime source for `edge-a` and the Prometheus
    source covering `authority`, `edge-a`, and `edge-b` with a finding per component and instance, never `unknown`.
-8. With `NAUTHILUS_E2E_PGO=1` (release gate): after the ClickHouse and plugin-reload checks, `cmd/smoke --mode pgo-load`
+8. `managed-clients`, then `managed-store`, then `managed-transfer`. `managed-clients` runs one client through the owner Python client
+   (`contrib/client/nauthilus-admin.py oidc clients ...`) against edge-a: a dry run, a create with a secret read
+   from a file, a replace at the revision the client reads itself, a rotation, a delete at a stale revision that
+   is refused, and the delete. After every step both edges are asked at the token endpoint whether the secret
+   authenticates; a managed client is refused the client credentials grant there, which tells an accepted secret
+   (`unauthorized_client`) from a refused one (`invalid_client`). The step ends with a look into the authority
+   log: the login of the managed client in the browser part was decided there with the identifier of that client.
+   `managed-store` reads the managed resource store of both edges and disturbs it on purpose, which is why it runs
+   after the browser.
+   A record that no instance accepts is written past the management API with `etcdctl`; both edges report it in
+   `managed_store_skipped_records` and answer 404 for it in the client API, and `GET /api/v1/config/status` of
+   edge-a names its location and reason to the synthetic config operator with `nauthilus:config_write` only. Then
+   etcd is paused, which keeps its connections open and answers nothing: both edges turn `managed_store_connected`
+   to `0` after about 45 seconds, keep `managed_store_synchronized 1` and keep serving, and Prometheus shows the
+   age of their copy. A managed client created before the pause keeps working on both edges: its secret
+   authenticates and an authorization request starts a login; a write to the client API answers 503
+   `store-unavailable`, a read 200. Meanwhile edge-b is restarted: it opens no listener and ends with an error
+   after its start timeout of 20 seconds. After etcd returns, edge-b starts and both edges follow the store again.
+   The check takes about two minutes.
+   A check that failed halfway may leave etcd paused and edge-b stopped; the next `managed-store` run and `down`
+   undo both first.
+   `managed-transfer` carries the managed clients through a loss of the store with the owner Python client
+   (`oidc clients export | import`). It creates a client with a secret read from a file and exports every
+   managed client to a document, which carries the digest of that secret, no secret, and is readable by its
+   owner only; a caller with `nauthilus:config_read` is refused the export. Then every record of the store is
+   removed with `etcdctl`, as a lost etcd would leave it, and both edges stop accepting the secret. A dry run
+   of the import announces the client and stores nothing; the import brings it back, and both edges accept the
+   unchanged secret again. The same import a second time writes nothing, and a new export equals the document
+   byte for byte. At the end an import of a document without the client leaves it alone, the same import with
+   `--prune` deletes it, and the import of the first document, whose identifier is now taken for the grace
+   period, ends with exit status 9 and names the client. The check removes every managed client other checks
+   left behind and brings them back as new clients, so it runs last among the managed client checks.
+9. `plugin-reload`, then `config-control`: both use the separate plugin reload instance. `plugin-reload` proves with
+   `SIGHUP` that a native plugin setting applies without a restart and that a changed artifact path is refused.
+   `config-control` then drives `/api/v1/config/{status,validate,reload}` through the owner Python client
+   (`contrib/client/nauthilus-admin.py config ...`) with a `nauthilus:config_read` and a `nauthilus:config_write`
+   caller and checks its exit codes: a validation publishes nothing and counts as no plugin reload, the read scope
+   can neither validate nor reload and does not see the reasons of the last reload, a reload through the API
+   advances the generation, a document that changes two restart-bound classes reports both by name, and a broken
+   document is rejected. `secret-references` then runs on that instance, which reads all its secrets through
+   `${file:...}` from files the run writes beside its document, in strict mode (`runtime.secrets.strict`).
+   `vault-references` runs last: it starts the `openbao` dev server, gives it an AppRole and a KV v2 secret, and
+   restarts the instance with an optional include (`vault.yml`) that configures `runtime.secrets.vault` and reads
+   the password of `/metrics` through `${vault:...}`; it removes the include afterwards.
+10. With `NAUTHILUS_E2E_PGO=1` (release gate): after these checks, `cmd/smoke --mode pgo-load`
    drives edge HTTP and authority gRPC authentication while the CPU profiles run; see [PGO.md](PGO.md).
 
 Expected successful output includes:
@@ -380,6 +461,7 @@ ok oidc-session-fixation-cookie-ignored
 ok oidc-flow-replay-after-callback-rejected
 ok oidc-cross-edge-flow-replay-after-callback-rejected
 ok oidc-token-invalid-client-secret
+ok oidc-client-secret-digest
 ok oidc-token-invalid-code
 ok oidc-token-unsupported-grant
 ok oidc-token-json-body-rejected
@@ -487,7 +569,40 @@ ok saml-sso-malformed-request-rejected
 ok saml-slo-missing-payload-rejected
 ok saml-slo-ambiguous-payload-rejected
 ok saml-slo-duplicate-request-rejected
+ok managed-client-login-across-edges
+ok managed-client-introspection-by-switch
+ok managed-client-stale-revision-refused
+ok managed-client-file-collision-refused
+ok managed-client-bounds-enforced
+ok managed-client-unknown-in-other-tenant
+ok managed-client-api-scoped-to-tenant
+ok managed-client-secrets-authenticate
+ok managed-client-no-client-credentials
+ok managed-client-native-loopback-login
+ok managed-client-form-action-follows-store
+ok managed-client-private-key-jwt-login
+ok managed-client-key-ends-with-client
+ok managed-client-delete-revokes-tokens
+ok managed-client-identifier-kept-after-delete
 ok authority-webauthn-sign-count
+ok managed-client-rollback-keeps-secret
+ok managed-client-python-round-trip
+ok managed-client-reaches-authority
+ok managed-service-provider-python-round-trip
+ok managed-list-reference-status
+ok managed-list-python-round-trip
+ok managed-store-edges-synchronized
+ok managed-store-network-separation
+ok managed-store-invalid-record-reported
+ok managed-store-reasons-need-write-scope
+ok managed-store-outage-keeps-serving
+ok managed-client-outage-keeps-serving-clients
+ok managed-client-outage-refuses-writes
+ok managed-store-start-gate
+ok managed-store-follows-after-outage
+ok managed-client-export-carries-digests
+ok managed-client-import-restores-after-reset
+ok managed-client-import-prune-reconciles
 ```
 
 ## Scenario Matrix
@@ -546,6 +661,7 @@ ok authority-webauthn-sign-count
 | `oidc-flow-replay-after-callback-rejected`            | Browser session negative      | A completed authorization flow is replayed on `edge-a` to attempt a second code or a login loop.                                                              | A completed authorization flow cannot be replayed through `/login` on `edge-a`: the navigation starts over at the self-service portal and issues no second code. |
 | `oidc-cross-edge-flow-replay-after-callback-rejected` | Browser session negative      | A completed flow from one edge is replayed through the second edge to abuse shared edge state.                                                                | A completed authorization flow cannot be replayed through `/login` on `edge-b`: the navigation starts over at the self-service portal and issues no second code. |
 | `oidc-token-invalid-client-secret`                    | OIDC token negative           | Client-secret guessing attempts to redeem codes or call token operations as a confidential client.                                                            | A wrong client secret returns HTTP 401 with `invalid_client`.                                                                                                                         |
+| `oidc-client-secret-digest`                           | OIDC client authentication    | A client whose configuration holds only the SHA-256 digest of its secret requests a token; the digest itself, a wrong secret and an empty one are presented in its place. | The secret behind the digest yields a token; every other value returns HTTP 401 with `invalid_client`.                                                                                |
 | `oidc-token-invalid-code`                             | OIDC token negative           | A forged or unknown authorization code is submitted to the token endpoint.                                                                                    | A nonexistent authorization code returns HTTP 400 with `invalid_grant`.                                                                                                               |
 | `oidc-token-unsupported-grant`                        | OIDC token negative           | Grant-confusion attempts ask the token endpoint to process an unsupported grant type.                                                                         | Unsupported grant types return HTTP 400 with `unsupported_grant_type`.                                                                                                                |
 | `oidc-token-json-body-rejected`                       | OIDC token negative           | Content-type/body-parser confusion sends OAuth parameters as JSON instead of form data.                                                                       | JSON token requests are rejected because the endpoint only accepts form-encoded OAuth parameters.                                                                                     |
@@ -679,6 +795,48 @@ ok authority-webauthn-sign-count
 | `saml-slo-ambiguous-payload-rejected`                 | SAML SLO negative             | Payload parameter pollution sends both `SAMLRequest` and `SAMLResponse` in one SLO message.                                                                  | Protocol admission rejects the ambiguous payload with HTTP 400 before canonical state handling.                                                                                      |
 | `saml-slo-duplicate-request-rejected`                 | SAML SLO negative             | Duplicate `SAMLRequest` parameters attempt to exploit parser disagreement.                                                                                    | Protocol admission rejects the duplicated parameter with HTTP 400 before canonical state handling.                                                                                   |
 | `saml-slo-negative-fixtures`                          | Go handler guardrail          | Deeper SAML logout attacks cover replayed request IDs, RelayState tampering, unsigned-message downgrade, and SHA-1 signature downgrade.                      | Handler tests reject replayed logout request IDs, tampered RelayState signatures, unsigned requests when signatures are required, and SHA-1 signatures.                               |
+| `managed-client-login-across-edges` | Managed clients | A confidential client is created through the client API of edge-a and used on edge-b at once. | edge-b serves the client at the revision of its creation (`min_revision`), shows its name on the consent page, and completes an authorization-code login with the generated secret. |
+| `managed-client-introspection-by-switch` | Managed clients | The access token of that login is introspected on both edges by `split-e2e-managed-rs`, whose `token_introspection` block has `managed_clients: true`, and by `split-e2e-browser`, which has no such block. | The resource server with the switch gets `active: true` with the user; the file client without it gets `active: false`. After the client is deleted, the resource server gets `active: false` too (asserted with `managed-client-delete-revokes-tokens`). |
+| `managed-client-stale-revision-refused` | Managed clients negative | A replace names a revision that another write has passed, or none. | The stale replace answers 412 `revision-mismatch`, the unconditional one 428. |
+| `managed-client-file-collision-refused` | Managed clients negative | A create names the identifier of a client of the configuration file. | The API answers 409 `client-owned`; the file client stays as it is. |
+| `managed-client-bounds-enforced` | Managed clients negative | A create asks for a redirect URI outside the allowed patterns, a Nauthilus scope and the client credentials grant; another asks for `offline_access` without the refresh grant. | The API answers 422 with the three fields and repeats no value of the request; the second create is refused for its scope. |
+| `managed-client-unknown-in-other-tenant` | Tenancy | The managed client of the default tenant is used on the host of `tenant-b`. | The authorization endpoint of `tenant-b` answers `Invalid client_id`. |
+| `managed-client-api-scoped-to-tenant` | Tenancy | The client API is asked for the clients of `tenant-b`, for the managed client of the default tenant in `tenant-b`, and for an unknown tenant. | `tenant-b` lists its own file client by identifier and owner only; the client of the default tenant answers 404 `client-not-found` there; the unknown tenant answers 404 `managed-clients-disabled`. |
+| `managed-client-secrets-authenticate` | Managed clients | A secret is supplied at creation, generated by a rotation, and set by the operator, through either edge. | After each change only the newest secret authenticates on both edges; a short secret is refused with 422. |
+| `managed-client-no-client-credentials` | Managed clients negative | A managed client that authenticated asks for the client credentials grant. | The token endpoint answers `unauthorized_client` and issues no token. |
+| `managed-client-native-loopback-login` | Managed clients | A public client with a redirect to plain HTTP on `127.0.0.1` is created on edge-a and logs in through edge-b with PKCE. | The browser follows the redirect of the consent form to the loopback listener, and the code is exchanged without a secret. |
+| `managed-client-private-key-jwt-login` | Managed clients | A client with `token_endpoint_auth_method: private_key_jwt` and an inline Ed25519 public key is created on edge-a and logs in through edge-b with PKCE; the code is redeemed with a signed assertion. | A key field that also holds the private key is refused with 422. The client gets no secret and the secret operation answers 422. The token endpoint refuses an assertion of another key, a request without an assertion and a guessed secret, accepts the assertion of the registered key once, and refuses the same assertion again on the other edge. |
+| `managed-client-key-ends-with-client` | Managed clients negative | The key based client is deleted and signs a new assertion. | Both edges drop the client at the revision of the delete; the token endpoint answers 401 `invalid_client`. |
+| `managed-client-form-action-follows-store` | Managed clients | The `form-action` directive of the login page of edge-b is read before the native client exists, while it exists, and after its deletion. | The loopback source appears with the client and disappears with it. |
+| `managed-client-delete-revokes-tokens` | Managed clients | The client of the login is deleted on edge-a. | Both edges refuse its access token at the userinfo endpoint and its refresh token at the token endpoint, and start no login for it. |
+| `managed-client-identifier-kept-after-delete` | Managed clients negative | A create names the identifier of the client that was just deleted. | The API answers 409 `client-deleted` and names the time the identifier is free. |
+| `managed-client-rollback-keeps-secret` | Owner Python client | The history of the client of the round trip is read after create, replace and rotate, and the client is rolled back to its first version. | The history names the three writes with what each did to the secret and carries neither secret nor digest; after the rollback the client has its first name, the rotated secret still signs in on both edges, and the history ends with the rollback. |
+| `managed-client-python-round-trip` | Owner Python client | One client is created, replaced, rotated and deleted with `nauthilus-admin.py oidc clients` against edge-a. | Every step succeeds and shows on both edges; a supplied secret is never printed; a delete at a stale revision is refused and names `revision-mismatch`. |
+| `managed-service-provider-python-round-trip` | Owner Python client | One SAML service provider below the synthetic SP is created, replaced, rolled back, exported, imported unchanged and deleted with `nauthilus-admin.py saml service-providers` against edge-a. | Both edges answer an unsigned AuthnRequest of its entity ID with 400 before the create, with 302 to the login while it exists, and with 400 after the delete; the entity ID of the service provider of the file is refused with `service-provider-owned`, and the deleted one is named `service-provider-not-found`. |
+| `managed-list-reference-status` | Configuration status | The relay domains of both edges reference `@list.e2e_hosted_domains`; the check creates that list with `nauthilus-admin.py lists create` against edge-a. | Before the create, `GET /api/v1/config/status` of each edge names the reference under `managed_lists.missing_references` with its path and list; after it, each edge reports no missing reference. |
+| `secret-references-counted-by-origin` | Secret references | The plugin reload instance reads its Redis secrets and its backchannel Basic passwords through `${file:...}` in strict mode. | `GET /api/v1/config/status` reports `secrets` with strict on, every secret counted as a file reference and no inline path. |
+| `secret-reference-unresolvable-fails-validate` | Secret references negative | A document references a secret file that does not exist. | `config validate` ends with exit status 7 (`rejected`); the error says the file does not exist and repeats neither the file path nor its directory. |
+| `secret-strict-mode-refuses-inline` | Secret references negative | A document writes the reader password inline although strict mode is on. | `config validate` ends with exit status 7 and names `runtime.secrets.strict`; the error does not repeat the password. |
+| `secret-rotation-refused-until-restart` | Secret references | The secret file of the reader password changes on disk while the instance runs. | `config validate` and `config reload` end with exit status 6 (`restart_required`) and name the backchannel route class; the running instance still answers the old password with 200 and the new one with 401. |
+| `secret-rotation-applies-after-restart` | Secret references | The instance restarts after the rotation. | The status answers the new reader password with 200 and the old one with 401. The check starts from freshly written secret files and a restart; an EXIT trap restores the old password with another restart, also when a check of the rotation fails. |
+| `vault-reference-resolved-at-start` | Vault secret references | The plugin reload instance restarts with an include that configures the Vault provider against the OpenBao dev server (AppRole, secret ID from a file) and protects `/metrics` with a password from a KV v2 secret. | `/metrics` answers the password from OpenBao with 200 and another one with 401; the status counts one Vault reference and the secret ID as a file reference in strict mode. |
+| `vault-token-revoked-after-load` | Vault secret references | OpenBao counts its tokens before and after the start. | The count is unchanged: the load revoked the token of its login. |
+| `vault-reference-refused-for-bootstrap` | Vault secret references negative | A candidate reads the backchannel reader password from OpenBao. | `config validate` ends with exit status 7 and names the bootstrap rule; the error repeats neither the Vault path nor a secret. |
+| `vault-login-refused-fails-validate` | Vault secret references negative | The secret ID file holds a value OpenBao does not accept. | `config validate` ends with exit status 7 and says that the server refused the login, without the secret ID, the path or the address. An EXIT trap removes the include and restarts the instance, also when a check fails. |
+| `managed-list-python-round-trip` | Owner Python client | One network list is created, extended with `lists add`, shortened with `lists remove`, rolled back, exported, imported unchanged and deleted against edge-a. | `lists add` skips an element the list holds; the history names one create and two replaces; the rollback restores the first elements; the deleted list is named `list-not-found`. |
+| `managed-client-reaches-authority` | Edge and authority | The authority log is read after the managed client login of the browser part. | The authority decided that login with the identifier of the managed client, which the edge resolved from its copy of the store. |
+| `managed-client-outage-keeps-serving-clients` | Managed store outage | etcd is paused while a managed client exists. | On both edges its secret authenticates and an authorization request starts a login. |
+| `managed-client-outage-refuses-writes` | Managed store outage | A client is created through the client API while etcd is paused. | Both edges answer 503 `store-unavailable`; a read answers 200. |
+| `managed-store-edges-synchronized`                    | Managed store                 | Both edges start with `storage.etcd` and must hold a complete copy before they serve.                                                                        | Both edges report `managed_store_synchronized 1`, `managed_store_connected 1`, and no refused record.                                                                                 |
+| `managed-store-network-separation`                    | Compose topology              | Lateral movement from the authority side or from another edge-side service into the managed store is attempted.                                              | Neither `authority-redis` nor `edge-redis` can open a connection to `edge-etcd`; a probe of their own port shows that the tool works.                                                 |
+| `managed-store-invalid-record-reported`               | Managed store negative        | A record that no instance accepts is written past the management API with `etcdctl`.                                                                         | Both edges count it as refused and answer 404 for it in the client API; the status of edge-a names its location and reason.                                                                         |
+| `managed-store-reasons-need-write-scope`              | Managed store negative        | A caller with `nauthilus:config_read` only asks for the status while a record is refused.                                                                    | The answer carries the count and neither the refused records nor the last error.                                                                                                      |
+| `managed-store-outage-keeps-serving`                  | Managed store outage          | etcd is paused: it keeps its connections open and answers nothing.                                                                                           | Both edges turn `managed_store_connected` to `0`, keep their copy and keep serving discovery; Prometheus shows the age of the copy on both.                                           |
+| `managed-store-start-gate`                            | Managed store outage          | edge-b is restarted while etcd does not answer.                                                                                                              | edge-b opens no listener and ends with an error that names the managed resource store.                                                                                                |
+| `managed-store-follows-after-outage`                  | Managed store outage          | etcd returns and a record is written and removed again.                                                                                                      | edge-b starts, and both edges report the record and its removal.                                                                                                                      |
+| `managed-client-export-carries-digests` | Owner Python client | Every managed client is exported with `nauthilus-admin.py oidc clients export --file`; a caller with the read scope asks for the export. | The document is readable by its owner only and names the client with the digest of its secret and no secret; the read scope gets 403. |
+| `managed-client-import-restores-after-reset` | Managed store loss | Every record of the store is removed with `etcdctl`, then the document is imported, first as a dry run. | Both edges refuse the secret after the loss; the dry run announces the client and stores nothing; after the import both edges accept the unchanged secret and the history of the client holds the import alone, not what the reset left behind; a second import writes nothing and a new export equals the document. |
+| `managed-client-import-prune-reconciles` | Owner Python client | A document without the client is imported without and with `--prune`; then the first document is imported again. | Without `--prune` the client stays; with it the client is deleted on both edges; the import over the deleted identifier exits with status 9 and names the client and the time its identifier is free. |
 
 ## SAML
 
@@ -702,6 +860,7 @@ The browser smoke covers live malformed SSO and SLO payload-shape attacks. The G
 | `NAUTHILUS_E2E_IMAGE`                | `nauthilus:identity-proxy-e2e`     | Image used by Docker Compose.                                                  |
 | `NAUTHILUS_E2E_REDIS_IMAGE`          | `redis:7-alpine`                   | Redis image used by Docker Compose.                                            |
 | `NAUTHILUS_E2E_PROMETHEUS_IMAGE`     | `prom/prometheus:v3.5.0`           | Prometheus image used by Docker Compose.                                       |
+| `NAUTHILUS_E2E_ETCD_IMAGE`           | `gcr.io/etcd-development/etcd:v3.7.4` | etcd image of the managed resource store.                                   |
 | `NAUTHILUS_E2E_SKIP_BUILD`           | unset                              | Set to `1` to reuse the configured Nauthilus image.                            |
 | `NAUTHILUS_E2E_FORCE`                | unset                              | Set to `1` to regenerate `.work/` certificates and keys.                       |
 | `NAUTHILUS_E2E_EDGE_A`               | `https://split.example.test:38080` | Public browser URL for `edge-a`.                                               |

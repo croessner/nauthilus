@@ -24,7 +24,9 @@ import (
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 )
 
-type runtimeApplicationPreparationSlot struct{}
+type runtimeApplicationPreparationSlot struct {
+	managedLists ManagedListSource
+}
 
 type storeGenerationSource struct {
 	store *policyruntime.GenerationStore
@@ -55,8 +57,13 @@ type runtimePostActionCallCapturer interface {
 }
 
 // NewRuntimeApplicationPreparationSlot returns the stable Decision Service assembly slot.
-func NewRuntimeApplicationPreparationSlot() policyruntime.ApplicationPreparationSlot {
-	return runtimeApplicationPreparationSlot{}
+func NewRuntimeApplicationPreparationSlot(options ...RuntimeApplicationOption) policyruntime.ApplicationPreparationSlot {
+	slot := runtimeApplicationPreparationSlot{}
+	for _, option := range options {
+		option(&slot)
+	}
+
+	return slot
 }
 
 // NewStoreGenerationSource returns the sole Decision Service capture seam over server state.
@@ -68,8 +75,26 @@ func NewStoreGenerationSource(store *policyruntime.GenerationStore) (GenerationS
 	return &storeGenerationSource{store: store}, nil
 }
 
+// referencedManagedLists returns the list source the evaluator of a generation reads: none when the policy
+// references no list, so that a decision of such a generation takes no snapshot. A traversal that fails keeps
+// the source, so that every list predicate is still read.
+func (s runtimeApplicationPreparationSlot) referencedManagedLists(
+	bindings *policyruntime.BindingSet,
+	catalog *policyruntime.TargetCatalog,
+) ManagedListSource {
+	if s.managedLists == nil {
+		return nil
+	}
+
+	if references, err := bindings.ManagedListReferences(catalog); err == nil && len(references) == 0 {
+		return nil
+	}
+
+	return s.managedLists
+}
+
 // Prepare assembles the private evaluator and sealed application generation off-side.
-func (runtimeApplicationPreparationSlot) Prepare(
+func (s runtimeApplicationPreparationSlot) Prepare(
 	_ context.Context,
 	input policyruntime.ApplicationPreparationInput,
 ) (policyruntime.ApplicationPreparation, error) {
@@ -91,6 +116,7 @@ func (runtimeApplicationPreparationSlot) Prepare(
 		conditionSets:     bindings.ConditionSets(),
 		timeWindows:       bindings.TimeWindows(),
 		namedConditions:   bindings.NamedConditions(),
+		managedLists:      s.referencedManagedLists(bindings, input.TargetCatalog()),
 		evaluationTimeout: settings.Limits.EvaluationTimeout,
 		postActionBudget:  settings.Limits.PostActionBudget,
 	})

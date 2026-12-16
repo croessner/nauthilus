@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 )
 
 const (
@@ -47,8 +48,9 @@ const (
 )
 
 var (
-	// ErrNotFound indicates absent, expired, or revoked dynamic-client state.
-	ErrNotFound = errors.New("dynamic client not found")
+	// ErrNotFound indicates absent, expired, or revoked dynamic-client state. It matches the not-found error of
+	// the client registry, so a resolution over several owners treats it as "not owned here".
+	ErrNotFound error = notFoundError{}
 	// ErrUnavailable indicates that authoritative dynamic-client state cannot be reached.
 	ErrUnavailable = errors.New("dynamic client repository unavailable")
 	// ErrCorrupt indicates invalid authoritative dynamic-client state.
@@ -163,6 +165,19 @@ type RegistrationResponse struct {
 	ClientIDIssuedAt int64  `json:"client_id_issued_at"`
 }
 
+// notFoundError is the type of ErrNotFound.
+type notFoundError struct{}
+
+// Error returns the message of ErrNotFound.
+func (notFoundError) Error() string {
+	return "dynamic client not found"
+}
+
+// Is reports a match with the not-found error of the client registry.
+func (notFoundError) Is(target error) bool {
+	return target == clientregistry.ErrNotFound
+}
+
 // DynamicClientRecord is the authoritative Redis representation of a dynamic client.
 type DynamicClientRecord struct {
 	EffectiveMetadata
@@ -214,7 +229,7 @@ func (r *DynamicClientRecord) OIDCClient() *config.OIDCClient {
 		ConsentMode:             config.OIDCConsentModeAllOrNothing,
 		RequirePKCE:             true,
 		RevokeRefreshToken:      &revokeRefreshToken,
-		Dynamic:                 true,
+		Source:                  config.OIDCClientSourceDCR,
 		DynamicProfile:          r.Profile,
 	}
 }

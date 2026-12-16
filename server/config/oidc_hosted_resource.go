@@ -16,7 +16,6 @@
 package config
 
 import (
-	"fmt"
 	"net"
 	"net/url"
 	"regexp"
@@ -158,7 +157,7 @@ func (f *FileSettings) validateIDPOIDCHostedResources() error {
 	validator := newHostedResourceValidator(oidc)
 
 	for idx := range oidc.HostedResources {
-		if err := validator.validate(fmt.Sprintf("%s[%d]", oidcHostedResourcesPath, idx), &oidc.HostedResources[idx]); err != nil {
+		if err := validator.validate(indexConfigPath(oidcHostedResourcesPath, idx), &oidc.HostedResources[idx]); err != nil {
 			return err
 		}
 	}
@@ -337,7 +336,7 @@ func validateUniqueMembers(path string, values []string, accept func(string) boo
 	seen := make(map[string]struct{}, len(values))
 
 	for idx, value := range values {
-		elementPath := fmt.Sprintf("%s[%d]", path, idx)
+		elementPath := indexConfigPath(path, idx)
 
 		if !accept(value) {
 			return NewValidationProblem(elementPath, rejection)
@@ -385,7 +384,7 @@ func (v *hostedResourceValidator) validateStaticClients(path string, resource *O
 
 	for idx, clientID := range resource.StaticClients {
 		if reason := hostedResourceClientDefect(v.clients[clientID], resource); reason != "" {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", field, idx), reason)
+			return NewValidationProblem(indexConfigPath(field, idx), reason)
 		}
 	}
 

@@ -168,6 +168,39 @@ func ValidateRequiredMFALevel(path string, requiredLevel int, supportedMFA []str
 	return NewValidationProblem(path, "must be satisfiable by at least one method allowed by supported_mfa")
 }
 
+// ValidateClientMFA checks the MFA settings of one client of the section: its method lists, its level policy and
+// the level it requires. pathPrefix names the client in the error. Every owner of clients uses it, so that a
+// client the file would refuse cannot arrive another way.
+func (i *IDPSection) ValidateClientMFA(pathPrefix string, client *OIDCClient) error {
+	return validatePeerMFA(
+		pathPrefix, client.RequireMFA, client.SupportedMFA, client.MFAPolicy, client.RequiredMFALevel,
+		client.GetMFAPolicyLevels(i.GetMFAPolicyLevels()),
+	)
+}
+
+// ValidateServiceProviderMFA checks the MFA settings of one SAML service provider of the section, as
+// ValidateClientMFA does for a client. pathPrefix names the service provider in the error.
+func (i *IDPSection) ValidateServiceProviderMFA(pathPrefix string, sp *SAML2ServiceProvider) error {
+	return validatePeerMFA(
+		pathPrefix, sp.RequireMFA, sp.SupportedMFA, sp.MFAPolicy, sp.RequiredMFALevel,
+		sp.GetMFAPolicyLevels(i.GetMFAPolicyLevels()),
+	)
+}
+
+// validatePeerMFA checks the MFA settings of a client or service provider: its method lists, its level policy
+// and the level it requires, given the levels its policy resolves to.
+func validatePeerMFA(pathPrefix string, required, supported []string, policy MFAPolicy, level int, levels map[string]int) error {
+	if err := validateMFAMethodLists(pathPrefix, required, supported); err != nil {
+		return err
+	}
+
+	if err := validateMFAPolicy(pathPrefix+"mfa_policy", policy); err != nil {
+		return err
+	}
+
+	return ValidateRequiredMFALevel(pathPrefix+"required_mfa_level", level, supported, levels)
+}
+
 // validateIDPMFASettings validates IDP MFA enrollment, challenge, and level policy settings.
 func (f *FileSettings) validateIDPMFASettings() error {
 	if f == nil || f.IDP == nil {
@@ -178,46 +211,16 @@ func (f *FileSettings) validateIDPMFASettings() error {
 		return err
 	}
 
-	globalLevels := f.IDP.GetMFAPolicyLevels()
-
-	for _, client := range f.IDP.OIDC.Clients {
-		if err := validateMFAMethodLists(
-			fmt.Sprintf("identity.oidc.clients[%s].", client.ClientID), client.RequireMFA, client.SupportedMFA,
-		); err != nil {
-			return err
-		}
-
-		if err := validateMFAPolicy(fmt.Sprintf("identity.oidc.clients[%s].mfa_policy", client.ClientID), client.MFAPolicy); err != nil {
-			return err
-		}
-
-		if err := ValidateRequiredMFALevel(
-			fmt.Sprintf("identity.oidc.clients[%s].required_mfa_level", client.ClientID),
-			client.RequiredMFALevel,
-			client.SupportedMFA,
-			client.GetMFAPolicyLevels(globalLevels),
-		); err != nil {
+	for index := range f.IDP.OIDC.Clients {
+		client := &f.IDP.OIDC.Clients[index]
+		if err := f.IDP.ValidateClientMFA(fmt.Sprintf("identity.oidc.clients[%s].", client.ClientID), client); err != nil {
 			return err
 		}
 	}
 
-	for _, sp := range f.IDP.SAML2.ServiceProviders {
-		if err := validateMFAMethodLists(
-			fmt.Sprintf("identity.saml.service_providers[%s].", sp.EntityID), sp.RequireMFA, sp.SupportedMFA,
-		); err != nil {
-			return err
-		}
-
-		if err := validateMFAPolicy(fmt.Sprintf("identity.saml.service_providers[%s].mfa_policy", sp.EntityID), sp.MFAPolicy); err != nil {
-			return err
-		}
-
-		if err := ValidateRequiredMFALevel(
-			fmt.Sprintf("identity.saml.service_providers[%s].required_mfa_level", sp.EntityID),
-			sp.RequiredMFALevel,
-			sp.SupportedMFA,
-			sp.GetMFAPolicyLevels(globalLevels),
-		); err != nil {
+	for index := range f.IDP.SAML2.ServiceProviders {
+		sp := &f.IDP.SAML2.ServiceProviders[index]
+		if err := f.IDP.ValidateServiceProviderMFA(fmt.Sprintf("identity.saml.service_providers[%s].", sp.EntityID), sp); err != nil {
 			return err
 		}
 	}
@@ -310,45 +313,21 @@ func (f *FileSettings) validateIDPSAMLSigningSettings() error {
 		return nil
 	}
 
-	for _, sp := range f.IDP.SAML2.ServiceProviders {
-		requirements := []struct {
-			enabled bool
-			key     string
-			errHint string
-		}{
-			{
-				enabled: sp.AuthnRequestsSigned,
-				key:     "authn_requests_signed",
-				errHint: "authn request",
-			},
-			{
-				enabled: sp.LogoutRequestsSigned != nil && *sp.LogoutRequestsSigned,
-				key:     "logout_requests_signed",
-				errHint: "logout request",
-			},
-			{
-				enabled: sp.LogoutResponsesSigned != nil && *sp.LogoutResponsesSigned,
-				key:     "logout_responses_signed",
-				errHint: "logout response",
-			},
-		}
+	for index := range f.IDP.SAML2.ServiceProviders {
+		sp := &f.IDP.SAML2.ServiceProviders[index]
 
-		for _, requirement := range requirements {
-			if !requirement.enabled {
-				continue
-			}
-
+		for _, requirement := range sp.SignedMessages() {
 			certStr, err := GetContent(sp.Cert, sp.CertFile)
 			if err != nil {
 				return fmt.Errorf("identity.saml.service_providers[%s]: failed to read cert: %w", sp.EntityID, err)
 			}
 
 			if strings.TrimSpace(certStr) == "" {
-				return fmt.Errorf("identity.saml.service_providers[%s]: %s requires cert or cert_file", sp.EntityID, requirement.key)
+				return fmt.Errorf("identity.saml.service_providers[%s]: %s requires cert or cert_file", sp.EntityID, requirement.Setting)
 			}
 
-			if _, err := parseFirstPEMCertificate(certStr); err != nil {
-				return fmt.Errorf("identity.saml.service_providers[%s]: invalid cert for %s signature validation: %w", sp.EntityID, requirement.errHint, err)
+			if err := ValidateSAMLCertificate(certStr); err != nil {
+				return fmt.Errorf("identity.saml.service_providers[%s]: invalid cert for %s signature validation: %w", sp.EntityID, requirement.Message, err)
 			}
 		}
 	}
@@ -379,6 +358,41 @@ func (f *FileSettings) validateIDPSAML2SLOSettings() error {
 	return nil
 }
 
+// ValidateSAMLCertificate reports whether a text holds a PEM certificate a service provider signs with.
+func ValidateSAMLCertificate(certPEM string) error {
+	_, err := parseFirstPEMCertificate(certPEM)
+
+	return err
+}
+
+// SAMLSignedMessage is one kind of message a service provider signs: the setting that requires it and the
+// message it names.
+type SAMLSignedMessage struct {
+	Setting string `mapstructure:"-"`
+	Message string `mapstructure:"-"`
+}
+
+// SignedMessages returns the kinds of messages the service provider must sign. Each needs its certificate.
+func (s *SAML2ServiceProvider) SignedMessages() []SAMLSignedMessage {
+	var signed []SAMLSignedMessage
+
+	for _, message := range []struct {
+		SAMLSignedMessage
+		enabled bool
+	}{
+		{SAMLSignedMessage{"authn_requests_signed", "authn request"}, s.AreAuthnRequestsSigned()},
+		{SAMLSignedMessage{"logout_requests_signed", "logout request"}, s.AreLogoutRequestsSigned()},
+		{SAMLSignedMessage{"logout_responses_signed", "logout response"}, s.AreLogoutResponsesSigned()},
+	} {
+		if message.enabled {
+			signed = append(signed, message.SAMLSignedMessage)
+		}
+	}
+
+	return signed
+}
+
+// parseFirstPEMCertificate parses the first certificate of a PEM text.
 func parseFirstPEMCertificate(certPEM string) (*x509.Certificate, error) {
 	block, _ := pem.Decode([]byte(certPEM))
 	if block == nil {
@@ -633,6 +647,8 @@ type OIDCConfig struct {
 	DeviceCodePollingInterval          int                                 `mapstructure:"device_code_polling_interval"`
 	DeviceCodeUserCodeLength           int                                 `mapstructure:"device_code_user_code_length"`
 	DynamicClientRegistration          OIDCDynamicClientRegistrationConfig `mapstructure:"dynamic_client_registration"`
+	// ManagedClients switches managed clients on and bounds what the management API may create.
+	ManagedClients OIDCManagedClientsConfig `mapstructure:"managed_clients"`
 	// HostedResources lists the protected resources Nauthilus serves itself, such as the MCP support endpoint.
 	HostedResources []OIDCHostedResource `mapstructure:"hosted_resources"`
 }
@@ -1043,29 +1059,31 @@ func unsupportedOIDCLogoutSessionWarnings(config *OIDCConfig) []string {
 
 // OIDCClient represents an OIDC client configuration.
 type OIDCClient struct {
-	Name                     string              `mapstructure:"name"`
-	ClientID                 string              `mapstructure:"client_id" validate:"required"`
-	ClientSecret             secret.Value        `mapstructure:"client_secret"`
-	RedirectURIs             []string            `mapstructure:"redirect_uris"`
-	Scopes                   []string            `mapstructure:"scopes"`
-	ImpliedScopes            []string            `mapstructure:"implied_scopes"`
-	CustomScopes             []Oauth2CustomScope `mapstructure:"custom_scopes" validate:"omitempty,dive"`
-	GrantTypes               []string            `mapstructure:"grant_types"`
-	RequireMFA               []string            `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
-	SupportedMFA             []string            `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
-	RequiredMFALevel         int                 `mapstructure:"required_mfa_level"`
-	MFAPolicy                MFAPolicy           `mapstructure:"mfa_policy"`
-	PostLogoutRedirectURIs   []string            `mapstructure:"post_logout_redirect_uris"`
-	BackChannelLogoutURI     string              `mapstructure:"backchannel_logout_uri"`
-	FrontChannelLogoutURI    string              `mapstructure:"frontchannel_logout_uri"`
-	LogoutRedirectURI        string              `mapstructure:"logout_redirect_uri"`
-	AccessTokenType          string              `mapstructure:"access_token_type"`
-	TokenEndpointAuthMethod  string              `mapstructure:"token_endpoint_auth_method"`
-	ClientPublicKey          string              `mapstructure:"client_public_key"`
-	ClientPublicKeyFile      string              `mapstructure:"client_public_key_file"`
-	ClientPublicKeyAlgorithm string              `mapstructure:"client_public_key_algorithm"`
-	IDTokenClaims            IDTokenClaims       `mapstructure:"id_token_claims"`
-	AccessTokenClaims        AccessTokenClaims   `mapstructure:"access_token_claims"`
+	Name         string       `mapstructure:"name"`
+	ClientID     string       `mapstructure:"client_id" validate:"required"`
+	ClientSecret secret.Value `mapstructure:"client_secret"`
+	// ClientSecretDigest carries the secret as a digest instead of ClientSecret; a client has one form or none.
+	ClientSecretDigest       OIDCClientSecretDigest `mapstructure:"client_secret_digest"`
+	RedirectURIs             []string               `mapstructure:"redirect_uris"`
+	Scopes                   []string               `mapstructure:"scopes"`
+	ImpliedScopes            []string               `mapstructure:"implied_scopes"`
+	CustomScopes             []Oauth2CustomScope    `mapstructure:"custom_scopes" validate:"omitempty,dive"`
+	GrantTypes               []string               `mapstructure:"grant_types"`
+	RequireMFA               []string               `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
+	SupportedMFA             []string               `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
+	RequiredMFALevel         int                    `mapstructure:"required_mfa_level"`
+	MFAPolicy                MFAPolicy              `mapstructure:"mfa_policy"`
+	PostLogoutRedirectURIs   []string               `mapstructure:"post_logout_redirect_uris"`
+	BackChannelLogoutURI     string                 `mapstructure:"backchannel_logout_uri"`
+	FrontChannelLogoutURI    string                 `mapstructure:"frontchannel_logout_uri"`
+	LogoutRedirectURI        string                 `mapstructure:"logout_redirect_uri"`
+	AccessTokenType          string                 `mapstructure:"access_token_type"`
+	TokenEndpointAuthMethod  string                 `mapstructure:"token_endpoint_auth_method"`
+	ClientPublicKey          string                 `mapstructure:"client_public_key"`
+	ClientPublicKeyFile      string                 `mapstructure:"client_public_key_file"`
+	ClientPublicKeyAlgorithm string                 `mapstructure:"client_public_key_algorithm"`
+	IDTokenClaims            IDTokenClaims          `mapstructure:"id_token_claims"`
+	AccessTokenClaims        AccessTokenClaims      `mapstructure:"access_token_claims"`
 	// Deprecated: use identity.session.remember_me_ttl instead.
 	RememberMeTTL                       time.Duration `mapstructure:"remember_me_ttl"`
 	AccessTokenLifetime                 time.Duration `mapstructure:"access_token_lifetime"`
@@ -1082,11 +1100,70 @@ type OIDCClient struct {
 	RevokeRefreshToken                  *bool         `mapstructure:"revoke_refresh_token"`
 	PasswordlessLogin                   *bool         `mapstructure:"passwordless_login"`
 	FrontChannelLogoutSessionRequired   bool          `mapstructure:"frontchannel_logout_session_required"`
-	Dynamic                             bool          `mapstructure:"-" validate:"-"`
 	// TokenIntrospection lets a confidential resource server introspect user tokens issued to other clients.
 	TokenIntrospection OIDCTokenIntrospection `mapstructure:"token_introspection"`
 	// DynamicProfile names the registration profile of a materialized dynamic client.
 	DynamicProfile string `mapstructure:"-" validate:"-"`
+	// Source names the owner of the client. The configuration file cannot set it; a client loaded from the file
+	// carries the zero value, which GetSource reports as the file.
+	Source OIDCClientSource `mapstructure:"-" validate:"-"`
+	// ManagedSince is when a managed client was created. Nothing issued before it belongs to the client; see
+	// OwnsStateFrom.
+	ManagedSince time.Time `mapstructure:"-" validate:"-"`
+}
+
+// OIDCClientSource names the owner of an OIDC client: the one place that may create, change, and remove it.
+type OIDCClientSource string
+
+const (
+	// OIDCClientSourceFile owns the clients of the configuration file.
+	OIDCClientSourceFile OIDCClientSource = "file"
+
+	// OIDCClientSourceManaged owns the clients kept as managed resources.
+	OIDCClientSourceManaged OIDCClientSource = "managed"
+
+	// OIDCClientSourceDCR owns the clients created through dynamic client registration.
+	OIDCClientSourceDCR OIDCClientSource = "dcr"
+)
+
+// GetSource returns the owner of the client. A client without an explicit owner belongs to the file, and so
+// does no client at all; a check that grants a privilege must therefore ask IsFileOwned, which refuses nil.
+func (c *OIDCClient) GetSource() OIDCClientSource {
+	if c == nil || c.Source == "" {
+		return OIDCClientSourceFile
+	}
+
+	return c.Source
+}
+
+// IsManaged reports whether the client is kept as a managed resource.
+func (c *OIDCClient) IsManaged() bool {
+	return c != nil && c.Source == OIDCClientSourceManaged
+}
+
+// OwnsStateFrom reports whether a token, a consent or other state issued at the given time belongs to this
+// client. A managed client can be deleted and another one created under its identifier; what was issued for
+// the first must not serve the second, so state older than a managed client is not its own. The comparison
+// leaves room for the clocks of two instances to differ. State without an issue time belongs to no managed
+// client. For every other owner the answer is yes: their identifiers are not handed out again at run time.
+func (c *OIDCClient) OwnsStateFrom(issuedAt time.Time) bool {
+	if !c.IsManaged() {
+		return c != nil
+	}
+
+	return !issuedAt.IsZero() && !issuedAt.Before(c.ManagedSince.Add(-definitions.ManagedClientClockTolerance))
+}
+
+// IsFileOwned reports whether the configuration file owns the client. Privileges only the file can grant,
+// such as service tokens, introspection authority, and admission to a hosted resource, depend on it.
+func (c *OIDCClient) IsFileOwned() bool {
+	return c != nil && c.GetSource() == OIDCClientSourceFile
+}
+
+// IsDynamic reports whether the client was created through dynamic client registration and so follows the
+// registration profile instead of its own configuration.
+func (c *OIDCClient) IsDynamic() bool {
+	return c != nil && c.Source == OIDCClientSourceDCR
 }
 
 // GetEffectiveCustomScopes returns the merged custom scopes for a client.
@@ -1150,7 +1227,7 @@ func (c *OIDCClient) IsPublicClient() bool {
 		return false
 	}
 
-	return c.ClientSecret.IsZero() || c.TokenEndpointAuthMethod == oidcAuthMethodNone
+	return !c.HasClientSecret() || c.TokenEndpointAuthMethod == oidcAuthMethodNone
 }
 
 // RequiresPKCE reports whether authorization-code requests must use PKCE.
@@ -1171,9 +1248,10 @@ func (c *OIDCClient) AllowsBackchannelIntrospection() bool {
 	return c.hasConfidentialStaticAuth()
 }
 
-// hasConfidentialStaticAuth reports whether a static client authenticates with a secret or a registered key.
+// hasConfidentialStaticAuth reports whether a file client authenticates with a secret or a registered key.
+// It backs introspection authority, which only the file grants, so a client of another owner never has it.
 func (c *OIDCClient) hasConfidentialStaticAuth() bool {
-	if c == nil || c.Dynamic {
+	if !c.IsFileOwned() {
 		return false
 	}
 
@@ -1181,7 +1259,7 @@ func (c *OIDCClient) hasConfidentialStaticAuth() bool {
 	case AuthorityPrivateKeyJWTAuth:
 		return c.ClientPublicKey != "" || c.ClientPublicKeyFile != ""
 	case "", AuthorityClientSecretBasicAuth, AuthorityClientSecretPostAuth:
-		return !c.ClientSecret.IsZero()
+		return c.HasClientSecret()
 	default:
 		return false
 	}
@@ -1393,13 +1471,16 @@ type SAML2Config struct {
 	EntityID          string                 `mapstructure:"entity_id" validate:"required_if=Enabled true"`
 	Cert              string                 `mapstructure:"cert" validate:"required_if=Enabled true CertFile ''"`
 	CertFile          string                 `mapstructure:"cert_file" validate:"required_if=Enabled true Cert ''"`
-	Key               string                 `mapstructure:"key" validate:"required_if=Enabled true KeyFile ''"`
+	Key               secret.Value           `mapstructure:"key" validate:"required_if=Enabled true KeyFile ''"`
 	KeyFile           string                 `mapstructure:"key_file" validate:"required_if=Enabled true Key ''"`
 	ServiceProviders  []SAML2ServiceProvider `mapstructure:"service_providers"`
 	SignatureMethod   string                 `mapstructure:"signature_method"`
 	DefaultExpireTime time.Duration          `mapstructure:"default_expire_time"`
 	NameIDFormat      string                 `mapstructure:"name_id_format"`
 	SLO               SAML2SLOConfig         `mapstructure:"slo"`
+	// ManagedServiceProviders switches managed service providers on and bounds what the management API may
+	// create.
+	ManagedServiceProviders SAMLManagedServiceProvidersConfig `mapstructure:"managed_service_providers"`
 }
 
 // SAML2SLOConfig describes the exported SAML2SLOConfig type.
@@ -1692,29 +1773,21 @@ func FindSAMLServiceProviderByEntityID(serviceProviders []SAML2ServiceProvider, 
 	return nil, false
 }
 
+// samlServiceProviderEntityIDMatches reports whether two entity IDs name one service provider.
 func samlServiceProviderEntityIDMatches(configuredEntityID, incomingEntityID string) bool {
-	configuredEntityID = strings.TrimSpace(configuredEntityID)
-	incomingEntityID = strings.TrimSpace(incomingEntityID)
+	configured := CanonicalSAMLEntityID(configuredEntityID)
 
-	if configuredEntityID == "" || incomingEntityID == "" {
-		return false
+	return configured != "" && configured == CanonicalSAMLEntityID(incomingEntityID)
+}
+
+// CanonicalSAMLEntityID returns the form an entity ID is compared in: normalized when it is a URL with a host,
+// trimmed otherwise. Two entity IDs name one service provider exactly when their canonical forms are equal.
+func CanonicalSAMLEntityID(entityID string) string {
+	if normalized, ok := normalizeSAMLServiceProviderEntityID(entityID); ok {
+		return normalized
 	}
 
-	if configuredEntityID == incomingEntityID {
-		return true
-	}
-
-	normalizedConfiguredEntityID, ok := normalizeSAMLServiceProviderEntityID(configuredEntityID)
-	if !ok {
-		return false
-	}
-
-	normalizedIncomingEntityID, ok := normalizeSAMLServiceProviderEntityID(incomingEntityID)
-	if !ok {
-		return false
-	}
-
-	return normalizedConfiguredEntityID == normalizedIncomingEntityID
+	return strings.TrimSpace(entityID)
 }
 
 func normalizeSAMLServiceProviderEntityID(entityID string) (string, bool) {

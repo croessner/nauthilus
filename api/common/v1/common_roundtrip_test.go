@@ -65,6 +65,14 @@ func commonRoundTripCases() []commonRoundTripCase {
 			message:    &AttributeValues{Values: []string{"one", "two"}},
 			newMessage: func() proto.Message { return &AttributeValues{} },
 		},
+		{
+			name: "OIDC client facts",
+			message: &OIDCClientFacts{
+				Name: "Portal", AllowedScopes: []string{"openid", "email"},
+				AllowedGrantTypes: []string{"authorization_code"}, Source: "dcr",
+			},
+			newMessage: func() proto.Message { return &OIDCClientFacts{} },
+		},
 	}
 }
 

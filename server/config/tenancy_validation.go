@@ -26,12 +26,16 @@ import (
 // or tenant. Keeping one list guarantees that tenant sections are validated exactly like the global one.
 func (f *FileSettings) identityProtocolValidators() []func() error {
 	return []func() error{
+		f.validateIDPOIDCClientIDs,
+		f.validateIDPOIDCClientSecrets,
 		f.validateIDPMFASettings,
 		f.validateIDPOIDCCustomScopes,
 		f.validateIDPOIDCGrantAuthSettings,
 		f.validateIDPOIDCIntrospectionSettings,
 		f.validateIDPOIDCTokenIntrospectionSettings,
 		f.validateIDPOIDCDynamicClientRegistration,
+		f.validateIDPOIDCManagedClients,
+		f.validateIDPSAMLManagedServiceProviders,
 		f.validateIDPSAMLSigningSettings,
 		f.validateIDPSAML2SLOSettings,
 	}
@@ -50,7 +54,7 @@ func (f *FileSettings) validateIdentityProtocols() error {
 
 // validateTenantIdentity runs the shared identity checks on a tenant section and the tenant-only rules.
 func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error {
-	probe := &FileSettings{Server: f.Server, IDP: tenant.identity, developerMode: f.developerMode}
+	probe := &FileSettings{Server: f.Server, Storage: f.Storage, IDP: tenant.identity, developerMode: f.developerMode}
 
 	if err := probe.validateIdentityProtocols(); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
@@ -60,10 +64,6 @@ func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error
 
 	if identity.OIDC.Enabled {
 		if err := f.validateTenantIssuer(path+".identity.oidc.issuer", identity.OIDC.Issuer, tenant.domains); err != nil {
-			return err
-		}
-
-		if err := validateTenantClientIDs(path+".identity.oidc.clients", identity.OIDC.Clients); err != nil {
 			return err
 		}
 	}
@@ -96,14 +96,14 @@ func (f *FileSettings) validateTenantRPOrigins(path string, webAuthn WebAuthn) e
 	}
 
 	for index, origin := range webAuthn.RPOrigins {
-		parsed, err := f.parseWebAuthnOrigin(fmt.Sprintf("%s[%d]", path, index), origin)
+		parsed, err := f.parseWebAuthnOrigin(indexConfigPath(path, index), origin)
 		if err != nil {
 			return err
 		}
 
 		host := NormalizeTenantHost(parsed.Host)
 		if host != rpID && !strings.HasSuffix(host, "."+rpID) {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index), fmt.Sprintf("%q is not on the relying-party domain %q", origin, rpID))
+			return NewValidationProblem(indexConfigPath(path, index), fmt.Sprintf("%q is not on the relying-party domain %q", origin, rpID))
 		}
 	}
 
@@ -133,8 +133,19 @@ func (f *FileSettings) validateTenantIssuer(path string, issuer string, domains 
 	return nil
 }
 
-// validateTenantClientIDs requires unique client IDs inside one tenant.
-func validateTenantClientIDs(path string, clients []OIDCClient) error {
+// validateIDPOIDCClientIDs requires every file client of an enabled OIDC section to carry its own client ID. A
+// lookup by ID returns one client, so a second client with the same ID could never be reached.
+func (f *FileSettings) validateIDPOIDCClientIDs() error {
+	oidc := &f.GetIDP().OIDC
+	if !oidc.Enabled {
+		return nil
+	}
+
+	return validateOIDCClientIDs("identity.oidc.clients", oidc.Clients)
+}
+
+// validateOIDCClientIDs requires unique, non-empty client IDs inside one identity section.
+func validateOIDCClientIDs(path string, clients []OIDCClient) error {
 	seen := make(map[string]struct{}, len(clients))
 
 	for index := range clients {
@@ -257,7 +268,7 @@ func (s *TenantSet) validateWebAuthnOriginOwners(path string, tenant string, web
 func (s *TenantSet) validateOriginOwner(path string, tenant string, origins []string) error {
 	for index, origin := range origins {
 		if owner, ok := s.hostOwner(urlHost(origin)); ok && owner != tenant {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index),
+			return NewValidationProblem(indexConfigPath(path, index),
 				fmt.Sprintf("%q belongs to tenant %q", origin, owner))
 		}
 	}

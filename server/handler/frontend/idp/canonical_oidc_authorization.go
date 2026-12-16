@@ -388,7 +388,7 @@ func (h *OIDCHandler) authorizeCanonicalAuthenticated(
 		return
 	}
 
-	if err = session.RecordOIDCClient(ctx.Request.Context(), identity, client.ClientID); err != nil {
+	if err = session.RecordOIDCClient(ctx.Request.Context(), identity, client.ClientID, client.ManagedSince); err != nil {
 		_ = h.storage.DeleteSession(ctx.Request.Context(), code)
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
 
@@ -439,7 +439,8 @@ func (h *OIDCHandler) canonicalOIDCAuthorizeNeedsConsent(
 		return false, err
 	}
 
-	if !grant.Value.Covers(requestedScopes, session.EvaluationTime()) {
+	// A grant given to an earlier client under the same identifier is no grant to this one.
+	if !client.OwnsStateFrom(grant.Value.GrantedAt) || !grant.Value.Covers(requestedScopes, session.EvaluationTime()) {
 		return true, nil
 	}
 
@@ -495,7 +496,7 @@ func consentRequirementWithoutGrant(client *config.OIDCClient, prompt string) (r
 	switch {
 	case hasOIDCPrompt(prompt, "consent"):
 		return true, true
-	case client.Dynamic:
+	case client.IsDynamic():
 		return !client.SkipConsent, true
 	case client.SkipConsent:
 		return false, true
@@ -572,6 +573,7 @@ func (h *OIDCHandler) buildCanonicalOIDCAuthorizeSession(
 	return &idp.OIDCSession{
 		ClientID: request.clientID, UserID: user.ID, Username: user.Name, DisplayName: user.DisplayName,
 		Scopes: filteredScopes, RedirectURI: request.redirectURI, AuthTime: session.Anchor.Value.CreatedAt,
+		GrantedAt:    time.Now().UTC(),
 		MFACompleted: mfaCompleted, MFAMethod: mfaMethod, Nonce: request.nonce,
 		CodeChallenge: request.codeChallenge, CodeChallengeMethod: request.codeChallengeMethod,
 		IDTokenClaims: idTokenClaims, AccessTokenClaims: accessTokenClaims,
@@ -799,12 +801,15 @@ func (h *OIDCHandler) validateCanonicalOIDCConsentSelection(selection canonicalO
 }
 
 // canonicalOIDCConsentBindingMatches compares the pending consent with the flow metadata and the
-// authenticated identity. The caller guarantees that state and pending are present.
+// authenticated identity. The caller guarantees that state, pending and client are present. The client has to
+// be the one the authorization began with: its request was checked against that client, so it must not end with
+// a managed client that was created under the identifier since.
 func canonicalOIDCConsentBindingMatches(selection canonicalOIDCConsentSelection) bool {
 	pending := selection.pending
 	metadata := selection.state.Metadata
 
-	return pending.ClientID == metadata[flowdomain.FlowMetadataClientID] &&
+	return selection.client.OwnsStateFrom(pending.GrantedAt) &&
+		pending.ClientID == metadata[flowdomain.FlowMetadataClientID] &&
 		pending.RedirectURI == metadata[flowdomain.FlowMetadataRedirectURI] &&
 		pending.UserID == selection.identity.Reference &&
 		pending.Username == selection.identity.Account &&
@@ -846,7 +851,7 @@ func (h *OIDCHandler) canonicalOIDCConsentPageData(
 	selection canonicalOIDCConsentSelection,
 ) gin.H {
 	data := canonicalBasePageData(
-		ctx, h.deps.Cfg, h.deps.LangManager, selection.identity,
+		ctx, h.deps, selection.identity,
 		definitions.ProtoOIDC, selection.client.ClientID, "",
 	)
 	data["Title"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Consent")
@@ -1078,7 +1083,7 @@ func (h *OIDCHandler) ConsentPOSTCanonical(ctx *gin.Context) {
 		}
 
 		stats.GetMetrics().GetIdpConsentTotal().
-			WithLabelValues(oidcMetricClientID(selection.client.ClientID), "deny").Inc()
+			WithLabelValues(h.metricClientID(selection.client.ClientID), "deny").Inc()
 
 		// RFC 6749 section 4.1.2.1: the client learns of the refusal through its redirect URI.
 		h.authorizationResponse().redirectFlowError(ctx, selection.state, oidcErrorAccessDenied)
@@ -1144,7 +1149,7 @@ func (h *OIDCHandler) ConsentPOSTCanonical(ctx *gin.Context) {
 	}
 
 	if err = selection.session.RecordOIDCClient(
-		ctx.Request.Context(), selection.identity, selection.client.ClientID,
+		ctx.Request.Context(), selection.identity, selection.client.ClientID, selection.client.ManagedSince,
 	); err != nil {
 		_ = h.storage.DeleteSession(ctx.Request.Context(), code)
 		ctx.AbortWithStatus(http.StatusServiceUnavailable)
@@ -1154,7 +1159,7 @@ func (h *OIDCHandler) ConsentPOSTCanonical(ctx *gin.Context) {
 
 	h.emitOIDCCodeIssued(ctx, selection.state, selection.identity.Account, selection.client)
 	stats.GetMetrics().GetIdpConsentTotal().
-		WithLabelValues(oidcMetricClientID(selection.client.ClientID), oidcConsentDecisionAllow).Inc()
+		WithLabelValues(h.metricClientID(selection.client.ClientID), oidcConsentDecisionAllow).Inc()
 	stats.GetMetrics().GetIdpLoginsTotal().WithLabelValues("oidc", "success").Inc()
 	ctx.Redirect(http.StatusFound, target)
 }

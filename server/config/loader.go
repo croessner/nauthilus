@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
+	"github.com/croessner/nauthilus/v4/server/config/secretref"
 	"github.com/go-viper/mapstructure/v2"
 	"github.com/spf13/viper"
 )
@@ -136,6 +137,21 @@ func NewConfigLoader(configType string) *Loader {
 		merger:          MapMerger{},
 		valueExpander:   NewConfigValueExpander(nil),
 	}
+}
+
+// secretProvenanceRecorder is implemented by value expanders that record where secret values came from.
+type secretProvenanceRecorder interface {
+	Provenance() *secretref.Provenance
+}
+
+// Provenance returns the origin of every non-empty secret-typed value of the last loaded tree, or an empty
+// record when the expander records none.
+func (l *Loader) Provenance() *secretref.Provenance {
+	if recorder, ok := l.valueExpander.(secretProvenanceRecorder); ok && recorder.Provenance() != nil {
+		return recorder.Provenance()
+	}
+
+	return secretref.NewProvenance()
 }
 
 // LoadFromFile reads the config file and applies includes and patches.
@@ -376,7 +392,7 @@ func (t *policyDeclarationTrie) materialize(path string) (any, error) {
 		for segment, child := range t.children {
 			index := indices[segment]
 
-			value, err := child.materialize(fmt.Sprintf("%s[%d]", path, index))
+			value, err := child.materialize(indexConfigPath(path, index))
 			if err != nil {
 				return nil, err
 			}
@@ -514,10 +530,27 @@ func parsePatchOperations(settings map[string]any) ([]PatchOperation, bool, erro
 	return patches, true, nil
 }
 
+// decodeConfigValue decodes a subtree of the document without the conversions of the configuration types.
 func decodeConfigValue(input any, output any) error {
+	return decodeConfigValueWith(input, output, nil)
+}
+
+// decodeTypedConfigValue decodes a subtree of the document like the configuration file is decoded: durations,
+// lists from comma-separated text and the project's own types, such as secret.Value.
+func decodeTypedConfigValue(input any, output any) error {
+	return decodeConfigValueWith(input, output, mapstructure.ComposeDecodeHookFunc(
+		mapstructure.StringToTimeDurationHookFunc(),
+		mapstructure.StringToSliceHookFunc(","),
+		projectDecodeHook(),
+	))
+}
+
+// decodeConfigValueWith decodes a subtree of the document with an optional decode hook.
+func decodeConfigValueWith(input any, output any, hook mapstructure.DecodeHookFunc) error {
 	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		TagName:          "mapstructure",
 		WeaklyTypedInput: true,
+		DecodeHook:       hook,
 		Result:           output,
 	})
 	if err != nil {
@@ -943,20 +976,22 @@ func preserveEmptyConfigNodes(target map[string]any, source map[string]any) {
 	}
 }
 
-func loadMergedConfigSettings(configType string) (map[string]any, string, error) {
+// loadMergedConfigSettings loads the production root with includes, patches and expansion, and returns the
+// provenance of its secret values.
+func loadMergedConfigSettings(configType string) (map[string]any, *secretref.Provenance, string, error) {
 	rootPath, err := productionRootConfigPath(configType)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 
 	loader := NewConfigLoader(configType)
 
 	merged, err := loader.LoadFromFile(rootPath)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 
-	return merged, rootPath, nil
+	return merged, loader.Provenance(), rootPath, nil
 }
 
 // productionRootConfigPath locates the root without opening it before exact-byte decoding.

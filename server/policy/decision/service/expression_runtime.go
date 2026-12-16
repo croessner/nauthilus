@@ -27,17 +27,32 @@ import (
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 )
 
-// conditionOperands holds one predicate's inline or referenced operands with their precompiled networks.
+// conditionOperands holds one predicate's inline or referenced operands with their precompiled networks, or the
+// managed list it reads.
 type conditionOperands struct {
+	list     ManagedListMembers
 	values   []decision.Value
 	networks registry.NetworkSet
 }
 
+// selectedRule is the outcome of rule selection. undecided marks a rule whose condition read a reference that
+// could not be resolved: selection stops there, because a later rule must not win over an undecided one.
 type selectedRule struct {
 	rule      policyruntime.CompiledRule
 	controls  []policyruntime.CompiledRule
 	policySet string
 	matched   bool
+	undecided bool
+}
+
+// expressionEvaluation evaluates condition trees against one fact set and remembers whether a predicate read a
+// reference it could not resolve. Such a tree is undecided whatever its logic says, so that neither not nor
+// not_in turns a missing managed list into a match.
+type expressionEvaluation struct {
+	runtime   *checkpointRuntime
+	facts     decision.FactSet
+	namespace string
+	undecided bool
 }
 
 // selectRule evaluates production policy sets in compiled deterministic order.
@@ -54,7 +69,7 @@ func (r *checkpointRuntime) selectRule(
 		facts,
 		providers,
 	)
-	if selected.matched || target.Target().Namespace() != policy.AuthnNamespace ||
+	if selected.matched || selected.undecided || target.Target().Namespace() != policy.AuthnNamespace ||
 		!checkpoint.ContainsPolicySet(registry.BuiltinStandardAuthPolicySet) {
 		return selected
 	}
@@ -110,7 +125,12 @@ func (r *checkpointRuntime) selectRuleFromPolicySets(
 				continue
 			}
 
-			if !r.expressionMatches(target.Target().Namespace(), rule.Expression(), facts) {
+			matched, decided := r.evaluateExpression(target.Target().Namespace(), rule.Expression(), facts)
+			if !decided {
+				return selectedRule{rule: rule, controls: controls, policySet: policySetID, undecided: true}
+			}
+
+			if !matched {
 				continue
 			}
 
@@ -163,18 +183,42 @@ func requiredProvidersCompleted(rule policyruntime.CompiledRule, providers []pro
 	return true
 }
 
-// expressionMatches evaluates one immutable compiled condition tree.
+// expressionMatches evaluates one immutable compiled condition tree; an undecided tree does not match.
 func (r *checkpointRuntime) expressionMatches(
 	namespace string,
 	expression registry.PolicyExpression,
 	facts decision.FactSet,
 ) bool {
+	matched, _ := r.evaluateExpression(namespace, expression, facts)
+
+	return matched
+}
+
+// evaluateExpression evaluates one immutable compiled condition tree and reports whether it could be decided:
+// a tree that references a managed list that is missing or holds another kind of content cannot be.
+func (r *checkpointRuntime) evaluateExpression(
+	namespace string,
+	expression registry.PolicyExpression,
+	facts decision.FactSet,
+) (bool, bool) {
+	if !r.listReferencesResolve(expression) {
+		return false, false
+	}
+
+	evaluation := expressionEvaluation{runtime: r, facts: facts, namespace: namespace}
+	matched := evaluation.matches(expression)
+
+	return matched && !evaluation.undecided, !evaluation.undecided
+}
+
+// matches evaluates one condition tree node.
+func (e *expressionEvaluation) matches(expression registry.PolicyExpression) bool {
 	switch expression.Kind() {
 	case registry.ExpressionKindAlways:
 		return true
 	case registry.ExpressionKindAll:
 		for _, child := range expression.Children() {
-			if !r.expressionMatches(namespace, child, facts) {
+			if !e.matches(child) {
 				return false
 			}
 		}
@@ -182,7 +226,7 @@ func (r *checkpointRuntime) expressionMatches(
 		return true
 	case registry.ExpressionKindAny:
 		for _, child := range expression.Children() {
-			if r.expressionMatches(namespace, child, facts) {
+			if e.matches(child) {
 				return true
 			}
 		}
@@ -191,23 +235,19 @@ func (r *checkpointRuntime) expressionMatches(
 	case registry.ExpressionKindNot:
 		children := expression.Children()
 
-		return len(children) == 1 && !r.expressionMatches(namespace, children[0], facts)
+		return len(children) == 1 && !e.matches(children[0])
 	case registry.ExpressionKindAttribute:
-		return r.attributeExpressionMatches(namespace, expression, facts)
+		return e.attribute(expression)
 	case registry.ExpressionKindRecordQuantifier:
-		return r.recordExpressionMatches(namespace, expression, facts)
+		return e.records(expression)
 	default:
 		return false
 	}
 }
 
-// recordExpressionMatches applies one complete local tree with explicit missing and empty semantics.
-func (r *checkpointRuntime) recordExpressionMatches(
-	namespace string,
-	expression registry.PolicyExpression,
-	facts decision.FactSet,
-) bool {
-	fact, exists := facts.Get(expression.FactID())
+// records applies one complete local tree with explicit missing and empty semantics.
+func (e *expressionEvaluation) records(expression registry.PolicyExpression) bool {
+	fact, exists := e.facts.Get(expression.FactID())
 	if !exists || fact.Value().Kind() != decision.ValueKindRecords {
 		return false
 	}
@@ -222,7 +262,7 @@ func (r *checkpointRuntime) recordExpressionMatches(
 	where := expression.Children()[0]
 
 	for _, record := range allRecords {
-		if r.recordLocalExpressionMatches(namespace, where, record) {
+		if e.recordLocal(where, record) {
 			matched++
 		}
 	}
@@ -239,17 +279,17 @@ func (r *checkpointRuntime) recordExpressionMatches(
 	}
 }
 
-// recordLocalExpressionMatches evaluates every logical child against the same immutable record.
-func (r *checkpointRuntime) recordLocalExpressionMatches(namespace string, expression registry.PolicyExpression, record decision.Record) bool {
+// recordLocal evaluates every logical child against the same immutable record.
+func (e *expressionEvaluation) recordLocal(expression registry.PolicyExpression, record decision.Record) bool {
 	switch expression.Kind() {
 	case registry.ExpressionKindRecordField:
-		return r.recordLocalPredicateMatches(namespace, expression, record)
+		return e.recordPredicate(expression, record)
 	case registry.ExpressionKindNot:
-		return !r.recordLocalExpressionMatches(namespace, expression.Children()[0], record)
+		return !e.recordLocal(expression.Children()[0], record)
 	case registry.ExpressionKindAll, registry.ExpressionKindAny:
 		wantAll := expression.Kind() == registry.ExpressionKindAll
 		for _, child := range expression.Children() {
-			matched := r.recordLocalExpressionMatches(namespace, child, record)
+			matched := e.recordLocal(child, record)
 			if matched != wantAll {
 				return matched
 			}
@@ -261,12 +301,8 @@ func (r *checkpointRuntime) recordLocalExpressionMatches(namespace string, expre
 	}
 }
 
-// recordLocalPredicateMatches evaluates one exact field without cross-record state.
-func (r *checkpointRuntime) recordLocalPredicateMatches(
-	namespace string,
-	expression registry.PolicyExpression,
-	record decision.Record,
-) bool {
+// recordPredicate evaluates one exact field without cross-record state.
+func (e *expressionEvaluation) recordPredicate(expression registry.PolicyExpression, record decision.Record) bool {
 	var fieldValue decision.RecordFieldValue
 
 	found := false
@@ -290,23 +326,12 @@ func (r *checkpointRuntime) recordLocalPredicateMatches(
 		return false
 	}
 
-	value := fieldValue.Value()
-	if expression.Operator() == registry.ExpressionOperatorWithinTimeWindow {
-		return r.runtimeWithinTimeWindow(namespace, value, expression.Reference())
-	}
-
-	operands, _ := r.predicateOperands(namespace, expression)
-
-	return matchAttributeOperator(expression, value, operands)
+	return e.predicate(expression, fieldValue.Value())
 }
 
-// attributeExpressionMatches evaluates one strict typed fact predicate.
-func (r *checkpointRuntime) attributeExpressionMatches(
-	namespace string,
-	expression registry.PolicyExpression,
-	facts decision.FactSet,
-) bool {
-	fact, exists := facts.Get(expression.FactID())
+// attribute evaluates one strict typed fact predicate.
+func (e *expressionEvaluation) attribute(expression registry.PolicyExpression) bool {
+	fact, exists := e.facts.Get(expression.FactID())
 	if expression.Operator() == registry.ExpressionOperatorExists {
 		expected, _ := expression.Values()[0].Boolean()
 
@@ -317,24 +342,40 @@ func (r *checkpointRuntime) attributeExpressionMatches(
 		return false
 	}
 
+	return e.predicate(expression, fact.Value())
+}
+
+// predicate applies the operator of one leaf to a present value of the right kind. An operand reference that
+// cannot be resolved leaves the evaluation undecided.
+func (e *expressionEvaluation) predicate(expression registry.PolicyExpression, value decision.Value) bool {
 	if expression.Operator() == registry.ExpressionOperatorWithinTimeWindow {
-		return r.runtimeWithinTimeWindow(namespace, fact.Value(), expression.Reference())
+		return e.runtime.runtimeWithinTimeWindow(e.namespace, value, expression.Reference())
 	}
 
-	operands, _ := r.predicateOperands(namespace, expression)
+	operands, found := e.runtime.predicateOperands(e.namespace, expression)
+	if !found {
+		e.undecided = true
 
-	return matchAttributeOperator(expression, fact.Value(), operands)
+		return false
+	}
+
+	return matchAttributeOperator(expression, value, operands)
 }
 
 // predicateOperands resolves the operands one leaf predicate reads at evaluation time.
-// Referenced sets are shared read-only generation state and are never copied; an unavailable
-// reference yields empty operands and false. Inline operands are resolved by inlineOperands.
+// Referenced sets are shared read-only generation state and are never copied; a managed list is read live from
+// its source. An unavailable reference yields empty operands and false. Inline operands are resolved by
+// inlineOperands.
 func (r *checkpointRuntime) predicateOperands(
 	namespace string,
 	expression registry.PolicyExpression,
 ) (conditionOperands, bool) {
 	if expression.Reference() == "" {
 		return inlineOperands(expression), true
+	}
+
+	if registry.IsListReference(expression.Reference()) {
+		return r.listOperands(expression)
 	}
 
 	operands, found := r.conditionSets[policyruntime.ConditionMaterialKey(namespace, expression.Reference())]
@@ -363,6 +404,10 @@ func matchAttributeOperator(
 	fact decision.Value,
 	operands conditionOperands,
 ) bool {
+	if operands.list != nil {
+		return matchListOperator(expression.Operator(), fact, operands.list)
+	}
+
 	switch operator := expression.Operator(); operator {
 	case registry.ExpressionOperatorIs, registry.ExpressionOperatorEqual, registry.ExpressionOperatorEQ,
 		registry.ExpressionOperatorNotEqual, registry.ExpressionOperatorIn, registry.ExpressionOperatorNotIn:
@@ -623,7 +668,7 @@ func (r *checkpointRuntime) runtimeWithinTimeWindow(
 		return false
 	}
 
-	if _, ok := strings.CutPrefix(reference, "@time_window."); !ok {
+	if _, ok := strings.CutPrefix(reference, registry.TimeWindowReferencePrefix); !ok {
 		return false
 	}
 

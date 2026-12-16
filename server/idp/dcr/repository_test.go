@@ -63,7 +63,7 @@ func TestRegistrationServicePersistsResolvableConstrainedClient(t *testing.T) {
 	}
 
 	runtimeClient := record.OIDCClient()
-	if !runtimeClient.Dynamic || !runtimeClient.RequiresPKCE() || runtimeClient.GetAccessTokenType("jwt") != "opaque" {
+	if !runtimeClient.IsDynamic() || !runtimeClient.RequiresPKCE() || runtimeClient.GetAccessTokenType("jwt") != "opaque" {
 		t.Fatalf("OIDCClient() = %+v, want constrained dynamic public client", runtimeClient)
 	}
 }

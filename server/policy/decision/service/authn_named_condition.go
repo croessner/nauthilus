@@ -83,5 +83,5 @@ func (r *checkpointRuntime) matchNamedCondition(namespace string, name string, f
 		return false
 	}
 
-	return r.guardExpressionMatch(namespace, condition.Expression(), facts) == guardTrue
+	return r.forDecision().guardTreeMatch(namespace, condition.Expression(), facts) == guardTrue
 }

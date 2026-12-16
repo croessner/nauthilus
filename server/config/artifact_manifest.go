@@ -19,6 +19,7 @@ import (
 // ProductionArtifactManifest groups file material by its live process owner.
 type ProductionArtifactManifest struct {
 	RedisTLS           []string `mapstructure:"-"`
+	ManagedStoreTLS    []string `mapstructure:"-"`
 	LDAP               []string `mapstructure:"-"`
 	Lua                []string `mapstructure:"-"`
 	LuaPackagePatterns []string `mapstructure:"-"`
@@ -40,6 +41,7 @@ type ProductionArtifactManifest struct {
 func (m ProductionArtifactManifest) SnapshotSpec() ArtifactSnapshotSpec {
 	paths := make([]string, 0)
 	paths = append(paths, m.RedisTLS...)
+	paths = append(paths, m.ManagedStoreTLS...)
 	paths = append(paths, m.LDAP...)
 	paths = append(paths, m.Lua...)
 	paths = append(paths, m.StartupLua...)
@@ -77,6 +79,7 @@ func ProductionArtifactManifestFor(configured File) ProductionArtifactManifest {
 	luaPackagePatterns := EffectiveLuaPackagePatterns(configured)
 	manifest := ProductionArtifactManifest{
 		RedisTLS:           artifactTLSPaths(*server.GetRedis().GetTLS()),
+		ManagedStoreTLS:    artifactManagedStoreTLSPaths(configured),
 		LDAP:               artifactLDAPPaths(configured.GetLDAP()),
 		Lua:                artifactLuaProcessPaths(lua),
 		LuaPackagePatterns: luaPackagePatterns,
@@ -220,6 +223,11 @@ func artifactPolicyLuaPaths(configured File) []string {
 // artifactTLSPaths returns one TLS owner's trust and identity paths.
 func artifactTLSPaths(configured TLS) []string {
 	return []string{configured.CAFile, configured.Cert, configured.Key}
+}
+
+// artifactManagedStoreTLSPaths returns the trust and identity paths of the etcd connection.
+func artifactManagedStoreTLSPaths(configured File) []string {
+	return artifactTLSPaths(*EtcdSectionOf(configured).GetTLS())
 }
 
 // artifactHTTPClientTLSPaths returns Lua HTTP VM trust and identity paths.

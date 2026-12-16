@@ -88,3 +88,43 @@ func TestBoundTenantFollowsEngineBinding(t *testing.T) {
 		})
 	}
 }
+
+// TestFindOIDCClientReadsTheClientsOfTheRequestTenant pins which file clients the auth pipeline sees: those of the
+// tenant that owns the request, never those of another tenant, and none for a tenant the configuration does not
+// know or without a configuration.
+func TestFindOIDCClientReadsTheClientsOfTheRequestTenant(t *testing.T) {
+	tenants := config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}).
+		WithTestIdentity("acme", &config.IDPSection{OIDC: config.OIDCConfig{
+			Clients: []config.OIDCClient{{ClientID: "shared", Name: "ACME"}, {ClientID: "acme-only"}},
+		}})
+	cfg := (&config.FileSettings{IDP: &config.IDPSection{OIDC: config.OIDCConfig{
+		Clients: []config.OIDCClient{{ClientID: "shared", Name: "Global"}, {ClientID: "global-only"}},
+	}}}).WithTestTenantSet(tenants)
+
+	tests := []struct {
+		name, tenant, clientID, want string
+		found                        bool
+	}{
+		{name: "default tenant", clientID: "shared", want: "Global", found: true},
+		{name: "default tenant misses tenant clients", clientID: "acme-only"},
+		{name: "named tenant", tenant: "acme", clientID: "shared", want: "ACME", found: true},
+		{name: "named tenant misses global clients", tenant: "acme", clientID: "global-only"},
+		{name: "unknown tenant", tenant: "ghost", clientID: "shared"},
+		{name: "empty client ID", clientID: ""},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			auth := &AuthState{deps: AuthDeps{Cfg: cfg}, Request: AuthRequest{Tenant: test.tenant}}
+
+			client := auth.findOIDCClient(test.clientID)
+			if (client != nil) != test.found || (client != nil && client.Name != test.want) {
+				t.Fatalf("findOIDCClient(%q) = %+v, want found=%v name=%q", test.clientID, client, test.found, test.want)
+			}
+		})
+	}
+
+	if client := (&AuthState{}).findOIDCClient("shared"); client != nil {
+		t.Fatalf("findOIDCClient() without a configuration = %+v, want nil", client)
+	}
+}

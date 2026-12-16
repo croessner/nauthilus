@@ -72,6 +72,8 @@ func TestAuthIDPContextContainsNoBrowserStateCarrier(t *testing.T) {
 		"Request":                  reflect.TypeOf(AuthIDPRequestContext{}),
 		"IdentityAttributeRequest": reflect.TypeOf((*IdentityAttributeRequest)(nil)),
 		"ExistingBackendRef":       reflect.TypeOf(RemoteBackendRef{}),
+		// Client holds configuration facts of the resolved OIDC client for policy code, never browser state.
+		"Client": reflect.TypeOf((*OIDCClientFacts)(nil)),
 	}
 
 	if typeOf.NumField() != len(want) {

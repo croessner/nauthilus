@@ -924,6 +924,18 @@ func validateLogoutIndex(index LogoutIndex) error {
 		seen[clientID] = struct{}{}
 	}
 
+	return validateLogoutRecordings(index.OIDCClientRecordedAt, seen)
+}
+
+// validateLogoutRecordings admits recording times of indexed clients only, which keeps the map as bounded as
+// the list it belongs to.
+func validateLogoutRecordings(recordedAt map[string]time.Time, indexed map[string]struct{}) error {
+	for clientID := range recordedAt {
+		if _, known := indexed[clientID]; !known {
+			return ErrBindingMismatch
+		}
+	}
+
 	return nil
 }
 

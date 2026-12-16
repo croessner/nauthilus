@@ -17,6 +17,7 @@ package authmapper
 
 import (
 	authv1 "github.com/croessner/nauthilus/v4/api/auth/v1"
+	"github.com/croessner/nauthilus/v4/server/grpcapi/commonmapper"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 )
 
@@ -52,6 +53,7 @@ func DTOToAuthRequest(dto authdto.Request) *authv1.AuthRequest {
 		SslSerial:          dto.SSLSerial,
 		SslFingerprint:     dto.SSLFingerprint,
 		OidcCid:            dto.OIDCCID,
+		OidcClient:         commonmapper.OIDCClientFactsToProto(dto.OIDCClient),
 		AuthLoginAttempt:   uint32(dto.AuthLoginAttempt),
 	}
 }
@@ -89,6 +91,7 @@ func DTOToLookupIdentityRequest(dto authdto.Request) *authv1.LookupIdentityReque
 		SslSerial:          request.SslSerial,
 		SslFingerprint:     request.SslFingerprint,
 		OidcCid:            request.OidcCid,
+		OidcClient:         request.OidcClient,
 	}
 }
 
@@ -107,5 +110,6 @@ func DTOToListAccountsRequest(dto authdto.Request) *authv1.ListAccountsRequest {
 		Protocol:          dto.Protocol,
 		Method:            dto.Method,
 		OidcCid:           dto.OIDCCID,
+		OidcClient:        commonmapper.OIDCClientFactsToProto(dto.OIDCClient),
 	}
 }

@@ -48,7 +48,7 @@ func (f *FileSettings) validateWebAuthnRelatedOrigins(path string, webAuthn WebA
 	}
 
 	for index, origin := range origins {
-		entryPath := fmt.Sprintf("%s[%d]", path, index)
+		entryPath := indexConfigPath(path, index)
 
 		parsed, err := f.parseWebAuthnOrigin(entryPath, origin)
 		if err != nil {

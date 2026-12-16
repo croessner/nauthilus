@@ -833,50 +833,19 @@ func (s *BindingSet) ValidateCatalog(catalog *TargetCatalog) error {
 
 // validateTargetConditionMaterial resolves every reachable rule and guard reference in the binding set.
 func (s *BindingSet) validateTargetConditionMaterial(target CompiledTarget) error {
-	for _, guard := range target.DomainPlan().SchedulerGuards() {
-		if err := s.validateConditionExpression(target.Target().Namespace(), guard.Expression()); err != nil {
-			return fmt.Errorf(
-				"%w: target %s scheduler guard %s: %v",
-				ErrInvalidGenerationBinding,
-				target.Target().String(),
-				guard.Name(),
-				err,
-			)
-		}
+	sites, err := targetConditionSites(target)
+	if err != nil {
+		return err
 	}
 
-	validatedSets := make(map[string]struct{})
+	return s.validateConditionSites(sites)
+}
 
-	for _, checkpoint := range target.DomainPlan().Checkpoints() {
-		for _, setName := range checkpoint.PolicySetIDs() {
-			if _, exists := validatedSets[setName]; exists {
-				continue
-			}
-
-			setID, err := registry.ParsePolicySetID("compiled policy set", setName)
-			if err != nil {
-				return fmt.Errorf("%w: %v", ErrInvalidGenerationBinding, err)
-			}
-
-			set, exists := target.LookupPolicySet(setID)
-			if !exists {
-				return fmt.Errorf("%w: target %s lost policy set %s", ErrInvalidGenerationBinding, target.Target().String(), setName)
-			}
-
-			for _, rule := range set.Rules() {
-				if err = s.validateConditionExpression(target.Target().Namespace(), rule.Expression()); err != nil {
-					return fmt.Errorf(
-						"%w: target %s policy rule %s/%s: %v",
-						ErrInvalidGenerationBinding,
-						target.Target().String(),
-						setName,
-						rule.Name(),
-						err,
-					)
-				}
-			}
-
-			validatedSets[setName] = struct{}{}
+// validateConditionSites resolves the references of each condition expression and names its place on failure.
+func (s *BindingSet) validateConditionSites(sites []conditionSite) error {
+	for _, site := range sites {
+		if err := s.validateConditionExpression(site.namespace, site.expression); err != nil {
+			return fmt.Errorf("%w: %s: %v", ErrInvalidGenerationBinding, site.place, err)
 		}
 	}
 
@@ -896,31 +865,7 @@ func (s *BindingSet) validateConditionExpression(namespace string, expression re
 		return nil
 	}
 
-	key := ConditionMaterialKey(namespace, reference)
-	if key == "" {
-		return fmt.Errorf("condition reference %s has an invalid namespace", reference)
-	}
-
-	if strings.HasPrefix(reference, "@time_window.") {
-		if _, exists := s.timeWindows[key]; !exists {
-			return fmt.Errorf("time-window reference %s is unavailable", reference)
-		}
-
-		return nil
-	}
-
-	values, exists := s.conditionSets[key]
-	if !exists || len(values) == 0 {
-		return fmt.Errorf("condition-set reference %s is unavailable", reference)
-	}
-
-	for _, value := range values {
-		if value.Kind() != expression.FactKind() {
-			return fmt.Errorf("condition-set reference %s has value kind %s, want %s", reference, value.Kind(), expression.FactKind())
-		}
-	}
-
-	return nil
+	return ValidateConditionReference(namespace, reference, expression.FactKind(), s.conditionSets, s.timeWindows)
 }
 
 // validateTargetProviders resolves every checkpoint-scheduled fact provider.

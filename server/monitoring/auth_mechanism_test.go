@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/pires/go-proxyproto"
 )
 
@@ -145,7 +146,7 @@ func TestSMTPFallsBackOnceFromInitialResponseSyntaxRejection(t *testing.T) {
 		Host:          "127.0.0.1",
 		Port:          465,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismPlain,
 	}
 	plainPayload := base64.StdEncoding.EncodeToString([]byte("\x00monitor\x00secret"))
@@ -211,7 +212,7 @@ func TestLMTPCredentialsUseLHLOAuthSelectionAndNoCredentialsStopsAfterCapabiliti
 			Host:          "127.0.0.1",
 			Port:          24,
 			TestUsername:  "monitor",
-			TestPassword:  "secret",
+			TestPassword:  secret.New("secret"),
 			AuthMechanism: config.BackendAuthMechanismPlain,
 		}
 		plainPayload := base64.StdEncoding.EncodeToString([]byte("\x00monitor\x00secret"))
@@ -303,7 +304,7 @@ func TestSMTPFamilyUpgradesWithSTARTTLSBeforeAuthentication(t *testing.T) {
 				Host:          "localhost",
 				Port:          25,
 				TestUsername:  "monitor",
-				TestPassword:  "secret",
+				TestPassword:  secret.New("secret"),
 				AuthMechanism: config.BackendAuthMechanismPlain,
 				TLSMode:       config.BackendTLSModeStartTLS,
 				TLSSkipVerify: true,
@@ -367,7 +368,7 @@ func TestIMAPWithoutSASLIRUsesClassicExchange(t *testing.T) {
 		Host:          "127.0.0.1",
 		Port:          993,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismLogin,
 	}
 	usernamePayload := base64.StdEncoding.EncodeToString([]byte("monitor"))
@@ -429,7 +430,7 @@ func TestIMAPUpgradesWithSTARTTLSBeforeAuthentication(t *testing.T) {
 		Host:          "localhost",
 		Port:          143,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismPlain,
 		TLSMode:       config.BackendTLSModeStartTLS,
 		TLSSkipVerify: true,
@@ -530,7 +531,7 @@ func TestPOP3AutoSelectsNativeUserPass(t *testing.T) {
 		Host:          "127.0.0.1",
 		Port:          995,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismAuto,
 	}
 	clientConn, waitServer := newTLSScriptConn(t, func(conn net.Conn) error {
@@ -582,7 +583,7 @@ func TestPOP3UpgradesWithSTLSBeforeAuthentication(t *testing.T) {
 		Host:          "localhost",
 		Port:          110,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismUserPass,
 		TLSMode:       config.BackendTLSModeStartTLS,
 		TLSSkipVerify: true,
@@ -825,7 +826,7 @@ func TestSieveRechecksCapabilitiesAfterStartTLS(t *testing.T) {
 		Host:          "localhost",
 		Port:          4190,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismPlain,
 		TLSMode:       config.BackendTLSModeStartTLS,
 		TLSSkipVerify: true,
@@ -994,7 +995,7 @@ func TestSieveHonorsExplicitPlainAndImplicitModes(t *testing.T) {
 			Host:          "localhost",
 			Port:          4190,
 			TestUsername:  "monitor",
-			TestPassword:  "secret",
+			TestPassword:  secret.New("secret"),
 			AuthMechanism: config.BackendAuthMechanismPlain,
 			TLSMode:       config.BackendTLSModeImplicit,
 			TLSSkipVerify: true,
@@ -1032,7 +1033,7 @@ func TestHTTPUsesStaticBasicAdapterAndRejectsNonBasic(t *testing.T) {
 			RequestURI:    "/healthz",
 			Port:          443,
 			TestUsername:  "monitor",
-			TestPassword:  "secret",
+			TestPassword:  secret.New("secret"),
 			AuthMechanism: config.BackendAuthMechanismAuto,
 		}
 		basicPayload := base64.StdEncoding.EncodeToString([]byte("monitor:secret"))
@@ -1079,7 +1080,7 @@ func TestHTTPUsesStaticBasicAdapterAndRejectsNonBasic(t *testing.T) {
 			RequestURI:    "/healthz",
 			Port:          443,
 			TestUsername:  "monitor",
-			TestPassword:  "secret",
+			TestPassword:  secret.New("secret"),
 			AuthMechanism: config.BackendAuthMechanismLogin,
 		}
 
@@ -1116,7 +1117,7 @@ func plaintextAuthServer(protocol string, port int) *config.BackendServer {
 		Host:          "localhost",
 		Port:          port,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismPlain,
 		TLSMode:       config.BackendTLSModeStartTLS,
 		TLSSkipVerify: true,

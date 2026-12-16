@@ -22,6 +22,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/monitoring"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	lua "github.com/yuin/gopher-lua"
 )
 
@@ -53,7 +54,7 @@ func (m *BackendConnectionManager) CheckBackendConnection(L *lua.LState) int {
 	server.TLS = getBoolFromTable(table, "tls")
 	server.TLSSkipVerify = getBoolFromTable(table, "tls_skip_verify")
 	server.TestUsername = getStringFromTable(table, "test_username")
-	server.TestPassword = getStringFromTable(table, "test_password")
+	server.TestPassword = secret.New(getStringFromTable(table, "test_password"))
 	server.RequestURI = getStringFromTable(table, "request_uri")
 	server.DeepCheck = getBoolFromTable(table, "deep_check")
 

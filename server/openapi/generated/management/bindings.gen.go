@@ -76,6 +76,852 @@ func (e BruteForceFilterRequestAccountResolution) Valid() bool {
 	}
 }
 
+// Defines values for ConfigReportOutcome.
+const (
+	ConfigReportOutcomeApplied           ConfigReportOutcome = "applied"
+	ConfigReportOutcomeAppliedWithErrors ConfigReportOutcome = "applied_with_errors"
+	ConfigReportOutcomeRejected          ConfigReportOutcome = "rejected"
+	ConfigReportOutcomeRestartRequired   ConfigReportOutcome = "restart_required"
+	ConfigReportOutcomeValid             ConfigReportOutcome = "valid"
+)
+
+// Valid indicates whether the value is a known member of the ConfigReportOutcome enum.
+func (e ConfigReportOutcome) Valid() bool {
+	switch e {
+	case ConfigReportOutcomeApplied:
+		return true
+	case ConfigReportOutcomeAppliedWithErrors:
+		return true
+	case ConfigReportOutcomeRejected:
+		return true
+	case ConfigReportOutcomeRestartRequired:
+		return true
+	case ConfigReportOutcomeValid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListSource.
+const (
+	ManagedListSourceManaged ManagedListSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListSource enum.
+func (e ManagedListSource) Valid() bool {
+	switch e {
+	case ManagedListSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListType.
+const (
+	ManagedListTypeDomains  ManagedListType = "domains"
+	ManagedListTypeNetworks ManagedListType = "networks"
+	ManagedListTypeStrings  ManagedListType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListType enum.
+func (e ManagedListType) Valid() bool {
+	switch e {
+	case ManagedListTypeDomains:
+		return true
+	case ManagedListTypeNetworks:
+		return true
+	case ManagedListTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListImportIncompleteListsOutcome.
+const (
+	ManagedListImportIncompleteListsOutcomeCreated   ManagedListImportIncompleteListsOutcome = "created"
+	ManagedListImportIncompleteListsOutcomeDeleted   ManagedListImportIncompleteListsOutcome = "deleted"
+	ManagedListImportIncompleteListsOutcomeFailed    ManagedListImportIncompleteListsOutcome = "failed"
+	ManagedListImportIncompleteListsOutcomeReplaced  ManagedListImportIncompleteListsOutcome = "replaced"
+	ManagedListImportIncompleteListsOutcomeSkipped   ManagedListImportIncompleteListsOutcome = "skipped"
+	ManagedListImportIncompleteListsOutcomeUnchanged ManagedListImportIncompleteListsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListImportIncompleteListsOutcome enum.
+func (e ManagedListImportIncompleteListsOutcome) Valid() bool {
+	switch e {
+	case ManagedListImportIncompleteListsOutcomeCreated:
+		return true
+	case ManagedListImportIncompleteListsOutcomeDeleted:
+		return true
+	case ManagedListImportIncompleteListsOutcomeFailed:
+		return true
+	case ManagedListImportIncompleteListsOutcomeReplaced:
+		return true
+	case ManagedListImportIncompleteListsOutcomeSkipped:
+		return true
+	case ManagedListImportIncompleteListsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListImportReportListsOutcome.
+const (
+	ManagedListImportReportListsOutcomeCreated   ManagedListImportReportListsOutcome = "created"
+	ManagedListImportReportListsOutcomeDeleted   ManagedListImportReportListsOutcome = "deleted"
+	ManagedListImportReportListsOutcomeFailed    ManagedListImportReportListsOutcome = "failed"
+	ManagedListImportReportListsOutcomeReplaced  ManagedListImportReportListsOutcome = "replaced"
+	ManagedListImportReportListsOutcomeSkipped   ManagedListImportReportListsOutcome = "skipped"
+	ManagedListImportReportListsOutcomeUnchanged ManagedListImportReportListsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListImportReportListsOutcome enum.
+func (e ManagedListImportReportListsOutcome) Valid() bool {
+	switch e {
+	case ManagedListImportReportListsOutcomeCreated:
+		return true
+	case ManagedListImportReportListsOutcomeDeleted:
+		return true
+	case ManagedListImportReportListsOutcomeFailed:
+		return true
+	case ManagedListImportReportListsOutcomeReplaced:
+		return true
+	case ManagedListImportReportListsOutcomeSkipped:
+		return true
+	case ManagedListImportReportListsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListNewSettingsType.
+const (
+	ManagedListNewSettingsTypeDomains  ManagedListNewSettingsType = "domains"
+	ManagedListNewSettingsTypeNetworks ManagedListNewSettingsType = "networks"
+	ManagedListNewSettingsTypeStrings  ManagedListNewSettingsType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListNewSettingsType enum.
+func (e ManagedListNewSettingsType) Valid() bool {
+	switch e {
+	case ManagedListNewSettingsTypeDomains:
+		return true
+	case ManagedListNewSettingsTypeNetworks:
+		return true
+	case ManagedListNewSettingsTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListSettingsType.
+const (
+	ManagedListSettingsTypeDomains  ManagedListSettingsType = "domains"
+	ManagedListSettingsTypeNetworks ManagedListSettingsType = "networks"
+	ManagedListSettingsTypeStrings  ManagedListSettingsType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListSettingsType enum.
+func (e ManagedListSettingsType) Valid() bool {
+	switch e {
+	case ManagedListSettingsTypeDomains:
+		return true
+	case ManagedListSettingsTypeNetworks:
+		return true
+	case ManagedListSettingsTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListSummaryType.
+const (
+	ManagedListSummaryTypeDomains  ManagedListSummaryType = "domains"
+	ManagedListSummaryTypeNetworks ManagedListSummaryType = "networks"
+	ManagedListSummaryTypeStrings  ManagedListSummaryType = "strings"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListSummaryType enum.
+func (e ManagedListSummaryType) Valid() bool {
+	switch e {
+	case ManagedListSummaryTypeDomains:
+		return true
+	case ManagedListSummaryTypeNetworks:
+		return true
+	case ManagedListSummaryTypeStrings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManagedListVersionOperation.
+const (
+	ManagedListVersionOperationCreate   ManagedListVersionOperation = "create"
+	ManagedListVersionOperationDelete   ManagedListVersionOperation = "delete"
+	ManagedListVersionOperationImport   ManagedListVersionOperation = "import"
+	ManagedListVersionOperationReplace  ManagedListVersionOperation = "replace"
+	ManagedListVersionOperationRollback ManagedListVersionOperation = "rollback"
+)
+
+// Valid indicates whether the value is a known member of the ManagedListVersionOperation enum.
+func (e ManagedListVersionOperation) Valid() bool {
+	switch e {
+	case ManagedListVersionOperationCreate:
+		return true
+	case ManagedListVersionOperationDelete:
+		return true
+	case ManagedListVersionOperationImport:
+		return true
+	case ManagedListVersionOperationReplace:
+		return true
+	case ManagedListVersionOperationRollback:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientAccessTokenType.
+const (
+	OIDCClientAccessTokenTypeJwt    OIDCClientAccessTokenType = "jwt"
+	OIDCClientAccessTokenTypeOpaque OIDCClientAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientAccessTokenType enum.
+func (e OIDCClientAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientAccessTokenTypeJwt:
+		return true
+	case OIDCClientAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientClientPublicKeyAlgorithm.
+const (
+	OIDCClientClientPublicKeyAlgorithmEdDSA OIDCClientClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientClientPublicKeyAlgorithmRS256 OIDCClientClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientClientPublicKeyAlgorithm enum.
+func (e OIDCClientClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientGrantTypes.
+const (
+	OIDCClientGrantTypesAuthorizationCode OIDCClientGrantTypes = "authorization_code"
+	OIDCClientGrantTypesRefreshToken      OIDCClientGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientGrantTypes enum.
+func (e OIDCClientGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSource.
+const (
+	OIDCClientSourceFile    OIDCClientSource = "file"
+	OIDCClientSourceManaged OIDCClientSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSource enum.
+func (e OIDCClientSource) Valid() bool {
+	switch e {
+	case OIDCClientSourceFile:
+		return true
+	case OIDCClientSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientTokenEndpointAuthMethod.
+const (
+	OIDCClientTokenEndpointAuthMethodClientSecretBasic OIDCClientTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientTokenEndpointAuthMethodClientSecretPost  OIDCClientTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientTokenEndpointAuthMethodNone              OIDCClientTokenEndpointAuthMethod = "none"
+	OIDCClientTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientTokenEndpointAuthMethod enum.
+func (e OIDCClientTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientCommonSettingsAccessTokenType.
+const (
+	OIDCClientCommonSettingsAccessTokenTypeJwt    OIDCClientCommonSettingsAccessTokenType = "jwt"
+	OIDCClientCommonSettingsAccessTokenTypeOpaque OIDCClientCommonSettingsAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsAccessTokenType enum.
+func (e OIDCClientCommonSettingsAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsAccessTokenTypeJwt:
+		return true
+	case OIDCClientCommonSettingsAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientCommonSettingsClientPublicKeyAlgorithm.
+const (
+	OIDCClientCommonSettingsClientPublicKeyAlgorithmEdDSA OIDCClientCommonSettingsClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientCommonSettingsClientPublicKeyAlgorithmRS256 OIDCClientCommonSettingsClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsClientPublicKeyAlgorithm enum.
+func (e OIDCClientCommonSettingsClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientCommonSettingsClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientCommonSettingsGrantTypes.
+const (
+	OIDCClientCommonSettingsGrantTypesAuthorizationCode OIDCClientCommonSettingsGrantTypes = "authorization_code"
+	OIDCClientCommonSettingsGrantTypesRefreshToken      OIDCClientCommonSettingsGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsGrantTypes enum.
+func (e OIDCClientCommonSettingsGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientCommonSettingsGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientCommonSettingsTokenEndpointAuthMethod.
+const (
+	OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretBasic OIDCClientCommonSettingsTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretPost  OIDCClientCommonSettingsTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientCommonSettingsTokenEndpointAuthMethodNone              OIDCClientCommonSettingsTokenEndpointAuthMethod = "none"
+	OIDCClientCommonSettingsTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientCommonSettingsTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsTokenEndpointAuthMethod enum.
+func (e OIDCClientCommonSettingsTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientCommonSettingsTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryAccessTokenType.
+const (
+	OIDCClientDocumentEntryAccessTokenTypeJwt    OIDCClientDocumentEntryAccessTokenType = "jwt"
+	OIDCClientDocumentEntryAccessTokenTypeOpaque OIDCClientDocumentEntryAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryAccessTokenType enum.
+func (e OIDCClientDocumentEntryAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryAccessTokenTypeJwt:
+		return true
+	case OIDCClientDocumentEntryAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryClientPublicKeyAlgorithm.
+const (
+	OIDCClientDocumentEntryClientPublicKeyAlgorithmEdDSA OIDCClientDocumentEntryClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientDocumentEntryClientPublicKeyAlgorithmRS256 OIDCClientDocumentEntryClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryClientPublicKeyAlgorithm enum.
+func (e OIDCClientDocumentEntryClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientDocumentEntryClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryGrantTypes.
+const (
+	OIDCClientDocumentEntryGrantTypesAuthorizationCode OIDCClientDocumentEntryGrantTypes = "authorization_code"
+	OIDCClientDocumentEntryGrantTypesRefreshToken      OIDCClientDocumentEntryGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryGrantTypes enum.
+func (e OIDCClientDocumentEntryGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientDocumentEntryGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientDocumentEntryTokenEndpointAuthMethod.
+const (
+	OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretBasic OIDCClientDocumentEntryTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretPost  OIDCClientDocumentEntryTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientDocumentEntryTokenEndpointAuthMethodNone              OIDCClientDocumentEntryTokenEndpointAuthMethod = "none"
+	OIDCClientDocumentEntryTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientDocumentEntryTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryTokenEndpointAuthMethod enum.
+func (e OIDCClientDocumentEntryTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientDocumentEntryTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientImportIncompleteClientsOutcome.
+const (
+	OIDCClientImportIncompleteClientsOutcomeCreated   OIDCClientImportIncompleteClientsOutcome = "created"
+	OIDCClientImportIncompleteClientsOutcomeDeleted   OIDCClientImportIncompleteClientsOutcome = "deleted"
+	OIDCClientImportIncompleteClientsOutcomeFailed    OIDCClientImportIncompleteClientsOutcome = "failed"
+	OIDCClientImportIncompleteClientsOutcomeReplaced  OIDCClientImportIncompleteClientsOutcome = "replaced"
+	OIDCClientImportIncompleteClientsOutcomeSkipped   OIDCClientImportIncompleteClientsOutcome = "skipped"
+	OIDCClientImportIncompleteClientsOutcomeUnchanged OIDCClientImportIncompleteClientsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientImportIncompleteClientsOutcome enum.
+func (e OIDCClientImportIncompleteClientsOutcome) Valid() bool {
+	switch e {
+	case OIDCClientImportIncompleteClientsOutcomeCreated:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeDeleted:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeFailed:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeReplaced:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeSkipped:
+		return true
+	case OIDCClientImportIncompleteClientsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientImportReportClientsOutcome.
+const (
+	OIDCClientImportReportClientsOutcomeCreated   OIDCClientImportReportClientsOutcome = "created"
+	OIDCClientImportReportClientsOutcomeDeleted   OIDCClientImportReportClientsOutcome = "deleted"
+	OIDCClientImportReportClientsOutcomeFailed    OIDCClientImportReportClientsOutcome = "failed"
+	OIDCClientImportReportClientsOutcomeReplaced  OIDCClientImportReportClientsOutcome = "replaced"
+	OIDCClientImportReportClientsOutcomeSkipped   OIDCClientImportReportClientsOutcome = "skipped"
+	OIDCClientImportReportClientsOutcomeUnchanged OIDCClientImportReportClientsOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientImportReportClientsOutcome enum.
+func (e OIDCClientImportReportClientsOutcome) Valid() bool {
+	switch e {
+	case OIDCClientImportReportClientsOutcomeCreated:
+		return true
+	case OIDCClientImportReportClientsOutcomeDeleted:
+		return true
+	case OIDCClientImportReportClientsOutcomeFailed:
+		return true
+	case OIDCClientImportReportClientsOutcomeReplaced:
+		return true
+	case OIDCClientImportReportClientsOutcomeSkipped:
+		return true
+	case OIDCClientImportReportClientsOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsAccessTokenType.
+const (
+	OIDCClientSettingsAccessTokenTypeJwt    OIDCClientSettingsAccessTokenType = "jwt"
+	OIDCClientSettingsAccessTokenTypeOpaque OIDCClientSettingsAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsAccessTokenType enum.
+func (e OIDCClientSettingsAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientSettingsAccessTokenTypeJwt:
+		return true
+	case OIDCClientSettingsAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsClientPublicKeyAlgorithm.
+const (
+	OIDCClientSettingsClientPublicKeyAlgorithmEdDSA OIDCClientSettingsClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientSettingsClientPublicKeyAlgorithmRS256 OIDCClientSettingsClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsClientPublicKeyAlgorithm enum.
+func (e OIDCClientSettingsClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientSettingsClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientSettingsClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsGrantTypes.
+const (
+	OIDCClientSettingsGrantTypesAuthorizationCode OIDCClientSettingsGrantTypes = "authorization_code"
+	OIDCClientSettingsGrantTypesRefreshToken      OIDCClientSettingsGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsGrantTypes enum.
+func (e OIDCClientSettingsGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientSettingsGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientSettingsGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsSource.
+const (
+	OIDCClientSettingsSourceFile    OIDCClientSettingsSource = "file"
+	OIDCClientSettingsSourceManaged OIDCClientSettingsSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsSource enum.
+func (e OIDCClientSettingsSource) Valid() bool {
+	switch e {
+	case OIDCClientSettingsSourceFile:
+		return true
+	case OIDCClientSettingsSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientSettingsTokenEndpointAuthMethod.
+const (
+	OIDCClientSettingsTokenEndpointAuthMethodClientSecretBasic OIDCClientSettingsTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientSettingsTokenEndpointAuthMethodClientSecretPost  OIDCClientSettingsTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientSettingsTokenEndpointAuthMethodNone              OIDCClientSettingsTokenEndpointAuthMethod = "none"
+	OIDCClientSettingsTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientSettingsTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsTokenEndpointAuthMethod enum.
+func (e OIDCClientSettingsTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientSettingsTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientSettingsTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientSettingsTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientSettingsTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionOperation.
+const (
+	OIDCClientVersionOperationCreate   OIDCClientVersionOperation = "create"
+	OIDCClientVersionOperationDelete   OIDCClientVersionOperation = "delete"
+	OIDCClientVersionOperationImport   OIDCClientVersionOperation = "import"
+	OIDCClientVersionOperationReplace  OIDCClientVersionOperation = "replace"
+	OIDCClientVersionOperationRollback OIDCClientVersionOperation = "rollback"
+	OIDCClientVersionOperationSecret   OIDCClientVersionOperation = "secret"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionOperation enum.
+func (e OIDCClientVersionOperation) Valid() bool {
+	switch e {
+	case OIDCClientVersionOperationCreate:
+		return true
+	case OIDCClientVersionOperationDelete:
+		return true
+	case OIDCClientVersionOperationImport:
+		return true
+	case OIDCClientVersionOperationReplace:
+		return true
+	case OIDCClientVersionOperationRollback:
+		return true
+	case OIDCClientVersionOperationSecret:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSecret.
+const (
+	OIDCClientVersionSecretKept OIDCClientVersionSecret = "kept"
+	OIDCClientVersionSecretNone OIDCClientVersionSecret = "none"
+	OIDCClientVersionSecretSet  OIDCClientVersionSecret = "set"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSecret enum.
+func (e OIDCClientVersionSecret) Valid() bool {
+	switch e {
+	case OIDCClientVersionSecretKept:
+		return true
+	case OIDCClientVersionSecretNone:
+		return true
+	case OIDCClientVersionSecretSet:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsAccessTokenType.
+const (
+	OIDCClientVersionSettingsAccessTokenTypeJwt    OIDCClientVersionSettingsAccessTokenType = "jwt"
+	OIDCClientVersionSettingsAccessTokenTypeOpaque OIDCClientVersionSettingsAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsAccessTokenType enum.
+func (e OIDCClientVersionSettingsAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsAccessTokenTypeJwt:
+		return true
+	case OIDCClientVersionSettingsAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsClientPublicKeyAlgorithm.
+const (
+	OIDCClientVersionSettingsClientPublicKeyAlgorithmEdDSA OIDCClientVersionSettingsClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientVersionSettingsClientPublicKeyAlgorithmRS256 OIDCClientVersionSettingsClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsClientPublicKeyAlgorithm enum.
+func (e OIDCClientVersionSettingsClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientVersionSettingsClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsGrantTypes.
+const (
+	OIDCClientVersionSettingsGrantTypesAuthorizationCode OIDCClientVersionSettingsGrantTypes = "authorization_code"
+	OIDCClientVersionSettingsGrantTypesRefreshToken      OIDCClientVersionSettingsGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsGrantTypes enum.
+func (e OIDCClientVersionSettingsGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientVersionSettingsGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientVersionSettingsTokenEndpointAuthMethod.
+const (
+	OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretBasic OIDCClientVersionSettingsTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretPost  OIDCClientVersionSettingsTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientVersionSettingsTokenEndpointAuthMethodNone              OIDCClientVersionSettingsTokenEndpointAuthMethod = "none"
+	OIDCClientVersionSettingsTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientVersionSettingsTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsTokenEndpointAuthMethod enum.
+func (e OIDCClientVersionSettingsTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientVersionSettingsTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientWriteAccessTokenType.
+const (
+	OIDCClientWriteAccessTokenTypeJwt    OIDCClientWriteAccessTokenType = "jwt"
+	OIDCClientWriteAccessTokenTypeOpaque OIDCClientWriteAccessTokenType = "opaque"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientWriteAccessTokenType enum.
+func (e OIDCClientWriteAccessTokenType) Valid() bool {
+	switch e {
+	case OIDCClientWriteAccessTokenTypeJwt:
+		return true
+	case OIDCClientWriteAccessTokenTypeOpaque:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientWriteClientPublicKeyAlgorithm.
+const (
+	OIDCClientWriteClientPublicKeyAlgorithmEdDSA OIDCClientWriteClientPublicKeyAlgorithm = "EdDSA"
+	OIDCClientWriteClientPublicKeyAlgorithmRS256 OIDCClientWriteClientPublicKeyAlgorithm = "RS256"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientWriteClientPublicKeyAlgorithm enum.
+func (e OIDCClientWriteClientPublicKeyAlgorithm) Valid() bool {
+	switch e {
+	case OIDCClientWriteClientPublicKeyAlgorithmEdDSA:
+		return true
+	case OIDCClientWriteClientPublicKeyAlgorithmRS256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientWriteGrantTypes.
+const (
+	OIDCClientWriteGrantTypesAuthorizationCode OIDCClientWriteGrantTypes = "authorization_code"
+	OIDCClientWriteGrantTypesRefreshToken      OIDCClientWriteGrantTypes = "refresh_token"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientWriteGrantTypes enum.
+func (e OIDCClientWriteGrantTypes) Valid() bool {
+	switch e {
+	case OIDCClientWriteGrantTypesAuthorizationCode:
+		return true
+	case OIDCClientWriteGrantTypesRefreshToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientWriteSource.
+const (
+	OIDCClientWriteSourceFile    OIDCClientWriteSource = "file"
+	OIDCClientWriteSourceManaged OIDCClientWriteSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientWriteSource enum.
+func (e OIDCClientWriteSource) Valid() bool {
+	switch e {
+	case OIDCClientWriteSourceFile:
+		return true
+	case OIDCClientWriteSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OIDCClientWriteTokenEndpointAuthMethod.
+const (
+	OIDCClientWriteTokenEndpointAuthMethodClientSecretBasic OIDCClientWriteTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientWriteTokenEndpointAuthMethodClientSecretPost  OIDCClientWriteTokenEndpointAuthMethod = "client_secret_post"
+	OIDCClientWriteTokenEndpointAuthMethodNone              OIDCClientWriteTokenEndpointAuthMethod = "none"
+	OIDCClientWriteTokenEndpointAuthMethodPrivateKeyJwt     OIDCClientWriteTokenEndpointAuthMethod = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientWriteTokenEndpointAuthMethod enum.
+func (e OIDCClientWriteTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientWriteTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientWriteTokenEndpointAuthMethodClientSecretPost:
+		return true
+	case OIDCClientWriteTokenEndpointAuthMethodNone:
+		return true
+	case OIDCClientWriteTokenEndpointAuthMethodPrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PolicyDecisionRequestVersion.
 const (
 	N1 PolicyDecisionRequestVersion = "1"
@@ -571,6 +1417,111 @@ const (
 func (e ReputationViewSchema) Valid() bool {
 	switch e {
 	case ReputationManagementV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderSource.
+const (
+	SAMLServiceProviderSourceFile    SAMLServiceProviderSource = "file"
+	SAMLServiceProviderSourceManaged SAMLServiceProviderSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderSource enum.
+func (e SAMLServiceProviderSource) Valid() bool {
+	switch e {
+	case SAMLServiceProviderSourceFile:
+		return true
+	case SAMLServiceProviderSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderImportIncompleteServiceProvidersOutcome.
+const (
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeCreated   SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "created"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeDeleted   SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "deleted"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeFailed    SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "failed"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeReplaced  SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "replaced"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeSkipped   SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "skipped"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeUnchanged SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderImportIncompleteServiceProvidersOutcome enum.
+func (e SAMLServiceProviderImportIncompleteServiceProvidersOutcome) Valid() bool {
+	switch e {
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeCreated:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeDeleted:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeFailed:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeReplaced:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeSkipped:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderImportReportServiceProvidersOutcome.
+const (
+	SAMLServiceProviderImportReportServiceProvidersOutcomeCreated   SAMLServiceProviderImportReportServiceProvidersOutcome = "created"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeDeleted   SAMLServiceProviderImportReportServiceProvidersOutcome = "deleted"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeFailed    SAMLServiceProviderImportReportServiceProvidersOutcome = "failed"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeReplaced  SAMLServiceProviderImportReportServiceProvidersOutcome = "replaced"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeSkipped   SAMLServiceProviderImportReportServiceProvidersOutcome = "skipped"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeUnchanged SAMLServiceProviderImportReportServiceProvidersOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderImportReportServiceProvidersOutcome enum.
+func (e SAMLServiceProviderImportReportServiceProvidersOutcome) Valid() bool {
+	switch e {
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeCreated:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeDeleted:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeFailed:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeReplaced:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeSkipped:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderVersionOperation.
+const (
+	SAMLServiceProviderVersionOperationCreate   SAMLServiceProviderVersionOperation = "create"
+	SAMLServiceProviderVersionOperationDelete   SAMLServiceProviderVersionOperation = "delete"
+	SAMLServiceProviderVersionOperationImport   SAMLServiceProviderVersionOperation = "import"
+	SAMLServiceProviderVersionOperationReplace  SAMLServiceProviderVersionOperation = "replace"
+	SAMLServiceProviderVersionOperationRollback SAMLServiceProviderVersionOperation = "rollback"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderVersionOperation enum.
+func (e SAMLServiceProviderVersionOperation) Valid() bool {
+	switch e {
+	case SAMLServiceProviderVersionOperationCreate:
+		return true
+	case SAMLServiceProviderVersionOperationDelete:
+		return true
+	case SAMLServiceProviderVersionOperationImport:
+		return true
+	case SAMLServiceProviderVersionOperationReplace:
+		return true
+	case SAMLServiceProviderVersionOperationRollback:
 		return true
 	default:
 		return false
@@ -1777,6 +2728,42 @@ func (e WebAuthnDeviceDeletionStatus) Valid() bool {
 	}
 }
 
+// Defines values for ListOIDCClientsParamsSource.
+const (
+	ListOIDCClientsParamsSourceFile    ListOIDCClientsParamsSource = "file"
+	ListOIDCClientsParamsSourceManaged ListOIDCClientsParamsSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the ListOIDCClientsParamsSource enum.
+func (e ListOIDCClientsParamsSource) Valid() bool {
+	switch e {
+	case ListOIDCClientsParamsSourceFile:
+		return true
+	case ListOIDCClientsParamsSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListSAMLServiceProvidersParamsSource.
+const (
+	ListSAMLServiceProvidersParamsSourceFile    ListSAMLServiceProvidersParamsSource = "file"
+	ListSAMLServiceProvidersParamsSourceManaged ListSAMLServiceProvidersParamsSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the ListSAMLServiceProvidersParamsSource enum.
+func (e ListSAMLServiceProvidersParamsSource) Valid() bool {
+	switch e {
+	case ListSAMLServiceProvidersParamsSourceFile:
+		return true
+	case ListSAMLServiceProvidersParamsSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
 // AsyncAcceptedPayload defines model for AsyncAcceptedPayload.
 type AsyncAcceptedPayload struct {
 	JobId string `json:"jobId"`
@@ -1894,6 +2881,46 @@ type CacheFlushResult struct {
 	Session   string            `json:"session"`
 }
 
+// ConfigReport Result of one reload or validation. In the configuration status it is the most recent reload of the process and is absent until the process has reloaded once.
+type ConfigReport struct {
+	// DurationSeconds Time the attempt held the operations gate of the process.
+	DurationSeconds float64 `json:"duration_seconds"`
+
+	// Errors One message per reason for a rejection or for a component failure; empty for a success. Always present in the answer of a validation or reload. In the configuration status it is absent for a caller that holds only nauthilus:config_read.
+	Errors *[]string `json:"errors,omitempty"`
+
+	// Generation Active configuration generation after the attempt.
+	Generation uint64 `json:"generation"`
+
+	// Outcome applied and applied_with_errors mean the candidate is the active configuration; valid is the success of a validation; restart_required and rejected mean nothing was published. restart_required is reported only when every reason found is a restart-bound change; a candidate that is also invalid is rejected.
+	Outcome ConfigReportOutcome `json:"outcome"`
+
+	// RestartClasses Process-owned configuration classes of the restart baseline in which the candidate differs from the configuration the process started with. All of them are listed, not only the first.
+	RestartClasses []string  `json:"restart_classes"`
+	StartedAt      time.Time `json:"started_at"`
+}
+
+// ConfigReportOutcome applied and applied_with_errors mean the candidate is the active configuration; valid is the success of a validation; restart_required and rejected mean nothing was published. restart_required is reported only when every reason found is a restart-bound change; a candidate that is also invalid is rejected.
+type ConfigReportOutcome string
+
+// ConfigStatus State of the configuration of this process. The blocks are read one after another, not from one snapshot: while a reload publishes a new generation, generation and the blocks derived from the active configuration (managed_lists, secrets) can describe neighbouring generations. A second read after the reload agrees.
+type ConfigStatus struct {
+	// Generation Active configuration generation of this process.
+	Generation uint64 `json:"generation"`
+
+	// LastReload Result of one reload or validation. In the configuration status it is the most recent reload of the process and is absent until the process has reloaded once.
+	LastReload *ConfigReport `json:"last_reload,omitempty"`
+
+	// ManagedLists References of the active configuration, in the auth controls and in the policy, to managed lists that do not exist. Absent when managed lists are off. A reference to a list of another type is counted by the metric managed_list_unresolved_references_total when a consumer reads it.
+	ManagedLists *ManagedListsStatus `json:"managed_lists,omitempty"`
+
+	// ManagedStore State of the answering process's copy of the managed resource store. Absent when managed resources are off, which is the case without storage.etcd.endpoints. The process answers from this copy; while the store does not answer, the copy stays as it was and age_seconds rises.
+	ManagedStore *ManagedStoreStatus `json:"managed_store,omitempty"`
+
+	// Secrets Where the secret values of the active configuration come from. A secret value is a non-empty field of a secret type, such as storage.redis.password or identity.oidc.clients[0].client_secret. It never carries a value.
+	Secrets *SecretSourcesStatus `json:"secrets,omitempty"`
+}
+
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse struct {
 	Error string `json:"error"`
@@ -1909,6 +2936,806 @@ type FieldError struct {
 type FieldErrorResponse struct {
 	Errors []FieldError `json:"errors"`
 }
+
+// ManagedImportSummary The number of resources of an import by outcome.
+type ManagedImportSummary struct {
+	Created   int `json:"created"`
+	Deleted   int `json:"deleted"`
+	Failed    int `json:"failed"`
+	Replaced  int `json:"replaced"`
+	Skipped   int `json:"skipped"`
+	Unchanged int `json:"unchanged"`
+}
+
+// ManagedList A managed list as the API shows it, with every element in canonical form.
+type ManagedList struct {
+	CreatedAt   *time.Time `json:"created_at,omitempty"`
+	Description *string    `json:"description,omitempty"`
+	DryRun      *bool      `json:"dry_run,omitempty"`
+
+	// Elements The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds at most 255 bytes without control characters, a domain at least two labels. Every write names them; an empty list is [], and a write without them or with null is refused.
+	Elements []string `json:"elements"`
+
+	// Name The name consumers reference; required on create, the path names it on replace.
+	Name ManagedListNameValue `json:"name"`
+
+	// Revision The revision of the record; its ETag.
+	Revision *int64            `json:"revision,omitempty"`
+	Source   ManagedListSource `json:"source"`
+
+	// Type What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+	Type ManagedListType `json:"type"`
+}
+
+// ManagedListSource defines model for ManagedList.Source.
+type ManagedListSource string
+
+// ManagedListType What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+type ManagedListType string
+
+// ManagedListDocument defines model for ManagedListDocument.
+type ManagedListDocument struct {
+	Lists []ManagedListNewSettings `json:"lists"`
+}
+
+// ManagedListHistory defines model for ManagedListHistory.
+type ManagedListHistory struct {
+	Name string `json:"name"`
+
+	// Versions The versions, oldest first.
+	Versions []ManagedListVersion `json:"versions"`
+}
+
+// ManagedListImportIncomplete The problem import-incomplete with the report of the import as extension members.
+type ManagedListImportIncomplete struct {
+	Complete bool    `json:"complete"`
+	Detail   *string `json:"detail,omitempty"`
+	DryRun   *bool   `json:"dry_run,omitempty"`
+
+	// Errors The fields that broke a rule. A detail names the rule and never a value of the request.
+	Errors *[]struct {
+		Detail string `json:"detail"`
+		Field  string `json:"field"`
+	} `json:"errors,omitempty"`
+
+	// FreeAt When the identifier of a deleted client can be used again.
+	FreeAt *time.Time `json:"free_at,omitempty"`
+
+	// Lists Every list of the document in its order, then the ones pruning removed.
+	Lists []struct {
+		Name    string                                  `json:"name"`
+		Outcome ManagedListImportIncompleteListsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"lists"`
+
+	// Owner The owner of a client the caller may not change.
+	Owner    *string `json:"owner,omitempty"`
+	Revision int64   `json:"revision"`
+	Status   int     `json:"status"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+	Title   string               `json:"title"`
+
+	// Type A name of the form urn:nauthilus:problem:<case>.
+	Type string `json:"type"`
+}
+
+// ManagedListImportIncompleteListsOutcome defines model for ManagedListImportIncomplete.Lists.Outcome.
+type ManagedListImportIncompleteListsOutcome string
+
+// ManagedListImportReport What an import did, or with dry_run would do.
+type ManagedListImportReport struct {
+	Complete bool  `json:"complete"`
+	DryRun   *bool `json:"dry_run,omitempty"`
+
+	// Lists Every list of the document in its order, then the ones pruning removed.
+	Lists []struct {
+		Name    string                              `json:"name"`
+		Outcome ManagedListImportReportListsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"lists"`
+	Revision int64 `json:"revision"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+}
+
+// ManagedListImportReportListsOutcome defines model for ManagedListImportReport.Lists.Outcome.
+type ManagedListImportReportListsOutcome string
+
+// ManagedListMissingReference defines model for ManagedListMissingReference.
+type ManagedListMissingReference struct {
+	// List Name of the managed list the reference names.
+	List string `json:"list"`
+
+	// Reference The place of the reference: a configuration path such as auth.controls.relay_domains.static, the account allowlists together as auth.controls.brute_force.allowlist, or policy.
+	Reference string `json:"reference"`
+}
+
+// ManagedListNameValue A list name: a lower-case letter, then lower-case letters and digits joined by single underscores, at most 64 bytes.
+type ManagedListNameValue = string
+
+// ManagedListNewSettings A managed list as a create or a document names it: with its name and its type, which a replace may leave out.
+type ManagedListNewSettings struct {
+	Description *string `json:"description,omitempty"`
+
+	// Elements The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds at most 255 bytes without control characters, a domain at least two labels. Every write names them; an empty list is [], and a write without them or with null is refused.
+	Elements []string `json:"elements"`
+
+	// Name The name consumers reference; required on create, the path names it on replace.
+	Name ManagedListNameValue `json:"name"`
+
+	// Type What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+	Type ManagedListNewSettingsType `json:"type"`
+}
+
+// ManagedListNewSettingsType What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+type ManagedListNewSettingsType string
+
+// ManagedListPage defines model for ManagedListPage.
+type ManagedListPage struct {
+	Lists []ManagedListSummary `json:"lists"`
+
+	// Next Present when there are more lists; pass it as after.
+	Next *string `json:"next,omitempty"`
+}
+
+// ManagedListSettings A managed list as a caller writes it.
+type ManagedListSettings struct {
+	Description *string `json:"description,omitempty"`
+
+	// Elements The elements, each once and at most auth.controls.managed_lists.max_elements of them. A string holds at most 255 bytes without control characters, a domain at least two labels. Every write names them; an empty list is [], and a write without them or with null is refused.
+	Elements []string `json:"elements"`
+
+	// Name The name consumers reference; required on create, the path names it on replace.
+	Name *ManagedListNameValue `json:"name,omitempty"`
+
+	// Type What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+	Type *ManagedListSettingsType `json:"type,omitempty"`
+}
+
+// ManagedListSettingsType What the elements are; required on create and fixed then: a replace without it keeps the stored type. strings compare exactly, networks hold IP addresses and CIDR networks, domains compare without regard to case.
+type ManagedListSettingsType string
+
+// ManagedListSummary A managed list as a page of lists shows it, without its elements.
+type ManagedListSummary struct {
+	CreatedAt    *time.Time             `json:"created_at,omitempty"`
+	Description  *string                `json:"description,omitempty"`
+	ElementCount int                    `json:"element_count"`
+	Name         string                 `json:"name"`
+	Revision     *int64                 `json:"revision,omitempty"`
+	Type         ManagedListSummaryType `json:"type"`
+}
+
+// ManagedListSummaryType defines model for ManagedListSummary.Type.
+type ManagedListSummaryType string
+
+// ManagedListVersion One version of a managed list: when it was stored, by whom and by which operation, and the list it stored. The version of a deletion carries no settings.
+type ManagedListVersion struct {
+	// Actor The caller that wrote the version, as the audit line names it.
+	Actor *string `json:"actor,omitempty"`
+
+	// Deleted The version records the deletion of the list.
+	Deleted   *bool                       `json:"deleted,omitempty"`
+	Operation ManagedListVersionOperation `json:"operation"`
+
+	// Revision The store revision of the version; name it to roll back to the version.
+	Revision int64 `json:"revision"`
+
+	// Settings A managed list as a caller writes it.
+	Settings *ManagedListSettings `json:"settings,omitempty"`
+	Time     time.Time            `json:"time"`
+}
+
+// ManagedListVersionOperation defines model for ManagedListVersion.Operation.
+type ManagedListVersionOperation string
+
+// ManagedListsStatus References of the active configuration, in the auth controls and in the policy, to managed lists that do not exist. Absent when managed lists are off. A reference to a list of another type is counted by the metric managed_list_unresolved_references_total when a consumer reads it.
+type ManagedListsStatus struct {
+	// Missing Number of references to managed lists that do not exist.
+	Missing int `json:"missing"`
+
+	// MissingReferences The references to managed lists that do not exist, ordered by place and list. Absent for a caller that holds only nauthilus:config_read.
+	MissingReferences *[]ManagedListMissingReference `json:"missing_references,omitempty"`
+}
+
+// ManagedStoreSkippedRecord defines model for ManagedStoreSkippedRecord.
+type ManagedStoreSkippedRecord struct {
+	// Location Location of the record below the root of the store, for example tenants/default/oidc/clients/app, cut to 256 bytes.
+	Location string `json:"location"`
+
+	// Reason Why this process refused the record.
+	Reason string `json:"reason"`
+
+	// Revision Revision of the refused record.
+	Revision int64 `json:"revision"`
+}
+
+// ManagedStoreStatus State of the answering process's copy of the managed resource store. Absent when managed resources are off, which is the case without storage.etcd.endpoints. The process answers from this copy; while the store does not answer, the copy stays as it was and age_seconds rises.
+type ManagedStoreStatus struct {
+	// AgeSeconds Seconds since last_contact. Absent before the first answer.
+	AgeSeconds *float64 `json:"age_seconds,omitempty"`
+
+	// AppliedRevision Store revision up to which the copy is complete. Two processes with the same value answer alike.
+	AppliedRevision int64 `json:"applied_revision"`
+
+	// Connected Whether the latest attempt to reach the store succeeded.
+	Connected bool `json:"connected"`
+
+	// Divergences Full reads that found the copy to lack or differ in a record it should have held. A lower bound: a lost delete shows only in a read at exactly the applied revision.
+	Divergences uint64 `json:"divergences"`
+
+	// Failures Attempts that ended because the store could not be read or followed.
+	Failures uint64 `json:"failures"`
+
+	// FullReads Completed full reads of the store since the process started.
+	FullReads uint64 `json:"full_reads"`
+
+	// LastContact Time of the last answer of the store. Absent before the first one.
+	LastContact *time.Time `json:"last_contact,omitempty"`
+
+	// LastError Reason of the latest failed attempt; empty when the latest attempt succeeded. Absent for a caller that holds only nauthilus:config_read.
+	LastError *string `json:"last_error,omitempty"`
+
+	// Records Number of valid managed resources in the copy.
+	Records int `json:"records"`
+
+	// Skipped The refused records with the reason for each, ordered by location; at most 100 of them, while skipped_records counts all. Absent for a caller that holds only nauthilus:config_read.
+	Skipped *[]ManagedStoreSkippedRecord `json:"skipped,omitempty"`
+
+	// SkippedRecords Number of records in the store that this process refused and does not serve: a record at a location that is no resource key, of a kind or schema version it does not understand, or one that fails validation.
+	SkippedRecords int `json:"skipped_records"`
+
+	// Synchronized Whether the first complete read of the store has completed. A process opens its listeners only after it.
+	Synchronized bool `json:"synchronized"`
+}
+
+// OIDCClient A client. A managed client carries its settings; a client of the configuration file carries client_id and source alone.
+type OIDCClient struct {
+	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *int64                     `json:"access_token_lifetime,omitempty"`
+	AccessTokenType     *OIDCClientAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+	ClientId             string  `json:"client_id"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm *OIDCClientClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+
+	// ClientSecret The secret the server generated for this write. It is returned this once.
+	ClientSecret *string    `json:"client_secret,omitempty"`
+	CreatedAt    *time.Time `json:"created_at,omitempty"`
+
+	// DryRun The write was checked and not stored.
+	DryRun                            *bool   `json:"dry_run,omitempty"`
+	FrontchannelLogoutSessionRequired *bool   `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientGrantTypes `json:"grant_types,omitempty"`
+
+	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
+	HasSecret *bool `json:"has_secret,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
+	RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Revision The revision of the record of a managed client; also its ETag.
+	Revision *int64 `json:"revision,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes *[]string `json:"scopes,omitempty"`
+
+	// Source The owner of the client.
+	Source       OIDCClientSource `json:"source"`
+	SupportedMfa *[]string        `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientAccessTokenType defines model for OIDCClient.AccessTokenType.
+type OIDCClientAccessTokenType string
+
+// OIDCClientClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientClientPublicKeyAlgorithm string
+
+// OIDCClientGrantTypes defines model for OIDCClient.GrantTypes.
+type OIDCClientGrantTypes string
+
+// OIDCClientSource The owner of the client.
+type OIDCClientSource string
+
+// OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientTokenEndpointAuthMethod string
+
+// OIDCClientCommonSettings The settings of a managed client that read alike in the API and in a document: everything but the lifetimes, which the API counts in seconds and a document writes as the configuration file does.
+type OIDCClientCommonSettings struct {
+	AccessTokenType *OIDCClientCommonSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm          *OIDCClientCommonSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+	FrontchannelLogoutSessionRequired *bool                                             `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string                                           `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientCommonSettingsGrantTypes `json:"grant_types,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+	RequireMfa   *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes       *[]string `json:"scopes,omitempty"`
+	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientCommonSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientCommonSettingsAccessTokenType defines model for OIDCClientCommonSettings.AccessTokenType.
+type OIDCClientCommonSettingsAccessTokenType string
+
+// OIDCClientCommonSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientCommonSettingsClientPublicKeyAlgorithm string
+
+// OIDCClientCommonSettingsGrantTypes defines model for OIDCClientCommonSettings.GrantTypes.
+type OIDCClientCommonSettingsGrantTypes string
+
+// OIDCClientCommonSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientCommonSettingsTokenEndpointAuthMethod string
+
+// OIDCClientDeleted defines model for OIDCClientDeleted.
+type OIDCClientDeleted struct {
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// Revision The store revision of the delete; 0 for a dry run. Pass it as min_revision to another instance.
+	Revision int64 `json:"revision"`
+}
+
+// OIDCClientDocument The managed clients of a tenant in the syntax of the configuration file. An import refuses a document without the client list; an empty list names no client.
+type OIDCClientDocument struct {
+	Identity struct {
+		Oidc struct {
+			Clients []OIDCClientDocumentEntry `json:"clients"`
+		} `json:"oidc"`
+	} `json:"identity"`
+}
+
+// OIDCClientDocumentEntry One client of a document, with the keys of identity.oidc.clients in the configuration file. An export writes every switch out and leaves out a lifetime of zero. An import gives a key the document leaves out the default of a create. A key the API does not know is refused.
+type OIDCClientDocumentEntry struct {
+	// AccessTokenLifetime A duration of whole seconds as the configuration file writes it, such as 1h0m0s or 3600s. Absent selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *string                                 `json:"access_token_lifetime,omitempty"`
+	AccessTokenType     *OIDCClientDocumentEntryAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+	ClientId             string  `json:"client_id"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm *OIDCClientDocumentEntryClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+
+	// ClientSecretDigest The digest of the secret of a client that signs in with one: sha256: and the SHA-256 of the secret in hexadecimal digits. An export writes them as they are stored: in lower case for a secret the API digested, as the document wrote them for a digest an import stored. An import takes either case, and a digest that differs only in case is the same digest. It is what a secret is checked against; treat a document like a secret store. A document never carries client_secret, with no value at all.
+	ClientSecretDigest                *string `json:"client_secret_digest,omitempty"`
+	FrontchannelLogoutSessionRequired *bool   `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientDocumentEntryGrantTypes `json:"grant_types,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+	// RefreshTokenLifetime A duration of whole seconds as the configuration file writes it. Absent selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *string   `json:"refresh_token_lifetime,omitempty"`
+	RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes       *[]string `json:"scopes,omitempty"`
+	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientDocumentEntryTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientDocumentEntryAccessTokenType defines model for OIDCClientDocumentEntry.AccessTokenType.
+type OIDCClientDocumentEntryAccessTokenType string
+
+// OIDCClientDocumentEntryClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientDocumentEntryClientPublicKeyAlgorithm string
+
+// OIDCClientDocumentEntryGrantTypes defines model for OIDCClientDocumentEntry.GrantTypes.
+type OIDCClientDocumentEntryGrantTypes string
+
+// OIDCClientDocumentEntryTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientDocumentEntryTokenEndpointAuthMethod string
+
+// OIDCClientHistory defines model for OIDCClientHistory.
+type OIDCClientHistory struct {
+	ClientId string `json:"client_id"`
+
+	// Versions The versions, oldest first.
+	Versions []OIDCClientVersion `json:"versions"`
+}
+
+// OIDCClientImportIncomplete The problem import-incomplete with the report of the import as extension members.
+type OIDCClientImportIncomplete struct {
+	// Clients Every client of the document in its order, then the clients pruning removed.
+	Clients []struct {
+		ClientId string `json:"client_id"`
+
+		// Outcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+		Outcome OIDCClientImportIncompleteClientsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem *Problem `json:"problem,omitempty"`
+
+		// Revision The store revision of the write of this client.
+		Revision *int64 `json:"revision,omitempty"`
+	} `json:"clients"`
+
+	// Complete Whether every client is in the state of the document; false when one failed or was skipped.
+	Complete bool    `json:"complete"`
+	Detail   *string `json:"detail,omitempty"`
+
+	// DryRun The import was checked and not stored.
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// Errors The fields that broke a rule. A detail names the rule and never a value of the request.
+	Errors *[]struct {
+		Detail string `json:"detail"`
+		Field  string `json:"field"`
+	} `json:"errors,omitempty"`
+
+	// FreeAt When the identifier of a deleted client can be used again.
+	FreeAt *time.Time `json:"free_at,omitempty"`
+
+	// Owner The owner of a client the caller may not change.
+	Owner *string `json:"owner,omitempty"`
+
+	// Revision The highest store revision the import wrote; 0 when it wrote nothing. Pass it as min_revision to another instance.
+	Revision int64 `json:"revision"`
+	Status   int   `json:"status"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+	Title   string               `json:"title"`
+
+	// Type A name of the form urn:nauthilus:problem:<case>.
+	Type string `json:"type"`
+}
+
+// OIDCClientImportIncompleteClientsOutcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+type OIDCClientImportIncompleteClientsOutcome string
+
+// OIDCClientImportReport What an import did, or with dry_run would do.
+type OIDCClientImportReport struct {
+	// Clients Every client of the document in its order, then the clients pruning removed.
+	Clients []struct {
+		ClientId string `json:"client_id"`
+
+		// Outcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+		Outcome OIDCClientImportReportClientsOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem *Problem `json:"problem,omitempty"`
+
+		// Revision The store revision of the write of this client.
+		Revision *int64 `json:"revision,omitempty"`
+	} `json:"clients"`
+
+	// Complete Whether every client is in the state of the document; false when one failed or was skipped.
+	Complete bool `json:"complete"`
+
+	// DryRun The import was checked and not stored.
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// Revision The highest store revision the import wrote; 0 when it wrote nothing. Pass it as min_revision to another instance.
+	Revision int64 `json:"revision"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+}
+
+// OIDCClientImportReportClientsOutcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
+type OIDCClientImportReportClientsOutcome string
+
+// OIDCClientLifetimes The lifetimes of the tokens of a managed client, in seconds.
+type OIDCClientLifetimes struct {
+	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *int64 `json:"access_token_lifetime,omitempty"`
+
+	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *int64 `json:"refresh_token_lifetime,omitempty"`
+}
+
+// OIDCClientList defines model for OIDCClientList.
+type OIDCClientList struct {
+	Clients []OIDCClient `json:"clients"`
+
+	// Next Present when there are more clients; pass it as after.
+	Next *string `json:"next,omitempty"`
+}
+
+// OIDCClientRollback defines model for OIDCClientRollback.
+type OIDCClientRollback struct {
+	// Revision The revision of the version to restore, from the history of the client.
+	Revision int64 `json:"revision"`
+}
+
+// OIDCClientSecret defines model for OIDCClientSecret.
+type OIDCClientSecret struct {
+	// ClientSecret The new secret. Without it the server generates one.
+	ClientSecret *string `json:"client_secret,omitempty"`
+}
+
+// OIDCClientSettings The settings of a managed client and what a read adds to them. They are shared by what a caller writes and what the server returns.
+type OIDCClientSettings struct {
+	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *int64                             `json:"access_token_lifetime,omitempty"`
+	AccessTokenType     *OIDCClientSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm          *OIDCClientSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+	CreatedAt                         *time.Time                                  `json:"created_at,omitempty"`
+	FrontchannelLogoutSessionRequired *bool                                       `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string                                     `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientSettingsGrantTypes `json:"grant_types,omitempty"`
+
+	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
+	HasSecret *bool `json:"has_secret,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
+	RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Revision The revision of the record of a managed client; also its ETag.
+	Revision *int64 `json:"revision,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes *[]string `json:"scopes,omitempty"`
+
+	// Source The owner of the client.
+	Source       *OIDCClientSettingsSource `json:"source,omitempty"`
+	SupportedMfa *[]string                 `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientSettingsAccessTokenType defines model for OIDCClientSettings.AccessTokenType.
+type OIDCClientSettingsAccessTokenType string
+
+// OIDCClientSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientSettingsClientPublicKeyAlgorithm string
+
+// OIDCClientSettingsGrantTypes defines model for OIDCClientSettings.GrantTypes.
+type OIDCClientSettingsGrantTypes string
+
+// OIDCClientSettingsSource The owner of the client.
+type OIDCClientSettingsSource string
+
+// OIDCClientSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientSettingsTokenEndpointAuthMethod string
+
+// OIDCClientVersion One version of a managed client: when it was stored, by whom and by which operation, what the write did to the secret, and the settings it stored. No version carries a secret or its digest. The version of a deletion carries no settings.
+type OIDCClientVersion struct {
+	// Actor The caller that wrote the version, as the audit line names it.
+	Actor *string `json:"actor,omitempty"`
+
+	// Deleted The version records the deletion of the client.
+	Deleted   *bool                      `json:"deleted,omitempty"`
+	Operation OIDCClientVersionOperation `json:"operation"`
+
+	// Revision The store revision of the version; name it to roll back to the version.
+	Revision int64 `json:"revision"`
+
+	// Secret set when the write gave the client a new secret, kept when the client kept its secret, none when the client holds no secret. Absent for a deletion.
+	Secret *OIDCClientVersionSecret `json:"secret,omitempty"`
+
+	// Settings The settings the version stored.
+	Settings *struct {
+		// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+		AccessTokenLifetime *int64                                    `json:"access_token_lifetime,omitempty"`
+		AccessTokenType     *OIDCClientVersionSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+		// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+		BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+
+		// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+		ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+		// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+		ClientPublicKeyAlgorithm          *OIDCClientVersionSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+		FrontchannelLogoutSessionRequired *bool                                              `json:"frontchannel_logout_session_required,omitempty"`
+		FrontchannelLogoutUri             *string                                            `json:"frontchannel_logout_uri,omitempty"`
+
+		// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+		GrantTypes *[]OIDCClientVersionSettingsGrantTypes `json:"grant_types,omitempty"`
+
+		// Name Display name of the application.
+		Name                   *string   `json:"name,omitempty"`
+		PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+		// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+		RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+		// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+		RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
+		RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+		// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+		RequirePkce      *bool `json:"require_pkce,omitempty"`
+		RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+		// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+		Scopes       *[]string `json:"scopes,omitempty"`
+		SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+
+		// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+		TokenEndpointAuthMethod *OIDCClientVersionSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+	} `json:"settings,omitempty"`
+	Time time.Time `json:"time"`
+}
+
+// OIDCClientVersionOperation defines model for OIDCClientVersion.Operation.
+type OIDCClientVersionOperation string
+
+// OIDCClientVersionSecret set when the write gave the client a new secret, kept when the client kept its secret, none when the client holds no secret. Absent for a deletion.
+type OIDCClientVersionSecret string
+
+// OIDCClientVersionSettingsAccessTokenType defines model for OIDCClientVersion.Settings.AccessTokenType.
+type OIDCClientVersionSettingsAccessTokenType string
+
+// OIDCClientVersionSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientVersionSettingsClientPublicKeyAlgorithm string
+
+// OIDCClientVersionSettingsGrantTypes defines model for OIDCClientVersion.Settings.GrantTypes.
+type OIDCClientVersionSettingsGrantTypes string
+
+// OIDCClientVersionSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientVersionSettingsTokenEndpointAuthMethod string
+
+// OIDCClientWrite The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back what it read; client_id has to name the client of the path. A field the API does not know is refused.
+type OIDCClientWrite struct {
+	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
+	AccessTokenLifetime *int64                          `json:"access_token_lifetime,omitempty"`
+	AccessTokenType     *OIDCClientWriteAccessTokenType `json:"access_token_type,omitempty"`
+
+	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
+
+	// ClientId Must not start with dcr_, the prefix of dynamically registered clients.
+	ClientId *string `json:"client_id,omitempty"`
+
+	// ClientPublicKey The public key of a private_key_jwt client: an RSA key of 2048 to 8192 bits with the public exponent 65537, or an Ed25519 key. The value is exactly one PEM block of type PUBLIC KEY and nothing else: text around the block, PEM headers, a certificate or a second block are refused. It is stored inline and returned by every read; a managed client names no key file and no JWKS URI. Only a private_key_jwt client holds one. A replace with another key changes the key; an instance stops accepting the previous one as soon as the change arrives there.
+	ClientPublicKey *string `json:"client_public_key,omitempty"`
+
+	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+	ClientPublicKeyAlgorithm *OIDCClientWriteClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+
+	// ClientSecret Optional secret of a client that signs in with one and has none yet. Without it the server generates one. An existing secret is changed through the secret operation only.
+	ClientSecret                      *string    `json:"client_secret,omitempty"`
+	CreatedAt                         *time.Time `json:"created_at,omitempty"`
+	FrontchannelLogoutSessionRequired *bool      `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string    `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	GrantTypes *[]OIDCClientWriteGrantTypes `json:"grant_types,omitempty"`
+
+	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
+	HasSecret *bool `json:"has_secret,omitempty"`
+
+	// Name Display name of the application.
+	Name                   *string   `json:"name,omitempty"`
+	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
+
+	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	RedirectUris *[]string `json:"redirect_uris,omitempty"`
+
+	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
+	RequireMfa           *[]string `json:"require_mfa,omitempty"`
+
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	RequirePkce      *bool `json:"require_pkce,omitempty"`
+	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// Revision The revision of the record of a managed client; also its ETag.
+	Revision *int64 `json:"revision,omitempty"`
+
+	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	Scopes *[]string `json:"scopes,omitempty"`
+
+	// Source The owner of the client.
+	Source       *OIDCClientWriteSource `json:"source,omitempty"`
+	SupportedMfa *[]string              `json:"supported_mfa,omitempty"`
+
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	TokenEndpointAuthMethod *OIDCClientWriteTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+}
+
+// OIDCClientWriteAccessTokenType defines model for OIDCClientWrite.AccessTokenType.
+type OIDCClientWriteAccessTokenType string
+
+// OIDCClientWriteClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
+type OIDCClientWriteClientPublicKeyAlgorithm string
+
+// OIDCClientWriteGrantTypes defines model for OIDCClientWrite.GrantTypes.
+type OIDCClientWriteGrantTypes string
+
+// OIDCClientWriteSource The owner of the client.
+type OIDCClientWriteSource string
+
+// OIDCClientWriteTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+type OIDCClientWriteTokenEndpointAuthMethod string
 
 // OIDCSessionSummary defines model for OIDCSessionSummary.
 type OIDCSessionSummary struct {
@@ -2119,6 +3946,28 @@ type PolicyValue7 = interface{}
 
 // PolicyValueMap defines model for PolicyValueMap.
 type PolicyValueMap map[string]PolicyValue
+
+// Problem An RFC 9457 problem with the extension members of this API.
+type Problem struct {
+	Detail *string `json:"detail,omitempty"`
+
+	// Errors The fields that broke a rule. A detail names the rule and never a value of the request.
+	Errors *[]struct {
+		Detail string `json:"detail"`
+		Field  string `json:"field"`
+	} `json:"errors,omitempty"`
+
+	// FreeAt When the identifier of a deleted client can be used again.
+	FreeAt *time.Time `json:"free_at,omitempty"`
+
+	// Owner The owner of a client the caller may not change.
+	Owner  *string `json:"owner,omitempty"`
+	Status int     `json:"status"`
+	Title  string  `json:"title"`
+
+	// Type A name of the form urn:nauthilus:problem:<case>.
+	Type string `json:"type"`
+}
 
 // ReputationAllocationAudit defines model for ReputationAllocationAudit.
 type ReputationAllocationAudit struct {
@@ -2342,6 +4191,210 @@ type ResultEnvelope struct {
 	Operation string      `json:"operation"`
 	Result    interface{} `json:"result"`
 	Session   string      `json:"session"`
+}
+
+// SAMLServiceProvider A service provider as the API shows it. One of the configuration file carries entity_id and source alone.
+type SAMLServiceProvider struct {
+	// AcsUrl The assertion consumer service URL; required, https, within allowed_acs_urls.
+	AcsUrl *string `json:"acs_url,omitempty"`
+
+	// AllowedAttributes The attributes the service provider receives, each from allowed_attributes of the file. Without the list it receives every attribute of that list.
+	AllowedAttributes   *[]string `json:"allowed_attributes,omitempty"`
+	AuthnRequestsSigned *bool     `json:"authn_requests_signed,omitempty"`
+
+	// Cert One PEM certificate of at most 16 KiB the service provider signs with, and nothing else. Required when a signed flag is set.
+	Cert      *string    `json:"cert,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	DryRun    *bool      `json:"dry_run,omitempty"`
+
+	// EntityId An absolute URI of at most 1024 bytes without space; required.
+	EntityId string `json:"entity_id"`
+
+	// LogoutRedirectUri Where a browser goes after a logout; https, within allowed_logout_urls.
+	LogoutRedirectUri     *string `json:"logout_redirect_uri,omitempty"`
+	LogoutRequestsSigned  *bool   `json:"logout_requests_signed,omitempty"`
+	LogoutResponsesSigned *bool   `json:"logout_responses_signed,omitempty"`
+
+	// Name The name the login page shows; at most 200 characters.
+	Name             *string   `json:"name,omitempty"`
+	RequireMfa       *[]string `json:"require_mfa,omitempty"`
+	RequiredMfaLevel *int      `json:"required_mfa_level,omitempty"`
+
+	// Revision The revision of the record; its ETag.
+	Revision *int64 `json:"revision,omitempty"`
+
+	// SloBackChannelUrl The URL the server sends a logout to; https, within allowed_backchannel_logout_urls.
+	SloBackChannelUrl *string `json:"slo_back_channel_url,omitempty"`
+
+	// SloUrl The single logout URL of the front channel; https, within allowed_logout_urls.
+	SloUrl       *string                   `json:"slo_url,omitempty"`
+	Source       SAMLServiceProviderSource `json:"source"`
+	SupportedMfa *[]string                 `json:"supported_mfa,omitempty"`
+}
+
+// SAMLServiceProviderSource defines model for SAMLServiceProvider.Source.
+type SAMLServiceProviderSource string
+
+// SAMLServiceProviderDocument defines model for SAMLServiceProviderDocument.
+type SAMLServiceProviderDocument struct {
+	Identity struct {
+		Saml struct {
+			ServiceProviders []SAMLServiceProviderSettings `json:"service_providers"`
+		} `json:"saml"`
+	} `json:"identity"`
+}
+
+// SAMLServiceProviderHistory defines model for SAMLServiceProviderHistory.
+type SAMLServiceProviderHistory struct {
+	EntityId string `json:"entity_id"`
+
+	// Versions The versions, oldest first.
+	Versions []SAMLServiceProviderVersion `json:"versions"`
+}
+
+// SAMLServiceProviderImportIncomplete The problem import-incomplete with the report of the import as extension members.
+type SAMLServiceProviderImportIncomplete struct {
+	Complete bool    `json:"complete"`
+	Detail   *string `json:"detail,omitempty"`
+	DryRun   *bool   `json:"dry_run,omitempty"`
+
+	// Errors The fields that broke a rule. A detail names the rule and never a value of the request.
+	Errors *[]struct {
+		Detail string `json:"detail"`
+		Field  string `json:"field"`
+	} `json:"errors,omitempty"`
+
+	// FreeAt When the identifier of a deleted client can be used again.
+	FreeAt *time.Time `json:"free_at,omitempty"`
+
+	// Owner The owner of a client the caller may not change.
+	Owner    *string `json:"owner,omitempty"`
+	Revision int64   `json:"revision"`
+
+	// ServiceProviders Every service provider of the document in its order, then the ones pruning removed.
+	ServiceProviders []struct {
+		EntityId string                                                     `json:"entity_id"`
+		Outcome  SAMLServiceProviderImportIncompleteServiceProvidersOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"service_providers"`
+	Status int `json:"status"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+	Title   string               `json:"title"`
+
+	// Type A name of the form urn:nauthilus:problem:<case>.
+	Type string `json:"type"`
+}
+
+// SAMLServiceProviderImportIncompleteServiceProvidersOutcome defines model for SAMLServiceProviderImportIncomplete.ServiceProviders.Outcome.
+type SAMLServiceProviderImportIncompleteServiceProvidersOutcome string
+
+// SAMLServiceProviderImportReport What an import did, or with dry_run would do.
+type SAMLServiceProviderImportReport struct {
+	Complete bool  `json:"complete"`
+	DryRun   *bool `json:"dry_run,omitempty"`
+	Revision int64 `json:"revision"`
+
+	// ServiceProviders Every service provider of the document in its order, then the ones pruning removed.
+	ServiceProviders []struct {
+		EntityId string                                                 `json:"entity_id"`
+		Outcome  SAMLServiceProviderImportReportServiceProvidersOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"service_providers"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+}
+
+// SAMLServiceProviderImportReportServiceProvidersOutcome defines model for SAMLServiceProviderImportReport.ServiceProviders.Outcome.
+type SAMLServiceProviderImportReportServiceProvidersOutcome string
+
+// SAMLServiceProviderList defines model for SAMLServiceProviderList.
+type SAMLServiceProviderList struct {
+	// Next Present when there are more service providers; pass it as after.
+	Next             *string               `json:"next,omitempty"`
+	ServiceProviders []SAMLServiceProvider `json:"service_providers"`
+}
+
+// SAMLServiceProviderSettings The settings of a managed service provider, under the names of the configuration file. A setting that is left out takes its default.
+type SAMLServiceProviderSettings struct {
+	// AcsUrl The assertion consumer service URL; required, https, within allowed_acs_urls.
+	AcsUrl *string `json:"acs_url,omitempty"`
+
+	// AllowedAttributes The attributes the service provider receives, each from allowed_attributes of the file. Without the list it receives every attribute of that list.
+	AllowedAttributes   *[]string `json:"allowed_attributes,omitempty"`
+	AuthnRequestsSigned *bool     `json:"authn_requests_signed,omitempty"`
+
+	// Cert One PEM certificate of at most 16 KiB the service provider signs with, and nothing else. Required when a signed flag is set.
+	Cert *string `json:"cert,omitempty"`
+
+	// EntityId An absolute URI of at most 1024 bytes without space; required.
+	EntityId *string `json:"entity_id,omitempty"`
+
+	// LogoutRedirectUri Where a browser goes after a logout; https, within allowed_logout_urls.
+	LogoutRedirectUri     *string `json:"logout_redirect_uri,omitempty"`
+	LogoutRequestsSigned  *bool   `json:"logout_requests_signed,omitempty"`
+	LogoutResponsesSigned *bool   `json:"logout_responses_signed,omitempty"`
+
+	// Name The name the login page shows; at most 200 characters.
+	Name             *string   `json:"name,omitempty"`
+	RequireMfa       *[]string `json:"require_mfa,omitempty"`
+	RequiredMfaLevel *int      `json:"required_mfa_level,omitempty"`
+
+	// SloBackChannelUrl The URL the server sends a logout to; https, within allowed_backchannel_logout_urls.
+	SloBackChannelUrl *string `json:"slo_back_channel_url,omitempty"`
+
+	// SloUrl The single logout URL of the front channel; https, within allowed_logout_urls.
+	SloUrl       *string   `json:"slo_url,omitempty"`
+	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+}
+
+// SAMLServiceProviderVersion One version of a managed service provider: when it was stored, by whom and by which operation, and the settings it stored. The version of a deletion carries no settings.
+type SAMLServiceProviderVersion struct {
+	// Actor The caller that wrote the version, as the audit line names it.
+	Actor *string `json:"actor,omitempty"`
+
+	// Deleted The version records the deletion of the service provider.
+	Deleted   *bool                               `json:"deleted,omitempty"`
+	Operation SAMLServiceProviderVersionOperation `json:"operation"`
+
+	// Revision The store revision of the version; name it to roll back to the version.
+	Revision int64 `json:"revision"`
+
+	// Settings The settings of a managed service provider, under the names of the configuration file. A setting that is left out takes its default.
+	Settings *SAMLServiceProviderSettings `json:"settings,omitempty"`
+	Time     time.Time                    `json:"time"`
+}
+
+// SAMLServiceProviderVersionOperation defines model for SAMLServiceProviderVersion.Operation.
+type SAMLServiceProviderVersionOperation string
+
+// SecretSourcesStatus Where the secret values of the active configuration come from. A secret value is a non-empty field of a secret type, such as storage.redis.password or identity.oidc.clients[0].client_secret. It never carries a value.
+type SecretSourcesStatus struct {
+	// Env Number of secret values that are one whole ${NAME} or ${env:NAME} reference, or that a NAUTHILUS_ environment variable overrides.
+	Env int `json:"env"`
+
+	// File Number of secret values that are one whole ${file:/path} reference.
+	File int `json:"file"`
+
+	// Inline Number of secret values written in the document, including text with an embedded ${NAME} placeholder.
+	Inline int `json:"inline"`
+
+	// InlinePaths The configuration paths of the inline secret values, sorted. Absent for a caller that holds only nauthilus:config_read.
+	InlinePaths *[]string `json:"inline_paths,omitempty"`
+
+	// Strict Whether runtime.secrets.strict refuses inline secrets.
+	Strict bool `json:"strict"`
+
+	// Vault Number of secret values that are one whole ${vault:path#key} reference into a KV v2 secret of HashiCorp Vault or OpenBao.
+	Vault int `json:"vault"`
 }
 
 // SupportHistoryActivation defines model for SupportHistoryActivation.
@@ -3201,17 +5254,47 @@ type WebAuthnDeviceRequest struct {
 	Username          string  `json:"username"`
 }
 
+// ManagedListName A list name: a lower-case letter, then lower-case letters and digits joined by single underscores, at most 64 bytes.
+type ManagedListName = ManagedListNameValue
+
+// OIDCClientDryRun defines model for OIDCClientDryRun.
+type OIDCClientDryRun = bool
+
+// OIDCClientID defines model for OIDCClientID.
+type OIDCClientID = string
+
+// OIDCClientIfMatch defines model for OIDCClientIfMatch.
+type OIDCClientIfMatch = string
+
+// OIDCClientIfMatchRequired defines model for OIDCClientIfMatchRequired.
+type OIDCClientIfMatchRequired = string
+
+// OIDCClientMinRevision defines model for OIDCClientMinRevision.
+type OIDCClientMinRevision = int64
+
+// OIDCClientTenant defines model for OIDCClientTenant.
+type OIDCClientTenant = string
+
 // PageLimit defines model for PageLimit.
 type PageLimit = int
 
 // PageOffset defines model for PageOffset.
 type PageOffset = int
 
+// SAMLServiceProviderEntityID defines model for SAMLServiceProviderEntityID.
+type SAMLServiceProviderEntityID = string
+
 // SessionTenant defines model for SessionTenant.
 type SessionTenant = string
 
 // AsyncAccepted defines model for AsyncAccepted.
 type AsyncAccepted = AsyncAcceptedResult
+
+// ConfigForbidden defines model for ConfigForbidden.
+type ConfigForbidden = ErrorResponse
+
+// ConfigUnavailable defines model for ConfigUnavailable.
+type ConfigUnavailable = ErrorResponse
 
 // Error defines model for Error.
 type Error = ErrorResponse
@@ -3224,8 +5307,14 @@ type JSONValidationError struct {
 	union json.RawMessage
 }
 
+// ListProblem An RFC 9457 problem with the extension members of this API.
+type ListProblem = Problem
+
 // NotFound defines model for NotFound.
 type NotFound = ErrorResponse
+
+// OIDCClientProblem An RFC 9457 problem with the extension members of this API.
+type OIDCClientProblem = Problem
 
 // PolicyBadRequest defines model for PolicyBadRequest.
 type PolicyBadRequest = PolicyError
@@ -3250,6 +5339,9 @@ type PolicyUnavailable = PolicyError
 
 // PolicyUnsupportedMediaType defines model for PolicyUnsupportedMediaType.
 type PolicyUnsupportedMediaType = PolicyError
+
+// SAMLServiceProviderProblem An RFC 9457 problem with the extension members of this API.
+type SAMLServiceProviderProblem = Problem
 
 // SupportHistoryBadRequest defines model for SupportHistoryBadRequest.
 type SupportHistoryBadRequest = SupportHistoryError
@@ -3288,6 +5380,294 @@ type ListFilteredBruteForceEntriesParams struct {
 
 	// Offset Zero-based offset for brute-force list paging.
 	Offset *PageOffset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListOIDCClientsParams defines parameters for ListOIDCClients.
+type ListOIDCClientsParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+
+	// Source Restricts the list to the clients of one owner.
+	Source *ListOIDCClientsParamsSource `form:"source,omitempty" json:"source,omitempty"`
+
+	// After The value of next of the previous page.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOIDCClientsParamsSource defines parameters for ListOIDCClients.
+type ListOIDCClientsParamsSource string
+
+// CreateOIDCClientParams defines parameters for CreateOIDCClient.
+type CreateOIDCClientParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+}
+
+// ExportOIDCClientsParams defines parameters for ExportOIDCClients.
+type ExportOIDCClientsParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ImportOIDCClientsParams defines parameters for ImportOIDCClients.
+type ImportOIDCClientsParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// Prune Deletes the managed clients the document does not name. With an empty client list that is every managed client of the tenant.
+	Prune *bool `form:"prune,omitempty" json:"prune,omitempty"`
+}
+
+// DeleteOIDCClientParams defines parameters for DeleteOIDCClient.
+type DeleteOIDCClientParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetOIDCClientParams defines parameters for GetOIDCClient.
+type GetOIDCClientParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ReplaceOIDCClientParams defines parameters for ReplaceOIDCClient.
+type ReplaceOIDCClientParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetOIDCClientHistoryParams defines parameters for GetOIDCClientHistory.
+type GetOIDCClientHistoryParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+}
+
+// RollbackOIDCClientParams defines parameters for RollbackOIDCClient.
+type RollbackOIDCClientParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// SetOIDCClientSecretParams defines parameters for SetOIDCClientSecret.
+type SetOIDCClientSecretParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision.
+	IfMatch *OIDCClientIfMatch `json:"If-Match,omitempty"`
+}
+
+// DeleteSAMLServiceProviderParams defines parameters for DeleteSAMLServiceProvider.
+type DeleteSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetSAMLServiceProviderParams defines parameters for GetSAMLServiceProvider.
+type GetSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ReplaceSAMLServiceProviderParams defines parameters for ReplaceSAMLServiceProvider.
+type ReplaceSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetSAMLServiceProviderHistoryParams defines parameters for GetSAMLServiceProviderHistory.
+type GetSAMLServiceProviderHistoryParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+}
+
+// RollbackSAMLServiceProviderParams defines parameters for RollbackSAMLServiceProvider.
+type RollbackSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// ListSAMLServiceProvidersParams defines parameters for ListSAMLServiceProviders.
+type ListSAMLServiceProvidersParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+
+	// Source Restricts the list to the service providers of one owner.
+	Source *ListSAMLServiceProvidersParamsSource `form:"source,omitempty" json:"source,omitempty"`
+
+	// After The value of next of the previous page.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListSAMLServiceProvidersParamsSource defines parameters for ListSAMLServiceProviders.
+type ListSAMLServiceProvidersParamsSource string
+
+// CreateSAMLServiceProviderParams defines parameters for CreateSAMLServiceProvider.
+type CreateSAMLServiceProviderParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+}
+
+// ExportSAMLServiceProvidersParams defines parameters for ExportSAMLServiceProviders.
+type ExportSAMLServiceProvidersParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ImportSAMLServiceProvidersParams defines parameters for ImportSAMLServiceProviders.
+type ImportSAMLServiceProvidersParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// Prune Deletes the managed service providers the document does not name. With an empty list that is every managed service provider of the tenant.
+	Prune *bool `form:"prune,omitempty" json:"prune,omitempty"`
+}
+
+// ListManagedListsParams defines parameters for ListManagedLists.
+type ListManagedListsParams struct {
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+
+	// After The value of next of the previous page.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateManagedListParams defines parameters for CreateManagedList.
+type CreateManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+}
+
+// ExportManagedListsParams defines parameters for ExportManagedLists.
+type ExportManagedListsParams struct {
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ImportManagedListsParams defines parameters for ImportManagedLists.
+type ImportManagedListsParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// Prune Deletes the lists the document does not name. With an empty list that is every list.
+	Prune *bool `form:"prune,omitempty" json:"prune,omitempty"`
+}
+
+// DeleteManagedListParams defines parameters for DeleteManagedList.
+type DeleteManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetManagedListParams defines parameters for GetManagedList.
+type GetManagedListParams struct {
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ReplaceManagedListParams defines parameters for ReplaceManagedList.
+type ReplaceManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// RollbackManagedListParams defines parameters for RollbackManagedList.
+type RollbackManagedListParams struct {
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
 }
 
 // DeleteOIDCSessionsParams defines parameters for DeleteOIDCSessions.
@@ -3334,6 +5714,45 @@ type DeleteReputationOverrideJSONRequestBody = ReputationOverrideDeleteRequest
 
 // PutReputationOverrideJSONRequestBody defines body for PutReputationOverride for application/json ContentType.
 type PutReputationOverrideJSONRequestBody = ReputationOverridePutRequest
+
+// CreateOIDCClientJSONRequestBody defines body for CreateOIDCClient for application/json ContentType.
+type CreateOIDCClientJSONRequestBody = OIDCClientWrite
+
+// ImportOIDCClientsJSONRequestBody defines body for ImportOIDCClients for application/json ContentType.
+type ImportOIDCClientsJSONRequestBody = OIDCClientDocument
+
+// ReplaceOIDCClientJSONRequestBody defines body for ReplaceOIDCClient for application/json ContentType.
+type ReplaceOIDCClientJSONRequestBody = OIDCClientWrite
+
+// RollbackOIDCClientJSONRequestBody defines body for RollbackOIDCClient for application/json ContentType.
+type RollbackOIDCClientJSONRequestBody = OIDCClientRollback
+
+// SetOIDCClientSecretJSONRequestBody defines body for SetOIDCClientSecret for application/json ContentType.
+type SetOIDCClientSecretJSONRequestBody = OIDCClientSecret
+
+// ReplaceSAMLServiceProviderJSONRequestBody defines body for ReplaceSAMLServiceProvider for application/json ContentType.
+type ReplaceSAMLServiceProviderJSONRequestBody = SAMLServiceProviderSettings
+
+// RollbackSAMLServiceProviderJSONRequestBody defines body for RollbackSAMLServiceProvider for application/json ContentType.
+type RollbackSAMLServiceProviderJSONRequestBody = OIDCClientRollback
+
+// CreateSAMLServiceProviderJSONRequestBody defines body for CreateSAMLServiceProvider for application/json ContentType.
+type CreateSAMLServiceProviderJSONRequestBody = SAMLServiceProviderSettings
+
+// ImportSAMLServiceProvidersJSONRequestBody defines body for ImportSAMLServiceProviders for application/json ContentType.
+type ImportSAMLServiceProvidersJSONRequestBody = SAMLServiceProviderDocument
+
+// CreateManagedListJSONRequestBody defines body for CreateManagedList for application/json ContentType.
+type CreateManagedListJSONRequestBody = ManagedListNewSettings
+
+// ImportManagedListsJSONRequestBody defines body for ImportManagedLists for application/json ContentType.
+type ImportManagedListsJSONRequestBody = ManagedListDocument
+
+// ReplaceManagedListJSONRequestBody defines body for ReplaceManagedList for application/json ContentType.
+type ReplaceManagedListJSONRequestBody = ManagedListSettings
+
+// RollbackManagedListJSONRequestBody defines body for RollbackManagedList for application/json ContentType.
+type RollbackManagedListJSONRequestBody = OIDCClientRollback
 
 // DeleteWebAuthnDevicesJSONRequestBody defines body for DeleteWebAuthnDevices for application/json ContentType.
 type DeleteWebAuthnDevicesJSONRequestBody = WebAuthnDeviceRequest
@@ -4291,6 +6710,27 @@ type ClientInterface interface {
 	// Corresponds with DELETE /api/v1/cache/flush/async (the `EnqueueUserCacheFlush` operationId).
 	EnqueueUserCacheFlush(ctx context.Context, body EnqueueUserCacheFlushJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReloadConfig Reload the configuration document, like the reload signal.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+	//
+	// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+	ReloadConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetConfigStatus Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
+	//
+	// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+	GetConfigStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ValidateConfig Check the on-disk configuration document without publishing it.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+	//
+	// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+	ValidateConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ManageReputationAllocationWithBody Inspect or fence the current allocation generation.
 	//
 	// Requires backchannel bearer nauthilus:admin. Status reads the primary and all 16 shard fences without mutation. Drain requires audit fields and fences writers before starting the retained maximum event lifetime. Retry uses the identical audit fields and actor; a different in-progress change conflicts. After a process restart, allocation_maintenance must be explicitly enabled with the original key and generation to retain administration without activating writers. Status and retry remain available while writers are unready. Do not rotate before every shard is fenced and observed_at is at least drained_at plus retention. This API never changes keys, generations, retention or learned evidence.
@@ -4362,6 +6802,345 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /api/v1/custom/reputation/override (the `PutReputationOverride` operationId).
 	PutReputationOverride(ctx context.Context, body PutReputationOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListOIDCClients List the OIDC clients of a tenant.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the clients of the configuration file and the managed clients in the order of their identifiers. A client of the file carries its identifier and its owner alone. Dynamically registered clients are not listed. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients (the `ListOIDCClients` operationId).
+	ListOIDCClients(ctx context.Context, params *ListOIDCClientsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOIDCClientWithBody Create a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+	CreateOIDCClientWithBody(ctx context.Context, params *CreateOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOIDCClient Create a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+	CreateOIDCClient(ctx context.Context, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportOIDCClients Export the managed OIDC clients of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+	ExportOIDCClients(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportOIDCClientsWithBody Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClientsWithBody(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportOIDCClients Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClients(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOIDCClient Delete a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The client stops resolving on every instance as soon as the change arrives there, which ends its tokens, refresh tokens and remembered consent: nothing that was issued to it is accepted again, also not for a later client with the same identifier. That identifier stays unusable for the grace period of identity.oidc.managed_clients.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Corresponds with DELETE /api/v1/identity/oidc/clients/{client_id} (the `DeleteOIDCClient` operationId).
+	DeleteOIDCClient(ctx context.Context, clientId OIDCClientID, params *DeleteOIDCClientParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOIDCClient Read one OIDC client.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed client is the revision of its record; send it in If-Match to change the client. A client of the configuration file answers with its identifier and its owner alone.
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients/{client_id} (the `GetOIDCClient` operationId).
+	GetOIDCClient(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceOIDCClientWithBody Replace the settings of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+	ReplaceOIDCClientWithBody(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceOIDCClient Replace the settings of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+	ReplaceOIDCClient(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOIDCClientHistory List the versions the store keeps of a managed OIDC client.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+	GetOIDCClientHistory(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackOIDCClientWithBody Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClientWithBody(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackOIDCClient Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClient(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOIDCClientSecretWithBody Give a managed OIDC client a new secret.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+	SetOIDCClientSecretWithBody(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOIDCClientSecret Give a managed OIDC client a new secret.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+	SetOIDCClientSecret(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSAMLServiceProvider Delete a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+	DeleteSAMLServiceProvider(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSAMLServiceProvider Read one SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+	GetSAMLServiceProvider(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceSAMLServiceProviderWithBody Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProviderWithBody(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceSAMLServiceProvider Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProvider(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSAMLServiceProviderHistory List the versions the store keeps of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+	GetSAMLServiceProviderHistory(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackSAMLServiceProviderWithBody Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProviderWithBody(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackSAMLServiceProvider Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProvider(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSAMLServiceProviders List the SAML service providers of a tenant.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+	ListSAMLServiceProviders(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSAMLServiceProviderWithBody Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProviderWithBody(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSAMLServiceProvider Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProvider(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportSAMLServiceProviders Export the managed SAML service providers of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+	ExportSAMLServiceProviders(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportSAMLServiceProvidersWithBody Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProvidersWithBody(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportSAMLServiceProviders Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProviders(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListManagedLists List the managed lists.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+	ListManagedLists(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateManagedListWithBody Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedListWithBody(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateManagedList Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedList(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportManagedLists Export the managed lists as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+	ExportManagedLists(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportManagedListsWithBody Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedListsWithBody(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportManagedLists Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedLists(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteManagedList Delete a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+	DeleteManagedList(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetManagedList Read one managed list with every element.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+	//
+	// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+	GetManagedList(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceManagedListWithBody Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedListWithBody(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceManagedList Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedList(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetManagedListHistory List the versions the store keeps of a managed list.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+	GetManagedListHistory(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackManagedListWithBody Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedListWithBody(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackManagedList Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedList(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteWebAuthnDevicesWithBody Delete one registered WebAuthn device of an identity, or all of them.
 	//
@@ -4697,6 +7476,57 @@ func (c *Client) EnqueueUserCacheFlush(ctx context.Context, body EnqueueUserCach
 	return c.Client.Do(req)
 }
 
+// ReloadConfig Reload the configuration document, like the reload signal.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+//
+// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+func (c *Client) ReloadConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReloadConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetConfigStatus Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
+//
+// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+func (c *Client) GetConfigStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetConfigStatusRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ValidateConfig Check the on-disk configuration document without publishing it.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+//
+// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+func (c *Client) ValidateConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewValidateConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ManageReputationAllocationWithBody Inspect or fence the current allocation generation.
 //
 // Requires backchannel bearer nauthilus:admin. Status reads the primary and all 16 shard fences without mutation. Drain requires audit fields and fences writers before starting the retained maximum event lifetime. Retry uses the identical audit fields and actor; a different in-progress change conflicts. After a process restart, allocation_maintenance must be explicitly enabled with the original key and generation to retain administration without activating writers. Status and retry remain available while writers are unready. Do not rotate before every shard is fenced and observed_at is at least drained_at plus retention. This API never changes keys, generations, retention or learned evidence.
@@ -4839,6 +7669,755 @@ func (c *Client) PutReputationOverrideWithBody(ctx context.Context, contentType 
 // Corresponds with PUT /api/v1/custom/reputation/override (the `PutReputationOverride` operationId).
 func (c *Client) PutReputationOverride(ctx context.Context, body PutReputationOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutReputationOverrideRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListOIDCClients List the OIDC clients of a tenant.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the clients of the configuration file and the managed clients in the order of their identifiers. A client of the file carries its identifier and its owner alone. Dynamically registered clients are not listed. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/identity/oidc/clients (the `ListOIDCClients` operationId).
+func (c *Client) ListOIDCClients(ctx context.Context, params *ListOIDCClientsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOIDCClientsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOIDCClientWithBody Create a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+func (c *Client) CreateOIDCClientWithBody(ctx context.Context, params *CreateOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOIDCClientRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOIDCClient Create a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+func (c *Client) CreateOIDCClient(ctx context.Context, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOIDCClientRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportOIDCClients Export the managed OIDC clients of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+func (c *Client) ExportOIDCClients(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportOIDCClientsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportOIDCClientsWithBody Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *Client) ImportOIDCClientsWithBody(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportOIDCClientsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportOIDCClients Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *Client) ImportOIDCClients(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportOIDCClientsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOIDCClient Delete a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The client stops resolving on every instance as soon as the change arrives there, which ends its tokens, refresh tokens and remembered consent: nothing that was issued to it is accepted again, also not for a later client with the same identifier. That identifier stays unusable for the grace period of identity.oidc.managed_clients.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Corresponds with DELETE /api/v1/identity/oidc/clients/{client_id} (the `DeleteOIDCClient` operationId).
+func (c *Client) DeleteOIDCClient(ctx context.Context, clientId OIDCClientID, params *DeleteOIDCClientParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOIDCClientRequest(c.Server, clientId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOIDCClient Read one OIDC client.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed client is the revision of its record; send it in If-Match to change the client. A client of the configuration file answers with its identifier and its owner alone.
+//
+// Corresponds with GET /api/v1/identity/oidc/clients/{client_id} (the `GetOIDCClient` operationId).
+func (c *Client) GetOIDCClient(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOIDCClientRequest(c.Server, clientId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceOIDCClientWithBody Replace the settings of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+func (c *Client) ReplaceOIDCClientWithBody(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceOIDCClientRequestWithBody(c.Server, clientId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceOIDCClient Replace the settings of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+func (c *Client) ReplaceOIDCClient(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceOIDCClientRequest(c.Server, clientId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOIDCClientHistory List the versions the store keeps of a managed OIDC client.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+//
+// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+func (c *Client) GetOIDCClientHistory(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOIDCClientHistoryRequest(c.Server, clientId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackOIDCClientWithBody Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *Client) RollbackOIDCClientWithBody(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackOIDCClientRequestWithBody(c.Server, clientId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackOIDCClient Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *Client) RollbackOIDCClient(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackOIDCClientRequest(c.Server, clientId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOIDCClientSecretWithBody Give a managed OIDC client a new secret.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+func (c *Client) SetOIDCClientSecretWithBody(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOIDCClientSecretRequestWithBody(c.Server, clientId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOIDCClientSecret Give a managed OIDC client a new secret.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+func (c *Client) SetOIDCClientSecret(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOIDCClientSecretRequest(c.Server, clientId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSAMLServiceProvider Delete a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+func (c *Client) DeleteSAMLServiceProvider(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSAMLServiceProviderRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSAMLServiceProvider Read one SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+func (c *Client) GetSAMLServiceProvider(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSAMLServiceProviderRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceSAMLServiceProviderWithBody Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *Client) ReplaceSAMLServiceProviderWithBody(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceSAMLServiceProviderRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceSAMLServiceProvider Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *Client) ReplaceSAMLServiceProvider(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceSAMLServiceProviderRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSAMLServiceProviderHistory List the versions the store keeps of a managed SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+func (c *Client) GetSAMLServiceProviderHistory(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSAMLServiceProviderHistoryRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackSAMLServiceProviderWithBody Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *Client) RollbackSAMLServiceProviderWithBody(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackSAMLServiceProviderRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackSAMLServiceProvider Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *Client) RollbackSAMLServiceProvider(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackSAMLServiceProviderRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSAMLServiceProviders List the SAML service providers of a tenant.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+func (c *Client) ListSAMLServiceProviders(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSAMLServiceProvidersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSAMLServiceProviderWithBody Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *Client) CreateSAMLServiceProviderWithBody(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSAMLServiceProviderRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSAMLServiceProvider Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *Client) CreateSAMLServiceProvider(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSAMLServiceProviderRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportSAMLServiceProviders Export the managed SAML service providers of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+func (c *Client) ExportSAMLServiceProviders(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportSAMLServiceProvidersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportSAMLServiceProvidersWithBody Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *Client) ImportSAMLServiceProvidersWithBody(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportSAMLServiceProvidersRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportSAMLServiceProviders Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *Client) ImportSAMLServiceProviders(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportSAMLServiceProvidersRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListManagedLists List the managed lists.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+func (c *Client) ListManagedLists(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListManagedListsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateManagedListWithBody Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *Client) CreateManagedListWithBody(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateManagedListRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateManagedList Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *Client) CreateManagedList(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateManagedListRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportManagedLists Export the managed lists as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+func (c *Client) ExportManagedLists(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportManagedListsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportManagedListsWithBody Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *Client) ImportManagedListsWithBody(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportManagedListsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportManagedLists Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *Client) ImportManagedLists(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportManagedListsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteManagedList Delete a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+func (c *Client) DeleteManagedList(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteManagedListRequest(c.Server, name, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetManagedList Read one managed list with every element.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+//
+// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+func (c *Client) GetManagedList(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetManagedListRequest(c.Server, name, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceManagedListWithBody Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *Client) ReplaceManagedListWithBody(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceManagedListRequestWithBody(c.Server, name, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceManagedList Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *Client) ReplaceManagedList(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceManagedListRequest(c.Server, name, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetManagedListHistory List the versions the store keeps of a managed list.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+func (c *Client) GetManagedListHistory(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetManagedListHistoryRequest(c.Server, name)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackManagedListWithBody Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *Client) RollbackManagedListWithBody(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackManagedListRequestWithBody(c.Server, name, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackManagedList Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *Client) RollbackManagedList(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackManagedListRequest(c.Server, name, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5491,6 +9070,87 @@ func NewEnqueueUserCacheFlushRequestWithBody(server string, contentType string, 
 	return req, nil
 }
 
+// NewReloadConfigRequest constructs an http.Request for the ReloadConfig method
+func NewReloadConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/config/reload")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetConfigStatusRequest constructs an http.Request for the GetConfigStatus method
+func NewGetConfigStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/config/status")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewValidateConfigRequest constructs an http.Request for the ValidateConfig method
+func NewValidateConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/config/validate")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewManageReputationAllocationRequest calls the generic ManageReputationAllocation builder with application/json body
 func NewManageReputationAllocationRequest(server string, body ManageReputationAllocationJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -5647,6 +9307,2233 @@ func NewPutReputationOverrideRequestWithBody(server string, contentType string, 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListOIDCClientsRequest constructs an http.Request for the ListOIDCClients method
+func NewListOIDCClientsRequest(server string, params *ListOIDCClientsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Source != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", *params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOIDCClientRequest calls the generic CreateOIDCClient builder with application/json body
+func NewCreateOIDCClientRequest(server string, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOIDCClientRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateOIDCClientRequestWithBody constructs an http.Request for the CreateOIDCClient method, with any body, and a specified content type
+func NewCreateOIDCClientRequestWithBody(server string, params *CreateOIDCClientParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewExportOIDCClientsRequest constructs an http.Request for the ExportOIDCClients method
+func NewExportOIDCClientsRequest(server string, params *ExportOIDCClientsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients-export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportOIDCClientsRequest calls the generic ImportOIDCClients builder with application/json body
+func NewImportOIDCClientsRequest(server string, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportOIDCClientsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewImportOIDCClientsRequestWithBody constructs an http.Request for the ImportOIDCClients method, with any body, and a specified content type
+func NewImportOIDCClientsRequestWithBody(server string, params *ImportOIDCClientsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients-import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Prune != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "prune", *params.Prune, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteOIDCClientRequest constructs an http.Request for the DeleteOIDCClient method
+func NewDeleteOIDCClientRequest(server string, clientId OIDCClientID, params *DeleteOIDCClientParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetOIDCClientRequest constructs an http.Request for the GetOIDCClient method
+func NewGetOIDCClientRequest(server string, clientId OIDCClientID, params *GetOIDCClientParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceOIDCClientRequest calls the generic ReplaceOIDCClient builder with application/json body
+func NewReplaceOIDCClientRequest(server string, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceOIDCClientRequestWithBody(server, clientId, params, "application/json", bodyReader)
+}
+
+// NewReplaceOIDCClientRequestWithBody constructs an http.Request for the ReplaceOIDCClient method, with any body, and a specified content type
+func NewReplaceOIDCClientRequestWithBody(server string, clientId OIDCClientID, params *ReplaceOIDCClientParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetOIDCClientHistoryRequest constructs an http.Request for the GetOIDCClientHistory method
+func NewGetOIDCClientHistoryRequest(server string, clientId OIDCClientID, params *GetOIDCClientHistoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s/history", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRollbackOIDCClientRequest calls the generic RollbackOIDCClient builder with application/json body
+func NewRollbackOIDCClientRequest(server string, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRollbackOIDCClientRequestWithBody(server, clientId, params, "application/json", bodyReader)
+}
+
+// NewRollbackOIDCClientRequestWithBody constructs an http.Request for the RollbackOIDCClient method, with any body, and a specified content type
+func NewRollbackOIDCClientRequestWithBody(server string, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s/rollback", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewSetOIDCClientSecretRequest calls the generic SetOIDCClientSecret builder with application/json body
+func NewSetOIDCClientSecretRequest(server string, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOIDCClientSecretRequestWithBody(server, clientId, params, "application/json", bodyReader)
+}
+
+// NewSetOIDCClientSecretRequestWithBody constructs an http.Request for the SetOIDCClientSecret method, with any body, and a specified content type
+func NewSetOIDCClientSecretRequestWithBody(server string, clientId OIDCClientID, params *SetOIDCClientSecretParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "client_id", clientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/oidc/clients/%s/secret", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDeleteSAMLServiceProviderRequest constructs an http.Request for the DeleteSAMLServiceProvider method
+func NewDeleteSAMLServiceProviderRequest(server string, params *DeleteSAMLServiceProviderParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetSAMLServiceProviderRequest constructs an http.Request for the GetSAMLServiceProvider method
+func NewGetSAMLServiceProviderRequest(server string, params *GetSAMLServiceProviderParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceSAMLServiceProviderRequest calls the generic ReplaceSAMLServiceProvider builder with application/json body
+func NewReplaceSAMLServiceProviderRequest(server string, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceSAMLServiceProviderRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewReplaceSAMLServiceProviderRequestWithBody constructs an http.Request for the ReplaceSAMLServiceProvider method, with any body, and a specified content type
+func NewReplaceSAMLServiceProviderRequestWithBody(server string, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetSAMLServiceProviderHistoryRequest constructs an http.Request for the GetSAMLServiceProviderHistory method
+func NewGetSAMLServiceProviderHistoryRequest(server string, params *GetSAMLServiceProviderHistoryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider/history")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRollbackSAMLServiceProviderRequest calls the generic RollbackSAMLServiceProvider builder with application/json body
+func NewRollbackSAMLServiceProviderRequest(server string, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRollbackSAMLServiceProviderRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRollbackSAMLServiceProviderRequestWithBody constructs an http.Request for the RollbackSAMLServiceProvider method, with any body, and a specified content type
+func NewRollbackSAMLServiceProviderRequestWithBody(server string, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider/rollback")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewListSAMLServiceProvidersRequest constructs an http.Request for the ListSAMLServiceProviders method
+func NewListSAMLServiceProvidersRequest(server string, params *ListSAMLServiceProvidersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Source != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", *params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSAMLServiceProviderRequest calls the generic CreateSAMLServiceProvider builder with application/json body
+func NewCreateSAMLServiceProviderRequest(server string, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSAMLServiceProviderRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateSAMLServiceProviderRequestWithBody constructs an http.Request for the CreateSAMLServiceProvider method, with any body, and a specified content type
+func NewCreateSAMLServiceProviderRequestWithBody(server string, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewExportSAMLServiceProvidersRequest constructs an http.Request for the ExportSAMLServiceProviders method
+func NewExportSAMLServiceProvidersRequest(server string, params *ExportSAMLServiceProvidersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers-export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportSAMLServiceProvidersRequest calls the generic ImportSAMLServiceProviders builder with application/json body
+func NewImportSAMLServiceProvidersRequest(server string, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportSAMLServiceProvidersRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewImportSAMLServiceProvidersRequestWithBody constructs an http.Request for the ImportSAMLServiceProviders method, with any body, and a specified content type
+func NewImportSAMLServiceProvidersRequestWithBody(server string, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers-import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Prune != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "prune", *params.Prune, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListManagedListsRequest constructs an http.Request for the ListManagedLists method
+func NewListManagedListsRequest(server string, params *ListManagedListsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateManagedListRequest calls the generic CreateManagedList builder with application/json body
+func NewCreateManagedListRequest(server string, params *CreateManagedListParams, body CreateManagedListJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateManagedListRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateManagedListRequestWithBody constructs an http.Request for the CreateManagedList method, with any body, and a specified content type
+func NewCreateManagedListRequestWithBody(server string, params *CreateManagedListParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewExportManagedListsRequest constructs an http.Request for the ExportManagedLists method
+func NewExportManagedListsRequest(server string, params *ExportManagedListsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists-export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportManagedListsRequest calls the generic ImportManagedLists builder with application/json body
+func NewImportManagedListsRequest(server string, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportManagedListsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewImportManagedListsRequestWithBody constructs an http.Request for the ImportManagedLists method, with any body, and a specified content type
+func NewImportManagedListsRequestWithBody(server string, params *ImportManagedListsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists-import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Prune != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "prune", *params.Prune, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteManagedListRequest constructs an http.Request for the DeleteManagedList method
+func NewDeleteManagedListRequest(server string, name ManagedListName, params *DeleteManagedListParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetManagedListRequest constructs an http.Request for the GetManagedList method
+func NewGetManagedListRequest(server string, name ManagedListName, params *GetManagedListParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceManagedListRequest calls the generic ReplaceManagedList builder with application/json body
+func NewReplaceManagedListRequest(server string, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceManagedListRequestWithBody(server, name, params, "application/json", bodyReader)
+}
+
+// NewReplaceManagedListRequestWithBody constructs an http.Request for the ReplaceManagedList method, with any body, and a specified content type
+func NewReplaceManagedListRequestWithBody(server string, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetManagedListHistoryRequest constructs an http.Request for the GetManagedListHistory method
+func NewGetManagedListHistoryRequest(server string, name ManagedListName) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s/history", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRollbackManagedListRequest calls the generic RollbackManagedList builder with application/json body
+func NewRollbackManagedListRequest(server string, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRollbackManagedListRequestWithBody(server, name, params, "application/json", bodyReader)
+}
+
+// NewRollbackManagedListRequestWithBody constructs an http.Request for the RollbackManagedList method, with any body, and a specified content type
+func NewRollbackManagedListRequestWithBody(server string, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "name", name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/lists/%s/rollback", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
 
 	return req, nil
 }
@@ -6263,6 +12150,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /api/v1/cache/flush/async (the `EnqueueUserCacheFlush` operationId).
 	EnqueueUserCacheFlushWithResponse(ctx context.Context, body EnqueueUserCacheFlushJSONRequestBody, reqEditors ...RequestEditorFn) (*EnqueueUserCacheFlushResponse, error)
 
+	// ReloadConfigWithResponse Reload the configuration document, like the reload signal.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+	ReloadConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReloadConfigResponse, error)
+
+	// GetConfigStatusWithResponse Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+	GetConfigStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfigStatusResponse, error)
+
+	// ValidateConfigWithResponse Check the on-disk configuration document without publishing it.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+	ValidateConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ValidateConfigResponse, error)
+
 	// ManageReputationAllocationWithBodyWithResponse Inspect or fence the current allocation generation.
 	//
 	// Requires backchannel bearer nauthilus:admin. Status reads the primary and all 16 shard fences without mutation. Drain requires audit fields and fences writers before starting the retained maximum event lifetime. Retry uses the identical audit fields and actor; a different in-progress change conflicts. After a process restart, allocation_maintenance must be explicitly enabled with the original key and generation to retain administration without activating writers. Status and retry remain available while writers are unready. Do not rotate before every shard is fenced and observed_at is at least drained_at plus retention. This API never changes keys, generations, retention or learned evidence.
@@ -6334,6 +12248,375 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /api/v1/custom/reputation/override (the `PutReputationOverride` operationId).
 	PutReputationOverrideWithResponse(ctx context.Context, body PutReputationOverrideJSONRequestBody, reqEditors ...RequestEditorFn) (*PutReputationOverrideResponse, error)
+
+	// ListOIDCClientsWithResponse List the OIDC clients of a tenant.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the clients of the configuration file and the managed clients in the order of their identifiers. A client of the file carries its identifier and its owner alone. Dynamically registered clients are not listed. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients (the `ListOIDCClients` operationId).
+	ListOIDCClientsWithResponse(ctx context.Context, params *ListOIDCClientsParams, reqEditors ...RequestEditorFn) (*ListOIDCClientsResponse, error)
+
+	// CreateOIDCClientWithBodyWithResponse Create a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+	CreateOIDCClientWithBodyWithResponse(ctx context.Context, params *CreateOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOIDCClientResponse, error)
+
+	// CreateOIDCClientWithResponse Create a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+	CreateOIDCClientWithResponse(ctx context.Context, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOIDCClientResponse, error)
+
+	// ExportOIDCClientsWithResponse Export the managed OIDC clients of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+	ExportOIDCClientsWithResponse(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*ExportOIDCClientsResponse, error)
+
+	// ImportOIDCClientsWithBodyWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClientsWithBodyWithResponse(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error)
+
+	// ImportOIDCClientsWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+	ImportOIDCClientsWithResponse(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error)
+
+	// DeleteOIDCClientWithResponse Delete a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The client stops resolving on every instance as soon as the change arrives there, which ends its tokens, refresh tokens and remembered consent: nothing that was issued to it is accepted again, also not for a later client with the same identifier. That identifier stays unusable for the grace period of identity.oidc.managed_clients.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/identity/oidc/clients/{client_id} (the `DeleteOIDCClient` operationId).
+	DeleteOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *DeleteOIDCClientParams, reqEditors ...RequestEditorFn) (*DeleteOIDCClientResponse, error)
+
+	// GetOIDCClientWithResponse Read one OIDC client.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed client is the revision of its record; send it in If-Match to change the client. A client of the configuration file answers with its identifier and its owner alone.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients/{client_id} (the `GetOIDCClient` operationId).
+	GetOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientParams, reqEditors ...RequestEditorFn) (*GetOIDCClientResponse, error)
+
+	// ReplaceOIDCClientWithBodyWithResponse Replace the settings of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+	ReplaceOIDCClientWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceOIDCClientResponse, error)
+
+	// ReplaceOIDCClientWithResponse Replace the settings of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+	ReplaceOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceOIDCClientResponse, error)
+
+	// GetOIDCClientHistoryWithResponse List the versions the store keeps of a managed OIDC client.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+	GetOIDCClientHistoryWithResponse(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*GetOIDCClientHistoryResponse, error)
+
+	// RollbackOIDCClientWithBodyWithResponse Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClientWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error)
+
+	// RollbackOIDCClientWithResponse Restore the settings of an earlier version of a managed OIDC client.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+	RollbackOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error)
+
+	// SetOIDCClientSecretWithBodyWithResponse Give a managed OIDC client a new secret.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+	SetOIDCClientSecretWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOIDCClientSecretResponse, error)
+
+	// SetOIDCClientSecretWithResponse Give a managed OIDC client a new secret.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+	SetOIDCClientSecretWithResponse(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOIDCClientSecretResponse, error)
+
+	// DeleteSAMLServiceProviderWithResponse Delete a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+	DeleteSAMLServiceProviderWithResponse(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*DeleteSAMLServiceProviderResponse, error)
+
+	// GetSAMLServiceProviderWithResponse Read one SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+	GetSAMLServiceProviderWithResponse(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderResponse, error)
+
+	// ReplaceSAMLServiceProviderWithBodyWithResponse Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error)
+
+	// ReplaceSAMLServiceProviderWithResponse Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProviderWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error)
+
+	// GetSAMLServiceProviderHistoryWithResponse List the versions the store keeps of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+	GetSAMLServiceProviderHistoryWithResponse(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderHistoryResponse, error)
+
+	// RollbackSAMLServiceProviderWithBodyWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error)
+
+	// RollbackSAMLServiceProviderWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProviderWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error)
+
+	// ListSAMLServiceProvidersWithResponse List the SAML service providers of a tenant.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+	ListSAMLServiceProvidersWithResponse(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ListSAMLServiceProvidersResponse, error)
+
+	// CreateSAMLServiceProviderWithBodyWithResponse Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error)
+
+	// CreateSAMLServiceProviderWithResponse Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProviderWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error)
+
+	// ExportSAMLServiceProvidersWithResponse Export the managed SAML service providers of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+	ExportSAMLServiceProvidersWithResponse(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ExportSAMLServiceProvidersResponse, error)
+
+	// ImportSAMLServiceProvidersWithBodyWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProvidersWithBodyWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error)
+
+	// ImportSAMLServiceProvidersWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProvidersWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error)
+
+	// ListManagedListsWithResponse List the managed lists.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+	ListManagedListsWithResponse(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*ListManagedListsResponse, error)
+
+	// CreateManagedListWithBodyWithResponse Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedListWithBodyWithResponse(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error)
+
+	// CreateManagedListWithResponse Create a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+	CreateManagedListWithResponse(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error)
+
+	// ExportManagedListsWithResponse Export the managed lists as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+	ExportManagedListsWithResponse(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*ExportManagedListsResponse, error)
+
+	// ImportManagedListsWithBodyWithResponse Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedListsWithBodyWithResponse(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error)
+
+	// ImportManagedListsWithResponse Bring the managed lists to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+	ImportManagedListsWithResponse(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error)
+
+	// DeleteManagedListWithResponse Delete a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+	DeleteManagedListWithResponse(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*DeleteManagedListResponse, error)
+
+	// GetManagedListWithResponse Read one managed list with every element.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+	GetManagedListWithResponse(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*GetManagedListResponse, error)
+
+	// ReplaceManagedListWithBodyWithResponse Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error)
+
+	// ReplaceManagedListWithResponse Replace the elements of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+	ReplaceManagedListWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error)
+
+	// GetManagedListHistoryWithResponse List the versions the store keeps of a managed list.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+	GetManagedListHistoryWithResponse(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*GetManagedListHistoryResponse, error)
+
+	// RollbackManagedListWithBodyWithResponse Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error)
+
+	// RollbackManagedListWithResponse Restore the elements of an earlier version of a managed list.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+	RollbackManagedListWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error)
 
 	// DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
 	//
@@ -6948,6 +13231,220 @@ func (r EnqueueUserCacheFlushResponse) ContentType() string {
 	return ""
 }
 
+type ReloadConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfigReport
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ConfigForbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ConfigReport
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *ConfigReport
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *ConfigUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReloadConfigResponse) GetJSON200() *ConfigReport {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReloadConfigResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReloadConfigResponse) GetJSON403() *ConfigForbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ReloadConfigResponse) GetJSON409() *ConfigReport {
+	return r.JSON409
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r ReloadConfigResponse) GetJSON422() *ConfigReport {
+	return r.JSON422
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ReloadConfigResponse) GetJSON503() *ConfigUnavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReloadConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReloadConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReloadConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReloadConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetConfigStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfigStatus
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ConfigForbidden
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *ConfigUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetConfigStatusResponse) GetJSON200() *ConfigStatus {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetConfigStatusResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetConfigStatusResponse) GetJSON403() *ConfigForbidden {
+	return r.JSON403
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r GetConfigStatusResponse) GetJSON503() *ConfigUnavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetConfigStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetConfigStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetConfigStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetConfigStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ValidateConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConfigReport
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ConfigForbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ConfigReport
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *ConfigReport
+	// JSON503 the response for an HTTP 503 `application/json` response
+	JSON503 *ConfigUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ValidateConfigResponse) GetJSON200() *ConfigReport {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ValidateConfigResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ValidateConfigResponse) GetJSON403() *ConfigForbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ValidateConfigResponse) GetJSON409() *ConfigReport {
+	return r.JSON409
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r ValidateConfigResponse) GetJSON422() *ConfigReport {
+	return r.JSON422
+}
+
+// GetJSON503 returns the response for an HTTP 503 `application/json` response
+func (r ValidateConfigResponse) GetJSON503() *ConfigUnavailable {
+	return r.JSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ValidateConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ValidateConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ValidateConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ValidateConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ManageReputationAllocationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -7407,6 +13904,3537 @@ func (r PutReputationOverrideResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutReputationOverrideResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListOIDCClientsResponse400Headers the declared response headers of an HTTP 400 response for ListOIDCClients
+type ListOIDCClientsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ListOIDCClientsResponse404Headers the declared response headers of an HTTP 404 response for ListOIDCClients
+type ListOIDCClientsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ListOIDCClientsResponse412Headers the declared response headers of an HTTP 412 response for ListOIDCClients
+type ListOIDCClientsResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ListOIDCClientsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListOIDCClientsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ListOIDCClientsResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ListOIDCClientsResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOIDCClientsResponse) GetJSON200() *OIDCClientList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListOIDCClientsResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListOIDCClientsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListOIDCClientsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListOIDCClientsResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ListOIDCClientsResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOIDCClientsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOIDCClientsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOIDCClientsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOIDCClientsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateOIDCClientResponse201Headers the declared response headers of an HTTP 201 response for CreateOIDCClient
+type CreateOIDCClientResponse201Headers struct {
+	ETag     *string
+	Location *string
+}
+
+// CreateOIDCClientResponse400Headers the declared response headers of an HTTP 400 response for CreateOIDCClient
+type CreateOIDCClientResponse400Headers struct {
+	RetryAfter *int
+}
+
+// CreateOIDCClientResponse404Headers the declared response headers of an HTTP 404 response for CreateOIDCClient
+type CreateOIDCClientResponse404Headers struct {
+	RetryAfter *int
+}
+
+// CreateOIDCClientResponse409Headers the declared response headers of an HTTP 409 response for CreateOIDCClient
+type CreateOIDCClientResponse409Headers struct {
+	RetryAfter *int
+}
+
+// CreateOIDCClientResponse422Headers the declared response headers of an HTTP 422 response for CreateOIDCClient
+type CreateOIDCClientResponse422Headers struct {
+	RetryAfter *int
+}
+
+// CreateOIDCClientResponse503Headers the declared response headers of an HTTP 503 response for CreateOIDCClient
+type CreateOIDCClientResponse503Headers struct {
+	RetryAfter *int
+}
+
+type CreateOIDCClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClient
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OIDCClient
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateOIDCClientResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CreateOIDCClientResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *CreateOIDCClientResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *CreateOIDCClientResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *CreateOIDCClientResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *CreateOIDCClientResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateOIDCClientResponse) GetJSON200() *OIDCClient {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOIDCClientResponse) GetJSON201() *OIDCClient {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateOIDCClientResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateOIDCClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateOIDCClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateOIDCClientResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateOIDCClientResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateOIDCClientResponse) GetApplicationproblemJSON422() *OIDCClientProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateOIDCClientResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOIDCClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOIDCClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOIDCClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOIDCClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportOIDCClientsResponse400Headers the declared response headers of an HTTP 400 response for ExportOIDCClients
+type ExportOIDCClientsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ExportOIDCClientsResponse404Headers the declared response headers of an HTTP 404 response for ExportOIDCClients
+type ExportOIDCClientsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ExportOIDCClientsResponse412Headers the declared response headers of an HTTP 412 response for ExportOIDCClients
+type ExportOIDCClientsResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ExportOIDCClientsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientDocument
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ExportOIDCClientsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ExportOIDCClientsResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ExportOIDCClientsResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportOIDCClientsResponse) GetJSON200() *OIDCClientDocument {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportOIDCClientsResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ExportOIDCClientsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ExportOIDCClientsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportOIDCClientsResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ExportOIDCClientsResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportOIDCClientsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportOIDCClientsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportOIDCClientsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportOIDCClientsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportOIDCClientsResponse400Headers the declared response headers of an HTTP 400 response for ImportOIDCClients
+type ImportOIDCClientsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse404Headers the declared response headers of an HTTP 404 response for ImportOIDCClients
+type ImportOIDCClientsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse409Headers the declared response headers of an HTTP 409 response for ImportOIDCClients
+type ImportOIDCClientsResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse422Headers the declared response headers of an HTTP 422 response for ImportOIDCClients
+type ImportOIDCClientsResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ImportOIDCClientsResponse503Headers the declared response headers of an HTTP 503 response for ImportOIDCClients
+type ImportOIDCClientsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ImportOIDCClientsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientImportReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientImportIncomplete
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientImportIncomplete
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ImportOIDCClientsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ImportOIDCClientsResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ImportOIDCClientsResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ImportOIDCClientsResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ImportOIDCClientsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ImportOIDCClientsResponse) GetJSON200() *OIDCClientImportReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ImportOIDCClientsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ImportOIDCClientsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON409() *OIDCClientImportIncomplete {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON422() *OIDCClientProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON503() *OIDCClientImportIncomplete {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportOIDCClientsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportOIDCClientsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportOIDCClientsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportOIDCClientsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteOIDCClientResponse400Headers the declared response headers of an HTTP 400 response for DeleteOIDCClient
+type DeleteOIDCClientResponse400Headers struct {
+	RetryAfter *int
+}
+
+// DeleteOIDCClientResponse404Headers the declared response headers of an HTTP 404 response for DeleteOIDCClient
+type DeleteOIDCClientResponse404Headers struct {
+	RetryAfter *int
+}
+
+// DeleteOIDCClientResponse409Headers the declared response headers of an HTTP 409 response for DeleteOIDCClient
+type DeleteOIDCClientResponse409Headers struct {
+	RetryAfter *int
+}
+
+// DeleteOIDCClientResponse412Headers the declared response headers of an HTTP 412 response for DeleteOIDCClient
+type DeleteOIDCClientResponse412Headers struct {
+	RetryAfter *int
+}
+
+// DeleteOIDCClientResponse428Headers the declared response headers of an HTTP 428 response for DeleteOIDCClient
+type DeleteOIDCClientResponse428Headers struct {
+	RetryAfter *int
+}
+
+// DeleteOIDCClientResponse503Headers the declared response headers of an HTTP 503 response for DeleteOIDCClient
+type DeleteOIDCClientResponse503Headers struct {
+	RetryAfter *int
+}
+
+type DeleteOIDCClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientDeleted
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteOIDCClientResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteOIDCClientResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *DeleteOIDCClientResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *DeleteOIDCClientResponse412Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *DeleteOIDCClientResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *DeleteOIDCClientResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteOIDCClientResponse) GetJSON200() *OIDCClientDeleted {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteOIDCClientResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteOIDCClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteOIDCClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteOIDCClientResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteOIDCClientResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DeleteOIDCClientResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r DeleteOIDCClientResponse) GetApplicationproblemJSON428() *OIDCClientProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteOIDCClientResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOIDCClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOIDCClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOIDCClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOIDCClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetOIDCClientResponse200Headers the declared response headers of an HTTP 200 response for GetOIDCClient
+type GetOIDCClientResponse200Headers struct {
+	ETag *string
+}
+
+// GetOIDCClientResponse400Headers the declared response headers of an HTTP 400 response for GetOIDCClient
+type GetOIDCClientResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetOIDCClientResponse404Headers the declared response headers of an HTTP 404 response for GetOIDCClient
+type GetOIDCClientResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetOIDCClientResponse412Headers the declared response headers of an HTTP 412 response for GetOIDCClient
+type GetOIDCClientResponse412Headers struct {
+	RetryAfter *int
+}
+
+type GetOIDCClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClient
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetOIDCClientResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetOIDCClientResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetOIDCClientResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *GetOIDCClientResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOIDCClientResponse) GetJSON200() *OIDCClient {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetOIDCClientResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetOIDCClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetOIDCClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOIDCClientResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r GetOIDCClientResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOIDCClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOIDCClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOIDCClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOIDCClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ReplaceOIDCClientResponse200Headers the declared response headers of an HTTP 200 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse200Headers struct {
+	ETag *string
+}
+
+// ReplaceOIDCClientResponse400Headers the declared response headers of an HTTP 400 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceOIDCClientResponse404Headers the declared response headers of an HTTP 404 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceOIDCClientResponse409Headers the declared response headers of an HTTP 409 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceOIDCClientResponse412Headers the declared response headers of an HTTP 412 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse412Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceOIDCClientResponse422Headers the declared response headers of an HTTP 422 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceOIDCClientResponse428Headers the declared response headers of an HTTP 428 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse428Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceOIDCClientResponse503Headers the declared response headers of an HTTP 503 response for ReplaceOIDCClient
+type ReplaceOIDCClientResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ReplaceOIDCClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClient
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *OIDCClientProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ReplaceOIDCClientResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ReplaceOIDCClientResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ReplaceOIDCClientResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ReplaceOIDCClientResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ReplaceOIDCClientResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ReplaceOIDCClientResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *ReplaceOIDCClientResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ReplaceOIDCClientResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplaceOIDCClientResponse) GetJSON200() *OIDCClient {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplaceOIDCClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplaceOIDCClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON422() *OIDCClientProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON428() *OIDCClientProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceOIDCClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceOIDCClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceOIDCClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceOIDCClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetOIDCClientHistoryResponse404Headers the declared response headers of an HTTP 404 response for GetOIDCClientHistory
+type GetOIDCClientHistoryResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetOIDCClientHistoryResponse409Headers the declared response headers of an HTTP 409 response for GetOIDCClientHistory
+type GetOIDCClientHistoryResponse409Headers struct {
+	RetryAfter *int
+}
+
+// GetOIDCClientHistoryResponse503Headers the declared response headers of an HTTP 503 response for GetOIDCClientHistory
+type GetOIDCClientHistoryResponse503Headers struct {
+	RetryAfter *int
+}
+
+type GetOIDCClientHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientHistory
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetOIDCClientHistoryResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *GetOIDCClientHistoryResponse409Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetOIDCClientHistoryResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOIDCClientHistoryResponse) GetJSON200() *OIDCClientHistory {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetOIDCClientHistoryResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetOIDCClientHistoryResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetOIDCClientHistoryResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetOIDCClientHistoryResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetOIDCClientHistoryResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOIDCClientHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOIDCClientHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOIDCClientHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOIDCClientHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RollbackOIDCClientResponse200Headers the declared response headers of an HTTP 200 response for RollbackOIDCClient
+type RollbackOIDCClientResponse200Headers struct {
+	ETag *string
+}
+
+// RollbackOIDCClientResponse400Headers the declared response headers of an HTTP 400 response for RollbackOIDCClient
+type RollbackOIDCClientResponse400Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse404Headers the declared response headers of an HTTP 404 response for RollbackOIDCClient
+type RollbackOIDCClientResponse404Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse409Headers the declared response headers of an HTTP 409 response for RollbackOIDCClient
+type RollbackOIDCClientResponse409Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse412Headers the declared response headers of an HTTP 412 response for RollbackOIDCClient
+type RollbackOIDCClientResponse412Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse422Headers the declared response headers of an HTTP 422 response for RollbackOIDCClient
+type RollbackOIDCClientResponse422Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse428Headers the declared response headers of an HTTP 428 response for RollbackOIDCClient
+type RollbackOIDCClientResponse428Headers struct {
+	RetryAfter *int
+}
+
+// RollbackOIDCClientResponse503Headers the declared response headers of an HTTP 503 response for RollbackOIDCClient
+type RollbackOIDCClientResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RollbackOIDCClientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClient
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *OIDCClientProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RollbackOIDCClientResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *RollbackOIDCClientResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RollbackOIDCClientResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *RollbackOIDCClientResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *RollbackOIDCClientResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *RollbackOIDCClientResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *RollbackOIDCClientResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RollbackOIDCClientResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RollbackOIDCClientResponse) GetJSON200() *OIDCClient {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RollbackOIDCClientResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RollbackOIDCClientResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON422() *OIDCClientProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON428() *OIDCClientProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RollbackOIDCClientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackOIDCClientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackOIDCClientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RollbackOIDCClientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// SetOIDCClientSecretResponse200Headers the declared response headers of an HTTP 200 response for SetOIDCClientSecret
+type SetOIDCClientSecretResponse200Headers struct {
+	ETag *string
+}
+
+// SetOIDCClientSecretResponse400Headers the declared response headers of an HTTP 400 response for SetOIDCClientSecret
+type SetOIDCClientSecretResponse400Headers struct {
+	RetryAfter *int
+}
+
+// SetOIDCClientSecretResponse404Headers the declared response headers of an HTTP 404 response for SetOIDCClientSecret
+type SetOIDCClientSecretResponse404Headers struct {
+	RetryAfter *int
+}
+
+// SetOIDCClientSecretResponse409Headers the declared response headers of an HTTP 409 response for SetOIDCClientSecret
+type SetOIDCClientSecretResponse409Headers struct {
+	RetryAfter *int
+}
+
+// SetOIDCClientSecretResponse412Headers the declared response headers of an HTTP 412 response for SetOIDCClientSecret
+type SetOIDCClientSecretResponse412Headers struct {
+	RetryAfter *int
+}
+
+// SetOIDCClientSecretResponse422Headers the declared response headers of an HTTP 422 response for SetOIDCClientSecret
+type SetOIDCClientSecretResponse422Headers struct {
+	RetryAfter *int
+}
+
+// SetOIDCClientSecretResponse503Headers the declared response headers of an HTTP 503 response for SetOIDCClientSecret
+type SetOIDCClientSecretResponse503Headers struct {
+	RetryAfter *int
+}
+
+type SetOIDCClientSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClient
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *OIDCClientProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *OIDCClientProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *OIDCClientProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *OIDCClientProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *OIDCClientProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *OIDCClientProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *SetOIDCClientSecretResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *SetOIDCClientSecretResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *SetOIDCClientSecretResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *SetOIDCClientSecretResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *SetOIDCClientSecretResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *SetOIDCClientSecretResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *SetOIDCClientSecretResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOIDCClientSecretResponse) GetJSON200() *OIDCClient {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SetOIDCClientSecretResponse) GetApplicationproblemJSON400() *OIDCClientProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r SetOIDCClientSecretResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r SetOIDCClientSecretResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SetOIDCClientSecretResponse) GetApplicationproblemJSON404() *OIDCClientProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SetOIDCClientSecretResponse) GetApplicationproblemJSON409() *OIDCClientProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r SetOIDCClientSecretResponse) GetApplicationproblemJSON412() *OIDCClientProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SetOIDCClientSecretResponse) GetApplicationproblemJSON422() *OIDCClientProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SetOIDCClientSecretResponse) GetApplicationproblemJSON503() *OIDCClientProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOIDCClientSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOIDCClientSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOIDCClientSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOIDCClientSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse428Headers the declared response headers of an HTTP 428 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse428Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type DeleteSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientDeleted
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *DeleteSAMLServiceProviderResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *DeleteSAMLServiceProviderResponse412Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *DeleteSAMLServiceProviderResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *DeleteSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteSAMLServiceProviderResponse) GetJSON200() *OIDCClientDeleted {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON428() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetSAMLServiceProviderResponse200Headers the declared response headers of an HTTP 200 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse200Headers struct {
+	ETag *string
+}
+
+// GetSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+type GetSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetSAMLServiceProviderResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetSAMLServiceProviderResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *GetSAMLServiceProviderResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r GetSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ReplaceSAMLServiceProviderResponse200Headers the declared response headers of an HTTP 200 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse200Headers struct {
+	ETag *string
+}
+
+// ReplaceSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse422Headers the declared response headers of an HTTP 422 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse428Headers the declared response headers of an HTTP 428 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse428Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ReplaceSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ReplaceSAMLServiceProviderResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ReplaceSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ReplaceSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ReplaceSAMLServiceProviderResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ReplaceSAMLServiceProviderResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ReplaceSAMLServiceProviderResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *ReplaceSAMLServiceProviderResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ReplaceSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplaceSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplaceSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplaceSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON428() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetSAMLServiceProviderHistoryResponse400Headers the declared response headers of an HTTP 400 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderHistoryResponse404Headers the declared response headers of an HTTP 404 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderHistoryResponse409Headers the declared response headers of an HTTP 409 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse409Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderHistoryResponse503Headers the declared response headers of an HTTP 503 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse503Headers struct {
+	RetryAfter *int
+}
+
+type GetSAMLServiceProviderHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderHistory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetSAMLServiceProviderHistoryResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetSAMLServiceProviderHistoryResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *GetSAMLServiceProviderHistoryResponse409Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetSAMLServiceProviderHistoryResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetJSON200() *SAMLServiceProviderHistory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSAMLServiceProviderHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSAMLServiceProviderHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSAMLServiceProviderHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSAMLServiceProviderHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RollbackSAMLServiceProviderResponse200Headers the declared response headers of an HTTP 200 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse200Headers struct {
+	ETag *string
+}
+
+// RollbackSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse422Headers the declared response headers of an HTTP 422 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse422Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse428Headers the declared response headers of an HTTP 428 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse428Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RollbackSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RollbackSAMLServiceProviderResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *RollbackSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RollbackSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *RollbackSAMLServiceProviderResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *RollbackSAMLServiceProviderResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *RollbackSAMLServiceProviderResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *RollbackSAMLServiceProviderResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RollbackSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RollbackSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RollbackSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RollbackSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON428() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RollbackSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RollbackSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListSAMLServiceProvidersResponse400Headers the declared response headers of an HTTP 400 response for ListSAMLServiceProviders
+type ListSAMLServiceProvidersResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ListSAMLServiceProvidersResponse404Headers the declared response headers of an HTTP 404 response for ListSAMLServiceProviders
+type ListSAMLServiceProvidersResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ListSAMLServiceProvidersResponse412Headers the declared response headers of an HTTP 412 response for ListSAMLServiceProviders
+type ListSAMLServiceProvidersResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ListSAMLServiceProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListSAMLServiceProvidersResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ListSAMLServiceProvidersResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ListSAMLServiceProvidersResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSAMLServiceProvidersResponse) GetJSON200() *SAMLServiceProviderList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListSAMLServiceProvidersResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListSAMLServiceProvidersResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListSAMLServiceProvidersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSAMLServiceProvidersResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ListSAMLServiceProvidersResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSAMLServiceProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSAMLServiceProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSAMLServiceProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSAMLServiceProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateSAMLServiceProviderResponse201Headers the declared response headers of an HTTP 201 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse201Headers struct {
+	ETag     *string
+	Location *string
+}
+
+// CreateSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse422Headers the declared response headers of an HTTP 422 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse422Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type CreateSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateSAMLServiceProviderResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CreateSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *CreateSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *CreateSAMLServiceProviderResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *CreateSAMLServiceProviderResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *CreateSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON201() *SAMLServiceProvider {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportSAMLServiceProvidersResponse400Headers the declared response headers of an HTTP 400 response for ExportSAMLServiceProviders
+type ExportSAMLServiceProvidersResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ExportSAMLServiceProvidersResponse404Headers the declared response headers of an HTTP 404 response for ExportSAMLServiceProviders
+type ExportSAMLServiceProvidersResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ExportSAMLServiceProvidersResponse412Headers the declared response headers of an HTTP 412 response for ExportSAMLServiceProviders
+type ExportSAMLServiceProvidersResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ExportSAMLServiceProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderDocument
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ExportSAMLServiceProvidersResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ExportSAMLServiceProvidersResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ExportSAMLServiceProvidersResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportSAMLServiceProvidersResponse) GetJSON200() *SAMLServiceProviderDocument {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportSAMLServiceProvidersResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ExportSAMLServiceProvidersResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ExportSAMLServiceProvidersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportSAMLServiceProvidersResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ExportSAMLServiceProvidersResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportSAMLServiceProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportSAMLServiceProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportSAMLServiceProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportSAMLServiceProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportSAMLServiceProvidersResponse400Headers the declared response headers of an HTTP 400 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse404Headers the declared response headers of an HTTP 404 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse409Headers the declared response headers of an HTTP 409 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse422Headers the declared response headers of an HTTP 422 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse503Headers the declared response headers of an HTTP 503 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ImportSAMLServiceProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderImportReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderImportIncomplete
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderImportIncomplete
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ImportSAMLServiceProvidersResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ImportSAMLServiceProvidersResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ImportSAMLServiceProvidersResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ImportSAMLServiceProvidersResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ImportSAMLServiceProvidersResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ImportSAMLServiceProvidersResponse) GetJSON200() *SAMLServiceProviderImportReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ImportSAMLServiceProvidersResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ImportSAMLServiceProvidersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON409() *SAMLServiceProviderImportIncomplete {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON503() *SAMLServiceProviderImportIncomplete {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportSAMLServiceProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportSAMLServiceProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportSAMLServiceProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportSAMLServiceProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListManagedListsResponse400Headers the declared response headers of an HTTP 400 response for ListManagedLists
+type ListManagedListsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ListManagedListsResponse404Headers the declared response headers of an HTTP 404 response for ListManagedLists
+type ListManagedListsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ListManagedListsResponse412Headers the declared response headers of an HTTP 412 response for ListManagedLists
+type ListManagedListsResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ListManagedListsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListPage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListManagedListsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ListManagedListsResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ListManagedListsResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListManagedListsResponse) GetJSON200() *ManagedListPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListManagedListsResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListManagedListsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListManagedListsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListManagedListsResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ListManagedListsResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ListManagedListsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListManagedListsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListManagedListsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListManagedListsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateManagedListResponse201Headers the declared response headers of an HTTP 201 response for CreateManagedList
+type CreateManagedListResponse201Headers struct {
+	ETag     *string
+	Location *string
+}
+
+// CreateManagedListResponse400Headers the declared response headers of an HTTP 400 response for CreateManagedList
+type CreateManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse404Headers the declared response headers of an HTTP 404 response for CreateManagedList
+type CreateManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse409Headers the declared response headers of an HTTP 409 response for CreateManagedList
+type CreateManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse422Headers the declared response headers of an HTTP 422 response for CreateManagedList
+type CreateManagedListResponse422Headers struct {
+	RetryAfter *int
+}
+
+// CreateManagedListResponse503Headers the declared response headers of an HTTP 503 response for CreateManagedList
+type CreateManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type CreateManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateManagedListResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CreateManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *CreateManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *CreateManagedListResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *CreateManagedListResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *CreateManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateManagedListResponse) GetJSON201() *ManagedList {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportManagedListsResponse400Headers the declared response headers of an HTTP 400 response for ExportManagedLists
+type ExportManagedListsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ExportManagedListsResponse404Headers the declared response headers of an HTTP 404 response for ExportManagedLists
+type ExportManagedListsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ExportManagedListsResponse412Headers the declared response headers of an HTTP 412 response for ExportManagedLists
+type ExportManagedListsResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ExportManagedListsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListDocument
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ExportManagedListsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ExportManagedListsResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ExportManagedListsResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportManagedListsResponse) GetJSON200() *ManagedListDocument {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportManagedListsResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ExportManagedListsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ExportManagedListsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportManagedListsResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ExportManagedListsResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportManagedListsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportManagedListsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportManagedListsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportManagedListsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportManagedListsResponse400Headers the declared response headers of an HTTP 400 response for ImportManagedLists
+type ImportManagedListsResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse404Headers the declared response headers of an HTTP 404 response for ImportManagedLists
+type ImportManagedListsResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse409Headers the declared response headers of an HTTP 409 response for ImportManagedLists
+type ImportManagedListsResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse422Headers the declared response headers of an HTTP 422 response for ImportManagedLists
+type ImportManagedListsResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ImportManagedListsResponse503Headers the declared response headers of an HTTP 503 response for ImportManagedLists
+type ImportManagedListsResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ImportManagedListsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListImportReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ManagedListImportIncomplete
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ManagedListImportIncomplete
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ImportManagedListsResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ImportManagedListsResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ImportManagedListsResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ImportManagedListsResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ImportManagedListsResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ImportManagedListsResponse) GetJSON200() *ManagedListImportReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ImportManagedListsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ImportManagedListsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON409() *ManagedListImportIncomplete {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ImportManagedListsResponse) GetApplicationproblemJSON503() *ManagedListImportIncomplete {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportManagedListsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportManagedListsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportManagedListsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportManagedListsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteManagedListResponse400Headers the declared response headers of an HTTP 400 response for DeleteManagedList
+type DeleteManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse404Headers the declared response headers of an HTTP 404 response for DeleteManagedList
+type DeleteManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse409Headers the declared response headers of an HTTP 409 response for DeleteManagedList
+type DeleteManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse412Headers the declared response headers of an HTTP 412 response for DeleteManagedList
+type DeleteManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse428Headers the declared response headers of an HTTP 428 response for DeleteManagedList
+type DeleteManagedListResponse428Headers struct {
+	RetryAfter *int
+}
+
+// DeleteManagedListResponse503Headers the declared response headers of an HTTP 503 response for DeleteManagedList
+type DeleteManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type DeleteManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientDeleted
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *DeleteManagedListResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *DeleteManagedListResponse412Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *DeleteManagedListResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *DeleteManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteManagedListResponse) GetJSON200() *OIDCClientDeleted {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON428() *ListProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetManagedListResponse200Headers the declared response headers of an HTTP 200 response for GetManagedList
+type GetManagedListResponse200Headers struct {
+	ETag *string
+}
+
+// GetManagedListResponse400Headers the declared response headers of an HTTP 400 response for GetManagedList
+type GetManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListResponse404Headers the declared response headers of an HTTP 404 response for GetManagedList
+type GetManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListResponse412Headers the declared response headers of an HTTP 412 response for GetManagedList
+type GetManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+type GetManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetManagedListResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetManagedListResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *GetManagedListResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r GetManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r GetManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ReplaceManagedListResponse200Headers the declared response headers of an HTTP 200 response for ReplaceManagedList
+type ReplaceManagedListResponse200Headers struct {
+	ETag *string
+}
+
+// ReplaceManagedListResponse400Headers the declared response headers of an HTTP 400 response for ReplaceManagedList
+type ReplaceManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse404Headers the declared response headers of an HTTP 404 response for ReplaceManagedList
+type ReplaceManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse409Headers the declared response headers of an HTTP 409 response for ReplaceManagedList
+type ReplaceManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse412Headers the declared response headers of an HTTP 412 response for ReplaceManagedList
+type ReplaceManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse422Headers the declared response headers of an HTTP 422 response for ReplaceManagedList
+type ReplaceManagedListResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse428Headers the declared response headers of an HTTP 428 response for ReplaceManagedList
+type ReplaceManagedListResponse428Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceManagedListResponse503Headers the declared response headers of an HTTP 503 response for ReplaceManagedList
+type ReplaceManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ReplaceManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ReplaceManagedListResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ReplaceManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ReplaceManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ReplaceManagedListResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ReplaceManagedListResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ReplaceManagedListResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *ReplaceManagedListResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ReplaceManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplaceManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplaceManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplaceManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON428() *ListProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReplaceManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceManagedListResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetManagedListHistoryResponse400Headers the declared response headers of an HTTP 400 response for GetManagedListHistory
+type GetManagedListHistoryResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListHistoryResponse404Headers the declared response headers of an HTTP 404 response for GetManagedListHistory
+type GetManagedListHistoryResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListHistoryResponse409Headers the declared response headers of an HTTP 409 response for GetManagedListHistory
+type GetManagedListHistoryResponse409Headers struct {
+	RetryAfter *int
+}
+
+// GetManagedListHistoryResponse503Headers the declared response headers of an HTTP 503 response for GetManagedListHistory
+type GetManagedListHistoryResponse503Headers struct {
+	RetryAfter *int
+}
+
+type GetManagedListHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedListHistory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetManagedListHistoryResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetManagedListHistoryResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *GetManagedListHistoryResponse409Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetManagedListHistoryResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetManagedListHistoryResponse) GetJSON200() *ManagedListHistory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetManagedListHistoryResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetManagedListHistoryResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetManagedListHistoryResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetManagedListHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetManagedListHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetManagedListHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetManagedListHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RollbackManagedListResponse200Headers the declared response headers of an HTTP 200 response for RollbackManagedList
+type RollbackManagedListResponse200Headers struct {
+	ETag *string
+}
+
+// RollbackManagedListResponse400Headers the declared response headers of an HTTP 400 response for RollbackManagedList
+type RollbackManagedListResponse400Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse404Headers the declared response headers of an HTTP 404 response for RollbackManagedList
+type RollbackManagedListResponse404Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse409Headers the declared response headers of an HTTP 409 response for RollbackManagedList
+type RollbackManagedListResponse409Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse412Headers the declared response headers of an HTTP 412 response for RollbackManagedList
+type RollbackManagedListResponse412Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse422Headers the declared response headers of an HTTP 422 response for RollbackManagedList
+type RollbackManagedListResponse422Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse428Headers the declared response headers of an HTTP 428 response for RollbackManagedList
+type RollbackManagedListResponse428Headers struct {
+	RetryAfter *int
+}
+
+// RollbackManagedListResponse503Headers the declared response headers of an HTTP 503 response for RollbackManagedList
+type RollbackManagedListResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RollbackManagedListResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ManagedList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ListProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ListProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ListProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *ListProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ListProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *ListProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ListProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RollbackManagedListResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *RollbackManagedListResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RollbackManagedListResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *RollbackManagedListResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *RollbackManagedListResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *RollbackManagedListResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *RollbackManagedListResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RollbackManagedListResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RollbackManagedListResponse) GetJSON200() *ManagedList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON400() *ListProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RollbackManagedListResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RollbackManagedListResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON404() *ListProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON409() *ListProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON412() *ListProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON422() *ListProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON428() *ListProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RollbackManagedListResponse) GetApplicationproblemJSON503() *ListProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RollbackManagedListResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackManagedListResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackManagedListResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RollbackManagedListResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8370,6 +18398,51 @@ func (c *ClientWithResponses) EnqueueUserCacheFlushWithResponse(ctx context.Cont
 	return ParseEnqueueUserCacheFlushResponse(rsp)
 }
 
+// ReloadConfigWithResponse Reload the configuration document, like the reload signal.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The reload runs to its end even when the caller disconnects. With the outcome applied_with_errors the candidate is active, but a component failed to apply it; the errors name the component.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/config/reload (the `ReloadConfig` operationId).
+func (c *ClientWithResponses) ReloadConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReloadConfigResponse, error) {
+	rsp, err := c.ReloadConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReloadConfigResponse(rsp)
+}
+
+// GetConfigStatusWithResponse Read the active configuration generation, the result of the last reload, and the state of the managed resource store.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The generation counts the published configurations of this process and starts again after a restart. The reasons of the last reload (errors) are returned only to a caller that holds nauthilus:config_write or nauthilus:admin, because they are error text of the document, of plugins, and of components. The same holds for the reasons of the managed resource store (last_error and skipped). The answer carries no configuration content and no content of a managed resource.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/config/status (the `GetConfigStatus` operationId).
+func (c *ClientWithResponses) GetConfigStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetConfigStatusResponse, error) {
+	rsp, err := c.GetConfigStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetConfigStatusResponse(rsp)
+}
+
+// ValidateConfigWithResponse Check the on-disk configuration document without publishing it.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Runs every step of a reload up to the commit: decoding and validating the document, the restart-bound classes, the validation hooks of reloadable native plugins, and the preparation of the policy generation. It changes neither the active configuration nor the last reload result, and native plugins count no reload for it. The checks run in the order of a reload: a candidate that changes restart-bound configuration is refused before the policy generation is prepared, so restart_required does not promise that a restart accepts the candidate. A validation holds the operations gate of the process like a reload; reloads, restarts, and other validations wait for it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/config/validate (the `ValidateConfig` operationId).
+func (c *ClientWithResponses) ValidateConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ValidateConfigResponse, error) {
+	rsp, err := c.ValidateConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseValidateConfigResponse(rsp)
+}
+
 // ManageReputationAllocationWithBodyWithResponse Inspect or fence the current allocation generation.
 //
 // Requires backchannel bearer nauthilus:admin. Status reads the primary and all 16 shard fences without mutation. Drain requires audit fields and fences writers before starting the retained maximum event lifetime. Retry uses the identical audit fields and actor; a different in-progress change conflicts. After a process restart, allocation_maintenance must be explicitly enabled with the original key and generation to retain administration without activating writers. Status and retry remain available while writers are unready. Do not rotate before every shard is fenced and observed_at is at least drained_at plus retention. This API never changes keys, generations, retention or learned evidence.
@@ -8488,6 +18561,621 @@ func (c *ClientWithResponses) PutReputationOverrideWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParsePutReputationOverrideResponse(rsp)
+}
+
+// ListOIDCClientsWithResponse List the OIDC clients of a tenant.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the clients of the configuration file and the managed clients in the order of their identifiers. A client of the file carries its identifier and its owner alone. Dynamically registered clients are not listed. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/oidc/clients (the `ListOIDCClients` operationId).
+func (c *ClientWithResponses) ListOIDCClientsWithResponse(ctx context.Context, params *ListOIDCClientsParams, reqEditors ...RequestEditorFn) (*ListOIDCClientsResponse, error) {
+	rsp, err := c.ListOIDCClients(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOIDCClientsResponse(rsp)
+}
+
+// CreateOIDCClientWithBodyWithResponse Create a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+func (c *ClientWithResponses) CreateOIDCClientWithBodyWithResponse(ctx context.Context, params *CreateOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOIDCClientResponse, error) {
+	rsp, err := c.CreateOIDCClientWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOIDCClientResponse(rsp)
+}
+
+// CreateOIDCClientWithResponse Create a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A client that signs in with a secret gets the secret of client_secret (at least 32 characters) or, without one, a secret the server generates and returns this once; only a digest is stored. A private_key_jwt client gets no secret and names its public key in client_public_key. An identifier a client of the configuration file holds answers 409, and so does the identifier of a client that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the client and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients (the `CreateOIDCClient` operationId).
+func (c *ClientWithResponses) CreateOIDCClientWithResponse(ctx context.Context, params *CreateOIDCClientParams, body CreateOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOIDCClientResponse, error) {
+	rsp, err := c.CreateOIDCClient(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOIDCClientResponse(rsp)
+}
+
+// ExportOIDCClientsWithResponse Export the managed OIDC clients of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin: the document carries the digests of the client secrets, which are what a secret is checked against, so a read scope does not open it. The body is the document and nothing else: the managed clients in the order of their identifiers, in the syntax of the configuration file (identity.oidc.clients), so that it can be stored, compared, imported again, or included by a configuration file to hand a client over to the file (the client list of the file is read at start, so that takes a restart). JSON is YAML, so the loader of the configuration file reads it as it is. Clients of the configuration file, deleted clients and dynamically registered clients are no part of it. Every export writes an audit line that names the caller. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/oidc/clients-export (the `ExportOIDCClients` operationId).
+func (c *ClientWithResponses) ExportOIDCClientsWithResponse(ctx context.Context, params *ExportOIDCClientsParams, reqEditors ...RequestEditorFn) (*ExportOIDCClientsResponse, error) {
+	rsp, err := c.ExportOIDCClients(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportOIDCClientsResponse(rsp)
+}
+
+// ImportOIDCClientsWithBodyWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *ClientWithResponses) ImportOIDCClientsWithBodyWithResponse(ctx context.Context, params *ImportOIDCClientsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error) {
+	rsp, err := c.ImportOIDCClientsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportOIDCClientsResponse(rsp)
+}
+
+// ImportOIDCClientsWithResponse Bring the managed OIDC clients of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 clients. A client the store does not hold is created, one that differs is replaced and keeps its creation time, one that is stored as the document names it is left alone; prune=true also deletes every managed client the document does not name. The document decides: the import asks for no revision and overwrites what another caller stored. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.oidc.clients[3].redirect_uris[0]) and nothing is written; that includes a document without the client list, an identifier a client of the configuration file holds, and a client_secret, because a document carries digests only. A digest is taken as it is: the minimum length of a secret cannot be checked on it. A document the reader cannot take answers 400: a key a managed client cannot have, a value of the wrong type, or a key that is named twice. The writes are single changes, each with its audit line, and not one transaction. An import that could not finish answers with the problem import-incomplete, which carries the report: 409 when a client failed for a reason of its own (such as the identifier of a client that was deleted less than the grace period ago), 503 with Retry-After when the store stopped answering or the import used up its time of 5 seconds for starting writes. Repeating the import finishes the work, because every write only moves a client towards the document. A created client is a new client: what was issued to a client of the same identifier before does not belong to it. dry_run=true reports what the import would do and stores nothing; it holds the document against the copy of the store this instance holds and does not ask the store. Every import also decides by that copy which clients need no write and which ones to prune: a change another instance stored a moment before, and a record this instance refuses as invalid, can escape it. A second run shows the first, the configuration status the second.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients-import (the `ImportOIDCClients` operationId).
+func (c *ClientWithResponses) ImportOIDCClientsWithResponse(ctx context.Context, params *ImportOIDCClientsParams, body ImportOIDCClientsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportOIDCClientsResponse, error) {
+	rsp, err := c.ImportOIDCClients(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportOIDCClientsResponse(rsp)
+}
+
+// DeleteOIDCClientWithResponse Delete a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The client stops resolving on every instance as soon as the change arrives there, which ends its tokens, refresh tokens and remembered consent: nothing that was issued to it is accepted again, also not for a later client with the same identifier. That identifier stays unusable for the grace period of identity.oidc.managed_clients.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/identity/oidc/clients/{client_id} (the `DeleteOIDCClient` operationId).
+func (c *ClientWithResponses) DeleteOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *DeleteOIDCClientParams, reqEditors ...RequestEditorFn) (*DeleteOIDCClientResponse, error) {
+	rsp, err := c.DeleteOIDCClient(ctx, clientId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOIDCClientResponse(rsp)
+}
+
+// GetOIDCClientWithResponse Read one OIDC client.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed client is the revision of its record; send it in If-Match to change the client. A client of the configuration file answers with its identifier and its owner alone.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/oidc/clients/{client_id} (the `GetOIDCClient` operationId).
+func (c *ClientWithResponses) GetOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientParams, reqEditors ...RequestEditorFn) (*GetOIDCClientResponse, error) {
+	rsp, err := c.GetOIDCClient(ctx, clientId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOIDCClientResponse(rsp)
+}
+
+// ReplaceOIDCClientWithBodyWithResponse Replace the settings of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+func (c *ClientWithResponses) ReplaceOIDCClientWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceOIDCClientResponse, error) {
+	rsp, err := c.ReplaceOIDCClientWithBody(ctx, clientId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceOIDCClientResponse(rsp)
+}
+
+// ReplaceOIDCClientWithResponse Replace the settings of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. The secret and the creation time stay as they are; a new secret is set through the secret operation. If-Match is required: the ETag the caller read, or * to replace the client whatever its revision. The fields a read returns besides the settings are accepted and ignored.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/identity/oidc/clients/{client_id} (the `ReplaceOIDCClient` operationId).
+func (c *ClientWithResponses) ReplaceOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *ReplaceOIDCClientParams, body ReplaceOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceOIDCClientResponse, error) {
+	rsp, err := c.ReplaceOIDCClient(ctx, clientId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceOIDCClientResponse(rsp)
+}
+
+// GetOIDCClientHistoryWithResponse List the versions the store keeps of a managed OIDC client.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed client stores a version in the same transaction as the client: the store keeps the newest 20. No version carries a secret or its digest. A deleted client keeps its history until its identifier is free again; a new client under the identifier starts a history of its own. The history is read from the store, so the instance needs to reach it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/oidc/clients/{client_id}/history (the `GetOIDCClientHistory` operationId).
+func (c *ClientWithResponses) GetOIDCClientHistoryWithResponse(ctx context.Context, clientId OIDCClientID, params *GetOIDCClientHistoryParams, reqEditors ...RequestEditorFn) (*GetOIDCClientHistoryResponse, error) {
+	rsp, err := c.GetOIDCClientHistory(ctx, clientId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOIDCClientHistoryResponse(rsp)
+}
+
+// RollbackOIDCClientWithBodyWithResponse Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *ClientWithResponses) RollbackOIDCClientWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error) {
+	rsp, err := c.RollbackOIDCClientWithBody(ctx, clientId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackOIDCClientResponse(rsp)
+}
+
+// RollbackOIDCClientWithResponse Restore the settings of an earlier version of a managed OIDC client.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would: the client keeps its secret and its creation time, a version without a secret drops the secret, and a version that signs in with a secret while the client holds none gives the client a generated secret, returned this once. A deleted client cannot be rolled back; it comes back as a new client. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/rollback (the `RollbackOIDCClient` operationId).
+func (c *ClientWithResponses) RollbackOIDCClientWithResponse(ctx context.Context, clientId OIDCClientID, params *RollbackOIDCClientParams, body RollbackOIDCClientJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackOIDCClientResponse, error) {
+	rsp, err := c.RollbackOIDCClient(ctx, clientId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackOIDCClientResponse(rsp)
+}
+
+// SetOIDCClientSecretWithBodyWithResponse Give a managed OIDC client a new secret.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+func (c *ClientWithResponses) SetOIDCClientSecretWithBodyWithResponse(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOIDCClientSecretResponse, error) {
+	rsp, err := c.SetOIDCClientSecretWithBody(ctx, clientId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOIDCClientSecretResponse(rsp)
+}
+
+// SetOIDCClientSecretWithResponse Give a managed OIDC client a new secret.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Without a body the server generates the secret and returns it this once; with client_secret (at least 32 characters) it stores the digest of that one. The previous secret stops working on every instance as soon as the change arrives there. A client that does not sign in with a secret (none or private_key_jwt) answers 422. If-Match is optional.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
+func (c *ClientWithResponses) SetOIDCClientSecretWithResponse(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOIDCClientSecretResponse, error) {
+	rsp, err := c.SetOIDCClientSecret(ctx, clientId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOIDCClientSecretResponse(rsp)
+}
+
+// DeleteSAMLServiceProviderWithResponse Delete a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) DeleteSAMLServiceProviderWithResponse(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*DeleteSAMLServiceProviderResponse, error) {
+	rsp, err := c.DeleteSAMLServiceProvider(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSAMLServiceProviderResponse(rsp)
+}
+
+// GetSAMLServiceProviderWithResponse Read one SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) GetSAMLServiceProviderWithResponse(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderResponse, error) {
+	rsp, err := c.GetSAMLServiceProvider(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSAMLServiceProviderResponse(rsp)
+}
+
+// ReplaceSAMLServiceProviderWithBodyWithResponse Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) ReplaceSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error) {
+	rsp, err := c.ReplaceSAMLServiceProviderWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceSAMLServiceProviderResponse(rsp)
+}
+
+// ReplaceSAMLServiceProviderWithResponse Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) ReplaceSAMLServiceProviderWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error) {
+	rsp, err := c.ReplaceSAMLServiceProvider(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceSAMLServiceProviderResponse(rsp)
+}
+
+// GetSAMLServiceProviderHistoryWithResponse List the versions the store keeps of a managed SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+func (c *ClientWithResponses) GetSAMLServiceProviderHistoryWithResponse(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderHistoryResponse, error) {
+	rsp, err := c.GetSAMLServiceProviderHistory(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSAMLServiceProviderHistoryResponse(rsp)
+}
+
+// RollbackSAMLServiceProviderWithBodyWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) RollbackSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error) {
+	rsp, err := c.RollbackSAMLServiceProviderWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackSAMLServiceProviderResponse(rsp)
+}
+
+// RollbackSAMLServiceProviderWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) RollbackSAMLServiceProviderWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error) {
+	rsp, err := c.RollbackSAMLServiceProvider(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackSAMLServiceProviderResponse(rsp)
+}
+
+// ListSAMLServiceProvidersWithResponse List the SAML service providers of a tenant.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ListSAMLServiceProvidersWithResponse(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ListSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ListSAMLServiceProviders(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSAMLServiceProvidersResponse(rsp)
+}
+
+// CreateSAMLServiceProviderWithBodyWithResponse Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) CreateSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error) {
+	rsp, err := c.CreateSAMLServiceProviderWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSAMLServiceProviderResponse(rsp)
+}
+
+// CreateSAMLServiceProviderWithResponse Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) CreateSAMLServiceProviderWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error) {
+	rsp, err := c.CreateSAMLServiceProvider(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSAMLServiceProviderResponse(rsp)
+}
+
+// ExportSAMLServiceProvidersWithResponse Export the managed SAML service providers of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ExportSAMLServiceProvidersWithResponse(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ExportSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ExportSAMLServiceProviders(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportSAMLServiceProvidersResponse(rsp)
+}
+
+// ImportSAMLServiceProvidersWithBodyWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ImportSAMLServiceProvidersWithBodyWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ImportSAMLServiceProvidersWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportSAMLServiceProvidersResponse(rsp)
+}
+
+// ImportSAMLServiceProvidersWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ImportSAMLServiceProvidersWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ImportSAMLServiceProviders(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportSAMLServiceProvidersResponse(rsp)
+}
+
+// ListManagedListsWithResponse List the managed lists.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the managed lists in the order of their names, each with its type, its description and the number of its elements; GET /api/v1/lists/{name} returns the elements. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists (the `ListManagedLists` operationId).
+func (c *ClientWithResponses) ListManagedListsWithResponse(ctx context.Context, params *ListManagedListsParams, reqEditors ...RequestEditorFn) (*ListManagedListsResponse, error) {
+	rsp, err := c.ListManagedLists(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListManagedListsResponse(rsp)
+}
+
+// CreateManagedListWithBodyWithResponse Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *ClientWithResponses) CreateManagedListWithBodyWithResponse(ctx context.Context, params *CreateManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error) {
+	rsp, err := c.CreateManagedListWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateManagedListResponse(rsp)
+}
+
+// CreateManagedListWithResponse Create a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The list is named by name; the name of a list that was deleted less than the grace period ago answers 409 (free_at tells when it is free). The elements are stored in canonical form: a network as its masked prefix, an address in its standard form, a domain in lower case without a final dot. Two spellings of one element answer 422. The body may hold up to 1 MiB; the store refuses a record above its own limit. dry_run=true checks the list and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists (the `CreateManagedList` operationId).
+func (c *ClientWithResponses) CreateManagedListWithResponse(ctx context.Context, params *CreateManagedListParams, body CreateManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateManagedListResponse, error) {
+	rsp, err := c.CreateManagedList(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateManagedListResponse(rsp)
+}
+
+// ExportManagedListsWithResponse Export the managed lists as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the other exports. The body is the document and nothing else: the lists in the order of their names under "lists", so that it can be stored, compared or imported again. Deleted lists are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists-export (the `ExportManagedLists` operationId).
+func (c *ClientWithResponses) ExportManagedListsWithResponse(ctx context.Context, params *ExportManagedListsParams, reqEditors ...RequestEditorFn) (*ExportManagedListsResponse, error) {
+	rsp, err := c.ExportManagedLists(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportManagedListsResponse(rsp)
+}
+
+// ImportManagedListsWithBodyWithResponse Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *ClientWithResponses) ImportManagedListsWithBodyWithResponse(ctx context.Context, params *ImportManagedListsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error) {
+	rsp, err := c.ImportManagedListsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportManagedListsResponse(rsp)
+}
+
+// ImportManagedListsWithResponse Bring the managed lists to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 lists, and works like the other imports: a list the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every list the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as lists[3].elements[7]) and nothing is written; that includes a document without the list, two entries that name one list, and a list of another type than the stored one. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists-import (the `ImportManagedLists` operationId).
+func (c *ClientWithResponses) ImportManagedListsWithResponse(ctx context.Context, params *ImportManagedListsParams, body ImportManagedListsJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportManagedListsResponse, error) {
+	rsp, err := c.ImportManagedLists(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportManagedListsResponse(rsp)
+}
+
+// DeleteManagedListWithResponse Delete a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. A consumer that references the list finds none as soon as the change arrives: a policy condition on it cannot be decided, an allowlist on it admits nothing, and relay domains on it know no domain. The name stays unusable for auth.controls.managed_lists.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/lists/{name} (the `DeleteManagedList` operationId).
+func (c *ClientWithResponses) DeleteManagedListWithResponse(ctx context.Context, name ManagedListName, params *DeleteManagedListParams, reqEditors ...RequestEditorFn) (*DeleteManagedListResponse, error) {
+	rsp, err := c.DeleteManagedList(ctx, name, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteManagedListResponse(rsp)
+}
+
+// GetManagedListWithResponse Read one managed list with every element.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag is the revision of the record; send it in If-Match to change the list.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists/{name} (the `GetManagedList` operationId).
+func (c *ClientWithResponses) GetManagedListWithResponse(ctx context.Context, name ManagedListName, params *GetManagedListParams, reqEditors ...RequestEditorFn) (*GetManagedListResponse, error) {
+	rsp, err := c.GetManagedList(ctx, name, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetManagedListResponse(rsp)
+}
+
+// ReplaceManagedListWithBodyWithResponse Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *ClientWithResponses) ReplaceManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error) {
+	rsp, err := c.ReplaceManagedListWithBody(ctx, name, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceManagedListResponse(rsp)
+}
+
+// ReplaceManagedListWithResponse Replace the elements of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries the whole list. A body without name takes the one of the path; one that names another list answers 422, and so does another type: delete the list and create it anew to change its type. A body without type keeps the stored one. If-Match is required: the ETag the caller read, or * to replace the list whatever its revision. The elements reach every consumer on every instance as soon as the change arrives there.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/lists/{name} (the `ReplaceManagedList` operationId).
+func (c *ClientWithResponses) ReplaceManagedListWithResponse(ctx context.Context, name ManagedListName, params *ReplaceManagedListParams, body ReplaceManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceManagedListResponse, error) {
+	rsp, err := c.ReplaceManagedList(ctx, name, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceManagedListResponse(rsp)
+}
+
+// GetManagedListHistoryWithResponse List the versions the store keeps of a managed list.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a list stores a version in the same transaction: the store keeps the newest 20. A deleted list keeps its history until its name is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/lists/{name}/history (the `GetManagedListHistory` operationId).
+func (c *ClientWithResponses) GetManagedListHistoryWithResponse(ctx context.Context, name ManagedListName, reqEditors ...RequestEditorFn) (*GetManagedListHistoryResponse, error) {
+	rsp, err := c.GetManagedListHistory(ctx, name, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetManagedListHistoryResponse(rsp)
+}
+
+// RollbackManagedListWithBodyWithResponse Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *ClientWithResponses) RollbackManagedListWithBodyWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error) {
+	rsp, err := c.RollbackManagedListWithBody(ctx, name, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackManagedListResponse(rsp)
+}
+
+// RollbackManagedListWithResponse Restore the elements of an earlier version of a managed list.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The elements of the version become the newest version, as a replace with them would. A deleted list cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/lists/{name}/rollback (the `RollbackManagedList` operationId).
+func (c *ClientWithResponses) RollbackManagedListWithResponse(ctx context.Context, name ManagedListName, params *RollbackManagedListParams, body RollbackManagedListJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackManagedListResponse, error) {
+	rsp, err := c.RollbackManagedList(ctx, name, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackManagedListResponse(rsp)
 }
 
 // DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
@@ -9099,6 +19787,175 @@ func ParseEnqueueUserCacheFlushResponse(rsp *http.Response) (*EnqueueUserCacheFl
 	return response, nil
 }
 
+// ParseReloadConfigResponse parses an HTTP response from a ReloadConfigWithResponse call
+func ParseReloadConfigResponse(rsp *http.Response) (*ReloadConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReloadConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ConfigForbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ConfigUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetConfigStatusResponse parses an HTTP response from a GetConfigStatusWithResponse call
+func ParseGetConfigStatusResponse(rsp *http.Response) (*GetConfigStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetConfigStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfigStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ConfigForbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ConfigUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseValidateConfigResponse parses an HTTP response from a ValidateConfigWithResponse call
+func ParseValidateConfigResponse(rsp *http.Response) (*ValidateConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ValidateConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ConfigForbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ConfigReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ConfigUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseManageReputationAllocationResponse parses an HTTP response from a ManageReputationAllocationWithResponse call
 func ParseManageReputationAllocationResponse(rsp *http.Response) (*ManageReputationAllocationResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -9517,6 +20374,3660 @@ func ParsePutReputationOverrideResponse(rsp *http.Response) (*PutReputationOverr
 			headers.CacheControl = &value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListOIDCClientsResponse parses an HTTP response from a ListOIDCClientsWithResponse call
+func ParseListOIDCClientsResponse(rsp *http.Response) (*ListOIDCClientsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOIDCClientsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ListOIDCClientsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ListOIDCClientsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ListOIDCClientsResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateOIDCClientResponse parses an HTTP response from a CreateOIDCClientWithResponse call
+func ParseCreateOIDCClientResponse(rsp *http.Response) (*CreateOIDCClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOIDCClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OIDCClient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateOIDCClientResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 400:
+		var headers CreateOIDCClientResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers CreateOIDCClientResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers CreateOIDCClientResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers CreateOIDCClientResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers CreateOIDCClientResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportOIDCClientsResponse parses an HTTP response from a ExportOIDCClientsWithResponse call
+func ParseExportOIDCClientsResponse(rsp *http.Response) (*ExportOIDCClientsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportOIDCClientsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientDocument
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ExportOIDCClientsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ExportOIDCClientsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ExportOIDCClientsResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportOIDCClientsResponse parses an HTTP response from a ImportOIDCClientsWithResponse call
+func ParseImportOIDCClientsResponse(rsp *http.Response) (*ImportOIDCClientsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportOIDCClientsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientImportReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ImportOIDCClientsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ImportOIDCClientsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ImportOIDCClientsResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers ImportOIDCClientsResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers ImportOIDCClientsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteOIDCClientResponse parses an HTTP response from a DeleteOIDCClientWithResponse call
+func ParseDeleteOIDCClientResponse(rsp *http.Response) (*DeleteOIDCClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOIDCClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientDeleted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers DeleteOIDCClientResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers DeleteOIDCClientResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers DeleteOIDCClientResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers DeleteOIDCClientResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 428:
+		var headers DeleteOIDCClientResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers DeleteOIDCClientResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetOIDCClientResponse parses an HTTP response from a GetOIDCClientWithResponse call
+func ParseGetOIDCClientResponse(rsp *http.Response) (*GetOIDCClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOIDCClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetOIDCClientResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers GetOIDCClientResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetOIDCClientResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers GetOIDCClientResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseReplaceOIDCClientResponse parses an HTTP response from a ReplaceOIDCClientWithResponse call
+func ParseReplaceOIDCClientResponse(rsp *http.Response) (*ReplaceOIDCClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceOIDCClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ReplaceOIDCClientResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers ReplaceOIDCClientResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ReplaceOIDCClientResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ReplaceOIDCClientResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers ReplaceOIDCClientResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers ReplaceOIDCClientResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers ReplaceOIDCClientResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers ReplaceOIDCClientResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetOIDCClientHistoryResponse parses an HTTP response from a GetOIDCClientHistoryWithResponse call
+func ParseGetOIDCClientHistoryResponse(rsp *http.Response) (*GetOIDCClientHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOIDCClientHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientHistory
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 404:
+		var headers GetOIDCClientHistoryResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers GetOIDCClientHistoryResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetOIDCClientHistoryResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRollbackOIDCClientResponse parses an HTTP response from a RollbackOIDCClientWithResponse call
+func ParseRollbackOIDCClientResponse(rsp *http.Response) (*RollbackOIDCClientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackOIDCClientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RollbackOIDCClientResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers RollbackOIDCClientResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers RollbackOIDCClientResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers RollbackOIDCClientResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers RollbackOIDCClientResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers RollbackOIDCClientResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers RollbackOIDCClientResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers RollbackOIDCClientResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseSetOIDCClientSecretResponse parses an HTTP response from a SetOIDCClientSecretWithResponse call
+func ParseSetOIDCClientSecretResponse(rsp *http.Response) (*SetOIDCClientSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOIDCClientSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClient
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest OIDCClientProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers SetOIDCClientSecretResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers SetOIDCClientSecretResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers SetOIDCClientSecretResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers SetOIDCClientSecretResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers SetOIDCClientSecretResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers SetOIDCClientSecretResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers SetOIDCClientSecretResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSAMLServiceProviderResponse parses an HTTP response from a DeleteSAMLServiceProviderWithResponse call
+func ParseDeleteSAMLServiceProviderResponse(rsp *http.Response) (*DeleteSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientDeleted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers DeleteSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers DeleteSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers DeleteSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers DeleteSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 428:
+		var headers DeleteSAMLServiceProviderResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers DeleteSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSAMLServiceProviderResponse parses an HTTP response from a GetSAMLServiceProviderWithResponse call
+func ParseGetSAMLServiceProviderResponse(rsp *http.Response) (*GetSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetSAMLServiceProviderResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers GetSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers GetSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseReplaceSAMLServiceProviderResponse parses an HTTP response from a ReplaceSAMLServiceProviderWithResponse call
+func ParseReplaceSAMLServiceProviderResponse(rsp *http.Response) (*ReplaceSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ReplaceSAMLServiceProviderResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers ReplaceSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ReplaceSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ReplaceSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers ReplaceSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers ReplaceSAMLServiceProviderResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers ReplaceSAMLServiceProviderResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers ReplaceSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSAMLServiceProviderHistoryResponse parses an HTTP response from a GetSAMLServiceProviderHistoryWithResponse call
+func ParseGetSAMLServiceProviderHistoryResponse(rsp *http.Response) (*GetSAMLServiceProviderHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSAMLServiceProviderHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderHistory
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers GetSAMLServiceProviderHistoryResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetSAMLServiceProviderHistoryResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers GetSAMLServiceProviderHistoryResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetSAMLServiceProviderHistoryResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRollbackSAMLServiceProviderResponse parses an HTTP response from a RollbackSAMLServiceProviderWithResponse call
+func ParseRollbackSAMLServiceProviderResponse(rsp *http.Response) (*RollbackSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RollbackSAMLServiceProviderResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers RollbackSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers RollbackSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers RollbackSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers RollbackSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers RollbackSAMLServiceProviderResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers RollbackSAMLServiceProviderResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers RollbackSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListSAMLServiceProvidersResponse parses an HTTP response from a ListSAMLServiceProvidersWithResponse call
+func ParseListSAMLServiceProvidersResponse(rsp *http.Response) (*ListSAMLServiceProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSAMLServiceProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ListSAMLServiceProvidersResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ListSAMLServiceProvidersResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ListSAMLServiceProvidersResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateSAMLServiceProviderResponse parses an HTTP response from a CreateSAMLServiceProviderWithResponse call
+func ParseCreateSAMLServiceProviderResponse(rsp *http.Response) (*CreateSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateSAMLServiceProviderResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 400:
+		var headers CreateSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers CreateSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers CreateSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers CreateSAMLServiceProviderResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers CreateSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportSAMLServiceProvidersResponse parses an HTTP response from a ExportSAMLServiceProvidersWithResponse call
+func ParseExportSAMLServiceProvidersResponse(rsp *http.Response) (*ExportSAMLServiceProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportSAMLServiceProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderDocument
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ExportSAMLServiceProvidersResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ExportSAMLServiceProvidersResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ExportSAMLServiceProvidersResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportSAMLServiceProvidersResponse parses an HTTP response from a ImportSAMLServiceProvidersWithResponse call
+func ParseImportSAMLServiceProvidersResponse(rsp *http.Response) (*ImportSAMLServiceProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportSAMLServiceProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderImportReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ImportSAMLServiceProvidersResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ImportSAMLServiceProvidersResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ImportSAMLServiceProvidersResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers ImportSAMLServiceProvidersResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers ImportSAMLServiceProvidersResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListManagedListsResponse parses an HTTP response from a ListManagedListsWithResponse call
+func ParseListManagedListsResponse(rsp *http.Response) (*ListManagedListsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListManagedListsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ListManagedListsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ListManagedListsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ListManagedListsResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateManagedListResponse parses an HTTP response from a CreateManagedListWithResponse call
+func ParseCreateManagedListResponse(rsp *http.Response) (*CreateManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateManagedListResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 400:
+		var headers CreateManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers CreateManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers CreateManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers CreateManagedListResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers CreateManagedListResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportManagedListsResponse parses an HTTP response from a ExportManagedListsWithResponse call
+func ParseExportManagedListsResponse(rsp *http.Response) (*ExportManagedListsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportManagedListsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListDocument
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ExportManagedListsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ExportManagedListsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ExportManagedListsResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportManagedListsResponse parses an HTTP response from a ImportManagedListsWithResponse call
+func ParseImportManagedListsResponse(rsp *http.Response) (*ImportManagedListsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportManagedListsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListImportReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ManagedListImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ManagedListImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ImportManagedListsResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ImportManagedListsResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ImportManagedListsResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers ImportManagedListsResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers ImportManagedListsResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteManagedListResponse parses an HTTP response from a DeleteManagedListWithResponse call
+func ParseDeleteManagedListResponse(rsp *http.Response) (*DeleteManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientDeleted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers DeleteManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers DeleteManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers DeleteManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers DeleteManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 428:
+		var headers DeleteManagedListResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers DeleteManagedListResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetManagedListResponse parses an HTTP response from a GetManagedListWithResponse call
+func ParseGetManagedListResponse(rsp *http.Response) (*GetManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetManagedListResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers GetManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers GetManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseReplaceManagedListResponse parses an HTTP response from a ReplaceManagedListWithResponse call
+func ParseReplaceManagedListResponse(rsp *http.Response) (*ReplaceManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ReplaceManagedListResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers ReplaceManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ReplaceManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ReplaceManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers ReplaceManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers ReplaceManagedListResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers ReplaceManagedListResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers ReplaceManagedListResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetManagedListHistoryResponse parses an HTTP response from a GetManagedListHistoryWithResponse call
+func ParseGetManagedListHistoryResponse(rsp *http.Response) (*GetManagedListHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetManagedListHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedListHistory
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers GetManagedListHistoryResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetManagedListHistoryResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers GetManagedListHistoryResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetManagedListHistoryResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRollbackManagedListResponse parses an HTTP response from a RollbackManagedListWithResponse call
+func ParseRollbackManagedListResponse(rsp *http.Response) (*RollbackManagedListResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackManagedListResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ManagedList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ListProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RollbackManagedListResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers RollbackManagedListResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers RollbackManagedListResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers RollbackManagedListResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers RollbackManagedListResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers RollbackManagedListResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers RollbackManagedListResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers RollbackManagedListResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
 	}
 
 	return response, nil

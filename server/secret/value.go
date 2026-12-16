@@ -25,8 +25,8 @@ import (
 	rtsecret "runtime/secret"
 )
 
-// redactedFormat replaces a non-empty secret wherever fmt or slog render it.
-const redactedFormat = "<hidden>"
+// Redacted replaces a non-empty secret, or a value treated like one, wherever it is rendered.
+const Redacted = "<hidden>"
 
 // Value stores secret material and provides scoped access helpers. The bytes sit behind a pointer: when a Value
 // is an unexported field, fmt cannot call its formatting methods and walks the struct by reflection instead, and a
@@ -108,7 +108,7 @@ func (v Value) redacted() string {
 		return ""
 	}
 
-	return redactedFormat
+	return Redacted
 }
 
 // WithBytes provides a temporary byte slice to the caller and clears it afterwards.

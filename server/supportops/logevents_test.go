@@ -273,7 +273,7 @@ func TestSecretFieldNames(t *testing.T) {
 		"session_token": true, "refresh_token": true, "Authorization": true, "Proxy-Authorization": true, "cookie": true,
 		"Set-Cookie": true, "client_assertion": true, "otp": true, "totp_code": true, "recovery_code": true,
 		"password_hash": true, "passwords": true, "tokens": true, "cookies": true, "password2": true, "client_key": true,
-		"code_verifier": true, "Passwort": true,
+		"code_verifier": true, "Passwort": true, "client_secret_digest": true, "ClientSecretDigest": true,
 		"current_password_retries": false, "account_passwords_seen": false, "total_passwords_seen": false,
 		"tokens_issued": false, "credential_id": false, "recovery_code_count": false, "token_endpoint_auth_method": false,
 		"session_id": false, "username": false, "client_ip": false, "error": false, "msg": false, "bypass": false,

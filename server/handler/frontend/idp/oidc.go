@@ -16,10 +16,8 @@
 package idp
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -39,12 +37,12 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/idp/clientauth"
+	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	"github.com/croessner/nauthilus/v4/server/idp/signing"
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
 	"github.com/croessner/nauthilus/v4/server/middleware/csrf"
 	"github.com/croessner/nauthilus/v4/server/middleware/i18n"
-	"github.com/croessner/nauthilus/v4/server/middleware/securityheaders"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/croessner/nauthilus/v4/server/util"
@@ -233,7 +231,7 @@ func (h *OIDCHandler) ConfigureEngine(engine *gin.Engine) {
 func (h *OIDCHandler) Register(router gin.IRouter, runtime *cookie.CanonicalRuntime) {
 	registerIDPContextMiddleware(router)
 
-	securityMW := securityheaders.New(securityheaders.MiddlewareConfig{Config: h.deps.Cfg}).Handler()
+	securityMW := securityHeadersMiddleware(h.deps)
 	csrfMW := csrf.NewHandler(csrf.WithBaseCookie(http.Cookie{
 		MaxAge: csrf.MaxAge, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: !h.deps.Env.GetDevMode(), Path: "/",
@@ -503,9 +501,7 @@ func (h *OIDCHandler) findOIDCClient(ctx *gin.Context, clientID string) (*config
 		return client, true
 	}
 
-	if strings.HasPrefix(clientID, dcr.ClientIDPrefix) && !errors.Is(err, dcr.ErrNotFound) {
-		ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
-
+	if writeOIDCClientOwnerFailure(ctx, err) {
 		return nil, false
 	}
 
@@ -595,44 +591,43 @@ func oidcClientAuthMethodAllowed(expected string, actual string) bool {
 	}
 }
 
-// verifyOIDCClientSecret checks the provided secret in constant time.
+// verifyOIDCClientSecret lets the client verify the presented secret and answers a mismatch.
 func (h *OIDCHandler) verifyOIDCClientSecret(ctx *gin.Context, client *config.OIDCClient, credentials oidcClientCredentials) bool {
-	expectedSecret := oidcClientSecretBytes(client)
-
-	receivedSecret := []byte(credentials.clientSecret)
-	if subtle.ConstantTimeCompare(expectedSecret, receivedSecret) == 1 {
+	if client.VerifyClientSecret(credentials.clientSecret) {
 		return true
 	}
 
-	h.logOIDCClientSecretMismatch(ctx, credentials.clientID, credentials.clientSecret, len(expectedSecret), len(receivedSecret))
+	h.logOIDCClientSecretMismatch(ctx, client, credentials.clientID, credentials.clientSecret)
 	writeOIDCInvalidClientResponse(ctx)
 
 	return false
 }
 
-// oidcClientSecretBytes clones the configured client secret for comparison.
-func oidcClientSecretBytes(client *config.OIDCClient) []byte {
-	var expectedSecret []byte
-
-	client.ClientSecret.WithBytes(func(value []byte) {
-		if len(value) == 0 {
-			return
-		}
-
-		expectedSecret = bytes.Clone(value)
-	})
-
-	return expectedSecret
-}
-
 // logOIDCClientSecretMismatch records safe diagnostics for secret mismatches.
-func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, clientID string, clientSecret string, expectedLength int, receivedLength int) {
+func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, client *config.OIDCClient, clientID string, clientSecret string) {
 	keyvals := []any{
 		definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 		definitions.LogKeyMsg, "OIDC client secret mismatch",
 		definitions.LogKeyClientID, clientID,
-		"expected_len", expectedLength,
-		"received_len", receivedLength,
+	}
+
+	util.DebugModuleWithCfg(
+		ctx.Request.Context(),
+		h.deps.Cfg,
+		h.deps.Logger,
+		definitions.DbgIdp,
+		append(keyvals, oidcClientSecretMismatchDiagnostics(client, clientSecret)...)...,
+	)
+}
+
+// oidcClientSecretMismatchDiagnostics returns the log fields that help to find why a presented secret did not
+// match, without revealing either secret. The expected length is reported only where the client knows it, which
+// it does not behind a digest.
+func oidcClientSecretMismatchDiagnostics(client *config.OIDCClient, clientSecret string) []any {
+	keyvals := []any{"received_len", len(clientSecret)}
+
+	if expectedLength, known := client.ClientSecretLength(); known {
+		keyvals = append(keyvals, "expected_len", expectedLength)
 	}
 
 	if clientSecret == "secret" {
@@ -643,13 +638,20 @@ func (h *OIDCHandler) logOIDCClientSecretMismatch(ctx *gin.Context, clientID str
 		keyvals = append(keyvals, "hint", "Received secret contains leading/trailing whitespace")
 	}
 
-	util.DebugModuleWithCfg(
-		ctx.Request.Context(),
-		h.deps.Cfg,
-		h.deps.Logger,
-		definitions.DbgIdp,
-		keyvals...,
-	)
+	return keyvals
+}
+
+// writeOIDCClientOwnerFailure answers a failed client resolution that is the server's fault and reports whether
+// it did. Only a missing client is the caller's mistake, which the caller answers in the form of its endpoint;
+// an owner that could not say whether the client exists yields 503.
+func writeOIDCClientOwnerFailure(ctx *gin.Context, err error) bool {
+	if errors.Is(err, clientregistry.ErrNotFound) {
+		return false
+	}
+
+	ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
+
+	return true
 }
 
 // writeOIDCInvalidClientResponse writes the standard invalid_client response.
@@ -734,7 +736,11 @@ func (h *OIDCHandler) parsePrivateKeyJWTClientAuthRequest(ctx *gin.Context, audi
 	assertion := formValue(ctx, oidcParamClientAssertion)
 	clientID := formValue(ctx, oidcParamClientID)
 
+	// An assertion and its type belong together. A request with one of them only gets the answer of a failed
+	// client authentication like any other; without it the endpoint would end with an empty answer.
 	if assertionType == "" || assertion == "" {
+		ctx.JSON(http.StatusUnauthorized, gin.H{definitions.LogKeyError: oidcErrorInvalidClient, oidcJSONErrorDescriptionKey: "client_assertion and client_assertion_type are both required"})
+
 		return request, false
 	}
 
@@ -757,7 +763,8 @@ func (h *OIDCHandler) parsePrivateKeyJWTClientAuthRequest(ctx *gin.Context, audi
 		return request, false
 	}
 
-	client, ok := h.idp.FindClient(clientID)
+	// A key is registered by an operator, in the file or as a managed client; dynamic registration has none.
+	client, ok := h.idp.FindOperatorClient(clientID)
 	if !ok {
 		ctx.JSON(http.StatusUnauthorized, gin.H{definitions.LogKeyError: oidcErrorInvalidClient})
 
@@ -906,8 +913,7 @@ func (h *OIDCHandler) oidcEndpointURL(path string) string {
 
 // buildClientVerifier creates a signing.Verifier for the client's public key.
 func (h *OIDCHandler) buildClientVerifier(client *config.OIDCClient) (signing.Verifier, error) {
-	pemData, err := identityArtifactContent(
-		h.artifacts,
+	pemData, err := h.artifacts.CredentialContent(
 		client.ClientPublicKey,
 		client.ClientPublicKeyFile,
 		"OIDC client public key",
@@ -916,28 +922,7 @@ func (h *OIDCHandler) buildClientVerifier(client *config.OIDCClient) (signing.Ve
 		return nil, fmt.Errorf("no public key configured for client %s", client.ClientID)
 	}
 
-	algorithm := client.GetClientPublicKeyAlgorithm()
-
-	switch algorithm {
-	case signing.AlgorithmRS256:
-		key, err := signing.ParseRSAPublicKeyPEM(pemData)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse RSA public key: %w", err)
-		}
-
-		return signing.NewRS256Verifier(key), nil
-
-	case signing.AlgorithmEdDSA:
-		key, err := signing.ParseEd25519PublicKeyPEM(pemData)
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse Ed25519 public key: %w", err)
-		}
-
-		return signing.NewEdDSAVerifier(key), nil
-
-	default:
-		return nil, fmt.Errorf("unsupported client public key algorithm: %s", algorithm)
-	}
+	return signing.NewPublicKeyVerifier(pemData, client.GetClientPublicKeyAlgorithm())
 }
 
 // extractIssFromJWT extracts the iss claim from a JWT without full verification.
@@ -1137,7 +1122,7 @@ func (h *OIDCHandler) logTokenError(ctx *gin.Context, grantType, clientID string
 
 // sendTokenResponse writes the common OIDC token response JSON.
 func (h *OIDCHandler) sendTokenResponse(ctx *gin.Context, clientID, grantType string, resp *tokenResponse) {
-	stats.GetMetrics().GetIdpTokensIssuedTotal().WithLabelValues("oidc", oidcMetricClientID(clientID), grantType).Inc()
+	stats.GetMetrics().GetIdpTokensIssuedTotal().WithLabelValues("oidc", h.metricClientID(clientID), grantType).Inc()
 
 	result := gin.H{
 		oidcJSONFieldAccessToken: resp.accessToken,
@@ -1158,10 +1143,16 @@ func (h *OIDCHandler) sendTokenResponse(ctx *gin.Context, clientID, grantType st
 	ctx.JSON(http.StatusOK, result)
 }
 
-// oidcMetricClientID bounds metric cardinality for remotely created clients.
-func oidcMetricClientID(clientID string) string {
+// metricClientID bounds metric cardinality for clients that are created while the process runs: dynamically
+// registered clients share one label value per profile, managed clients share one value. A client of the
+// file keeps its identifier. Where managed clients exist, an identifier outside the file can only be theirs.
+func (h *OIDCHandler) metricClientID(clientID string) string {
 	if strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
 		return "dynamic/" + dcr.ProfileMailClientV1
+	}
+
+	if _, owned := h.deps.FindFileClient(clientID); !owned && h.deps.ManagedClientSource() != nil {
+		return definitions.MetricLabelManagedClients
 	}
 
 	return clientID
@@ -1208,9 +1199,11 @@ func (h *OIDCHandler) logOIDCTokenRequest(ctx *gin.Context, grantType string, cl
 	)
 }
 
-// dispatchOIDCTokenGrant routes a token request by grant type.
+// dispatchOIDCTokenGrant routes a token request by grant type. A client that somebody other than the operator
+// wrote, through dynamic registration or the management API, is held to the grants of its record first: those
+// are bounded by the file, and a grant outside them must not reach its handler.
 func (h *OIDCHandler) dispatchOIDCTokenGrant(ctx *gin.Context, client *config.OIDCClient, grantType string) {
-	if client.Dynamic && !client.SupportsGrantType(grantType) {
+	if !client.IsFileOwned() && !client.SupportsGrantType(grantType) {
 		ctx.JSON(http.StatusBadRequest, gin.H{definitions.LogKeyError: oidcErrorUnauthorizedClient})
 
 		return
@@ -1416,7 +1409,8 @@ func (h *OIDCHandler) authenticateIntrospectionClient(ctx *gin.Context) (*config
 		return nil, false
 	}
 
-	if client.Dynamic {
+	// A caller of introspection is a service client, and only the file grants that.
+	if !client.IsFileOwned() {
 		writeOIDCInvalidClientResponse(ctx)
 
 		return nil, false
@@ -1805,14 +1799,28 @@ func (h *OIDCHandler) applyCanonicalOIDCLogoutIDTokenHint(
 
 // oidcLogoutClientFromClaims resolves the client a logout hint was issued to. An ID token names it in its
 // single audience; an access token accepted as hint names it in azp, because a resource-bound access token
-// carries an audience array. A malformed azp or an array audience without azp resolves no client.
+// carries an audience array. A malformed azp or an array audience without azp resolves no client. Neither does
+// a hint that is older than the managed client under its identifier: it was issued to a deleted client, whose
+// logout must not use the redirect URIs of its successor.
 func (h *OIDCHandler) oidcLogoutClientFromClaims(claims map[string]any) *config.OIDCClient {
 	cid, ok := idp.AccessTokenIssuingClient(claims)
 	if !ok {
 		return nil
 	}
 
-	client, _ := h.idp.FindClient(cid)
+	client, found := h.idp.FindOperatorClient(cid)
+	if !found {
+		return nil
+	}
+
+	var issuedAt time.Time
+	if issued, err := jwt.MapClaims(claims).GetIssuedAt(); err == nil && issued != nil {
+		issuedAt = issued.Time
+	}
+
+	if !client.OwnsStateFrom(issuedAt) {
+		return nil
+	}
 
 	return client
 }
@@ -1853,15 +1861,47 @@ func (h *OIDCHandler) oidcFrontChannelLogoutTask(
 	}, true
 }
 
-// oidcFrontChannelLogoutTasks triggers back-channel logout and builds OIDC browser tasks.
-func (h *OIDCHandler) oidcFrontChannelLogoutTasks(ctx *gin.Context, clientIDs []string, userID string) []frontChannelLogoutTask {
-	frontChannelTasks := make([]frontChannelLogoutTask, 0)
+// oidcLogoutParticipants are the clients of a session at its logout: the identifiers the session counts as
+// its clients, and the operator clients among them that the logout calls.
+type oidcLogoutParticipants struct {
+	clientIDs []string
+	notified  []*config.OIDCClient
+}
 
-	for _, clientID := range clientIDs {
-		client, ok := h.idp.FindClient(clientID)
-		if !ok {
+// oidcLogoutParticipantOf makes the client an ID token hint names the only participant.
+func oidcLogoutParticipantOf(client *config.OIDCClient) oidcLogoutParticipants {
+	return oidcLogoutParticipants{clientIDs: []string{client.ClientID}, notified: []*config.OIDCClient{client}}
+}
+
+// oidcLogoutParticipants returns the clients of a session for its logout. A managed client is left out when
+// the session recorded its identifier before that client existed: the session then used a client that was
+// deleted since, and the one that holds the identifier now has no part in it. Each client is resolved once
+// here, so the call that follows reaches the client this decision was made for and no later one.
+func (h *OIDCHandler) oidcLogoutParticipants(logout cookie.OIDCLogoutContext) oidcLogoutParticipants {
+	participants := oidcLogoutParticipants{clientIDs: make([]string, 0, len(logout.ClientIDs))}
+
+	for _, clientID := range logout.ClientIDs {
+		client, found := h.idp.FindOperatorClient(clientID)
+		if found && !client.OwnsStateFrom(logout.RecordedAt[clientID]) {
 			continue
 		}
+
+		participants.clientIDs = append(participants.clientIDs, clientID)
+
+		if found {
+			participants.notified = append(participants.notified, client)
+		}
+	}
+
+	return participants
+}
+
+// oidcFrontChannelLogoutTasks triggers back-channel logout and builds OIDC browser tasks.
+func (h *OIDCHandler) oidcFrontChannelLogoutTasks(ctx *gin.Context, clients []*config.OIDCClient, userID string) []frontChannelLogoutTask {
+	frontChannelTasks := make([]frontChannelLogoutTask, 0)
+
+	for _, client := range clients {
+		clientID := client.ClientID
 
 		if client.BackChannelLogoutURI != "" && userID != "" {
 			go h.doBackChannelLogout(clientID, userID, client.BackChannelLogoutURI)
@@ -1935,7 +1975,7 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 	request := readOIDCLogoutRequest(ctx)
 	session := cookie.GetCanonicalSession(ctx)
 	identitySession := oidcLogoutSession{}
-	clientIDs := make([]string, 0)
+	participants := oidcLogoutParticipants{}
 
 	if session != nil {
 		logout, err := session.OIDCLogoutContext(ctx.Request.Context())
@@ -1951,7 +1991,7 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 			uniqueUserID: logout.Identity.Reference,
 			userID:       oidcLogoutUserID(logout.Identity.Account, logout.Identity.Reference),
 		}
-		clientIDs = logout.ClientIDs
+		participants = h.oidcLogoutParticipants(logout)
 	}
 
 	client, err := h.applyCanonicalOIDCLogoutIDTokenHint(ctx, request, &identitySession)
@@ -1962,8 +2002,8 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 		return
 	}
 
-	if client != nil && len(clientIDs) == 0 {
-		clientIDs = append(clientIDs, client.ClientID)
+	if client != nil && len(participants.clientIDs) == 0 {
+		participants = oidcLogoutParticipantOf(client)
 	}
 
 	if identitySession.userID != "" {
@@ -1975,12 +2015,12 @@ func (h *OIDCHandler) LogoutCanonical(ctx *gin.Context) {
 		}
 	}
 
-	frontChannelTasks := h.oidcFrontChannelLogoutTasks(ctx, clientIDs, identitySession.userID)
+	frontChannelTasks := h.oidcFrontChannelLogoutTasks(ctx, participants.notified, identitySession.userID)
 	frontChannelTasks = append(
 		frontChannelTasks,
 		h.samlFrontChannelLogoutTasks(ctx.Request.Context(), identitySession.account)...,
 	)
-	logoutTarget := h.oidcLogoutTarget(client, clientIDs, request)
+	logoutTarget := h.oidcLogoutTarget(client, participants.clientIDs, request)
 
 	if err = revokeCanonicalLogoutSession(ctx, session); err != nil {
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})

@@ -225,6 +225,10 @@ guardrails: admin-client-check branch-image-tag-check native-plugins-build-check
 reputation-redis-check:
 	sh scripts/check-reputation-redis.sh
 
+.PHONY: managed-store-etcd-check
+managed-store-etcd-check: ## Run the managed resource store tests against a private etcd container
+	sh scripts/check-managed-store-etcd.sh
+
 native-plugins-build-check: ## Build the bundled native plugins with -buildmode=plugin like the release image
 	@set -eu; \
 	test -n "$(BUNDLED_NATIVE_PLUGINS)" || { echo "no bundled native plugins found in Dockerfile"; exit 1; }; \

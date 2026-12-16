@@ -18,7 +18,9 @@ package registry
 import (
 	"strings"
 
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/policy/decision"
+	"github.com/croessner/nauthilus/v4/server/policy/internal/identifier"
 )
 
 const (
@@ -26,35 +28,75 @@ const (
 	StringReferencePrefix = "@string."
 	// IntegerReferencePrefix identifies source-owned integer condition-set references for in and not_in.
 	IntegerReferencePrefix = "@integer."
+	// TimeWindowReferencePrefix identifies source-owned time-window references for within_time_window.
+	TimeWindowReferencePrefix = "@time_window."
+	// ListReferencePrefix identifies references to managed lists for in, not_in and cidr_contains. The managed
+	// resource store holds their content, which the runtime reads while it evaluates, so no condition set backs
+	// them.
+	ListReferencePrefix = definitions.ManagedListReferencePrefix
 )
 
-// membershipReference binds one typed in/not_in reference family to the fact kind its members carry.
-type membershipReference struct {
+// referenceFamily binds one reference prefix to the fact kind its members carry and to the names it admits.
+type referenceFamily struct {
+	name   func(string) bool
 	prefix string
 	kind   decision.ValueKind
 }
 
-// membershipReferences is the single typed-prefix table shared by the registry and every config compiler.
-var membershipReferences = []membershipReference{
-	{prefix: StringReferencePrefix, kind: decision.ValueKindString},
-	{prefix: IntegerReferencePrefix, kind: decision.ValueKindInteger},
+// listReferences is the family of managed list references.
+var listReferences = referenceFamily{
+	name: definitions.ValidManagedListName, prefix: ListReferencePrefix, kind: decision.ValueKindString,
 }
 
-// MembershipReferenceKind returns the fact kind of a typed in/not_in condition-set reference.
+// membershipReferences is the single typed-prefix table of in/not_in shared by the registry and every config
+// compiler.
+var membershipReferences = []referenceFamily{
+	{name: identifier.Action, prefix: StringReferencePrefix, kind: decision.ValueKindString},
+	{name: identifier.Action, prefix: IntegerReferencePrefix, kind: decision.ValueKindInteger},
+	listReferences,
+}
+
+// networkReferences is the prefix table of cidr_contains.
+var networkReferences = []referenceFamily{
+	{name: identifier.Action, prefix: NetworkReferencePrefix, kind: decision.ValueKindString},
+	listReferences,
+}
+
+// MembershipReferenceKind returns the fact kind of a typed in/not_in reference.
 // It reports false for every value outside the membership reference families.
 func MembershipReferenceKind(reference string) (decision.ValueKind, bool) {
-	family, found := membershipReferenceFamily(reference)
+	family, found := findReferenceFamily(membershipReferences, reference)
 
 	return family.kind, found
 }
 
-// membershipReferenceFamily resolves the table row whose prefix starts the reference.
-func membershipReferenceFamily(reference string) (membershipReference, bool) {
-	for _, family := range membershipReferences {
+// ListReference is one managed list a condition tree reads and the operator that reads it; the operator fixes
+// the content the list must hold.
+type ListReference struct {
+	Name     string
+	Operator ExpressionOperator
+}
+
+// ListReferenceName returns the name of the managed list a reference names. It reports false for a reference
+// of another family.
+func ListReferenceName(reference string) (string, bool) {
+	return definitions.ManagedListReferenceName(reference)
+}
+
+// IsListReference reports whether a reference names a managed list.
+func IsListReference(reference string) bool {
+	_, isList := definitions.ManagedListReferenceName(reference)
+
+	return isList
+}
+
+// findReferenceFamily resolves the table row whose prefix starts the reference.
+func findReferenceFamily(families []referenceFamily, reference string) (referenceFamily, bool) {
+	for _, family := range families {
 		if strings.HasPrefix(reference, family.prefix) {
 			return family, true
 		}
 	}
 
-	return membershipReference{}, false
+	return referenceFamily{}, false
 }

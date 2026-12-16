@@ -973,6 +973,8 @@ func assertNoBrowserAggregateInApplicationInput(t *testing.T, input core.AuthInp
 
 	assertExactApplicationBoundaryFields(t, input.IDP, "AuthIDPContext", map[string]struct{}{
 		"Request": {}, "IdentityAttributeRequest": {}, "ExistingBackendRef": {},
+		// Client holds configuration facts of the resolved OIDC client for policy code, never browser state.
+		"Client": {},
 	})
 	assertExactApplicationBoundaryFields(t, input.IDP.Request, "AuthIDPRequestContext", map[string]struct{}{
 		"GrantType": {}, "RedirectURI": {}, "RequestedScopes": {}, "FlowRef": {},

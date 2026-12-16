@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 	"testing"
@@ -76,5 +77,55 @@ func TestBuildIDPRouteSetupsSkipsAStackWithoutIDPListener(t *testing.T) {
 	callback, err := buildIDPRouteSetups(runtime)
 	if err != nil || callback != nil {
 		t.Fatalf("buildIDPRouteSetups() = (%v, %v), want no IdP without an idp listener", callback != nil, err)
+	}
+}
+
+// TestFrontendHandlerDepsReadTheClientsOfTheirOwnView pins the tenant boundary of the views handlers look
+// clients up in: dependencies of a tenant view answer from the list of that tenant, also for a client ID the
+// global section carries too, and those of the global configuration from the global list.
+func TestFrontendHandlerDepsReadTheClientsOfTheirOwnView(t *testing.T) {
+	runtime := idpSetupFailureRuntime()
+	settings := runtime.cfg.(*config.FileSettings)
+	settings.IDP.OIDC.Clients = []config.OIDCClient{{ClientID: "shared", Name: "Global"}}
+
+	tenantIdentity := &config.IDPSection{OIDC: config.OIDCConfig{
+		Clients: []config.OIDCClient{{ClientID: "shared", Name: "ACME"}},
+	}}
+	settings.WithTestTenantSet(config.NewTestTenantSet(false, map[string][]string{"acme": {"login.acme.test"}}).
+		WithTestIdentity("acme", tenantIdentity))
+
+	tenant, ok := config.ResolveTenant(settings, "acme")
+	if !ok {
+		t.Fatal("the test tenant does not resolve")
+	}
+
+	views := map[string]struct {
+		view config.File
+		want *config.OIDCClient
+	}{
+		"global": {view: runtime.cfg, want: &settings.IDP.OIDC.Clients[0]},
+		"tenant": {view: tenant.View(runtime.cfg), want: &tenantIdentity.OIDC.Clients[0]},
+	}
+
+	for name, test := range views {
+		t.Run(name, func(t *testing.T) {
+			deps := frontendHandlerDeps(runtime, test.view)
+			if !deps.FileViewsBound() {
+				t.Fatal("frontendHandlerDeps() left the dependencies unbound")
+			}
+
+			if client, found := deps.FindFileClient("shared"); !found || client != test.want {
+				t.Fatalf("FindFileClient(shared) = %+v, %v; want the client of the view", client, found)
+			}
+
+			if deps.ClientResolver == nil {
+				t.Fatal("frontendHandlerDeps() built no client resolver")
+			}
+
+			resolved, err := deps.ClientResolver.Resolve(context.Background(), "shared")
+			if err != nil || resolved != test.want {
+				t.Fatalf("Resolve(shared) = %+v, %v; want the client of the view", resolved, err)
+			}
+		})
 	}
 }

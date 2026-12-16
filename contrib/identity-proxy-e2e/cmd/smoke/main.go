@@ -68,6 +68,7 @@ const (
 	smokeAuthority      = "authority"
 
 	openAPIManagementScenario     = "openapi-management-cache-flush-async-status"
+	configScopeScenario           = "config-routes-refuse-security-scope"
 	emptyCredentialsScenario      = "grpc-authenticate-empty-credentials"
 	openAPIManagementUserSuffix   = ".openapi-management"
 	openAPIManagementPollInterval = 100 * time.Millisecond
@@ -105,7 +106,7 @@ type options struct {
 	webauthnUsername       string
 	edgeURL                string
 	edgeClientID           string
-	edgeClientSecret       string
+	edgeClientSecretFile   string
 	loadDuration           time.Duration
 	loadWorkers            int
 }
@@ -132,6 +133,7 @@ func main() {
 	}
 }
 
+// parseOptions reads the options of the smoke command from its flags.
 func parseOptions() options {
 	var opts options
 
@@ -152,7 +154,7 @@ func parseOptions() options {
 	flag.StringVar(&opts.webauthnUsername, "webauthn-username", "split-user@example.test.mfa", "username registered by the browser WebAuthn smoke")
 	flag.StringVar(&opts.edgeURL, "edge-url", "https://127.0.0.1:38080", "edge-a base URL reachable from the host (pgo-load)")
 	flag.StringVar(&opts.edgeClientID, "edge-client-id", "", "edge backchannel client id with nauthilus:authenticate (pgo-load)")
-	flag.StringVar(&opts.edgeClientSecret, "edge-client-secret", "", "edge backchannel client secret (pgo-load)")
+	flag.StringVar(&opts.edgeClientSecretFile, "edge-client-secret-file", "", "file holding the edge backchannel client secret (pgo-load)")
 	flag.DurationVar(&opts.loadDuration, "load-duration", 35*time.Second, "authentication workload duration (pgo-load)")
 	flag.IntVar(&opts.loadWorkers, "load-workers", 12, "concurrent authentication workers (pgo-load)")
 	flag.Parse()
@@ -281,6 +283,12 @@ func (r *runner) runPreBrowser(parent context.Context) error {
 	}
 
 	ok(openAPIManagementScenario)
+
+	if err = r.expectConfigRoutesRefuseSecurityScope(parent, token); err != nil {
+		return err
+	}
+
+	ok(configScopeScenario)
 
 	return r.runPreBrowserNegativeChecks(parent, token, lookupResp.GetBackendRef())
 }
@@ -832,6 +840,38 @@ func (r *runner) runOpenAPIManagementChecks(parent context.Context, token string
 	}
 
 	return r.waitOpenAPIManagementJob(ctx, client, jobID)
+}
+
+// expectConfigRoutesRefuseSecurityScope proves through the generated client that a caller with the security
+// scope, which opens the other management routes, can neither read the configuration status nor reload.
+func (r *runner) expectConfigRoutesRefuseSecurityScope(parent context.Context, token string) error {
+	client, err := r.openAPIManagementClient(token)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(parent, openAPIManagementPollTimeout)
+	defer cancel()
+
+	status, err := client.GetConfigStatus(ctx)
+	if err != nil {
+		return fmt.Errorf("read the configuration status: %w", err)
+	}
+
+	if status.StatusCode() != http.StatusForbidden {
+		return fmt.Errorf("configuration status with the security scope: status=%d, want 403", status.StatusCode())
+	}
+
+	reload, err := client.ReloadConfig(ctx)
+	if err != nil {
+		return fmt.Errorf("reload the configuration: %w", err)
+	}
+
+	if reload.StatusCode() != http.StatusForbidden {
+		return fmt.Errorf("configuration reload with the security scope: status=%d, want 403", reload.StatusCode())
+	}
+
+	return nil
 }
 
 func (r *runner) openAPIManagementClient(token string) (*openapiclient.ManagementClient, error) {

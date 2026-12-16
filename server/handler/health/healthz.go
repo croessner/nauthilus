@@ -30,6 +30,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
@@ -46,8 +47,13 @@ const (
 	healthzStatusSkipped  = "skipped"
 	healthzMetaLatencyMS  = "latency_ms"
 	healthzMetaTarget     = "target"
-	healthzLDAPConfigNone = "ldap config not available"
-	healthzRedisClientNil = "redis client not configured"
+
+	healthzMetaAppliedRevision = "applied_revision"
+	healthzMetaSkippedRecords  = "skipped_records"
+	healthzMetaAgeSeconds      = "age_seconds"
+	healthzManagedStoreAway    = "the managed resource store does not answer; serving the last known state"
+	healthzLDAPConfigNone      = "ldap config not available"
+	healthzRedisClientNil      = "redis client not configured"
 )
 
 // ldapQueueStallThreshold is the minimum time queued LDAP requests may wait without any worker taking one before the
@@ -70,10 +76,11 @@ var ldapQueueStallLimit = func(cfg config.File) time.Duration {
 
 // HealthzDeps describes the exported HealthzDeps type.
 type HealthzDeps struct {
-	Cfg         config.File
-	Logger      *slog.Logger
-	BackendName string
-	Redis       rediscli.Client
+	Cfg          config.File
+	Logger       *slog.Logger
+	ManagedStore managedstore.StatusSource
+	BackendName  string
+	Redis        rediscli.Client
 }
 
 // HealthzCheck describes the exported HealthzCheck type.
@@ -114,6 +121,7 @@ func ReadinessCheck(ctx *gin.Context, deps HealthzDeps) {
 	checkRedis(deps, result)
 	checkLDAP(deps, result)
 	checkLDAPQueueProgress(deps, result)
+	checkManagedStore(deps, time.Now(), result)
 
 	statusCode := http.StatusOK
 	if result.Status == healthzStatusDown {
@@ -272,6 +280,40 @@ func setTestBackendHealthzStatus(result *HealthzResult, status string, message s
 		Error:  message,
 	}
 	result.Status = status
+}
+
+// checkManagedStore reports the managed resource store. A store that does not answer degrades the result and
+// never fails it: the process keeps serving from its last index, and taking it out of rotation would turn a
+// disturbance of the store into an outage.
+func checkManagedStore(deps HealthzDeps, now time.Time, result *HealthzResult) {
+	if deps.ManagedStore == nil {
+		return
+	}
+
+	status, enabled := deps.ManagedStore()
+	if !enabled {
+		return
+	}
+
+	check := &HealthzCheck{Status: healthzStatusUp, Meta: map[string]any{
+		healthzMetaAppliedRevision: status.AppliedRevision,
+		healthzMetaSkippedRecords:  status.SkippedRecords,
+	}}
+
+	if !status.LastContact.IsZero() {
+		check.Meta[healthzMetaAgeSeconds] = int64(max(now.Sub(status.LastContact).Seconds(), 0))
+	}
+
+	if !status.Connected {
+		check.Status = healthzStatusDegraded
+		check.Error = healthzManagedStoreAway
+
+		if result.Status == healthzStatusUp {
+			result.Status = healthzStatusDegraded
+		}
+	}
+
+	result.Checks["managed_store"] = check
 }
 
 func checkRedis(deps HealthzDeps, result *HealthzResult) {

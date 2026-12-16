@@ -44,7 +44,7 @@ func PrepareConditionMaterial(
 				return nil, nil, fmt.Errorf("prepare time window %s/%s: %w", namespace, name, err)
 			}
 
-			key := policyruntime.ConditionMaterialKey(namespace, "@time_window."+name)
+			key := policyruntime.ConditionMaterialKey(namespace, registry.TimeWindowReferencePrefix+name)
 			if key == "" {
 				return nil, nil, fmt.Errorf("prepare time window %s/%s: invalid identity", namespace, name)
 			}

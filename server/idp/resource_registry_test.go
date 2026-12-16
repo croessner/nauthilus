@@ -64,9 +64,10 @@ func TestResourceRegistryOwnerAndRequest(t *testing.T) {
 		want     bool
 	}{
 		{name: "allowlisted static", issuing: &clients[1], resource: registryTestMailResource, want: true},
-		{name: "allowlisted profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Dynamic: true, DynamicProfile: "mail-client-v1"}, resource: registryTestMailResource, want: true},
-		{name: "dynamic without profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Dynamic: true}, resource: registryTestMailResource},
-		{name: "dynamic id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Dynamic: true}, resource: registryTestMailResource},
+		{name: "allowlisted profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR, DynamicProfile: "mail-client-v1"}, resource: registryTestMailResource, want: true},
+		{name: "dynamic without profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR}, resource: registryTestMailResource},
+		{name: "dynamic id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Source: config.OIDCClientSourceDCR}, resource: registryTestMailResource},
+		{name: "managed id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Source: config.OIDCClientSourceManaged}, resource: registryTestMailResource},
 		{name: "not allowlisted", issuing: &clients[2], resource: registryTestMailResource},
 		{name: "owner itself", issuing: &clients[0], resource: registryTestMailResource},
 		{name: "unregistered", issuing: &clients[1], resource: "https://unknown.example.org"},
@@ -83,7 +84,7 @@ func TestResourceRegistryOwnerAndRequest(t *testing.T) {
 func TestResourceRegistryMayIntrospect(t *testing.T) {
 	clients := registryTestClients()
 	registry := NewResourceRegistry(clients)
-	dynamic := &config.OIDCClient{ClientID: "dcr_native", Dynamic: true, DynamicProfile: "mail-client-v1"}
+	dynamic := &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR, DynamicProfile: "mail-client-v1"}
 
 	cases := []struct {
 		name   string
@@ -108,6 +109,23 @@ func TestResourceRegistryMayIntrospect(t *testing.T) {
 			assert.Equal(t, tc.want, registry.MayIntrospect(tc.caller, tc.token))
 		})
 	}
+}
+
+// TestResourceRegistryAdmitsManagedClientsBySwitch covers the switch of a resource server for managed clients:
+// with it a managed client may ask for the resource and its plain user tokens are visible to the owner, without
+// it neither holds, and the switch of one resource server says nothing about another.
+func TestResourceRegistryAdmitsManagedClientsBySwitch(t *testing.T) {
+	clients := registryTestClients()
+	clients[0].TokenIntrospection.ManagedClients = true
+
+	registry := NewResourceRegistry(clients)
+	managed := &config.OIDCClient{ClientID: "portal", Source: config.OIDCClientSourceManaged}
+	plain := IntrospectedUserToken{IssuingClient: managed}
+
+	assert.True(t, registry.MayIntrospect(&clients[0], plain), "the owner with the switch sees the token")
+	assert.True(t, registry.MayRequest(managed, registryTestMailResource), "the managed client may ask for the resource")
+	assert.False(t, registry.MayIntrospect(&clients[2], plain), "an owner without the switch does not see the token")
+	assert.False(t, registry.MayRequest(managed, registryTestOtherResource), "the resource of an owner without the switch stays closed")
 }
 
 func TestResourceRegistryAmbiguousOwner(t *testing.T) {

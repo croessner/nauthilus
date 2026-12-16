@@ -328,7 +328,7 @@ var backendServerLuaFields = map[string]func(*config.BackendServer) lua.LValue{
 	"port":            func(server *config.BackendServer) lua.LValue { return lua.LNumber(server.Port) },
 	"request_uri":     func(server *config.BackendServer) lua.LValue { return lua.LString(server.RequestURI) },
 	"test_username":   func(server *config.BackendServer) lua.LValue { return lua.LString(server.TestUsername) },
-	"test_password":   func(server *config.BackendServer) lua.LValue { return lua.LString(server.TestPassword) },
+	"test_password":   func(server *config.BackendServer) lua.LValue { return lua.LString(server.GetTestPassword()) },
 	"haproxy_v2":      func(server *config.BackendServer) lua.LValue { return lua.LBool(server.HAProxyV2) },
 	"tls":             func(server *config.BackendServer) lua.LValue { return lua.LBool(server.TLS) },
 	"tls_skip_verify": func(server *config.BackendServer) lua.LValue { return lua.LBool(server.TLSSkipVerify) },

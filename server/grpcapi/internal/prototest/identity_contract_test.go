@@ -170,6 +170,7 @@ func assertRequestContextShape(t *testing.T, fileDescriptor protoreflect.FileDes
 	}
 
 	prototest.AssertMapValueMessage(t, message, "metadata", 31, attributeValuesFullName)
+	prototest.AssertMessageField(t, message, "oidc_client", 35, "nauthilus.common.v1.OIDCClientFacts")
 }
 
 func assertUserSnapshotShape(t *testing.T, fileDescriptor protoreflect.FileDescriptor) {

@@ -23,7 +23,10 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
+	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
+	"github.com/croessner/nauthilus/v4/server/app/policyfx"
 	"github.com/croessner/nauthilus/v4/server/app/redifx"
+	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
 	"github.com/croessner/nauthilus/v4/server/backend"
 	"github.com/croessner/nauthilus/v4/server/backend/accountcache"
 	"github.com/croessner/nauthilus/v4/server/backend/ldappool"
@@ -42,8 +45,11 @@ import (
 	handlermetrics "github.com/croessner/nauthilus/v4/server/handler/metrics"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
+	"github.com/croessner/nauthilus/v4/server/managedlist"
 	mdlimit "github.com/croessner/nauthilus/v4/server/middleware/limit"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
@@ -108,6 +114,19 @@ type contextStore struct {
 	supportOperations *supportops.Service
 	// supportSegments keeps support answers above a transport bound for every support transport.
 	supportSegments *supportapi.SegmentStore
+
+	// configControl is the process-owned reload manager behind the configuration routes. The runtime lifecycle
+	// sets it before the HTTP server starts, because the manager itself depends on components built from this store.
+	configControl *reloadfx.Manager
+	// managedStore is the process-owned copy of the managed resource store; it is off without etcd settings.
+	managedStore *managedstorefx.Service
+	// managedClients is the process-owned service of the managed OIDC clients of every tenant.
+	managedClients *managedclient.Service
+	// managedServiceProviders is the process-owned service of the managed SAML service providers of every
+	// tenant.
+	managedServiceProviders *managedsp.Service
+	// managedLists is the process-owned service of the managed lists the policy and the auth controls read.
+	managedLists *managedlist.Service
 
 	// bruteForceTolerate is the explicitly constructed boot-lifetime tolerance owner.
 	bruteForceTolerate tolerate.Tolerate
@@ -420,6 +439,7 @@ func prepareHTTPServerRuntime(ctx context.Context, store *contextStore) (httpSer
 		HostServices:         hostServices,
 		LDAPQueue:            priorityqueue.LDAPQueue,
 		LDAPAuthQueue:        priorityqueue.LDAPAuthQueue,
+		ManagedLists:         store.managedLists.Resolver(),
 	}, store.policyDecision)
 	if err != nil {
 		return httpServerRuntime{}, fmt.Errorf("create production auth application: %w", err)
@@ -570,7 +590,8 @@ func buildHTTPRouteSetups(runtime httpServerRuntime, options httpServerStartOpti
 
 func buildHealthSetupCallback(runtime httpServerRuntime) func(*gin.Engine) {
 	return func(e *gin.Engine) {
-		handlerhealth.New(runtime.cfg, runtime.logger, runtime.store.redisClient).Register(e)
+		handlerhealth.New(runtime.cfg, runtime.logger, runtime.store.redisClient).
+			WithManagedStore(runtime.store.managedStore.Status).Register(e)
 	}
 }
 
@@ -672,6 +693,8 @@ func buildTenantIDPRoutes(runtime httpServerRuntime, tenant *config.Tenant) (fun
 
 // frontendHandlerDeps returns the IdP handler dependencies bound to one tenant configuration view. The config
 // provider stays global: the authentication pipeline reads the global configuration plus the request tenant.
+// The view is the configuration the process serves until it restarts, so the dependencies derive their
+// file-client views from it once.
 func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerdeps.Deps {
 	deps := &handlerdeps.Deps{
 		Cfg:            view,
@@ -687,9 +710,19 @@ func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerde
 		LDAPAuthQueue:  priorityqueue.LDAPAuthQueue,
 		// The IdP MFA handlers emit second-factor step events through the native plugin runner.
 		PluginRunner: runtime.store.pluginRunner,
+		// Set before the resolver is built, which takes the managed clients of the tenant from it.
+		ManagedClients:          runtime.store.managedClients,
+		ManagedServiceProviders: runtime.store.managedServiceProviders,
+		// The brute-force allowlists and the relay domains read the managed lists through it.
+		ManagedLists: runtime.store.managedLists,
 	}
 	deps.AuthApplication = runtime.authApplication
 	deps.Svc = handlerdeps.NewDefaultServices(deps)
+	deps.BindFileViews()
+
+	if view != nil {
+		deps.ClientResolver = idp.NewClientResolver(deps)
+	}
 
 	return deps
 }
@@ -706,6 +739,8 @@ func logMissingInternalIDP(runtime httpServerRuntime) {
 // The cache flush restricts token revocation to one tenant through this interface.
 var _ core.TenantTokenFlusher = (*idp.TenantTokenStorages)(nil)
 
+// buildBackchannelSetupCallback returns the callback that registers the backchannel API on an engine, with
+// handler dependencies built from the runtime and token storages scoped to each tenant.
 func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) {
 	tokenStorage := idp.NewTenantTokenStorages(runtime.store.redisClient, runtime.cfg)
 
@@ -727,6 +762,16 @@ func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) 
 			SupportHistory:    runtime.store.supportHistory,
 			SupportOperations: runtime.store.supportOperations,
 			SupportSegments:   runtime.store.supportSegments,
+			ConfigControl:     runtime.store.configControl,
+			ManagedStore:      runtime.store.managedStore,
+			ManagedClients:    runtime.store.managedClients,
+			// The management API writes the managed service providers through it.
+			ManagedServiceProviders: runtime.store.managedServiceProviders,
+			ManagedLists:            runtime.store.managedLists,
+			// The configuration status names the references to managed lists that do not exist.
+			ManagedListStatus: policyfx.ManagedListStatus(runtime.store.policyStore, runtime.store.managedLists),
+			// The configuration status counts the secret values of the active generation by origin.
+			SecretSourceStatus: policyfx.SecretSourceStatus(runtime.store.policyStore),
 		}
 
 		if runtime.rateLimit != nil {

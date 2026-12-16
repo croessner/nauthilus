@@ -81,9 +81,22 @@ func NewResourceRegistryWithHosted(clients []config.OIDCClient, hosted []config.
 	return registry
 }
 
-// ResourceRegistry builds the resource registry of the current configuration.
+// ResourceRegistry returns the resource registry of the configuration of this identity provider. Resource
+// owners and hosted resources are file-owned, so a provider over a bound configuration snapshot builds the
+// registry once and keeps it; any other provider builds it on every call and so follows its configuration.
 func (n *NauthilusIDP) ResourceRegistry() *ResourceRegistry {
-	oidc := n.deps.Cfg.GetIDP().OIDC
+	if !n.keepResources {
+		return buildResourceRegistry(n.deps.Cfg)
+	}
+
+	n.resourcesOnce.Do(func() { n.resources = buildResourceRegistry(n.deps.Cfg) })
+
+	return n.resources
+}
+
+// buildResourceRegistry builds the resource registry of one configuration.
+func buildResourceRegistry(cfg config.File) *ResourceRegistry {
+	oidc := cfg.GetIDP().OIDC
 
 	return NewResourceRegistryWithHosted(oidc.Clients, oidc.GetHostedResources())
 }

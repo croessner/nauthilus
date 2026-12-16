@@ -67,8 +67,8 @@ func TestValueFormattingNeverRevealsSecret(t *testing.T) {
 		}
 	}
 
-	if got := fmt.Sprintf("%v", value); got != redactedFormat {
-		t.Fatalf("formatted secret = %q, want %q", got, redactedFormat)
+	if got := fmt.Sprintf("%v", value); got != Redacted {
+		t.Fatalf("formatted secret = %q, want %q", got, Redacted)
 	}
 
 	if got := fmt.Sprintf("%v", Value{}); got != "" {

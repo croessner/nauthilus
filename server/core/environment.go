@@ -17,7 +17,6 @@ package core
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/croessner/nauthilus/v4/pluginapi/v1/exchange"
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -311,13 +310,14 @@ func (a *AuthState) relayDomainPolicyFact(
 	}
 
 	for _, configuredDomain := range staticDomains {
-		if !strings.EqualFold(configuredDomain, domain) {
+		matchedDomain, matched := a.matchRelayDomain(configuredDomain, domain)
+		if !matched {
 			continue
 		}
 
 		fact.Known = true
 		fact.StaticMatch = true
-		fact.MatchedDomain = configuredDomain
+		fact.MatchedDomain = matchedDomain
 
 		return fact
 	}

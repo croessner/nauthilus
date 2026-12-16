@@ -2978,7 +2978,30 @@ Network-set rules:
 3. every set entry must compile to a CIDR or IP network during snapshot build;
 4. invalid set entries are startup or reload errors;
 5. conditions must not reference arbitrary config paths such as `config:auth.controls.tls_encryption.allow_cleartext_networks`;
-6. dynamic network decisions must be expressed through emitted policy attributes, not through mutable network sets.
+6. network sets of the file stay immutable for a generation; networks that change while Nauthilus runs belong in a
+   managed list, referenced as described below.
+
+Managed list references read the operands from a [managed list](../managed_lists.md), which the management API
+changes while Nauthilus runs. They use the form `@list.<name>`: `in` and `not_in` take a `strings` list and
+`cidr_contains` a `networks` list, each on a string fact:
+
+```yaml
+if:
+  attribute: auth.client.ip
+  cidr_contains: "@list.office_networks"
+```
+
+Managed list rules:
+
+1. list names start with a lower-case letter and hold at most 64 lower-case letters and digits, joined by single
+   underscores; another name is a startup or reload error;
+2. a reference does not need the list to exist, because the list is read from the managed resource store while a
+   decision is evaluated, so a change of the list needs no reload;
+3. a rule whose condition references a list that is missing or of another type cannot be decided, whatever its
+   other conditions and their order say: rule selection stops there and the decision is `indeterminate` with
+   `evaluation_failed`; neither `not_in`, `not` nor another matching branch of `any` turns it into a match;
+4. every rule and guard of one decision reads one state of a list;
+5. a policy that references a list while `auth.controls.managed_lists.enabled` is off is a startup or reload error.
 
 Time window operators:
 
@@ -3305,7 +3328,8 @@ Validation rules must include:
 41. `@network.<name>` references must resolve to `auth.policy.sets.networks` entries;
 42. network set entries must compile to CIDR or IP network values;
 43. `@time_window.<name>` references must resolve to `auth.policy.sets.time_windows` entries;
-44. time-window set entries must compile to valid timezone, day, and interval values;
+44. time-window set entries must compile to valid timezone, day, and interval values; `@list.<name>` references
+    need managed lists on and only a valid list name, not an existing list;
 45. cross-midnight time-window intervals must be rejected in the first policy language;
 46. `within_time_window` must be used only with datetime attributes or details;
 47. conditions must not reference arbitrary config paths for reusable set operands;

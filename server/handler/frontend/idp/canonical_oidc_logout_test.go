@@ -38,7 +38,7 @@ func TestOIDCLogoutCanonicalUsesTypedIndexRevokesAndIgnoresLegacyManager(t *test
 		t.Fatal("canonical logout fixture has no identity")
 	}
 
-	if err := session.RecordOIDCClient(context.Background(), identity, "logout-client"); err != nil {
+	if err := session.RecordOIDCClient(context.Background(), identity, "logout-client", time.Time{}); err != nil {
 		t.Fatalf("record canonical logout client: %v", err)
 	}
 

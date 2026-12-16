@@ -410,7 +410,7 @@ func transportCredentials(
 	}
 
 	if tlsConfig.CA != "" {
-		raw, err := readSealedAuthorityArtifact(artifacts, tlsConfig.CA, "authority CA")
+		raw, err := artifacts.ReadCredential(tlsConfig.CA, "authority CA")
 		if err != nil {
 			return nil, err
 		}
@@ -424,12 +424,12 @@ func transportCredentials(
 	}
 
 	if tlsConfig.Cert != "" || tlsConfig.Key != "" {
-		certificatePEM, err := readSealedAuthorityArtifact(artifacts, tlsConfig.Cert, "authority client certificate")
+		certificatePEM, err := artifacts.ReadCredential(tlsConfig.Cert, "authority client certificate")
 		if err != nil {
 			return nil, err
 		}
 
-		keyPEM, err := readSealedAuthorityArtifact(artifacts, tlsConfig.Key, "authority client key")
+		keyPEM, err := artifacts.ReadCredential(tlsConfig.Key, "authority client key")
 		if err != nil {
 			return nil, err
 		}
@@ -443,24 +443,6 @@ func transportCredentials(
 	}
 
 	return credentials.NewTLS(conf), nil
-}
-
-// readSealedAuthorityArtifact returns only candidate-captured authority credential bytes.
-func readSealedAuthorityArtifact(
-	artifacts *config.ArtifactSnapshot,
-	path string,
-	label string,
-) ([]byte, error) {
-	if artifacts == nil {
-		return nil, fmt.Errorf("read %s: %w", label, config.ErrArtifactNotCaptured)
-	}
-
-	raw, err := artifacts.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", label, err)
-	}
-
-	return raw, nil
 }
 
 func tlsVersion(version string) uint16 {

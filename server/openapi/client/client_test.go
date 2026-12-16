@@ -524,6 +524,85 @@ func TestSupportedManagementClientListsOIDCSessions(t *testing.T) {
 	requireOIDCSession(t, response)
 }
 
+func TestSupportedManagementClientReadsConfigStatus(t *testing.T) {
+	last := supportedConfigReport(management.ConfigReportOutcomeApplied)
+	client := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Response: management.ConfigStatus{Generation: last.Generation, LastReload: &last},
+		Method:   http.MethodGet,
+		Path:     "/api/v1/config/status",
+		Status:   http.StatusOK,
+	})
+
+	response, err := client.GetConfigStatus(context.Background())
+	if err != nil {
+		t.Fatalf("read the configuration status through supported client: %v", err)
+	}
+
+	requireStatusCode(t, response, http.StatusOK)
+
+	if response.JSON200 == nil || response.JSON200.LastReload == nil ||
+		response.JSON200.LastReload.Outcome != management.ConfigReportOutcomeApplied {
+		t.Fatalf("configuration status = %+v, want the applied last reload", response.JSON200)
+	}
+}
+
+func TestSupportedManagementClientCarriesConfigReportsOfEveryStatus(t *testing.T) {
+	tests := []struct {
+		outcome management.ConfigReportOutcome
+		status  int
+	}{
+		{outcome: management.ConfigReportOutcomeApplied, status: http.StatusOK},
+		{outcome: management.ConfigReportOutcomeRestartRequired, status: http.StatusConflict},
+		{outcome: management.ConfigReportOutcomeRejected, status: http.StatusUnprocessableEntity},
+	}
+
+	for _, test := range tests {
+		t.Run(string(test.outcome), func(t *testing.T) {
+			route := requesttest.ClientSmokeRoute{
+				Response: supportedConfigReport(test.outcome), Method: http.MethodPost, Status: test.status,
+			}
+
+			route.Path = "/api/v1/config/reload"
+
+			reloaded, err := newSupportedManagementClient(t, route).ReloadConfig(context.Background())
+			if err != nil {
+				t.Fatalf("reload the configuration through supported client: %v", err)
+			}
+
+			route.Path = "/api/v1/config/validate"
+
+			validated, err := newSupportedManagementClient(t, route).ValidateConfig(context.Background())
+			if err != nil {
+				t.Fatalf("validate the configuration through supported client: %v", err)
+			}
+
+			reports := map[int][]*management.ConfigReport{
+				http.StatusOK:                  {reloaded.JSON200, validated.JSON200},
+				http.StatusConflict:            {reloaded.JSON409, validated.JSON409},
+				http.StatusUnprocessableEntity: {reloaded.JSON422, validated.JSON422},
+			}
+
+			for _, report := range reports[test.status] {
+				if report == nil || report.Outcome != test.outcome {
+					t.Fatalf("report under status %d = %+v, want outcome %q", test.status, report, test.outcome)
+				}
+			}
+		})
+	}
+}
+
+// supportedConfigReport returns a configuration report with the given outcome.
+func supportedConfigReport(outcome management.ConfigReportOutcome) management.ConfigReport {
+	return management.ConfigReport{
+		Outcome:         outcome,
+		Generation:      3,
+		StartedAt:       supportedClientOIDCAuthTime,
+		DurationSeconds: 0.25,
+		RestartClasses:  []string{},
+		Errors:          &[]string{},
+	}
+}
+
 func TestSupportedManagementClientDeletesOIDCSessions(t *testing.T) {
 	client := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
 		Method: http.MethodDelete,
@@ -1088,5 +1167,361 @@ func requireJobStatusPointer(
 
 	if *got != want {
 		t.Fatalf("%s = %q, want %q", field, *got, want)
+	}
+}
+
+const (
+	oidcClientTestID         = "app-one"
+	oidcClientTestCollection = "/api/v1/identity/oidc/clients"
+	oidcClientTestPath       = oidcClientTestCollection + "/" + oidcClientTestID
+	oidcClientTestTag        = `"7"`
+	oidcClientTestSecret     = "generated-once"
+	oidcClientTestProblem    = "urn:nauthilus:problem:revision-mismatch"
+)
+
+// oidcClientRoute returns a supported client whose server answers exactly one client operation.
+func oidcClientRoute(t *testing.T, method, path string, status int, response any, headers map[string]string) *ManagementClient {
+	t.Helper()
+
+	return newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Method: method, Path: path, Status: status, Response: response, Headers: headers,
+	})
+}
+
+// storedOIDCClient returns the managed test client as the server answers it, with or without a secret.
+func storedOIDCClient(withSecret bool) management.OIDCClient {
+	stored := management.OIDCClient{ClientId: oidcClientTestID, Source: management.OIDCClientSourceManaged}
+	if withSecret {
+		stored.ClientSecret = new(oidcClientTestSecret)
+	}
+
+	return stored
+}
+
+// TestSupportedManagementClientReadsOIDCClients sends the reads of the client API through the supported
+// client: the paths it builds and the answers it parses.
+func TestSupportedManagementClientReadsOIDCClients(t *testing.T) {
+	ctx := context.Background()
+
+	listed, err := oidcClientRoute(t, http.MethodGet, oidcClientTestCollection, http.StatusOK,
+		management.OIDCClientList{Clients: []management.OIDCClient{storedOIDCClient(false)}}, nil).ListOIDCClients(ctx, nil)
+	if err != nil || listed.JSON200 == nil || len(listed.JSON200.Clients) != 1 {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+
+	read, err := oidcClientRoute(t, http.MethodGet, oidcClientTestPath, http.StatusOK, storedOIDCClient(false), nil).
+		GetOIDCClient(ctx, oidcClientTestID, nil)
+	if err != nil || read.JSON200 == nil || read.JSON200.ClientId != oidcClientTestID {
+		t.Fatalf("read = %+v, %v", read, err)
+	}
+}
+
+// TestSupportedManagementClientWritesOIDCClients sends create, replace and the secret operation through the
+// supported client: the If-Match header of a replace, and the secret an answer carries once.
+func TestSupportedManagementClientWritesOIDCClients(t *testing.T) {
+	ctx := context.Background()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+	body := management.OIDCClientWrite{ClientId: new(oidcClientTestID), RedirectUris: &[]string{"https://app.example.test/callback"}}
+
+	created, err := oidcClientRoute(t, http.MethodPost, oidcClientTestCollection, http.StatusCreated, storedOIDCClient(true), nil).
+		CreateOIDCClient(ctx, nil, body)
+	if err != nil || created.JSON201 == nil || created.JSON201.ClientSecret == nil || *created.JSON201.ClientSecret != oidcClientTestSecret {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+
+	replaced, err := oidcClientRoute(t, http.MethodPut, oidcClientTestPath, http.StatusOK, storedOIDCClient(false), conditional).
+		ReplaceOIDCClient(ctx, oidcClientTestID, &management.ReplaceOIDCClientParams{IfMatch: oidcClientTestTag}, body)
+	if err != nil || replaced.JSON200 == nil {
+		t.Fatalf("replace = %+v, %v", replaced, err)
+	}
+
+	rotated, err := oidcClientRoute(t, http.MethodPost, oidcClientTestPath+"/secret", http.StatusOK, storedOIDCClient(true), nil).
+		SetOIDCClientSecret(ctx, oidcClientTestID, nil, management.OIDCClientSecret{})
+	if err != nil || rotated.JSON200 == nil || rotated.JSON200.ClientSecret == nil {
+		t.Fatalf("secret = %+v, %v", rotated, err)
+	}
+}
+
+// TestSupportedManagementClientRollsBackOIDCClients reads the history of a client through the supported client
+// and rolls it back to a listed revision with the If-Match header.
+func TestSupportedManagementClientRollsBackOIDCClients(t *testing.T) {
+	ctx := context.Background()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+
+	history, err := oidcClientRoute(t, http.MethodGet, oidcClientTestPath+"/history", http.StatusOK, management.OIDCClientHistory{
+		ClientId: oidcClientTestID,
+		Versions: []management.OIDCClientVersion{{Revision: 7, Operation: management.OIDCClientVersionOperationCreate}},
+	}, nil).GetOIDCClientHistory(ctx, oidcClientTestID, nil)
+	if err != nil || history.JSON200 == nil || len(history.JSON200.Versions) != 1 || history.JSON200.Versions[0].Revision != 7 {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+
+	rolled, err := oidcClientRoute(t, http.MethodPost, oidcClientTestPath+"/rollback", http.StatusOK, storedOIDCClient(false), conditional).
+		RollbackOIDCClient(ctx, oidcClientTestID, &management.RollbackOIDCClientParams{IfMatch: oidcClientTestTag},
+			management.OIDCClientRollback{Revision: 7})
+	if err != nil || rolled.JSON200 == nil {
+		t.Fatalf("rollback = %+v, %v", rolled, err)
+	}
+}
+
+// TestSupportedManagementClientDeletesOIDCClients sends a delete through the supported client and parses both
+// of its answers: the revision of the store, and the problem of a revision that is no longer current.
+func TestSupportedManagementClientDeletesOIDCClients(t *testing.T) {
+	ctx := context.Background()
+	params := &management.DeleteOIDCClientParams{IfMatch: oidcClientTestTag}
+
+	deleted, err := oidcClientRoute(t, http.MethodDelete, oidcClientTestPath, http.StatusOK,
+		management.OIDCClientDeleted{Revision: 9}, map[string]string{"If-Match": oidcClientTestTag}).
+		DeleteOIDCClient(ctx, oidcClientTestID, params)
+	if err != nil || deleted.JSON200 == nil || deleted.JSON200.Revision != 9 {
+		t.Fatalf("delete = %+v, %v", deleted, err)
+	}
+
+	refused, err := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Method: http.MethodDelete, Path: oidcClientTestPath, Status: http.StatusPreconditionFailed, ContentType: "application/problem+json",
+		Response: management.Problem{Type: oidcClientTestProblem, Title: "The client changed", Status: http.StatusPreconditionFailed},
+	}).DeleteOIDCClient(ctx, oidcClientTestID, params)
+	if err != nil || refused.ApplicationproblemJSON412 == nil || refused.ApplicationproblemJSON412.Type != oidcClientTestProblem {
+		t.Fatalf("problem = %+v, %v", refused, err)
+	}
+}
+
+// TestSupportedManagementClientMovesOIDCClientDocuments sends an export and an import through the supported
+// client and parses the document, the report, and the problem of an import that did not finish, which
+// carries its report.
+func TestSupportedManagementClientMovesOIDCClientDocuments(t *testing.T) {
+	ctx := context.Background()
+	exportPath, importPath := oidcClientTestCollection+"-export", oidcClientTestCollection+"-import"
+
+	var document management.OIDCClientDocument
+
+	document.Identity.Oidc.Clients = []management.OIDCClientDocumentEntry{{ClientId: oidcClientTestID}}
+
+	exported, err := oidcClientRoute(t, http.MethodGet, exportPath, http.StatusOK, document, nil).ExportOIDCClients(ctx, nil)
+	if err != nil || exported.JSON200 == nil || len(exported.JSON200.Identity.Oidc.Clients) != 1 {
+		t.Fatalf("export = %+v, %v", exported, err)
+	}
+
+	report := management.OIDCClientImportReport{Complete: true, Revision: 9}
+	report.Summary.Created = 1
+
+	imported, err := oidcClientRoute(t, http.MethodPost, importPath, http.StatusOK, report, nil).
+		ImportOIDCClients(ctx, &management.ImportOIDCClientsParams{Prune: new(true)}, document)
+	if err != nil || imported.JSON200 == nil || imported.JSON200.Summary.Created != 1 || imported.JSON200.Revision != 9 {
+		t.Fatalf("import = %+v, %v", imported, err)
+	}
+
+	incomplete := management.OIDCClientImportIncomplete{
+		Type: "urn:nauthilus:problem:import-incomplete", Title: "The import is incomplete", Status: http.StatusConflict,
+	}
+	incomplete.Summary.Failed = 1
+
+	stopped, err := newSupportedManagementClient(t, requesttest.ClientSmokeRoute{
+		Method: http.MethodPost, Path: importPath, Status: http.StatusConflict, ContentType: "application/problem+json", Response: incomplete,
+	}).ImportOIDCClients(ctx, nil, document)
+	if err != nil || stopped.ApplicationproblemJSON409 == nil || stopped.ApplicationproblemJSON409.Summary.Failed != 1 ||
+		stopped.ApplicationproblemJSON409.Complete {
+		t.Fatalf("incomplete import = %+v, %v", stopped, err)
+	}
+}
+
+const (
+	samlTestEntityID   = "https://sp.example.test/saml/metadata"
+	samlTestCollection = "/api/v1/identity/saml/service-providers"
+	samlTestOne        = "/api/v1/identity/saml/service-provider"
+)
+
+// entityIDOf returns a request editor that records the entity_id query of the request it edits.
+func entityIDOf(seen *string) management.RequestEditorFn {
+	return func(_ context.Context, request *http.Request) error {
+		*seen = request.URL.Query().Get("entity_id")
+
+		return nil
+	}
+}
+
+// TestSupportedManagementClientServesSAMLServiceProviders sends every operation on one service provider through
+// the supported client: the entity ID goes into the query, the answers are parsed.
+func TestSupportedManagementClientServesSAMLServiceProviders(t *testing.T) {
+	ctx := context.Background()
+	stored := management.SAMLServiceProvider{EntityId: samlTestEntityID, Source: management.SAMLServiceProviderSourceManaged}
+	body := management.SAMLServiceProviderSettings{EntityId: new(samlTestEntityID), AcsUrl: new("https://sp.example.test/saml/acs")}
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+
+	var seen string
+
+	read, err := oidcClientRoute(t, http.MethodGet, samlTestOne, http.StatusOK, stored, nil).
+		GetSAMLServiceProvider(ctx, &management.GetSAMLServiceProviderParams{EntityId: samlTestEntityID}, entityIDOf(&seen))
+	if err != nil || read.JSON200 == nil || seen != samlTestEntityID {
+		t.Fatalf("read = %+v, %v, entity_id %q", read, err, seen)
+	}
+
+	replaced, err := oidcClientRoute(t, http.MethodPut, samlTestOne, http.StatusOK, stored, conditional).ReplaceSAMLServiceProvider(ctx,
+		&management.ReplaceSAMLServiceProviderParams{EntityId: samlTestEntityID, IfMatch: oidcClientTestTag}, body)
+	if err != nil || replaced.JSON200 == nil {
+		t.Fatalf("replace = %+v, %v", replaced, err)
+	}
+
+	deleted, err := oidcClientRoute(t, http.MethodDelete, samlTestOne, http.StatusOK, management.OIDCClientDeleted{Revision: 9}, conditional).
+		DeleteSAMLServiceProvider(ctx, &management.DeleteSAMLServiceProviderParams{EntityId: samlTestEntityID, IfMatch: oidcClientTestTag})
+	if err != nil || deleted.JSON200 == nil || deleted.JSON200.Revision != 9 {
+		t.Fatalf("delete = %+v, %v", deleted, err)
+	}
+}
+
+// TestSupportedManagementClientRestoresSAMLServiceProviders sends the history and a rollback of one service
+// provider through the supported client.
+func TestSupportedManagementClientRestoresSAMLServiceProviders(t *testing.T) {
+	ctx := context.Background()
+	stored := management.SAMLServiceProvider{EntityId: samlTestEntityID, Source: management.SAMLServiceProviderSourceManaged}
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+
+	history, err := oidcClientRoute(t, http.MethodGet, samlTestOne+"/history", http.StatusOK, management.SAMLServiceProviderHistory{
+		EntityId: samlTestEntityID,
+		Versions: []management.SAMLServiceProviderVersion{{Revision: 7, Operation: management.SAMLServiceProviderVersionOperationCreate}},
+	}, nil).GetSAMLServiceProviderHistory(ctx, &management.GetSAMLServiceProviderHistoryParams{EntityId: samlTestEntityID})
+	if err != nil || history.JSON200 == nil || len(history.JSON200.Versions) != 1 {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+
+	rolled, err := oidcClientRoute(t, http.MethodPost, samlTestOne+"/rollback", http.StatusOK, stored, conditional).RollbackSAMLServiceProvider(ctx,
+		&management.RollbackSAMLServiceProviderParams{EntityId: samlTestEntityID, IfMatch: oidcClientTestTag}, management.OIDCClientRollback{Revision: 7})
+	if err != nil || rolled.JSON200 == nil {
+		t.Fatalf("rollback = %+v, %v", rolled, err)
+	}
+}
+
+// TestSupportedManagementClientListsAndMovesSAMLServiceProviders sends list, create, export and import through
+// the supported client.
+func TestSupportedManagementClientListsAndMovesSAMLServiceProviders(t *testing.T) {
+	ctx := context.Background()
+	stored := management.SAMLServiceProvider{EntityId: samlTestEntityID, Source: management.SAMLServiceProviderSourceManaged}
+	settings := management.SAMLServiceProviderSettings{EntityId: new(samlTestEntityID)}
+
+	listed, err := oidcClientRoute(t, http.MethodGet, samlTestCollection, http.StatusOK,
+		management.SAMLServiceProviderList{ServiceProviders: []management.SAMLServiceProvider{stored}}, nil).ListSAMLServiceProviders(ctx, nil)
+	if err != nil || listed.JSON200 == nil || len(listed.JSON200.ServiceProviders) != 1 {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+
+	created, err := oidcClientRoute(t, http.MethodPost, samlTestCollection, http.StatusCreated, stored, nil).
+		CreateSAMLServiceProvider(ctx, nil, settings)
+	if err != nil || created.JSON201 == nil {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+
+	var document management.SAMLServiceProviderDocument
+
+	document.Identity.Saml.ServiceProviders = []management.SAMLServiceProviderSettings{settings}
+
+	exported, err := oidcClientRoute(t, http.MethodGet, samlTestCollection+"-export", http.StatusOK, document, nil).ExportSAMLServiceProviders(ctx, nil)
+	if err != nil || exported.JSON200 == nil || len(exported.JSON200.Identity.Saml.ServiceProviders) != 1 {
+		t.Fatalf("export = %+v, %v", exported, err)
+	}
+
+	report := management.SAMLServiceProviderImportReport{Complete: true, Revision: 9}
+	report.Summary.Unchanged = 1
+
+	imported, err := oidcClientRoute(t, http.MethodPost, samlTestCollection+"-import", http.StatusOK, report, nil).
+		ImportSAMLServiceProviders(ctx, nil, document)
+	if err != nil || imported.JSON200 == nil || imported.JSON200.Summary.Unchanged != 1 {
+		t.Fatalf("import = %+v, %v", imported, err)
+	}
+}
+
+const (
+	listTestName       = "vip_users"
+	listTestCollection = "/api/v1/lists"
+	listTestOne        = listTestCollection + "/" + listTestName
+)
+
+// storedManagedList returns the test list as the server answers it.
+func storedManagedList() management.ManagedList {
+	return management.ManagedList{
+		Name: listTestName, Type: management.ManagedListTypeStrings, Source: management.ManagedListSourceManaged, Elements: []string{"alice"},
+	}
+}
+
+// TestSupportedManagementClientServesManagedLists sends every operation on one list through the supported
+// client: the name goes into the path, the answers are parsed.
+func TestSupportedManagementClientServesManagedLists(t *testing.T) {
+	ctx := context.Background()
+	stored := storedManagedList()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+	body := management.ManagedListSettings{Elements: []string{"alice", "bob"}}
+
+	read, err := oidcClientRoute(t, http.MethodGet, listTestOne, http.StatusOK, stored, nil).GetManagedList(ctx, listTestName, nil)
+	if err != nil || read.JSON200 == nil || read.JSON200.Elements[0] != "alice" {
+		t.Fatalf("read = %+v, %v", read, err)
+	}
+
+	replaced, err := oidcClientRoute(t, http.MethodPut, listTestOne, http.StatusOK, stored, conditional).
+		ReplaceManagedList(ctx, listTestName, &management.ReplaceManagedListParams{IfMatch: oidcClientTestTag}, body)
+	if err != nil || replaced.JSON200 == nil {
+		t.Fatalf("replace = %+v, %v", replaced, err)
+	}
+
+	deleted, err := oidcClientRoute(t, http.MethodDelete, listTestOne, http.StatusOK, management.OIDCClientDeleted{Revision: 9}, conditional).
+		DeleteManagedList(ctx, listTestName, &management.DeleteManagedListParams{IfMatch: oidcClientTestTag})
+	if err != nil || deleted.JSON200 == nil || deleted.JSON200.Revision != 9 {
+		t.Fatalf("delete = %+v, %v", deleted, err)
+	}
+}
+
+// TestSupportedManagementClientRestoresManagedLists sends the history and a rollback of one list through the
+// supported client.
+func TestSupportedManagementClientRestoresManagedLists(t *testing.T) {
+	ctx := context.Background()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+
+	history, err := oidcClientRoute(t, http.MethodGet, listTestOne+"/history", http.StatusOK, management.ManagedListHistory{
+		Name: listTestName, Versions: []management.ManagedListVersion{{Revision: 7, Operation: management.ManagedListVersionOperationCreate}},
+	}, nil).GetManagedListHistory(ctx, listTestName)
+	if err != nil || history.JSON200 == nil || len(history.JSON200.Versions) != 1 {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+
+	rolled, err := oidcClientRoute(t, http.MethodPost, listTestOne+"/rollback", http.StatusOK, storedManagedList(), conditional).
+		RollbackManagedList(ctx, listTestName, &management.RollbackManagedListParams{IfMatch: oidcClientTestTag}, management.OIDCClientRollback{Revision: 7})
+	if err != nil || rolled.JSON200 == nil {
+		t.Fatalf("rollback = %+v, %v", rolled, err)
+	}
+}
+
+// TestSupportedManagementClientListsAndMovesManagedLists sends list, create, export and import through the
+// supported client.
+func TestSupportedManagementClientListsAndMovesManagedLists(t *testing.T) {
+	ctx := context.Background()
+	settings := management.ManagedListNewSettings{
+		Name: listTestName, Type: management.ManagedListNewSettingsTypeStrings, Elements: []string{"alice"},
+	}
+	summary := management.ManagedListSummary{Name: listTestName, Type: management.ManagedListSummaryTypeStrings, ElementCount: 1}
+
+	listed, err := oidcClientRoute(t, http.MethodGet, listTestCollection, http.StatusOK,
+		management.ManagedListPage{Lists: []management.ManagedListSummary{summary}}, nil).ListManagedLists(ctx, nil)
+	if err != nil || listed.JSON200 == nil || listed.JSON200.Lists[0].ElementCount != 1 {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+
+	created, err := oidcClientRoute(t, http.MethodPost, listTestCollection, http.StatusCreated, storedManagedList(), nil).
+		CreateManagedList(ctx, nil, settings)
+	if err != nil || created.JSON201 == nil {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+
+	document := management.ManagedListDocument{Lists: []management.ManagedListNewSettings{settings}}
+
+	exported, err := oidcClientRoute(t, http.MethodGet, listTestCollection+"-export", http.StatusOK, document, nil).ExportManagedLists(ctx, nil)
+	if err != nil || exported.JSON200 == nil || len(exported.JSON200.Lists) != 1 {
+		t.Fatalf("export = %+v, %v", exported, err)
+	}
+
+	report := management.ManagedListImportReport{Complete: true, Revision: 9}
+	report.Summary.Unchanged = 1
+
+	imported, err := oidcClientRoute(t, http.MethodPost, listTestCollection+"-import", http.StatusOK, report, nil).
+		ImportManagedLists(ctx, &management.ImportManagedListsParams{Prune: new(true)}, document)
+	if err != nil || imported.JSON200 == nil || imported.JSON200.Summary.Unchanged != 1 {
+		t.Fatalf("import = %+v, %v", imported, err)
 	}
 }

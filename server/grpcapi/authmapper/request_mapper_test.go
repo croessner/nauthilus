@@ -39,20 +39,9 @@ func TestAuthRequestToDTOMapsEveryField(t *testing.T) {
 func TestListAccountsRequestToDTOMapsEveryField(t *testing.T) {
 	t.Parallel()
 
-	expected := authdto.Request{
-		Username:          "user@example.test",
-		ClientIP:          "203.0.113.10",
-		ClientPort:        "40123",
-		ClientHostname:    "client.example.test",
-		ClientID:          "cid-1",
-		ExternalSessionID: "ext-123",
-		UserAgent:         "grpc-client/1.0",
-		LocalIP:           "127.0.0.1",
-		LocalPort:         "9444",
-		Protocol:          "account-provider",
-		Method:            "list-accounts",
-		OIDCCID:           "oidc-client",
-	}
+	expected := expectedConnectionDTO()
+	expected.Protocol = "account-provider"
+	expected.Method = "list-accounts"
 
 	got := ListAccountsRequestToDTO(DTOToListAccountsRequest(expected))
 	if !reflect.DeepEqual(got, expected) {
@@ -98,39 +87,52 @@ func newPopulatedAuthRequest() *authv1.AuthRequest {
 	return DTOToAuthRequest(expectedAuthDTO())
 }
 
+// expectedConnectionDTO returns the part of the fixture every request kind carries: the user, the connection
+// and the OIDC client. A request kind that knows a protocol and a method sets its own.
+func expectedConnectionDTO() authdto.Request {
+	return authdto.Request{
+		Username:          "user@example.test",
+		ClientIP:          "203.0.113.10",
+		ClientPort:        "40123",
+		ClientHostname:    "client.example.test",
+		ClientID:          "cid-1",
+		ExternalSessionID: "ext-123",
+		UserAgent:         "grpc-client/1.0",
+		LocalIP:           "127.0.0.1",
+		LocalPort:         "9444",
+		OIDCCID:           "oidc-client",
+		OIDCClient: &authdto.OIDCClientFacts{
+			ClientID: "oidc-client", Name: "OIDC Client", Source: "dcr",
+			AllowedScopes: []string{"openid", "email"}, AllowedGrantTypes: []string{"authorization_code"},
+		},
+	}
+}
+
 // expectedAuthDTO returns the canonical DTO representation for the populated
 // auth request fixture.
 func expectedAuthDTO() authdto.Request {
-	return authdto.Request{
-		Username:            "user@example.test",
-		Password:            "secret",
-		ClientIP:            "203.0.113.10",
-		ClientPort:          "40123",
-		ClientHostname:      "client.example.test",
-		ClientID:            "cid-1",
-		ExternalSessionID:   "ext-123",
-		UserAgent:           "grpc-client/1.0",
-		LocalIP:             "127.0.0.1",
-		LocalPort:           "9444",
-		Protocol:            "imap",
-		Method:              "plain",
-		XSSL:                "on",
-		XSSLSessionID:       "sess-1",
-		XSSLClientVerify:    "SUCCESS",
-		XSSLClientDN:        "CN=test",
-		XSSLClientCN:        "test",
-		XSSLIssuer:          "issuer",
-		XSSLClientNotBefore: "2026-01-01T00:00:00Z",
-		XSSLClientNotAfter:  "2026-12-31T23:59:59Z",
-		XSSLSubjectDN:       "subject-dn",
-		XSSLIssuerDN:        "issuer-dn",
-		XSSLClientSubjectDN: "client-subject-dn",
-		XSSLClientIssuerDN:  "client-issuer-dn",
-		XSSLProtocol:        "TLSv1.3",
-		XSSLCipher:          "TLS_AES_256_GCM_SHA384",
-		SSLSerial:           "01",
-		SSLFingerprint:      "ab:cd",
-		OIDCCID:             "oidc-client",
-		AuthLoginAttempt:    7,
-	}
+	expected := expectedConnectionDTO()
+
+	expected.Password = "secret"
+	expected.Protocol = "imap"
+	expected.Method = "plain"
+	expected.XSSL = "on"
+	expected.XSSLSessionID = "sess-1"
+	expected.XSSLClientVerify = "SUCCESS"
+	expected.XSSLClientDN = "CN=test"
+	expected.XSSLClientCN = "test"
+	expected.XSSLIssuer = "issuer"
+	expected.XSSLClientNotBefore = "2026-01-01T00:00:00Z"
+	expected.XSSLClientNotAfter = "2026-12-31T23:59:59Z"
+	expected.XSSLSubjectDN = "subject-dn"
+	expected.XSSLIssuerDN = "issuer-dn"
+	expected.XSSLClientSubjectDN = "client-subject-dn"
+	expected.XSSLClientIssuerDN = "client-issuer-dn"
+	expected.XSSLProtocol = "TLSv1.3"
+	expected.XSSLCipher = "TLS_AES_256_GCM_SHA384"
+	expected.SSLSerial = "01"
+	expected.SSLFingerprint = "ab:cd"
+	expected.AuthLoginAttempt = 7
+
+	return expected
 }

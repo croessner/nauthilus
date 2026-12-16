@@ -41,6 +41,7 @@ type restartBaselineArtifacts struct {
 	ldapCA             string
 	remoteCA           string
 	redisCA            string
+	etcdCA             string
 	httpServerCert     string
 	grpcServerCert     string
 	pluginSignerKey    string
@@ -638,6 +639,21 @@ func restartStorageAndLuaMutations() []restartBaselineMutation {
 		{name: "Redis TLS resource content", mutate: func(t *testing.T, _ *config.FileSettings, artifacts restartBaselineArtifacts) {
 			writeRestartBaselineArtifact(t, artifacts.redisCA, "changed Redis CA\n")
 		}},
+		{name: "etcd endpoints", mutate: func(_ *testing.T, candidate *config.FileSettings, _ restartBaselineArtifacts) {
+			candidate.Storage.Etcd.Endpoints = append(candidate.Storage.Etcd.Endpoints, "https://etcd-1:2379")
+		}},
+		{name: "etcd root", mutate: func(_ *testing.T, candidate *config.FileSettings, _ restartBaselineArtifacts) {
+			candidate.Storage.Etcd.Root = "/changed"
+		}},
+		{name: "etcd password", mutate: func(_ *testing.T, candidate *config.FileSettings, _ restartBaselineArtifacts) {
+			candidate.Storage.Etcd.Password = secret.New("changed-etcd-password")
+		}},
+		{name: "etcd start timeout", mutate: func(_ *testing.T, candidate *config.FileSettings, _ restartBaselineArtifacts) {
+			candidate.Storage.Etcd.StartTimeout = time.Minute
+		}},
+		{name: "etcd TLS resource content", mutate: func(t *testing.T, _ *config.FileSettings, artifacts restartBaselineArtifacts) {
+			writeRestartBaselineArtifact(t, artifacts.etcdCA, "changed etcd CA\n")
+		}},
 		{name: "account cache", mutate: func(_ *testing.T, candidate *config.FileSettings, _ restartBaselineArtifacts) {
 			candidate.Server.Redis.AccountLocalCache.MaxItems++
 		}},
@@ -850,6 +866,7 @@ func newRestartBaselineArtifacts(t *testing.T) restartBaselineArtifacts {
 		ldapCA:             filepath.Join(directory, "ldap-ca.pem"),
 		remoteCA:           filepath.Join(directory, "remote-ca.pem"),
 		redisCA:            filepath.Join(directory, "redis-ca.pem"),
+		etcdCA:             filepath.Join(directory, "etcd-ca.pem"),
 		httpServerCert:     filepath.Join(directory, "http-server.pem"),
 		grpcServerCert:     filepath.Join(directory, "grpc-server.pem"),
 		pluginSignerKey:    filepath.Join(directory, "plugin-signing-key.pub"),
@@ -865,6 +882,7 @@ func newRestartBaselineArtifacts(t *testing.T) restartBaselineArtifacts {
 	writeRestartBaselineArtifact(t, artifacts.ldapCA, "LDAP CA\n")
 	writeRestartBaselineArtifact(t, artifacts.remoteCA, "remote CA\n")
 	writeRestartBaselineArtifact(t, artifacts.redisCA, "Redis CA\n")
+	writeRestartBaselineArtifact(t, artifacts.etcdCA, "etcd CA\n")
 	writeRestartBaselineArtifact(t, artifacts.httpServerCert, "HTTP listener cert\n")
 	writeRestartBaselineArtifact(t, artifacts.grpcServerCert, "gRPC listener cert\n")
 	writeRestartBaselineArtifact(t, artifacts.pluginSignerKey, "plugin signer key\n")
@@ -892,7 +910,7 @@ func restartBaselineCandidate(t *testing.T, artifacts restartBaselineArtifacts) 
 	return &config.FileSettings{
 		Runtime:       restartBaselineRuntime(artifacts),
 		Observability: &config.ObservabilitySection{},
-		Storage:       &config.StorageSection{Redis: parts.redis},
+		Storage:       &config.StorageSection{Redis: parts.redis, Etcd: parts.etcd},
 		Plugins:       restartBaselinePlugins(artifacts),
 		Auth:          restartBaselineAuth(parts),
 		Identity: &config.IdentitySection{Frontend: config.IdentityFrontendSection{
@@ -928,6 +946,7 @@ type restartBaselineCandidateParts struct {
 	masterUser    config.MasterUser
 	requestHeader config.DefaultHTTPRequestHeader
 	redis         config.Redis
+	etcd          config.EtcdSection
 }
 
 // newRestartBaselineCandidateParts creates the shared selectors and storage values used by the fixture.
@@ -951,6 +970,10 @@ func newRestartBaselineCandidateParts(
 			PasswordNonce: secret.New("redis-password-nonce"), EncryptionSecret: secret.New("redis-encryption-secret"),
 			TLS:               config.TLS{Enabled: true, CAFile: artifacts.redisCA},
 			AccountLocalCache: config.AccountLocalCache{Enabled: true, TTL: time.Minute, Shards: 4, MaxItems: 100},
+		},
+		etcd: config.EtcdSection{
+			Endpoints: []string{"https://etcd-0:2379"}, Root: "/baseline", Username: "nauthilus",
+			Password: secret.New("etcd-password"), TLS: config.TLS{Enabled: true, CAFile: artifacts.etcdCA},
 		},
 	}
 }

@@ -685,6 +685,7 @@ message RequestContext {
   string edge_instance = 32;
   string edge_request_id = 33;
   string requested_language = 34;
+  .nauthilus.common.v1.OIDCClientFacts oidc_client = 35;
 }
 ```
 
@@ -694,6 +695,16 @@ Rules:
 2. `metadata` contains only explicitly allowed request metadata facts.
 3. `edge_request_id` must be stable for all authority calls belonging to the same edge request or browser-flow step.
 4. `requested_language` is optional and only supports response/debug localization; it does not affect backend state.
+5. `oidc_client` is optional and describes the client that `oidc_cid` names, as the edge resolved it: `name`,
+   `allowed_scopes`, `allowed_grant_types`, and `source` (`file`, `managed` or `dcr`). The edge owns the client
+   registry and sends the facts for every client it knows, also for those of its own file. The authority hands
+   them to its policy scripts and plugins as the request fields `oidc_client_name`, `oidc_client_source`,
+   `allowed_client_scopes` and `allowed_client_grant_types`, but only for a client that its own configuration
+   file does not know: for a client ID of its own file the authority keeps reading that file, so no caller can
+   replace what the authority knows about one of its clients. A message without `source` counts as absent, and
+   so does the field from an older edge. The facts inform policy code only; the authority takes no protocol
+   decision from them. `AuthRequest`, `LookupIdentityRequest` and `ListAccountsRequest` of `nauthilus.auth.v1`
+   carry the same field.
 
 ### 8.3 BackendRef
 

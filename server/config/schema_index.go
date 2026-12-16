@@ -322,7 +322,7 @@ func (n *configSchemaNode) collectUnknownList(value any, prefix string, out *[]s
 	}
 
 	for index := range elements {
-		childPath := fmt.Sprintf("%s[%d]", prefix, index)
+		childPath := indexConfigPath(prefix, index)
 		n.element.collectUnknown(elements[index], childPath, out, visited)
 	}
 }
@@ -338,6 +338,169 @@ func (n *configSchemaNode) collectUnknownMap(value any, prefix string, out *[]st
 		childPath := joinConfigPath(prefix, entry.key)
 		n.element.collectUnknown(entry.value, childPath, out, visited)
 	}
+}
+
+// secretConfigPaths returns the paths of the string values in settings that land in secret-typed fields, such
+// as storage.redis.password or identity.oidc.clients[0].client_secret.
+func secretConfigPaths(settings map[string]any) (map[string]struct{}, error) {
+	paths := make(map[string]struct{})
+	if len(settings) == 0 {
+		return paths, nil
+	}
+
+	schemaIndex, err := getConfigSchemaIndex()
+	if err != nil {
+		return nil, err
+	}
+
+	schemaIndex.root.collectSecretPaths(settings, "", paths)
+
+	return paths, nil
+}
+
+// collectSecretPaths walks the tree along the schema and records string values of secret-typed leaves.
+func (n *configSchemaNode) collectSecretPaths(value any, prefix string, out map[string]struct{}) {
+	n.transformScalars(value, prefix, func(node *configSchemaNode, path string, scalar any) any {
+		if node.holdsSecretString(scalar) {
+			out[path] = struct{}{}
+		}
+
+		return scalar
+	})
+}
+
+// withSecretValues returns a copy of a settings tree in which the string of every secret-typed field is a
+// secret.Value. The dump then redacts secrets by their type, not by a list of key names.
+func (n *configSchemaNode) withSecretValues(value any) any {
+	return n.transformScalars(value, "", func(node *configSchemaNode, _ string, scalar any) any {
+		if node.holdsSecretString(scalar) {
+			return secret.New(scalar.(string))
+		}
+
+		return scalar
+	})
+}
+
+// withoutSecretValues returns a copy of a settings tree without the string of any secret-typed field.
+func (n *configSchemaNode) withoutSecretValues(value any) any {
+	return n.transformScalars(value, "", func(node *configSchemaNode, _ string, scalar any) any {
+		if node.holdsSecretString(scalar) {
+			return removedSecretValue{}
+		}
+
+		return scalar
+	})
+}
+
+// holdsSecretString reports whether a scalar is the string of a secret-typed field.
+func (n *configSchemaNode) holdsSecretString(scalar any) bool {
+	_, isString := scalar.(string)
+
+	return isString && n.typeInfo == secretValueType
+}
+
+// removedSecretValue marks a scalar that a copy of a settings tree leaves out.
+type removedSecretValue struct{}
+
+// scalarTransform returns the value of one scalar of a settings tree in its copy, given the schema and the path.
+type scalarTransform func(node *configSchemaNode, path string, scalar any) any
+
+// transformScalars copies a settings tree along the schema and replaces every scalar with what transform returns.
+// An object or map entry replaced by removedSecretValue is left out; a list element becomes nil. Opaque subtrees
+// and keys outside the schema keep their values and are not visited.
+func (n *configSchemaNode) transformScalars(value any, prefix string, transform scalarTransform) any {
+	if n == nil || value == nil || n.opaque {
+		return value
+	}
+
+	switch n.kind {
+	case configSchemaScalar:
+		return transform(n, prefix, value)
+	case configSchemaObject, configSchemaMap:
+		return n.transformEntries(value, prefix, transform)
+	case configSchemaList:
+		return n.transformElements(value, prefix, transform)
+	}
+
+	return value
+}
+
+// transformEntries copies one object or map node; see transformScalars.
+func (n *configSchemaNode) transformEntries(value any, prefix string, transform scalarTransform) any {
+	entries, isEntries := configMapEntries(value)
+	if !isEntries {
+		return value
+	}
+
+	copied := make(map[string]any, len(entries))
+	for _, entry := range entries {
+		replaced := n.entrySchema(entry.key).transformScalars(entry.value, joinConfigPath(prefix, entry.key), transform)
+		if _, removed := replaced.(removedSecretValue); !removed {
+			copied[entry.key] = replaced
+		}
+	}
+
+	return copied
+}
+
+// transformElements copies one list node; see transformScalars.
+func (n *configSchemaNode) transformElements(value any, prefix string, transform scalarTransform) any {
+	elements, isList := value.([]any)
+	if !isList {
+		return value
+	}
+
+	copied := make([]any, len(elements))
+	for index := range elements {
+		replaced := n.element.transformScalars(elements[index], indexConfigPath(prefix, index), transform)
+		if _, removed := replaced.(removedSecretValue); !removed {
+			copied[index] = replaced
+		}
+	}
+
+	return copied
+}
+
+// entrySchema returns the schema of one entry: the field of an object, or the element of a map. A key outside
+// the schema of an object has none.
+func (n *configSchemaNode) entrySchema(key string) *configSchemaNode {
+	if n.kind == configSchemaObject {
+		return n.fieldByConfigName[key]
+	}
+
+	return n.element
+}
+
+// objectAt returns the object node at a dotted path of object fields, or nil.
+func (n *configSchemaNode) objectAt(path string) *configSchemaNode {
+	node := n
+
+	for key := range strings.SplitSeq(path, ".") {
+		if node == nil || node.kind != configSchemaObject {
+			return nil
+		}
+
+		node = node.fieldByConfigName[key]
+	}
+
+	if node == nil || node.kind != configSchemaObject {
+		return nil
+	}
+
+	return node
+}
+
+// WithoutSecretValues returns a copy of a decoded settings tree without the value of any secret-typed field,
+// for views that must not carry credentials, such as the configuration view of native plugins.
+func WithoutSecretValues(settings map[string]any) (map[string]any, error) {
+	schemaIndex, err := getConfigSchemaIndex()
+	if err != nil {
+		return nil, err
+	}
+
+	stripped, _ := schemaIndex.root.withoutSecretValues(settings).(map[string]any)
+
+	return stripped, nil
 }
 
 // isOpaqueConfigField reports whether schema traversal should accept but not inspect a field.
@@ -469,6 +632,12 @@ func dereferenceConfigType(rawType reflect.Type) reflect.Type {
 	return typ
 }
 
+// indexConfigPath appends a list index to a configuration path, as in identity.oidc.clients[0].
+func indexConfigPath(prefix string, index int) string {
+	return fmt.Sprintf("%s[%d]", prefix, index)
+}
+
+// joinConfigPath appends an object key to a configuration path.
 func joinConfigPath(prefix string, key string) string {
 	if prefix == "" {
 		return key
@@ -536,6 +705,8 @@ func configMapEntries(value any) ([]configMapEntry, bool) {
 
 const maxUnknownConfigTraversalDepth = 64
 
+// collectUnknownConfigValuePaths records the paths of every value below prefix, up to a bounded depth and without
+// following a container twice, for the report of settings outside the schema.
 func collectUnknownConfigValuePaths(prefix string, value any, out *[]string, depth int, visited map[uintptr]struct{}) {
 	if out == nil || value == nil {
 		return
@@ -560,7 +731,7 @@ func collectUnknownConfigValuePaths(prefix string, value any, out *[]string, dep
 		}
 
 		for index := range typed {
-			collectUnknownConfigValuePaths(fmt.Sprintf("%s[%d]", prefix, index), typed[index], out, depth+1, visited)
+			collectUnknownConfigValuePaths(indexConfigPath(prefix, index), typed[index], out, depth+1, visited)
 		}
 	default:
 		appendUnknownPath(prefix, out)

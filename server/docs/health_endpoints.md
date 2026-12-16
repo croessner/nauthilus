@@ -8,7 +8,7 @@ outcomes.
 | --- | --- | --- | --- |
 | `GET /ping` | `200` with the plain text `pong` | none | Manual reachability test |
 | `GET /livez` | `200` with the JSON document `{"status":"up"}` | none | Liveness probe |
-| `GET /healthz` | `200` or `503` with a JSON document `{"status":...,"checks":{...}}` | test backend login, Redis, LDAP | Readiness and startup probe |
+| `GET /healthz` | `200` or `503` with a JSON document `{"status":...,"checks":{...}}` | test backend login, Redis, LDAP, managed resource store | Readiness and startup probe |
 
 ## Liveness: `/livez`
 
@@ -32,6 +32,11 @@ seconds and `connect_abort_timeout` plus the 30 second connect deadline (40 seco
 and lists the pools as `lookup:<pool>` or `auth:<pool>` in `meta.pools`. Workers that take requests at any rate, including requests that
 expired in the queue, count as progress, so a slow but working directory never trips it. The check takes a pod
 whose LDAP workers stopped out of routing even while a cached test login still succeeds; liveness is not affected.
+
+The `managed_store` check exists only when managed resources are on (`storage.etcd.endpoints`). It reports the
+revision the instance has applied, the number of refused records and the seconds since etcd last answered in
+`meta`. While etcd does not answer it turns `degraded`, never `down`: the instance keeps serving from its last
+copy, and the answer stays HTTP `200`. See [Managed Resource Store](managed_resource_store.md).
 
 ## Container healthcheck binary
 

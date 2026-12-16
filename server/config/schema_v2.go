@@ -3,6 +3,7 @@ package config
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
@@ -52,6 +53,7 @@ type RuntimeSection struct {
 	Servers      RuntimeServersSection `mapstructure:"servers" validate:"omitempty"`
 	Timeouts     Timeouts              `mapstructure:"timeouts" validate:"omitempty"`
 	Clients      RuntimeClientsSection `mapstructure:"clients"`
+	Secrets      RuntimeSecretsSection `mapstructure:"secrets"`
 }
 
 // RuntimeProcessSection configures privilege dropping and chroot behavior.
@@ -492,13 +494,15 @@ func (s *AuthorityCallerAuthSection) HasCallerAuth() bool {
 		return false
 	}
 
-	return s.BasicAuth.IsEnabled() || s.OIDCBearer.IsEnabled() || s.OIDCBearer.GetStaticTokenFile() != ""
+	return s.BasicAuth.IsEnabled() || s.OIDCBearer.IsEnabled() || s.OIDCBearer.HasStaticToken()
 }
 
 // AuthorityOIDCBearerSection configures client-credentials bearer caller auth.
 type AuthorityOIDCBearerSection struct {
 	TokenCache               AuthorityTokenCacheSection `mapstructure:"token_cache" validate:"omitempty"`
 	ClientSecret             secret.Value               `mapstructure:"client_secret" validate:"omitempty"`
+	ClientPrivateKey         secret.Value               `mapstructure:"client_private_key" validate:"omitempty"`
+	StaticToken              secret.Value               `mapstructure:"static_token" validate:"omitempty"`
 	Mode                     string                     `mapstructure:"mode" validate:"omitempty,oneof=client_credentials"`
 	TokenEndpoint            string                     `mapstructure:"token_endpoint" validate:"omitempty,url"`
 	ClientID                 string                     `mapstructure:"client_id" validate:"omitempty,printascii,excludesall= "`
@@ -561,6 +565,16 @@ func (s *AuthorityOIDCBearerSection) GetClientSecret() secret.Value {
 	}
 
 	return s.ClientSecret
+}
+
+// HasStaticToken reports whether a development or emergency static token is configured, inline or as a file.
+func (s *AuthorityOIDCBearerSection) HasStaticToken() bool {
+	return s != nil && (!s.StaticToken.IsZero() || s.StaticTokenFile != "")
+}
+
+// HasClientPrivateKey reports whether a private_key_jwt key is configured, inline or as a file.
+func (s *AuthorityOIDCBearerSection) HasClientPrivateKey() bool {
+	return s != nil && (!s.ClientPrivateKey.IsZero() || strings.TrimSpace(s.ClientPrivateKeyFile) != "")
 }
 
 // GetStaticTokenFile returns the development or emergency token-file path.
@@ -665,6 +679,7 @@ type ObservabilityMetrics struct {
 type StorageSection struct {
 	Redis   Redis          `mapstructure:"redis" validate:"omitempty"`
 	History HistorySection `mapstructure:"history" validate:"omitempty"`
+	Etcd    EtcdSection    `mapstructure:"etcd" validate:"omitempty"`
 }
 
 // AuthSection groups the authentication request model, controls, services, and backend order.
@@ -867,6 +882,8 @@ type AuthControlsSection struct {
 	RelayDomains  *RelayDomainsControl      `mapstructure:"relay_domains" validate:"omitempty"`
 	BruteForce    *BruteForceControlSection `mapstructure:"brute_force" validate:"omitempty"`
 	Lua           *LuaControlSection        `mapstructure:"lua" validate:"omitempty"`
+	// ManagedLists switches the named lists of the management API on; see ManagedListsConfig.
+	ManagedLists *ManagedListsConfig `mapstructure:"managed_lists" validate:"omitempty"`
 }
 
 // TLSEncryptionControl configures cleartext exceptions for TLS enforcement.
@@ -884,14 +901,14 @@ type RBLControlSection struct {
 
 // RelayDomainsControl configures relay-domain policy behavior.
 type RelayDomainsControl struct {
-	Static    []string      `mapstructure:"static" validate:"required,dive,hostname_rfc1123_with_opt_trailing_dot"`
+	Static    []string      `mapstructure:"static" validate:"required,dive,hostname_rfc1123_with_opt_trailing_dot|managed_list_reference"`
 	Allowlist SoftWhitelist `mapstructure:"allowlist"`
 }
 
 // BruteForceControlSection configures brute-force detection and toleration behavior.
 type BruteForceControlSection struct {
 	Protocols                  []*Protocol        `mapstructure:"protocols" validate:"omitempty,dive"`
-	IPAllowlist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr"`
+	IPAllowlist                []string           `mapstructure:"ip_allowlist" validate:"omitempty,dive,ip_addr|cidr|managed_list_reference"`
 	Buckets                    []BruteForceRule   `mapstructure:"buckets" validate:"required,dive"`
 	Learning                   []*RuntimeModule   `mapstructure:"learning" validate:"omitempty,dive"`
 	CustomTolerations          []Tolerate         `mapstructure:"custom_tolerations" validate:"omitempty,dive"`
@@ -1015,6 +1032,7 @@ type OIDCWireConfig struct {
 	Logout                            OIDCLogoutSection                   `mapstructure:"logout" validate:"omitempty"`
 	DeviceFlow                        OIDCDeviceFlow                      `mapstructure:"device_flow" validate:"omitempty"`
 	DynamicClientRegistration         OIDCDynamicClientRegistrationConfig `mapstructure:"dynamic_client_registration" validate:"omitempty"`
+	ManagedClients                    OIDCManagedClientsConfig            `mapstructure:"managed_clients" validate:"omitempty"`
 	HostedResources                   []OIDCHostedResource                `mapstructure:"hosted_resources"`
 }
 
@@ -1414,6 +1432,7 @@ func (o OIDCWireConfig) Materialize() OIDCConfig {
 		DeviceCodePollingInterval:          o.DeviceFlow.PollingInterval,
 		DeviceCodeUserCodeLength:           o.DeviceFlow.UserCodeLength,
 		DynamicClientRegistration:          o.DynamicClientRegistration,
+		ManagedClients:                     o.ManagedClients,
 		HostedResources:                    cloneHostedResources(o.HostedResources),
 	}
 }

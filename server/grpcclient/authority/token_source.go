@@ -245,7 +245,7 @@ func (s *bearerTokenSource) ReplaceRejectedToken(ctx context.Context, rejected s
 		return "", err
 	}
 
-	if s.cfg.GetStaticTokenFile() != "" {
+	if s.cfg.HasStaticToken() {
 		return "", errStaticTokenNotReplaceable
 	}
 
@@ -325,8 +325,10 @@ func (s *bearerTokenSource) validate() error {
 	return nil
 }
 
+// staticTokenIfConfigured returns the configured static bearer token, inline or from its captured file, and
+// reports whether a static token handles the request at all.
 func (s *bearerTokenSource) staticTokenIfConfigured() (string, bool, error) {
-	if s.cfg.GetStaticTokenFile() == "" {
+	if !s.cfg.HasStaticToken() {
 		return "", false, nil
 	}
 
@@ -679,27 +681,25 @@ func (s *bearerTokenSource) prepareSealedCredentials(artifacts *config.ArtifactS
 		return nil
 	}
 
-	if path := s.cfg.GetStaticTokenFile(); path != "" {
-		raw, err := readSealedAuthorityArtifact(artifacts, path, "authority static token file")
+	if s.cfg.HasStaticToken() {
+		token, err := artifacts.CredentialContent(s.cfg.StaticToken, s.cfg.GetStaticTokenFile(), "authority static token")
 		if err != nil {
 			return err
 		}
 
-		s.sealedStaticToken = strings.TrimSpace(string(raw))
-		clear(raw)
+		s.sealedStaticToken = strings.TrimSpace(token)
 	}
 
 	if !s.cfg.IsEnabled() || s.cfg.GetTokenEndpointAuthMethod() != clientauth.MethodPrivateKeyJWT {
 		return nil
 	}
 
-	raw, err := readSealedAuthorityArtifact(artifacts, s.cfg.ClientPrivateKeyFile, "private_key_jwt key")
+	pemData, err := artifacts.CredentialContent(s.cfg.ClientPrivateKey, s.cfg.ClientPrivateKeyFile, "private_key_jwt key")
 	if err != nil {
 		return err
 	}
-	defer clear(raw)
 
-	s.privateKeySigner, err = newAuthorityPrivateKeySigner(s.cfg, string(raw))
+	s.privateKeySigner, err = newAuthorityPrivateKeySigner(s.cfg, pemData)
 
 	return err
 }

@@ -28,6 +28,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/app/languagefx"
 	"github.com/croessner/nauthilus/v4/server/app/logfx"
 	"github.com/croessner/nauthilus/v4/server/app/loopsfx"
+	"github.com/croessner/nauthilus/v4/server/app/managedresourcefx"
+	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
 	"github.com/croessner/nauthilus/v4/server/app/opsfx"
 	"github.com/croessner/nauthilus/v4/server/app/policyfx"
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
@@ -129,6 +131,17 @@ func handleEarlyExitModes() bool {
 // newFxApplication builds the fx application with the production module graph.
 func newFxApplication(ctx context.Context, cancel context.CancelFunc, prepared config.File) *fx.App {
 	return fx.New(
+		runtimeGraphOption(ctx, cancel, prepared),
+		fx.Invoke(registerRemoteBackendLifecycle),
+		signalsfx.Module(),
+	)
+}
+
+// runtimeGraphOption is the application graph up to the runtime lifecycle: every provider of the process and
+// the hook that starts and stops the runtime. Tests of the complete start build on it, so that their graph
+// cannot fall behind the one of the process.
+func runtimeGraphOption(ctx context.Context, cancel context.CancelFunc, prepared config.File) fx.Option {
+	return fx.Options(
 		fx.WithLogger(func(logger *slog.Logger) fxevent.Logger {
 			if logger.Enabled(context.Background(), slog.LevelDebug) {
 				return logfx.NewFxEventLogger(logger)
@@ -152,6 +165,8 @@ func newFxApplication(ctx context.Context, cancel context.CancelFunc, prepared c
 		envfx.Module(),
 		languagefx.Module(),
 		loopsfx.Module(),
+		managedresourcefx.Module(),
+		managedstorefx.Module(),
 		opsfx.Module(),
 		policyfx.Module(),
 		reloadfx.Module(),
@@ -160,8 +175,6 @@ func newFxApplication(ctx context.Context, cancel context.CancelFunc, prepared c
 		fx.Provide(newReloadOrchestrator),
 		fx.Provide(newRestartOrchestrator),
 		fx.Invoke(registerRuntimeLifecycle),
-		fx.Invoke(registerRemoteBackendLifecycle),
-		signalsfx.Module(),
 	)
 }
 
