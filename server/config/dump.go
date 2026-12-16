@@ -1053,6 +1053,7 @@ func configDumpDefaultProviders() map[string]configDumpValueProvider {
 	addConfigDumpDefaultProviders(providers, configDumpIdentityDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpDynamicClientRegistrationDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpManagedClientDefaults())
+	addConfigDumpDefaultProviders(providers, configDumpManagedServiceProviderDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpPluginDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBruteForceDefaults())
 	addConfigDumpDefaultProviders(providers, configDumpBackendHealthCheckDefaults())
@@ -1197,6 +1198,17 @@ func configDumpManagedClientDefaults() map[string]configDumpValueProvider {
 	}
 
 	return providers
+}
+
+// configDumpManagedServiceProviderDefaults derives the defaults of managed service providers from the runtime
+// getters.
+func configDumpManagedServiceProviderDefaults() map[string]configDumpValueProvider {
+	managed := SAMLManagedServiceProvidersConfig{}
+
+	return map[string]configDumpValueProvider{
+		samlManagedServiceProvidersPath + "enabled":                         func() any { return managed.Enabled },
+		samlManagedServiceProvidersPath + samlManagedKeyDeletionGracePeriod: func() any { return managed.GetDeletionGracePeriod() },
+	}
 }
 
 // configDumpDynamicClientRegistrationDefaults derives dynamic-registration defaults from the runtime getters.

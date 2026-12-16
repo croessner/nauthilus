@@ -34,6 +34,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/policyhttp"
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
@@ -106,15 +107,20 @@ func (d *Deps) FindOperatorClient(clientID string) (*config.OIDCClient, bool) {
 	return managed.Live(clientID)
 }
 
-// FindServiceProvider returns the SAML service provider of Cfg with an entity ID, compared the way a login
-// compares it. Every reader of a service provider asks here, so that a page, a login and a logout agree on
-// which entity ID names which service provider.
+// FindServiceProvider returns the SAML service provider with an entity ID, compared the way a login compares
+// it: one of the file of Cfg, or a managed one of its tenant. The file wins. Every reader of a service provider
+// asks here, so that a page, a login and a logout agree on which entity ID names which service provider.
 func (d *Deps) FindServiceProvider(entityID string) (*config.SAML2ServiceProvider, bool) {
 	if d == nil || d.Cfg == nil {
 		return nil, false
 	}
 
-	return config.FindSAMLServiceProviderByEntityID(d.Cfg.GetIDP().SAML2.ServiceProviders, entityID)
+	identity := d.Cfg.GetIDP()
+	if sp, found := config.FindSAMLServiceProviderByEntityID(identity.SAML2.ServiceProviders, entityID); found {
+		return sp, true
+	}
+
+	return d.ManagedServiceProviders.Find(identity.TenantName(), entityID)
 }
 
 // FormActionSources returns the extra CSP form-action sources of Cfg: computed once for bound dependencies and
@@ -256,6 +262,9 @@ type Deps struct {
 	// ManagedClients is the process-owned service of the managed OIDC clients; nil where no caller can hold a
 	// token or a session of such a client.
 	ManagedClients *managedclient.Service
+	// ManagedServiceProviders is the process-owned service of the managed SAML service providers; nil where no
+	// login or logout of such a service provider is served.
+	ManagedServiceProviders *managedsp.Service
 
 	// ClientResolver resolves the OIDC clients of Cfg from every owner. The composition root sets it, so all
 	// identity providers over these dependencies share one; nil makes each provider build its own.

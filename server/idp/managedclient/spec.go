@@ -16,8 +16,6 @@
 package managedclient
 
 import (
-	"bytes"
-	"encoding/json"
 	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
@@ -110,14 +108,7 @@ func (clientSpec) Describes(wanted, stored *Resource) bool {
 		candidate.ClientSecretDigest = stored.ClientSecretDigest
 	}
 
-	mine, err := json.Marshal(&candidate)
-	if err != nil {
-		return false
-	}
-
-	theirs, err := json.Marshal(stored)
-
-	return err == nil && bytes.Equal(mine, theirs)
+	return managedresource.EqualJSON(&candidate, stored)
 }
 
 // Restore returns the successor of a stored client that takes the settings of an earlier version, taken as a

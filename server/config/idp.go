@@ -172,20 +172,33 @@ func ValidateRequiredMFALevel(path string, requiredLevel int, supportedMFA []str
 // the level it requires. pathPrefix names the client in the error. Every owner of clients uses it, so that a
 // client the file would refuse cannot arrive another way.
 func (i *IDPSection) ValidateClientMFA(pathPrefix string, client *OIDCClient) error {
-	if err := validateMFAMethodLists(pathPrefix, client.RequireMFA, client.SupportedMFA); err != nil {
-		return err
-	}
-
-	if err := validateMFAPolicy(pathPrefix+"mfa_policy", client.MFAPolicy); err != nil {
-		return err
-	}
-
-	return ValidateRequiredMFALevel(
-		pathPrefix+"required_mfa_level",
-		client.RequiredMFALevel,
-		client.SupportedMFA,
+	return validatePeerMFA(
+		pathPrefix, client.RequireMFA, client.SupportedMFA, client.MFAPolicy, client.RequiredMFALevel,
 		client.GetMFAPolicyLevels(i.GetMFAPolicyLevels()),
 	)
+}
+
+// ValidateServiceProviderMFA checks the MFA settings of one SAML service provider of the section, as
+// ValidateClientMFA does for a client. pathPrefix names the service provider in the error.
+func (i *IDPSection) ValidateServiceProviderMFA(pathPrefix string, sp *SAML2ServiceProvider) error {
+	return validatePeerMFA(
+		pathPrefix, sp.RequireMFA, sp.SupportedMFA, sp.MFAPolicy, sp.RequiredMFALevel,
+		sp.GetMFAPolicyLevels(i.GetMFAPolicyLevels()),
+	)
+}
+
+// validatePeerMFA checks the MFA settings of a client or service provider: its method lists, its level policy
+// and the level it requires, given the levels its policy resolves to.
+func validatePeerMFA(pathPrefix string, required, supported []string, policy MFAPolicy, level int, levels map[string]int) error {
+	if err := validateMFAMethodLists(pathPrefix, required, supported); err != nil {
+		return err
+	}
+
+	if err := validateMFAPolicy(pathPrefix+"mfa_policy", policy); err != nil {
+		return err
+	}
+
+	return ValidateRequiredMFALevel(pathPrefix+"required_mfa_level", level, supported, levels)
 }
 
 // validateIDPMFASettings validates IDP MFA enrollment, challenge, and level policy settings.
@@ -198,8 +211,6 @@ func (f *FileSettings) validateIDPMFASettings() error {
 		return err
 	}
 
-	globalLevels := f.IDP.GetMFAPolicyLevels()
-
 	for index := range f.IDP.OIDC.Clients {
 		client := &f.IDP.OIDC.Clients[index]
 		if err := f.IDP.ValidateClientMFA(fmt.Sprintf("identity.oidc.clients[%s].", client.ClientID), client); err != nil {
@@ -207,23 +218,9 @@ func (f *FileSettings) validateIDPMFASettings() error {
 		}
 	}
 
-	for _, sp := range f.IDP.SAML2.ServiceProviders {
-		if err := validateMFAMethodLists(
-			fmt.Sprintf("identity.saml.service_providers[%s].", sp.EntityID), sp.RequireMFA, sp.SupportedMFA,
-		); err != nil {
-			return err
-		}
-
-		if err := validateMFAPolicy(fmt.Sprintf("identity.saml.service_providers[%s].mfa_policy", sp.EntityID), sp.MFAPolicy); err != nil {
-			return err
-		}
-
-		if err := ValidateRequiredMFALevel(
-			fmt.Sprintf("identity.saml.service_providers[%s].required_mfa_level", sp.EntityID),
-			sp.RequiredMFALevel,
-			sp.SupportedMFA,
-			sp.GetMFAPolicyLevels(globalLevels),
-		); err != nil {
+	for index := range f.IDP.SAML2.ServiceProviders {
+		sp := &f.IDP.SAML2.ServiceProviders[index]
+		if err := f.IDP.ValidateServiceProviderMFA(fmt.Sprintf("identity.saml.service_providers[%s].", sp.EntityID), sp); err != nil {
 			return err
 		}
 	}
@@ -316,45 +313,21 @@ func (f *FileSettings) validateIDPSAMLSigningSettings() error {
 		return nil
 	}
 
-	for _, sp := range f.IDP.SAML2.ServiceProviders {
-		requirements := []struct {
-			enabled bool
-			key     string
-			errHint string
-		}{
-			{
-				enabled: sp.AuthnRequestsSigned,
-				key:     "authn_requests_signed",
-				errHint: "authn request",
-			},
-			{
-				enabled: sp.LogoutRequestsSigned != nil && *sp.LogoutRequestsSigned,
-				key:     "logout_requests_signed",
-				errHint: "logout request",
-			},
-			{
-				enabled: sp.LogoutResponsesSigned != nil && *sp.LogoutResponsesSigned,
-				key:     "logout_responses_signed",
-				errHint: "logout response",
-			},
-		}
+	for index := range f.IDP.SAML2.ServiceProviders {
+		sp := &f.IDP.SAML2.ServiceProviders[index]
 
-		for _, requirement := range requirements {
-			if !requirement.enabled {
-				continue
-			}
-
+		for _, requirement := range sp.SignedMessages() {
 			certStr, err := GetContent(sp.Cert, sp.CertFile)
 			if err != nil {
 				return fmt.Errorf("identity.saml.service_providers[%s]: failed to read cert: %w", sp.EntityID, err)
 			}
 
 			if strings.TrimSpace(certStr) == "" {
-				return fmt.Errorf("identity.saml.service_providers[%s]: %s requires cert or cert_file", sp.EntityID, requirement.key)
+				return fmt.Errorf("identity.saml.service_providers[%s]: %s requires cert or cert_file", sp.EntityID, requirement.Setting)
 			}
 
-			if _, err := parseFirstPEMCertificate(certStr); err != nil {
-				return fmt.Errorf("identity.saml.service_providers[%s]: invalid cert for %s signature validation: %w", sp.EntityID, requirement.errHint, err)
+			if err := ValidateSAMLCertificate(certStr); err != nil {
+				return fmt.Errorf("identity.saml.service_providers[%s]: invalid cert for %s signature validation: %w", sp.EntityID, requirement.Message, err)
 			}
 		}
 	}
@@ -385,6 +358,41 @@ func (f *FileSettings) validateIDPSAML2SLOSettings() error {
 	return nil
 }
 
+// ValidateSAMLCertificate reports whether a text holds a PEM certificate a service provider signs with.
+func ValidateSAMLCertificate(certPEM string) error {
+	_, err := parseFirstPEMCertificate(certPEM)
+
+	return err
+}
+
+// SAMLSignedMessage is one kind of message a service provider signs: the setting that requires it and the
+// message it names.
+type SAMLSignedMessage struct {
+	Setting string `mapstructure:"-"`
+	Message string `mapstructure:"-"`
+}
+
+// SignedMessages returns the kinds of messages the service provider must sign. Each needs its certificate.
+func (s *SAML2ServiceProvider) SignedMessages() []SAMLSignedMessage {
+	var signed []SAMLSignedMessage
+
+	for _, message := range []struct {
+		SAMLSignedMessage
+		enabled bool
+	}{
+		{SAMLSignedMessage{"authn_requests_signed", "authn request"}, s.AreAuthnRequestsSigned()},
+		{SAMLSignedMessage{"logout_requests_signed", "logout request"}, s.AreLogoutRequestsSigned()},
+		{SAMLSignedMessage{"logout_responses_signed", "logout response"}, s.AreLogoutResponsesSigned()},
+	} {
+		if message.enabled {
+			signed = append(signed, message.SAMLSignedMessage)
+		}
+	}
+
+	return signed
+}
+
+// parseFirstPEMCertificate parses the first certificate of a PEM text.
 func parseFirstPEMCertificate(certPEM string) (*x509.Certificate, error) {
 	block, _ := pem.Decode([]byte(certPEM))
 	if block == nil {
@@ -1470,6 +1478,9 @@ type SAML2Config struct {
 	DefaultExpireTime time.Duration          `mapstructure:"default_expire_time"`
 	NameIDFormat      string                 `mapstructure:"name_id_format"`
 	SLO               SAML2SLOConfig         `mapstructure:"slo"`
+	// ManagedServiceProviders switches managed service providers on and bounds what the management API may
+	// create.
+	ManagedServiceProviders SAMLManagedServiceProvidersConfig `mapstructure:"managed_service_providers"`
 }
 
 // SAML2SLOConfig describes the exported SAML2SLOConfig type.
@@ -1762,29 +1773,21 @@ func FindSAMLServiceProviderByEntityID(serviceProviders []SAML2ServiceProvider, 
 	return nil, false
 }
 
+// samlServiceProviderEntityIDMatches reports whether two entity IDs name one service provider.
 func samlServiceProviderEntityIDMatches(configuredEntityID, incomingEntityID string) bool {
-	configuredEntityID = strings.TrimSpace(configuredEntityID)
-	incomingEntityID = strings.TrimSpace(incomingEntityID)
+	configured := CanonicalSAMLEntityID(configuredEntityID)
 
-	if configuredEntityID == "" || incomingEntityID == "" {
-		return false
+	return configured != "" && configured == CanonicalSAMLEntityID(incomingEntityID)
+}
+
+// CanonicalSAMLEntityID returns the form an entity ID is compared in: normalized when it is a URL with a host,
+// trimmed otherwise. Two entity IDs name one service provider exactly when their canonical forms are equal.
+func CanonicalSAMLEntityID(entityID string) string {
+	if normalized, ok := normalizeSAMLServiceProviderEntityID(entityID); ok {
+		return normalized
 	}
 
-	if configuredEntityID == incomingEntityID {
-		return true
-	}
-
-	normalizedConfiguredEntityID, ok := normalizeSAMLServiceProviderEntityID(configuredEntityID)
-	if !ok {
-		return false
-	}
-
-	normalizedIncomingEntityID, ok := normalizeSAMLServiceProviderEntityID(incomingEntityID)
-	if !ok {
-		return false
-	}
-
-	return normalizedConfiguredEntityID == normalizedIncomingEntityID
+	return strings.TrimSpace(entityID)
 }
 
 func normalizeSAMLServiceProviderEntityID(entityID string) (string, bool) {

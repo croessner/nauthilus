@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-package managedclientfx
+package managedresourcefx
 
 import (
 	"context"
@@ -26,6 +26,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp/managedsptest"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -53,12 +55,18 @@ func (memoryStore) Close() error {
 	return nil
 }
 
-// startApplication starts an application with the store module and the client module over a configuration,
-// and returns the service of managed clients and the registry of its metrics.
-func startApplication(t *testing.T, settings *config.FileSettings) (*managedclient.Service, *prometheus.Registry) {
+// services are the services of every kind an application of the module provides.
+type services struct {
+	clients          *managedclient.Service
+	serviceProviders *managedsp.Service
+}
+
+// startApplication starts an application with the store module and this module over a configuration, and
+// returns the services of the kinds and the registry of their metrics.
+func startApplication(t *testing.T, settings *config.FileSettings) (services, *prometheus.Registry) {
 	t.Helper()
 
-	var service *managedclient.Service
+	var started services
 
 	registry := prometheus.NewPedanticRegistry()
 	app := fx.New(
@@ -71,7 +79,7 @@ func startApplication(t *testing.T, settings *config.FileSettings) (*managedclie
 		fx.Provide(func() *slog.Logger { return slog.New(slog.DiscardHandler) }),
 		managedstorefx.Module(),
 		Module(),
-		fx.Populate(&service),
+		fx.Populate(&started.clients, &started.serviceProviders),
 	)
 
 	if err := app.Start(t.Context()); err != nil {
@@ -88,7 +96,7 @@ func startApplication(t *testing.T, settings *config.FileSettings) (*managedclie
 		}
 	})
 
-	return service, registry
+	return started, registry
 }
 
 // TestModuleServesManagedClientsOfTheStore starts the application the way the server does: the kind of the
@@ -100,7 +108,9 @@ func TestModuleServesManagedClientsOfTheStore(t *testing.T) {
 		IDP:     managedclienttest.Identity(),
 	}
 
-	service, registry := startApplication(t, settings)
+	started, registry := startApplication(t, settings)
+	service := started.clients
+
 	if !service.Enabled() {
 		t.Fatal("the service is off although the tenant has managed clients on")
 	}
@@ -131,7 +141,8 @@ func TestModuleStaysOffWithoutManagedClients(t *testing.T) {
 		"no tenants": {Storage: &config.StorageSection{Etcd: config.EtcdSection{Endpoints: []string{"etcd-0:2379"}, StartTimeout: 5 * time.Second}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			service, registry := startApplication(t, settings)
+			started, registry := startApplication(t, settings)
+			service := started.clients
 
 			if count, _ := testutil.GatherAndCount(registry); count != 0 {
 				t.Fatalf("%d metrics are exported", count)
@@ -144,6 +155,38 @@ func TestModuleStaysOffWithoutManagedClients(t *testing.T) {
 				t.Fatal("a client was created on an instance that cannot keep it")
 			}
 		})
+	}
+}
+
+// TestModuleServesManagedServiceProvidersOfTheStore pins that the module serves the managed service providers
+// beside the clients: a service provider written through the service is found by its entity ID, and its
+// metrics are exported.
+func TestModuleServesManagedServiceProvidersOfTheStore(t *testing.T) {
+	identity := managedsptest.Identity()
+	identity.OIDC = managedclienttest.Identity().OIDC
+
+	settings := &config.FileSettings{
+		Storage: &config.StorageSection{Etcd: config.EtcdSection{Endpoints: []string{"etcd-0:2379"}, StartTimeout: 5 * time.Second}},
+		IDP:     identity,
+	}
+
+	started, registry := startApplication(t, settings)
+	service := started.serviceProviders
+
+	if _, err := service.Create(t.Context(), managedsptest.Write(managedsptest.EntityID), managedsptest.Resource()); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+
+	if _, found := service.Find(config.DefaultTenantName, managedsptest.EntityID); !found {
+		t.Fatal("the service provider is not found after its create")
+	}
+
+	if got := testutil.ToFloat64(singleMetric{registry: registry, name: "managed_saml_service_providers"}); got != 1 {
+		t.Fatalf("managed_saml_service_providers = %v, want 1", got)
+	}
+
+	if got := testutil.ToFloat64(singleMetric{registry: registry, name: "managed_oidc_clients"}); got != 0 {
+		t.Fatalf("managed_oidc_clients = %v, want 0", got)
 	}
 }
 

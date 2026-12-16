@@ -45,6 +45,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp"
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
 	mdlimit "github.com/croessner/nauthilus/v4/server/middleware/limit"
@@ -119,6 +120,9 @@ type contextStore struct {
 	managedStore *managedstorefx.Service
 	// managedClients is the process-owned service of the managed OIDC clients of every tenant.
 	managedClients *managedclient.Service
+	// managedServiceProviders is the process-owned service of the managed SAML service providers of every
+	// tenant.
+	managedServiceProviders *managedsp.Service
 
 	// bruteForceTolerate is the explicitly constructed boot-lifetime tolerance owner.
 	bruteForceTolerate tolerate.Tolerate
@@ -702,7 +706,8 @@ func frontendHandlerDeps(runtime httpServerRuntime, view config.File) *handlerde
 		// The IdP MFA handlers emit second-factor step events through the native plugin runner.
 		PluginRunner: runtime.store.pluginRunner,
 		// Set before the resolver is built, which takes the managed clients of the tenant from it.
-		ManagedClients: runtime.store.managedClients,
+		ManagedClients:          runtime.store.managedClients,
+		ManagedServiceProviders: runtime.store.managedServiceProviders,
 	}
 	deps.AuthApplication = runtime.authApplication
 	deps.Svc = handlerdeps.NewDefaultServices(deps)
@@ -751,6 +756,8 @@ func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) 
 			ConfigControl:     runtime.store.configControl,
 			ManagedStore:      runtime.store.managedStore,
 			ManagedClients:    runtime.store.managedClients,
+			// The management API writes the managed service providers through it.
+			ManagedServiceProviders: runtime.store.managedServiceProviders,
 		}
 
 		if runtime.rateLimit != nil {

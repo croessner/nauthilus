@@ -175,15 +175,6 @@ func (s *Service) SetSecret(ctx context.Context, write Write, supplied string) (
 	})
 }
 
-// Delete removes a client. Its record becomes a tombstone that keeps the identifier unusable for the grace
-// period, also when the file of this instance holds the identifier: another instance may have served the
-// record meanwhile. Only a record that cannot be read is removed at once, because it was a client nowhere.
-func (s *Service) Delete(ctx context.Context, write Write) (Result, error) {
-	return s.Run(ctx, managedresource.OperationDelete, write, func(write Write, rules lifecycleRules, repository managedstore.Repository) (Result, error) {
-		return s.RemoveRecord(ctx, rules, repository, write)
-	})
-}
-
 // resource returns the resource a caller asked for with the defaults filled in. What only the service sets,
 // the digest and the times, is dropped.
 func (i Input) resource() Resource {

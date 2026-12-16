@@ -25,8 +25,6 @@ import (
 	"net/url"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -36,10 +34,8 @@ import (
 )
 
 const (
-	maxNameRunes = 200
-	maxURIs      = 32
-	maxURIBytes  = 2048
-	maxScopes    = 64
+	maxURIs   = 32
+	maxScopes = 64
 
 	maxPublicKeyBytes = 8192
 	minRSAKeyBits     = 2048
@@ -59,13 +55,12 @@ const (
 	fieldPostLogoutURIs = "post_logout_redirect_uris"
 	fieldFrontChannel   = "frontchannel_logout_uri"
 	fieldBackChannel    = "backchannel_logout_uri"
-	fieldRequireMFA     = "require_mfa"
+	fieldRequireMFA     = managedresource.FieldRequireMFA
 
 	schemeHTTP  = "http"
 	schemeHTTPS = "https"
 
-	detailDuplicate = "occurs twice"
-	detailNoSecret  = "only a client that signs in with a secret holds one"
+	detailNoSecret = "only a client that signs in with a secret holds one"
 )
 
 // loopbackHosts are the hosts a plain http redirect may name: a native application listens there.
@@ -95,9 +90,7 @@ func (r *Rules) Check(clientID string, resource *Resource) []FieldError {
 
 	found = append(found, CheckClientID(clientID)...)
 
-	if utf8.RuneCountInString(resource.Name) > maxNameRunes || strings.ContainsFunc(resource.Name, unicode.IsControl) {
-		found.Add("name", fmt.Sprintf("must be at most %d characters without control characters", maxNameRunes))
-	}
+	managedresource.CheckName(resource.Name, &found)
 
 	r.checkRedirectURIs(resource, &found)
 	r.checkScopes(resource, &found)
@@ -133,37 +126,15 @@ func checkURIList(
 		path := fmt.Sprintf("%s[%d]", field, index)
 
 		if slices.Contains(uris[:index], uri) {
-			found.Add(path, detailDuplicate)
+			found.Add(path, managedresource.DetailDuplicate)
 
 			continue
 		}
 
-		if err := checkURI(uri, patterns, form); err != nil {
+		if err := managedresource.CheckURI(uri, patterns, form); err != nil {
 			found.Add(path, err.Error())
 		}
 	}
-}
-
-// checkURI reports why one URI is refused: its form, or no pattern of the file that admits it.
-func checkURI(uri string, patterns []config.OIDCRedirectURIPattern, form func(*url.URL) error) error {
-	if len(uri) > maxURIBytes || strings.Contains(uri, "*") {
-		return fmt.Errorf("must be at most %d bytes and contain no wildcard", maxURIBytes)
-	}
-
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Scheme == "" || parsed.Opaque != "" || parsed.User != nil || parsed.Fragment != "" || strings.HasSuffix(uri, "#") {
-		return errors.New("must be an absolute URI without a user and without a fragment")
-	}
-
-	if err = form(parsed); err != nil {
-		return err
-	}
-
-	if !slices.ContainsFunc(patterns, func(pattern config.OIDCRedirectURIPattern) bool { return pattern.Matches(uri) }) {
-		return errors.New("lies within no pattern the configuration allows")
-	}
-
-	return nil
 }
 
 // checkRedirectForm admits https, plain http to a loopback host, and a private-use scheme of a native
@@ -181,15 +152,6 @@ func checkRedirectForm(parsed *url.URL) error {
 	return errors.New("must use https, http to a loopback host, or a private-use scheme with a dot and no host")
 }
 
-// checkHTTPSForm admits https only. It guards the URIs the server or a browser requests on logout.
-func checkHTTPSForm(parsed *url.URL) error {
-	if strings.ToLower(parsed.Scheme) != schemeHTTPS || parsed.Hostname() == "" {
-		return errors.New("must use https")
-	}
-
-	return nil
-}
-
 // checkScopes requires at least one scope, each allowed for managed clients. The scope offline_access stands for
 // a refresh token, so it needs the refresh grant: without this rule a client could hold refresh tokens although
 // the bound of the file leaves that grant out.
@@ -205,7 +167,7 @@ func (r *Rules) checkScopes(resource *Resource, found *managedresource.Findings)
 
 		switch {
 		case slices.Contains(resource.Scopes[:index], scope):
-			found.Add(path, detailDuplicate)
+			found.Add(path, managedresource.DetailDuplicate)
 		case !r.scopes[scope]:
 			found.Add(path, "is no scope a managed client may ask for")
 		case scope == definitions.ScopeOfflineAccess && !slices.Contains(resource.GrantTypes, definitions.OIDCFlowRefreshToken):
@@ -226,7 +188,7 @@ func (r *Rules) checkGrantTypes(resource *Resource, found *managedresource.Findi
 
 		switch {
 		case slices.Contains(resource.GrantTypes[:index], grantType):
-			found.Add(path, detailDuplicate)
+			found.Add(path, managedresource.DetailDuplicate)
 		case !slices.Contains(r.grantTypes, grantType):
 			found.Add(path, "is no grant type a managed client may use")
 		}
@@ -364,7 +326,7 @@ func (r *Rules) checkLogout(resource *Resource, found *managedresource.Findings)
 	checkURIList(fieldPostLogoutURIs, resource.PostLogoutRedirectURIs, r.postLogout, checkRedirectForm, found)
 
 	if uri := resource.FrontChannelLogoutURI; uri != "" {
-		if err := checkURI(uri, r.postLogout, checkHTTPSForm); err != nil {
+		if err := managedresource.CheckURI(uri, r.postLogout, managedresource.HTTPSForm); err != nil {
 			found.Add(fieldFrontChannel, err.Error())
 		}
 	} else if resource.FrontChannelLogoutSessionRequired {
@@ -372,7 +334,7 @@ func (r *Rules) checkLogout(resource *Resource, found *managedresource.Findings)
 	}
 
 	if uri := resource.BackChannelLogoutURI; uri != "" {
-		if err := checkURI(uri, r.backchannel, checkHTTPSForm); err != nil {
+		if err := managedresource.CheckURI(uri, r.backchannel, managedresource.HTTPSForm); err != nil {
 			found.Add(fieldBackChannel, err.Error())
 		}
 	}
@@ -407,19 +369,6 @@ func (r *Rules) checkMFA(resource *Resource, found *managedresource.Findings) {
 	}
 
 	if err := r.section.ValidateClientMFA("", probe); err != nil {
-		*found = append(*found, mfaFinding(err))
+		*found = append(*found, managedresource.MFAFinding(err))
 	}
-}
-
-// mfaFinding turns the error of the configuration check into the setting it names and the rule. The rules of
-// that check name no value. A text of another form keeps the field of the first MFA setting.
-func mfaFinding(err error) FieldError {
-	_, text, _ := strings.Cut(err.Error(), "field '")
-
-	field, rule, ok := strings.Cut(text, "' ")
-	if !ok || !slices.Contains([]string{fieldRequireMFA, "supported_mfa", "required_mfa_level"}, field) {
-		return FieldError{Field: fieldRequireMFA, Detail: "the MFA settings break a rule"}
-	}
-
-	return FieldError{Field: field, Detail: rule}
 }

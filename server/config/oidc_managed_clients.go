@@ -34,7 +34,7 @@ const (
 
 	oidcManagedDefaultMaximumAccessTokenLifetime  = time.Hour
 	oidcManagedDefaultMaximumRefreshTokenLifetime = 30 * 24 * time.Hour
-	oidcManagedDefaultDeletionGracePeriod         = 15 * time.Minute
+	managedDefaultDeletionGracePeriod             = 15 * time.Minute
 )
 
 // OIDCManagedClientsConfig switches managed OIDC clients on for one identity section and bounds what the
@@ -87,7 +87,7 @@ func (c OIDCManagedClientsConfig) GetMaximumRefreshTokenLifetime() time.Duration
 
 // GetDeletionGracePeriod returns how long the identifier of a deleted client stays unusable.
 func (c OIDCManagedClientsConfig) GetDeletionGracePeriod() time.Duration {
-	return defaultDuration(c.DeletionGracePeriod, oidcManagedDefaultDeletionGracePeriod)
+	return defaultDuration(c.DeletionGracePeriod, managedDefaultDeletionGracePeriod)
 }
 
 // GetPostLogoutRedirectPatterns returns the pattern texts for post-logout and front-channel logout URIs.
@@ -235,16 +235,11 @@ func validateOIDCManagedDurations(managed OIDCManagedClientsConfig) error {
 	for key, value := range map[string]time.Duration{
 		oidcManagedKeyMaximumAccessTokenLifetime:  managed.MaximumAccessTokenLifetime,
 		oidcManagedKeyMaximumRefreshTokenLifetime: managed.MaximumRefreshTokenLifetime,
-		oidcManagedKeyDeletionGracePeriod:         managed.DeletionGracePeriod,
 	} {
 		if value < 0 {
 			return NewValidationProblem(oidcManagedClientsPath+key, "must not be negative")
 		}
 	}
 
-	if minimum := definitions.ManagedClientMinimumDeletionGrace; managed.GetDeletionGracePeriod() < minimum {
-		return NewValidationProblem(oidcManagedClientsPath+oidcManagedKeyDeletionGracePeriod, fmt.Sprintf("must be at least %s", minimum))
-	}
-
-	return nil
+	return validateManagedDeletionGrace(oidcManagedClientsPath+oidcManagedKeyDeletionGracePeriod, managed.DeletionGracePeriod)
 }

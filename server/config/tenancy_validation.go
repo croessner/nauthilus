@@ -35,6 +35,7 @@ func (f *FileSettings) identityProtocolValidators() []func() error {
 		f.validateIDPOIDCTokenIntrospectionSettings,
 		f.validateIDPOIDCDynamicClientRegistration,
 		f.validateIDPOIDCManagedClients,
+		f.validateIDPSAMLManagedServiceProviders,
 		f.validateIDPSAMLSigningSettings,
 		f.validateIDPSAML2SLOSettings,
 	}

@@ -22,6 +22,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
+	serveridp "github.com/croessner/nauthilus/v4/server/idp"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp/managedsptest"
 )
 
 // TestServiceProviderReadersMatchTheEntityIDAlike covers the readers that compared an entity ID as text while
@@ -55,5 +57,48 @@ func TestServiceProviderReadersMatchTheEntityIDAlike(t *testing.T) {
 	certificates, found, err := handler.resolveConfiguredLogoutRequestSigningCerts(spelling)
 	if err != nil || !found || len(certificates) != 1 {
 		t.Errorf("the certificate of a logout request = %d, %v, %v; want the configured one", len(certificates), found, err)
+	}
+}
+
+// TestAManagedServiceProviderServesTheSAMLPaths creates a managed service provider and reads it through the
+// paths of a login and a logout: the metadata the SAML library takes carries its ACS URL and its inline
+// certificate, the page names it, and a signed logout request is checked with its certificate.
+func TestAManagedServiceProviderServesTheSAMLPaths(t *testing.T) {
+	_, _, certificatePEM := mustGenerateRSACertificate(t, "sp.example.test")
+	configured := managedsptest.Config()
+	service, store := managedsptest.Start(t, configured, nil)
+
+	resource := managedsptest.Resource()
+	resource.Cert, resource.LogoutRequestsSigned = string(certificatePEM), true
+	managedsptest.Create(t, service, store, resource)
+
+	dependencies := &deps.Deps{Cfg: configured, Logger: slog.Default(), ManagedServiceProviders: service}
+	handler := NewSAMLHandler(dependencies, serveridp.NewNauthilusIDP(dependencies))
+	spelling := "HTTPS://sp.example.test/saml/metadata/"
+
+	metadata, err := handler.GetServiceProvider(nil, spelling)
+	if err != nil || len(metadata.SPSSODescriptors) != 1 {
+		t.Fatalf("metadata = %+v, %v", metadata, err)
+	}
+
+	descriptor := metadata.SPSSODescriptors[0]
+	if descriptor.AssertionConsumerServices[0].Location != managedsptest.ACSURL || len(descriptor.KeyDescriptors) != 1 {
+		t.Fatalf("the metadata of the managed service provider = %+v", descriptor)
+	}
+
+	name := resolveIDPClientName(basePageSessionData{
+		flowType: definitions.ProtoSAML, samlEntityID: spelling, serviceProvider: dependencies.FindServiceProvider,
+	})
+	if name != resource.Name {
+		t.Errorf("the page names the service provider %q, want %q", name, resource.Name)
+	}
+
+	certificates, found, err := handler.resolveConfiguredLogoutRequestSigningCerts(spelling)
+	if err != nil || !found || len(certificates) != 1 {
+		t.Errorf("the certificate of a logout request = %d, %v, %v; want the managed one", len(certificates), found, err)
+	}
+
+	if !handler.logoutRequestSignatureRequired(spelling) {
+		t.Error("a logout request of the managed service provider needs no signature")
 	}
 }

@@ -38,8 +38,7 @@ type Rules struct {
 	grantTypes  []string
 }
 
-// NewRules returns the rules of a tenant, or nil when managed clients are off for it. The patterns were
-// validated when the configuration was loaded; one that does not parse here admits nothing.
+// NewRules returns the rules of a tenant, or nil when managed clients are off for it.
 func NewRules(tenant *config.Tenant) *Rules {
 	section := tenant.IDP()
 	managed := section.OIDC.ManagedClients
@@ -53,9 +52,9 @@ func NewRules(tenant *config.Tenant) *Rules {
 		file:        clientregistry.NewStaticClients(section.OIDC.Clients),
 		scopes:      map[string]bool{},
 		tenant:      tenant.Name(),
-		redirects:   parsePatterns(managed.AllowedRedirectURIs),
-		postLogout:  parsePatterns(managed.GetPostLogoutRedirectPatterns()),
-		backchannel: parsePatterns(managed.AllowedBackchannelLogoutURIs),
+		redirects:   managedresource.ParsePatterns(managed.AllowedRedirectURIs),
+		postLogout:  managedresource.ParsePatterns(managed.GetPostLogoutRedirectPatterns()),
+		backchannel: managedresource.ParsePatterns(managed.AllowedBackchannelLogoutURIs),
 		grantTypes:  slices.Clone(managed.GetAllowedGrantTypes()),
 	}
 
@@ -64,19 +63,6 @@ func NewRules(tenant *config.Tenant) *Rules {
 	}
 
 	return rules
-}
-
-// parsePatterns returns the patterns of a list of texts and leaves out what does not parse.
-func parsePatterns(texts []string) []config.OIDCRedirectURIPattern {
-	patterns := make([]config.OIDCRedirectURIPattern, 0, len(texts))
-
-	for _, text := range texts {
-		if pattern, err := config.ParseOIDCRedirectURIPattern(text); err == nil {
-			patterns = append(patterns, pattern)
-		}
-	}
-
-	return patterns
 }
 
 // Tenant returns the effective name of the tenant the rules belong to.
@@ -163,27 +149,10 @@ type RuleSet map[string]*Rules
 
 // lifecycle returns the rules as the lifecycle of managed resources takes them.
 func (s RuleSet) lifecycle() map[string]managedresource.Rules[Resource, *config.OIDCClient] {
-	rules := make(map[string]managedresource.Rules[Resource, *config.OIDCClient], len(s))
-
-	// A nil entry stays out: as an interface it would no longer compare equal to nil.
-	for tenant, tenantRules := range s {
-		if tenantRules != nil {
-			rules[tenant] = tenantRules
-		}
-	}
-
-	return rules
+	return managedresource.LifecycleRules[Resource, *config.OIDCClient](s)
 }
 
 // NewRuleSet returns the rules of a configuration.
 func NewRuleSet(configured config.File) RuleSet {
-	set := RuleSet{}
-
-	for _, tenant := range config.AllTenantsOf(configured) {
-		if rules := NewRules(tenant); rules != nil {
-			set[rules.tenant] = rules
-		}
-	}
-
-	return set
+	return managedresource.BuildRuleSet[Resource, *config.OIDCClient](configured, NewRules)
 }

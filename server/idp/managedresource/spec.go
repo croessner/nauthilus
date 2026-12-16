@@ -18,6 +18,7 @@ package managedresource
 import (
 	"time"
 
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
 )
 
@@ -152,6 +153,44 @@ type Rules[R, T any] interface {
 	Check(id string, resource *R) []FieldError
 	// Build returns the object the protocol paths use for a valid record.
 	Build(id string, resource *R) T
+}
+
+// TenantRule is the rules type of one kind for one tenant, such as a pointer to the rules of managed clients.
+type TenantRule[R, T any] interface {
+	comparable
+	Rules[R, T]
+}
+
+// BuildRuleSet returns the rules of every tenant of a configuration that has a kind on, by effective tenant
+// name. build returns the zero value for a tenant that has the kind off.
+func BuildRuleSet[R, T any, P TenantRule[R, T]](configured config.File, build func(*config.Tenant) P) map[string]P {
+	set := map[string]P{}
+
+	var off P
+
+	for _, tenant := range config.AllTenantsOf(configured) {
+		if rules := build(tenant); rules != off {
+			set[rules.Tenant()] = rules
+		}
+	}
+
+	return set
+}
+
+// LifecycleRules returns a rule set as the lifecycle takes it. A tenant whose rules are the zero value stays
+// out: as an interface a nil pointer would no longer compare equal to nil.
+func LifecycleRules[R, T any, P TenantRule[R, T]](set map[string]P) map[string]Rules[R, T] {
+	rules := make(map[string]Rules[R, T], len(set))
+
+	var off P
+
+	for tenant, tenantRules := range set {
+		if tenantRules != off {
+			rules[tenant] = tenantRules
+		}
+	}
+
+	return rules
 }
 
 // Entry is what the copy of the store keeps for one record of a kind: the object the protocol paths use and

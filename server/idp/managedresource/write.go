@@ -28,6 +28,32 @@ import (
 // Alter builds the successor of a stored record and returns a credential it generated.
 type Alter[R any] func(stored *R) (R, string, error)
 
+// Create stores a new resource as a caller sent it. A kind whose input needs more than its record, such as a
+// secret, builds the record itself and calls CreateRecord.
+func (s *Service[R, T]) Create(ctx context.Context, write Write, resource R) (Result[R], error) {
+	return s.Run(ctx, OperationCreate, write, func(write Write, rules Rules[R, T], repository managedstore.Repository) (Result[R], error) {
+		return s.CreateRecord(ctx, rules, repository, write, &resource)
+	})
+}
+
+// Replace stores new settings for a resource as a caller sent them. The creation time stays as it is.
+func (s *Service[R, T]) Replace(ctx context.Context, write Write, resource R) (Result[R], error) {
+	return s.Run(ctx, OperationReplace, write, func(write Write, rules Rules[R, T], repository managedstore.Repository) (Result[R], error) {
+		return s.ChangeRecord(ctx, rules, repository, write, func(*R) (R, string, error) {
+			return s.spec.Clone(&resource), "", nil
+		})
+	})
+}
+
+// Delete removes a resource. Its record becomes a tombstone that keeps the identifier unusable for the grace
+// period, also when the file of this instance holds the identifier: another instance may have served the
+// record meanwhile. Only a record that cannot be read is removed at once, because it was a resource nowhere.
+func (s *Service[R, T]) Delete(ctx context.Context, write Write) (Result[R], error) {
+	return s.Run(ctx, OperationDelete, write, func(write Write, rules Rules[R, T], repository managedstore.Repository) (Result[R], error) {
+		return s.RemoveRecord(ctx, rules, repository, write)
+	})
+}
+
 // CreateRecord stores a resource as a new one created now. A credential the resource holds is settled already. A
 // dry run answers as the create would, without storing anything.
 func (s *Service[R, T]) CreateRecord(ctx context.Context, rules Rules[R, T], repository managedstore.Repository, write Write, resource *R) (Result[R], error) {

@@ -51,6 +51,7 @@ import (
 	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/lualib/redislib"
@@ -559,21 +560,23 @@ func newContextStoreForRuntime(
 	routeArtifacts *core.RouteArtifacts,
 	managedStore *managedstorefx.Service,
 	managedClients *managedclient.Service,
+	managedServiceProviders *managedsp.Service,
 ) *contextStore {
 	store := &contextStore{
-		managedStore:       managedStore,
-		managedClients:     managedClients,
-		cfgProvider:        cfgProvider,
-		env:                env,
-		logger:             logger,
-		redisClient:        redisClient,
-		channel:            channel,
-		accountCache:       accountCache,
-		langManager:        langManager,
-		bruteForceTolerate: bruteForceTolerate,
-		policyStore:        policyStore,
-		policyDecision:     policyDecision,
-		routeArtifacts:     routeArtifacts,
+		managedStore:            managedStore,
+		managedClients:          managedClients,
+		managedServiceProviders: managedServiceProviders,
+		cfgProvider:             cfgProvider,
+		env:                     env,
+		logger:                  logger,
+		redisClient:             redisClient,
+		channel:                 channel,
+		accountCache:            accountCache,
+		langManager:             langManager,
+		bruteForceTolerate:      bruteForceTolerate,
+		policyStore:             policyStore,
+		policyDecision:          policyDecision,
+		routeArtifacts:          routeArtifacts,
 	}
 
 	if cfgProvider != nil && cfgProvider.Current().File != nil {

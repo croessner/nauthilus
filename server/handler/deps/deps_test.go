@@ -15,6 +15,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
+	"github.com/croessner/nauthilus/v4/server/idp/managedsp/managedsptest"
 )
 
 type mutableConfigProvider struct {
@@ -158,5 +159,35 @@ func TestOperatorLookupFindsBothOwners(t *testing.T) {
 
 	if _, ok := without.FindOperatorClient("native-a"); ok {
 		t.Fatal("dependencies without the service find a managed client")
+	}
+}
+
+// TestServiceProviderLookupFindsBothOwners covers that the lookup of a service provider finds one of the file
+// and a managed one by any spelling of its entity ID, and that dependencies without the service know the file
+// alone.
+func TestServiceProviderLookupFindsBothOwners(t *testing.T) {
+	settings := managedsptest.Config()
+	service, store := managedsptest.Start(t, settings, nil)
+	managedsptest.Create(t, service, store, managedsptest.Resource())
+
+	dependencies := &Deps{Cfg: settings, ManagedServiceProviders: service}
+
+	for _, entityID := range []string{managedsptest.FileEntityID, managedsptest.EntityID, "HTTPS://sp.example.test/saml/metadata/"} {
+		if _, found := dependencies.FindServiceProvider(entityID); !found {
+			t.Fatalf("FindServiceProvider(%s) found nothing", entityID)
+		}
+	}
+
+	if _, found := dependencies.FindServiceProvider("urn:unknown"); found {
+		t.Fatal("FindServiceProvider found a service provider nobody holds")
+	}
+
+	without := &Deps{Cfg: settings}
+	if _, found := without.FindServiceProvider(managedsptest.EntityID); found {
+		t.Fatal("dependencies without the service find a managed service provider")
+	}
+
+	if _, found := without.FindServiceProvider(managedsptest.FileEntityID); !found {
+		t.Fatal("dependencies without the service miss the service provider of the file")
 	}
 }

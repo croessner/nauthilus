@@ -28,7 +28,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/app/languagefx"
 	"github.com/croessner/nauthilus/v4/server/app/logfx"
 	"github.com/croessner/nauthilus/v4/server/app/loopsfx"
-	"github.com/croessner/nauthilus/v4/server/app/managedclientfx"
+	"github.com/croessner/nauthilus/v4/server/app/managedresourcefx"
 	"github.com/croessner/nauthilus/v4/server/app/managedstorefx"
 	"github.com/croessner/nauthilus/v4/server/app/opsfx"
 	"github.com/croessner/nauthilus/v4/server/app/policyfx"
@@ -165,7 +165,7 @@ func runtimeGraphOption(ctx context.Context, cancel context.CancelFunc, prepared
 		envfx.Module(),
 		languagefx.Module(),
 		loopsfx.Module(),
-		managedclientfx.Module(),
+		managedresourcefx.Module(),
 		managedstorefx.Module(),
 		opsfx.Module(),
 		policyfx.Module(),
