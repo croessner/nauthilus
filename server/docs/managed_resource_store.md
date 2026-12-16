@@ -216,8 +216,8 @@ never text of the record.
   servers answered incorrectly; use etcd 3.5.8 or later.
 - With `username` and `password` the etcd client authenticates when the connection is created. A starting
   instance therefore already needs etcd to open the connection, and tries again within `start_timeout`.
-- Password authentication and TLS are not part of the automated tests yet; they run against a cluster without
-  both. Check them in your environment before you rely on them.
+- TLS and password authentication are covered by the integration tests (see [Tests](#tests)). A client
+  certificate and a cluster of several members are not: check those in your environment.
 
 The commands below are those of the etcd operations guide for the version this store is tested against. Run
 them with the endpoints and credentials of your cluster, and check them against the guide of the version you
@@ -311,5 +311,11 @@ import, not from the time of the original change.
 
 ## Tests
 
-`make managed-store-etcd-check` starts a throwaway etcd container and runs the repository contract, the
-synchronizer and an outage behind a TCP proxy against it. `go test -short ./...` needs no etcd.
+`make managed-store-etcd-check` starts two throwaway etcd containers. Against the plain one it runs the
+repository contract, the synchronizer and an outage behind a TCP proxy. The second one has TLS with a certificate
+of a throwaway CA and password authentication whose tokens expire after two seconds. Against it the tests run the
+repository contract as a user whose role holds only `<root>tenants/` and `<root>history/`. They also check that an
+instance keeps following an idle store for longer than etcd keeps an unused token, without a failure or a second
+full read, and still reads and writes afterwards; that a wrong password is refused as a setting and not as an
+outage; and that a role without `<root>history/` still reads and follows while a write with history is denied.
+`go test -short ./...` needs no etcd.

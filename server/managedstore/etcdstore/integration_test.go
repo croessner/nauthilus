@@ -46,19 +46,9 @@ const endpointsVariable = "NAUTHILUS_TEST_ETCD_ENDPOINTS"
 func openTestRepository(t *testing.T, progress time.Duration) *Repository {
 	t.Helper()
 
-	endpoints := os.Getenv(endpointsVariable)
-	if endpoints == "" {
-		t.Fatalf("%s is not set; run scripts/check-managed-store-etcd.sh", endpointsVariable)
-	}
-
-	suffix := make([]byte, 8)
-	if _, err := rand.Read(suffix); err != nil {
-		t.Fatalf("random root: %v", err)
-	}
-
 	repository, err := Open(Config{
-		Endpoints:        strings.Split(endpoints, ","),
-		Root:             "/nauthilus-test/" + hex.EncodeToString(suffix),
+		Endpoints:        strings.Split(requiredVariable(t, endpointsVariable), ","),
+		Root:             "/nauthilus-test/" + randomHex(t) + "/",
 		ProgressInterval: progress,
 	})
 	if err != nil {
@@ -68,6 +58,30 @@ func openTestRepository(t *testing.T, progress time.Duration) *Repository {
 	t.Cleanup(func() { _ = repository.Close() })
 
 	return repository
+}
+
+// requiredVariable returns an environment variable that scripts/check-managed-store-etcd.sh sets.
+func requiredVariable(t *testing.T, name string) string {
+	t.Helper()
+
+	value := os.Getenv(name)
+	if value == "" {
+		t.Fatalf("%s is not set; run scripts/check-managed-store-etcd.sh", name)
+	}
+
+	return value
+}
+
+// randomHex returns 16 random hex digits, for roots and users that no other test uses.
+func randomHex(t *testing.T) string {
+	t.Helper()
+
+	suffix := make([]byte, 8)
+	if _, err := rand.Read(suffix); err != nil {
+		t.Fatalf("random suffix: %v", err)
+	}
+
+	return hex.EncodeToString(suffix)
 }
 
 // TestRepositoryKeepsTheContract runs the repository contract against etcd.
@@ -97,12 +111,19 @@ func TestRepositoryKeepsTheContract(t *testing.T) {
 func compact(t *testing.T, repository *Repository) {
 	t.Helper()
 
-	response, err := repository.client.Get(t.Context(), repository.root, clientv3.WithCountOnly())
+	compactWith(t, repository.client, repository.root)
+}
+
+// compactWith compacts through a client that may do so, reading the current revision below a key.
+func compactWith(t *testing.T, client *clientv3.Client, key string) {
+	t.Helper()
+
+	response, err := client.Get(t.Context(), key, clientv3.WithCountOnly())
 	if err != nil {
 		t.Fatalf("read the current revision: %v", err)
 	}
 
-	if _, err = repository.client.Compact(t.Context(), response.Header.GetRevision(), clientv3.WithCompactPhysical()); err != nil {
+	if _, err = client.Compact(t.Context(), response.Header.GetRevision(), clientv3.WithCompactPhysical()); err != nil {
 		t.Fatalf("compact: %v", err)
 	}
 }
@@ -181,20 +202,22 @@ func TestWatchReportsProgress(t *testing.T) {
 	t.Fatal("the watch reported no progress")
 }
 
-// TestSynchronizerFollowsEtcd verifies the read path as a whole: a synchronizer over etcd builds its index and
-// reaches the revision a write returned.
-func TestSynchronizerFollowsEtcd(t *testing.T) {
-	repository := openTestRepository(t, 0)
+// followRepository runs a synchronizer over a repository and waits for its first complete read. The returned
+// context ends with the test or after the timeout.
+func followRepository(
+	t *testing.T, repository *Repository, timeout time.Duration, options managedstore.SynchronizerOptions,
+) (context.Context, *managedstore.Synchronizer) {
+	t.Helper()
 
 	kinds, err := managedstore.NewKinds(storetest.ItemKind{})
 	if err != nil {
 		t.Fatalf("NewKinds() error = %v", err)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	t.Cleanup(cancel)
 
-	synchronizer := managedstore.NewSynchronizer(repository, kinds, managedstore.SynchronizerOptions{})
+	synchronizer := managedstore.NewSynchronizer(repository, kinds, options)
 
 	go synchronizer.Run(ctx)
 
@@ -202,18 +225,34 @@ func TestSynchronizerFollowsEtcd(t *testing.T) {
 		t.Fatalf("WaitSynchronized() error = %v", err)
 	}
 
+	return ctx, synchronizer
+}
+
+// waitApplied waits until a synchronizer has applied a revision.
+func waitApplied(ctx context.Context, t *testing.T, synchronizer *managedstore.Synchronizer, revision int64) {
+	t.Helper()
+
+	for synchronizer.Status().AppliedRevision < revision {
+		if ctx.Err() != nil {
+			t.Fatalf("the synchronizer did not reach revision %d: %+v", revision, synchronizer.Status())
+		}
+
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestSynchronizerFollowsEtcd verifies the read path as a whole: a synchronizer over etcd builds its index and
+// reaches the revision a write returned.
+func TestSynchronizerFollowsEtcd(t *testing.T) {
+	repository := openTestRepository(t, 0)
+	ctx, synchronizer := followRepository(t, repository, 30*time.Second, managedstore.SynchronizerOptions{})
+
 	created, err := repository.Create(ctx, storetest.Key("one"), storetest.Item("x"))
 	if err != nil {
 		t.Fatalf("Create() error = %v", err)
 	}
 
-	for synchronizer.Status().AppliedRevision < created.Revision {
-		if ctx.Err() != nil {
-			t.Fatalf("the synchronizer did not reach revision %d: %+v", created.Revision, synchronizer.Status())
-		}
-
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitApplied(ctx, t, synchronizer, created.Revision)
 
 	if entry, found := synchronizer.Index().Lookup(storetest.Key("one")); !found || entry.Revision != created.Revision {
 		t.Fatalf("Lookup() = %+v, %v, want the created record", entry, found)
@@ -330,24 +369,9 @@ func followThroughProxy(t *testing.T) *followedStore {
 
 	t.Cleanup(func() { _ = repository.Close() })
 
-	kinds, err := managedstore.NewKinds(storetest.ItemKind{})
-	if err != nil {
-		t.Fatalf("NewKinds() error = %v", err)
-	}
-
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	t.Cleanup(cancel)
-
-	followed.ctx = ctx
-	followed.synchronizer = managedstore.NewSynchronizer(repository, kinds, managedstore.SynchronizerOptions{
+	followed.ctx, followed.synchronizer = followRepository(t, repository, 2*time.Minute, managedstore.SynchronizerOptions{
 		RetryFloor: 50 * time.Millisecond, RetryCeiling: 200 * time.Millisecond,
 	})
-
-	go followed.synchronizer.Run(ctx)
-
-	if err = followed.synchronizer.WaitSynchronized(ctx); err != nil {
-		t.Fatalf("WaitSynchronized() error = %v", err)
-	}
 
 	return followed
 }
