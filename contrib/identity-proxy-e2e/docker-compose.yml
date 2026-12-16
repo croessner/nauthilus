@@ -197,6 +197,19 @@ services:
     networks:
       - plugin-reload-data
 
+  # Disposable OpenBao dev server of the Vault secret provider check. It shares the internal network of the plugin
+  # reload instance and its Redis; its data lives in memory and ends with the container; it publishes no port. The
+  # root token is a synthetic value of this stack, defined here only; scripts/run.sh reads it inside the container.
+  openbao:
+    image: ${NAUTHILUS_E2E_OPENBAO_IMAGE:-openbao/openbao:2.7.3}
+    restart: "no"
+    command: ["server", "-dev"]
+    environment:
+      BAO_DEV_ROOT_TOKEN_ID: "e2e-openbao-root"
+      BAO_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+    networks:
+      - plugin-reload-data
+
   plugin-reload:
     <<: *nauthilus-service
     depends_on:

@@ -208,6 +208,7 @@ sequenceDiagram
 | `edge-redis`      | edge-owned flow/session/token-cache state                | none                                 | `edge-data`                        |
 | `edge-etcd`       | managed resource store of the edges; data in memory      | none                                 | `edge-config`                      |
 | `prometheus`      | disposable metrics store scraping all three instances    | `127.0.0.1:39090`                    | `edge-data`, `authority-grpc`      |
+| `openbao`         | OpenBao dev server of the Vault secret check; data in memory | none                             | `plugin-reload-data`               |
 
 The browser smoke maps `split.example.test`, `tenant-b.example.test` and `authority.example.test` to `127.0.0.1` with Chromium host resolver rules; its Node-side requests to these names connect to `127.0.0.1` and keep the public `Host` header. The WebAuthn RP ID of the default tenant is `split.example.test`, and the checked origins are `https://split.example.test:38080` and `https://split.example.test:38082`.
 
@@ -398,8 +399,11 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    caller and checks its exit codes: a validation publishes nothing and counts as no plugin reload, the read scope
    can neither validate nor reload and does not see the reasons of the last reload, a reload through the API
    advances the generation, a document that changes two restart-bound classes reports both by name, and a broken
-   document is rejected. `secret-references` runs last on that instance, which reads all its secrets through
+   document is rejected. `secret-references` then runs on that instance, which reads all its secrets through
    `${file:...}` from files the run writes beside its document, in strict mode (`runtime.secrets.strict`).
+   `vault-references` runs last: it starts the `openbao` dev server, gives it an AppRole and a KV v2 secret, and
+   restarts the instance with an optional include (`vault.yml`) that configures `runtime.secrets.vault` and reads
+   the password of `/metrics` through `${vault:...}`; it removes the include afterwards.
 10. With `NAUTHILUS_E2E_PGO=1` (release gate): after these checks, `cmd/smoke --mode pgo-load`
    drives edge HTTP and authority gRPC authentication while the CPU profiles run; see [PGO.md](PGO.md).
 
@@ -815,6 +819,10 @@ ok managed-client-import-prune-reconciles
 | `secret-strict-mode-refuses-inline` | Secret references negative | A document writes the reader password inline although strict mode is on. | `config validate` ends with exit status 7 and names `runtime.secrets.strict`; the error does not repeat the password. |
 | `secret-rotation-refused-until-restart` | Secret references | The secret file of the reader password changes on disk while the instance runs. | `config validate` and `config reload` end with exit status 6 (`restart_required`) and name the backchannel route class; the running instance still answers the old password with 200 and the new one with 401. |
 | `secret-rotation-applies-after-restart` | Secret references | The instance restarts after the rotation. | The status answers the new reader password with 200 and the old one with 401. The check starts from freshly written secret files and a restart; an EXIT trap restores the old password with another restart, also when a check of the rotation fails. |
+| `vault-reference-resolved-at-start` | Vault secret references | The plugin reload instance restarts with an include that configures the Vault provider against the OpenBao dev server (AppRole, secret ID from a file) and protects `/metrics` with a password from a KV v2 secret. | `/metrics` answers the password from OpenBao with 200 and another one with 401; the status counts one Vault reference and the secret ID as a file reference in strict mode. |
+| `vault-token-revoked-after-load` | Vault secret references | OpenBao counts its tokens before and after the start. | The count is unchanged: the load revoked the token of its login. |
+| `vault-reference-refused-for-bootstrap` | Vault secret references negative | A candidate reads the backchannel reader password from OpenBao. | `config validate` ends with exit status 7 and names the bootstrap rule; the error repeats neither the Vault path nor a secret. |
+| `vault-login-refused-fails-validate` | Vault secret references negative | The secret ID file holds a value OpenBao does not accept. | `config validate` ends with exit status 7 and says that the server refused the login, without the secret ID, the path or the address. An EXIT trap removes the include and restarts the instance, also when a check fails. |
 | `managed-list-python-round-trip` | Owner Python client | One network list is created, extended with `lists add`, shortened with `lists remove`, rolled back, exported, imported unchanged and deleted against edge-a. | `lists add` skips an element the list holds; the history names one create and two replaces; the rollback restores the first elements; the deleted list is named `list-not-found`. |
 | `managed-client-reaches-authority` | Edge and authority | The authority log is read after the managed client login of the browser part. | The authority decided that login with the identifier of the managed client, which the edge resolved from its copy of the store. |
 | `managed-client-outage-keeps-serving-clients` | Managed store outage | etcd is paused while a managed client exists. | On both edges its secret authenticates and an authorization request starts a login. |

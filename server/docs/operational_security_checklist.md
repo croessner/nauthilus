@@ -173,6 +173,9 @@ Evidence:
 - [ ] Secrets reach the document as [secret references](secret_references.md) (`${file:...}`), and
       `runtime.secrets.strict` is on, so that no inline secret can return in a secret field. Passwords in the
       settings of native plugin modules are outside strict mode and are checked separately.
+- [ ] With `${vault:...}` references, `runtime.secrets.vault.address` uses `https://`, the AppRole or Kubernetes
+      role only reads the referenced KV v2 paths, its token TTL is short, and the AppRole secret ID comes from a
+      file.
 - [ ] OIDC signing keys have a rotation process and owner.
 - [ ] New signing keys and certificates (OIDC, SAML, TLS) use RSA-3072 or larger, or ECDSA P-384, not P-256 or
       Ed25519. Current US government guidance flags 256-bit elliptic curves and names these sizes as the base.

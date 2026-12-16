@@ -30,8 +30,9 @@ var nauthilusPluginsDir = "/usr/local/share/nauthilus/lua-plugins.d"
 var (
 	errInvalidExpansionPlaceholder = errors.New("invalid environment placeholder syntax")
 	errEmbeddedProviderReference   = errors.New("a provider reference must be the complete value of its field")
-	errUnknownSecretProvider       = errors.New("unknown secret provider, supported are file and env")
-	errProviderReferenceNotSecret  = errors.New("a file reference is accepted only by a secret field")
+	errUnknownSecretProvider       = errors.New("unknown secret provider, supported are " + secretref.SchemeFile + ", " +
+		secretref.SchemeVault + " and " + secretref.SchemeEnv)
+	errProviderReferenceNotSecret = errors.New("a provider reference is accepted only by a secret field")
 )
 
 // ExpansionLookup resolves a config placeholder name to a value.
@@ -57,9 +58,15 @@ type configValueExpander struct {
 	providers   map[string]secretref.Provider `mapstructure:"-"`
 	secretPaths map[string]struct{}           `mapstructure:"-"`
 	provenance  *secretref.Provenance         `mapstructure:"-"`
+	skipPath    string                        `mapstructure:"-"`
 }
 
-// NewConfigValueExpander creates a config value expander with the built-in file provider.
+// closingProvider is a provider that holds a session for one load, such as a Vault token.
+type closingProvider interface {
+	Close()
+}
+
+// NewConfigValueExpander creates a config value expander with the built-in file and Vault providers.
 func NewConfigValueExpander(lookup ExpansionLookup) ValueExpander {
 	if lookup == nil {
 		lookup = OSExpansionLookup{}
@@ -88,8 +95,47 @@ func (e *configValueExpander) Expand(settings map[string]any) error {
 
 	e.secretPaths = secretPaths
 	e.provenance = secretref.NewProvenance()
+	e.skipPath = ""
+
+	vault := &lazyVaultProvider{lookup: e.lookup}
+	e.providers[secretref.SchemeVault] = vault
+
+	defer func() {
+		e.closeProviders()
+		delete(e.providers, secretref.SchemeVault)
+	}()
+
+	if err = e.expandVaultSettings(settings, vault); err != nil {
+		return err
+	}
 
 	return e.expandMap(settings, "")
+}
+
+// expandVaultSettings resolves the runtime.secrets.vault subtree before anything else and hands it to the Vault
+// provider; the bootstrap rule keeps Vault references out of it. The main walk skips the subtree afterwards, so
+// that no resolved value is expanded twice.
+func (e *configValueExpander) expandVaultSettings(settings map[string]any, vault *lazyVaultProvider) error {
+	subtree, present := vaultSettings(settings)
+	if present {
+		if err := e.expandMap(subtree, pathRuntimeSecretsVault); err != nil {
+			return err
+		}
+	}
+
+	vault.settings = subtree
+	e.skipPath = pathRuntimeSecretsVault
+
+	return nil
+}
+
+// closeProviders ends the session every provider of the load holds.
+func (e *configValueExpander) closeProviders() {
+	for _, provider := range e.providers {
+		if closing, ok := provider.(closingProvider); ok {
+			closing.Close()
+		}
+	}
 }
 
 // Provenance returns the origin of every non-empty secret-typed value of the last expanded tree.
@@ -104,7 +150,12 @@ func (e *configValueExpander) Provenance() *secretref.Provenance {
 // expandMap expands every value of one object or map node.
 func (e *configValueExpander) expandMap(settings map[string]any, path string) error {
 	for key, value := range settings {
-		expanded, err := e.expandValue(value, joinConfigPath(path, key))
+		valuePath := joinConfigPath(path, key)
+		if valuePath == e.skipPath {
+			continue
+		}
+
+		expanded, err := e.expandValue(value, valuePath)
 		if err != nil {
 			return err
 		}
@@ -211,12 +262,16 @@ func (e *configValueExpander) expandWhole(value string, path string, secretField
 		return "", nil, expansionError(path, errProviderReferenceNotSecret)
 	}
 
+	if provider.Origin().Networked() && isBootstrapSecretPath(path) {
+		return "", nil, expansionError(path, errNetworkedProviderForBootstrap)
+	}
+
 	resolved, err := provider.Resolve(placeholder.target)
 	if err != nil {
 		return "", nil, expansionError(path, fmt.Errorf("%s reference: %w", placeholder.scheme, err))
 	}
 
-	return resolved, &secretref.Source{Origin: secretref.OriginFile, Target: placeholder.target}, nil
+	return resolved, &secretref.Source{Origin: provider.Origin(), Target: placeholder.target}, nil
 }
 
 // expandString substitutes inline environment placeholders and refuses provider references, which must be the

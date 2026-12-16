@@ -4392,6 +4392,9 @@ type SecretSourcesStatus struct {
 
 	// Strict Whether runtime.secrets.strict refuses inline secrets.
 	Strict bool `json:"strict"`
+
+	// Vault Number of secret values that are one whole ${vault:path#key} reference into a KV v2 secret of HashiCorp Vault or OpenBao.
+	Vault int `json:"vault"`
 }
 
 // SupportHistoryActivation defines model for SupportHistoryActivation.

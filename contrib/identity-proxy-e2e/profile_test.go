@@ -499,6 +499,7 @@ func requiredSmokePlanScenarios() []string {
 		pluginReloadSmokePlanScenarios(),
 		configControlSmokePlanScenarios(),
 		secretReferenceSmokePlanScenarios(),
+		vaultReferenceSmokePlanScenarios(),
 		tenancySmokePlanScenarios(),
 		suiteGuardSmokePlanScenarios(),
 		routeCoverageSmokePlanScenarios(),
@@ -836,6 +837,17 @@ func secretReferenceSmokePlanScenarios() []string {
 		"secret-strict-mode-refuses-inline",
 		"secret-rotation-refused-until-restart",
 		"secret-rotation-applies-after-restart",
+	}
+}
+
+// vaultReferenceSmokePlanScenarios returns the checks of the Vault secret references of the plugin reload instance
+// against the OpenBao dev server.
+func vaultReferenceSmokePlanScenarios() []string {
+	return []string{
+		"vault-reference-resolved-at-start",
+		"vault-token-revoked-after-load",
+		"vault-reference-refused-for-bootstrap",
+		"vault-login-refused-fails-validate",
 	}
 }
 

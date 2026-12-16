@@ -100,16 +100,23 @@ func BuildClientTLSConfig(configured File, provider TLSClientConfigProvider) (*t
 
 // buildClientTLSConfig parses trust and identity bytes owned by one immutable config snapshot.
 func buildClientTLSConfig(configured File, provider TLSClientConfigProvider) (*tls.Config, error) {
+	return buildClientTLSConfigFrom(provider, func(path string) ([]byte, error) {
+		return readSealedArtifact(configured, path)
+	})
+}
+
+// buildClientTLSConfigFrom builds outbound TLS from the trust and identity files that read returns.
+func buildClientTLSConfigFrom(provider TLSClientConfigProvider, read artifactFileReader) (*tls.Config, error) {
 	if !clientTLSProviderEnabled(provider) {
 		return nil, nil
 	}
 
-	caPool, err := loadClientRootCAs(configured, provider.GetCAFile())
+	caPool, err := loadClientRootCAs(read, provider.GetCAFile())
 	if err != nil {
 		return nil, err
 	}
 
-	certificates, err := loadClientCertificates(configured, provider.GetCert(), provider.GetKey())
+	certificates, err := loadClientCertificates(read, provider.GetCert(), provider.GetKey())
 	if err != nil {
 		return nil, err
 	}
@@ -139,13 +146,13 @@ func clientTLSProviderEnabled(provider TLSClientConfigProvider) bool {
 	}
 }
 
-// loadClientRootCAs parses one optional candidate-bound trust bundle.
-func loadClientRootCAs(configured File, path string) (*x509.CertPool, error) {
+// loadClientRootCAs parses one optional trust bundle that read returns.
+func loadClientRootCAs(read artifactFileReader, path string) (*x509.CertPool, error) {
 	if path == "" {
 		return nil, nil
 	}
 
-	pemBytes, err := readSealedArtifact(configured, path)
+	pemBytes, err := read(path)
 	if err != nil {
 		return nil, fmt.Errorf("read CA file: %w", err)
 	}
@@ -159,8 +166,8 @@ func loadClientRootCAs(configured File, path string) (*x509.CertPool, error) {
 	return pool, nil
 }
 
-// loadClientCertificates parses one optional candidate-bound certificate and key pair.
-func loadClientCertificates(configured File, certPath string, keyPath string) ([]tls.Certificate, error) {
+// loadClientCertificates parses one optional certificate and key pair that read returns.
+func loadClientCertificates(read artifactFileReader, certPath string, keyPath string) ([]tls.Certificate, error) {
 	if (certPath == "") != (keyPath == "") {
 		return nil, fmt.Errorf("client certificate and key must be configured together")
 	}
@@ -169,13 +176,13 @@ func loadClientCertificates(configured File, certPath string, keyPath string) ([
 		return nil, nil
 	}
 
-	certificatePEM, err := readSealedArtifact(configured, certPath)
+	certificatePEM, err := read(certPath)
 	if err != nil {
 		return nil, fmt.Errorf("read client certificate: %w", err)
 	}
 	defer clear(certificatePEM)
 
-	keyPEM, err := readSealedArtifact(configured, keyPath)
+	keyPEM, err := read(keyPath)
 	if err != nil {
 		return nil, fmt.Errorf("read client key: %w", err)
 	}

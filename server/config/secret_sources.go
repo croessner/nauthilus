@@ -30,6 +30,9 @@ const runtimeSecretsStrictPath = "runtime.secrets.strict"
 
 // RuntimeSecretsSection configures how secret values may be written in the configuration document.
 type RuntimeSecretsSection struct {
+	// Vault configures the provider of ${vault:path#key} references.
+	Vault RuntimeSecretsVaultSection `mapstructure:"vault" validate:"omitempty"`
+
 	// Strict refuses every inline secret: a secret field is empty or holds one whole reference.
 	Strict bool `mapstructure:"strict"`
 }
@@ -41,6 +44,7 @@ type SecretSourceStatus struct {
 	Inline      int      `mapstructure:"-"`
 	Env         int      `mapstructure:"-"`
 	File        int      `mapstructure:"-"`
+	Vault       int      `mapstructure:"-"`
 	Strict      bool     `mapstructure:"-"`
 }
 
@@ -70,6 +74,7 @@ func (f *FileSettings) SecretSources() SecretSourceStatus {
 		Inline:      counts[secretref.OriginInline],
 		Env:         counts[secretref.OriginEnv],
 		File:        counts[secretref.OriginFile],
+		Vault:       counts[secretref.OriginVault],
 		Strict:      f.secretsStrict(),
 	}
 }
@@ -88,6 +93,10 @@ func (f *FileSettings) VerifySecretFiles() error {
 		if _, err := provider.Resolve(reference.Target); err != nil {
 			return fmt.Errorf("secret file of %s after dropping privileges: %w", reference.Path, err)
 		}
+	}
+
+	if f.secretSources.Loaded(secretref.OriginVault) {
+		return f.getVault().verifyLocalFiles()
 	}
 
 	return nil
@@ -167,7 +176,8 @@ func (f *FileSettings) bindSecretSources(provenance *secretref.Provenance) error
 
 	if inline := provenance.Paths(secretref.OriginInline); len(inline) > 0 {
 		return fmt.Errorf(
-			"%s refuses inline secrets; use ${file:/path} or ${env:NAME} as the whole value at: %s",
+			"%s refuses inline secrets; use ${file:/path}, ${env:NAME} or, outside bootstrap values, "+
+				"${vault:path#key} as the whole value at: %s",
 			runtimeSecretsStrictPath, strings.Join(inline, ", "),
 		)
 	}
@@ -215,26 +225,33 @@ func structSecretPaths() []string {
 			return
 		}
 
-		schemaIndex.root.collectStructSecretPaths("", &structSecretPathsRef)
+		schemaIndex.root.collectStructLeafPaths("", isSecretSchemaNode, &structSecretPathsRef)
 	})
 
 	return append([]string(nil), structSecretPathsRef...)
 }
 
-// collectStructSecretPaths records secret-typed leaves below objects and stops at lists and maps.
-func (n *configSchemaNode) collectStructSecretPaths(prefix string, out *[]string) {
+// isSecretSchemaNode reports whether a scalar field holds a secret.
+func isSecretSchemaNode(n *configSchemaNode) bool {
+	return n.kind == configSchemaScalar && n.typeInfo == secretValueType
+}
+
+// collectStructLeafPaths records the fields below objects that keep accepts; it descends into objects only, so a
+// list or a map is a leaf that keep may take as a whole.
+func (n *configSchemaNode) collectStructLeafPaths(prefix string, keep func(*configSchemaNode) bool, out *[]string) {
 	if n == nil || n.opaque {
 		return
 	}
 
-	switch n.kind {
-	case configSchemaScalar:
-		if n.typeInfo == secretValueType {
+	if n.kind != configSchemaObject {
+		if keep(n) {
 			*out = append(*out, prefix)
 		}
-	case configSchemaObject:
-		for key, child := range n.fieldByConfigName {
-			child.collectStructSecretPaths(joinConfigPath(prefix, key), out)
-		}
+
+		return
+	}
+
+	for key, child := range n.fieldByConfigName {
+		child.collectStructLeafPaths(joinConfigPath(prefix, key), keep, out)
 	}
 }

@@ -33,7 +33,16 @@ const (
 
 	// OriginFile is one whole-value file reference, ${file:/path}.
 	OriginFile
+
+	// OriginVault is one whole-value reference into a Vault or OpenBao KV v2 secret, ${vault:path#key}.
+	OriginVault
 )
+
+// Networked reports whether the origin is a server that the configuration itself configures; such a provider never
+// delivers the values needed to reach it or the stores the process starts with.
+func (o Origin) Networked() bool {
+	return o == OriginVault
+}
 
 // String returns the stable name of the origin used in status responses.
 func (o Origin) String() string {
@@ -42,6 +51,8 @@ func (o Origin) String() string {
 		return SchemeEnv
 	case OriginFile:
 		return SchemeFile
+	case OriginVault:
+		return SchemeVault
 	default:
 		return "inline"
 	}
@@ -61,6 +72,9 @@ type Provenance struct {
 	// files keeps every file reference of the document by path, also after an override replaced its value or
 	// its source: the next load opens the file again before the override applies.
 	files map[string]string
+	// loaded keeps every origin the document resolved, also after an override replaced the value: the next load
+	// contacts the same providers before the override applies.
+	loaded map[Origin]bool
 }
 
 // FileReference is one file reference of the document: the configuration path and the file it names.
@@ -71,16 +85,23 @@ type FileReference struct {
 
 // NewProvenance returns an empty provenance record.
 func NewProvenance() *Provenance {
-	return &Provenance{sources: make(map[string]Source), files: make(map[string]string)}
+	return &Provenance{sources: make(map[string]Source), files: make(map[string]string), loaded: make(map[Origin]bool)}
 }
 
 // Record sets the source of one path. A file source is also kept as a file reference.
 func (p *Provenance) Record(path string, source Source) {
 	p.sources[path] = source
+	p.loaded[source.Origin] = true
 
 	if source.Origin == OriginFile {
 		p.files[path] = source.Target
 	}
+}
+
+// Loaded reports whether the document resolved at least one reference of the origin, also one that an override
+// replaced afterwards.
+func (p *Provenance) Loaded(origin Origin) bool {
+	return p != nil && p.loaded[origin]
 }
 
 // FileReferences returns every file reference of the document, sorted by path, including those whose value an

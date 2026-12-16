@@ -471,6 +471,25 @@ func (n *configSchemaNode) entrySchema(key string) *configSchemaNode {
 	return n.element
 }
 
+// objectAt returns the object node at a dotted path of object fields, or nil.
+func (n *configSchemaNode) objectAt(path string) *configSchemaNode {
+	node := n
+
+	for key := range strings.SplitSeq(path, ".") {
+		if node == nil || node.kind != configSchemaObject {
+			return nil
+		}
+
+		node = node.fieldByConfigName[key]
+	}
+
+	if node == nil || node.kind != configSchemaObject {
+		return nil
+	}
+
+	return node
+}
+
 // WithoutSecretValues returns a copy of a decoded settings tree without the value of any secret-typed field,
 // for views that must not carry credentials, such as the configuration view of native plugins.
 func WithoutSecretValues(settings map[string]any) (map[string]any, error) {

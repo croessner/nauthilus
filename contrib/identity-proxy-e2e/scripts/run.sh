@@ -30,6 +30,16 @@ PLUGIN_RELOAD_SECRETS=(
   "config-reader=${CONFIG_READER_PASSWORD}"
   "config-operator=${CONFIG_OPERATOR_PASSWORD}"
 )
+# The Vault secret provider check: the AppRole the OpenBao dev server (docker-compose.yml) gives the plugin reload
+# instance, and the KV v2 secret with the metrics password of that instance. All values are synthetic. The include
+# beside the document gives the instance the provider; config/plugin-reload.yml names it.
+VAULT_ROLE_ID="plugin-reload-role"
+VAULT_SECRET_ID="pluginReloadVaultSecretId2026"
+VAULT_WRONG_SECRET_ID="pluginReloadWrongSecretId2026"
+VAULT_SECRET_PATH="secret/data/nauthilus/plugin-reload"
+VAULT_METRICS_USER="metrics"
+VAULT_METRICS_PASSWORD="pluginReloadMetricsFromVault2026!"
+PLUGIN_RELOAD_VAULT_INCLUDE="${PLUGIN_RELOAD_DIR}/vault.yml"
 # A rotated reader password, and the restart-bound class the backchannel Basic credentials belong to.
 CONFIG_READER_ROTATED_PASSWORD="configReaderRotated2026!"
 SECRET_ROTATION_RESTART_CLASS="HTTP, backchannel, and IdP route graph"
@@ -107,6 +117,10 @@ Commands:
                  Prove file secret references in strict mode on the plugin reload instance: status by origin,
                  refused unresolvable and inline secrets, and a rotation that needs a restart (run plugin-reload
                  first; it restarts the instance).
+  vault-references
+                 Prove Vault references on the plugin reload instance against an OpenBao dev server with AppRole:
+                 a metrics password resolved at the start, the token revoked after the load, a refused bootstrap
+                 reference and a refused login (run secret-references first; it restarts the instance).
   config-control Prove configuration status, validation, and reload through the management API and the owner
                  Python client on the plugin reload instance (run plugin-reload first).
   clickhouse-events  Prove that browser MFA flows produced the expected auth_events rows in ClickHouse.
@@ -427,6 +441,12 @@ write_plugin_reload_config() {
   mv "${PLUGIN_RELOAD_DIR}/nauthilus.yml.tmp" "${PLUGIN_RELOAD_DIR}/nauthilus.yml"
 }
 
+# Write the document config_control applies through the API, which the later checks of the instance start from and
+# return to, applying optional further sed expressions.
+write_plugin_reload_applied_config() {
+  write_plugin_reload_config -e 's/flush_interval: 0s/flush_interval: 3s/' "$@"
+}
+
 # Write every secret file of the plugin reload instance with its synthetic value. Each ends with a newline, which
 # the file provider removes. The stack mounts them read-only into a container that runs as another user.
 write_plugin_reload_secrets() {
@@ -589,9 +609,34 @@ expect_no_plugin_reload_counted() {
   fi
 }
 
-# Print the last config answer and the notes of the client for a failed expectation.
+# Print every synthetic secret of the plugin reload instance, one per line, for masking.
+plugin_reload_known_secrets() {
+  local entry
+
+  for entry in "${PLUGIN_RELOAD_SECRETS[@]}"; do
+    printf '%s\n' "${entry#*=}"
+  done
+
+  printf '%s\n' "${CONFIG_READER_ROTATED_PASSWORD}" "${VAULT_SECRET_ID}" "${VAULT_WRONG_SECRET_ID}" \
+    "${VAULT_METRICS_PASSWORD}"
+}
+
+# Print the last config answer and the notes of the client for a failed expectation, with every known secret
+# masked; the secrets reach python through stdin, not its arguments.
 show_config_evidence() {
-  cat "${CONFIG_EVIDENCE}" "${CONFIG_EVIDENCE}.stderr" >&2
+  plugin_reload_known_secrets | python3 -c '
+import sys
+
+secrets = [line for line in sys.stdin.read().split("\n") if line]
+for path in sys.argv[1:]:
+    try:
+        text = open(path).read()
+    except OSError:
+        continue
+    for value in secrets:
+        text = text.replace(value, "[withheld]")
+    sys.stderr.write(text)
+' "${CONFIG_EVIDENCE}" "${CONFIG_EVIDENCE}.stderr"
 }
 
 # Print one field of the last config answer by its dotted path; a list prints its length, a missing field nothing.
@@ -650,12 +695,14 @@ sys.exit(0 if all(name in classes for name in sys.argv[2:]) else 1)
 # Fail unless the errors of the last config answer contain the first text and none of the others. The others are
 # values of the document, which a report must never repeat.
 expect_config_errors() {
-  if ! python3 -c '
+  # The withheld values reach python through stdin, not its arguments; printf is a shell builtin.
+  if ! printf '%s\n' "${@:2}" | python3 -c '
 import json, sys
 
 errors = " ".join(json.load(open(sys.argv[1])).get("errors") or [])
-sys.exit(0 if sys.argv[2] in errors and not any(value in errors for value in sys.argv[3:]) else 1)
-' "${CONFIG_EVIDENCE}" "$@"; then
+withheld = [line for line in sys.stdin.read().split("\n") if line]
+sys.exit(0 if sys.argv[2] in errors and not any(value in errors for value in withheld) else 1)
+' "${CONFIG_EVIDENCE}" "$1"; then
     echo "The report errors must name '$1' and repeat no configured value:" >&2
     show_config_evidence
     return 1
@@ -702,7 +749,7 @@ config_control() {
   started="$(plugin_reload_started_at)"
   counters="$(plugin_reload_counters)"
 
-  write_plugin_reload_config -e 's/flush_interval: 0s/flush_interval: 3s/'
+  write_plugin_reload_applied_config
   config_status reader
   generation="$(config_field generation)"
   expect_config_outcome validate 0 valid
@@ -745,7 +792,7 @@ config_control() {
   expect_config_status "${generation}" restart_required
   echo "ok config-validate-rejects-broken-document"
 
-  write_plugin_reload_config -e 's/flush_interval: 0s/flush_interval: 3s/'
+  write_plugin_reload_applied_config
 
   if [[ "$(plugin_reload_started_at)" != "${started}" ]]; then
     echo "The plugin reload instance restarted during the configuration control checks." >&2
@@ -761,32 +808,45 @@ restart_plugin_reload() {
   wait_for_http "${PLUGIN_RELOAD_URL}/ping" "plugin-reload"
 }
 
-# Fail unless the status counts every secret of the plugin reload instance as a file reference, in strict mode,
-# and names no inline secret to the operator.
-expect_secret_sources_from_files() {
+# Fail unless the status counts the given numbers of file and Vault references, in strict mode, and names no
+# inline secret to the operator.
+expect_secret_sources() {
+  local files="$1" vault="$2"
+
   config_status operator
 
   if [[ "$(config_field secrets.strict)" != "True" || "$(config_field secrets.inline)" != "0" ||
-    "$(config_field secrets.env)" != "0" || "$(config_field secrets.file)" != "${#PLUGIN_RELOAD_SECRETS[@]}" ||
-    "$(config_field secrets.inline_paths)" != "0" ]]; then
-    echo "The status must count ${#PLUGIN_RELOAD_SECRETS[@]} file secrets in strict mode and no inline one:" >&2
+    "$(config_field secrets.env)" != "0" || "$(config_field secrets.file)" != "${files}" ||
+    "$(config_field secrets.vault)" != "${vault}" || "$(config_field secrets.inline_paths)" != "0" ]]; then
+    echo "The status must count ${files} file and ${vault} Vault secrets in strict mode and no inline one:" >&2
     show_config_evidence
     return 1
   fi
 }
 
-# Fail unless the configuration status answers the reader with the given password with the given HTTP status:
-# 200 for the password the instance holds, 401 for any other. curl reads the credentials from stdin.
-expect_reader_password() {
-  local password="$1" want="$2" code
+# Fail unless the status counts every secret of the plugin reload instance as a file reference.
+expect_secret_sources_from_files() {
+  expect_secret_sources "${#PLUGIN_RELOAD_SECRETS[@]}" 0
+}
 
-  code="$(basic_auth_config "${CONFIG_READER_USER}" "${password}" |
-    curl -sS -o /dev/null -w '%{http_code}' -K - "${PLUGIN_RELOAD_URL}/api/v1/config/status")"
+# Fail unless one route of the plugin reload instance answers the given Basic credentials with the given HTTP
+# status. curl reads the credentials from stdin.
+expect_basic_auth_status() {
+  local route="$1" user="$2" password="$3" want="$4" code
+
+  code="$(basic_auth_config "${user}" "${password}" |
+    curl -sS -o /dev/null -w '%{http_code}' -K - "${PLUGIN_RELOAD_URL}${route}")"
 
   if [[ "${code}" != "${want}" ]]; then
-    echo "The configuration status answered the reader with HTTP ${code}, want ${want}." >&2
+    echo "${route} answered ${user} with HTTP ${code}, want ${want}." >&2
     return 1
   fi
+}
+
+# Fail unless the configuration status answers the reader with the given password with the given HTTP status:
+# 200 for the password the instance holds, 401 for any other.
+expect_reader_password() {
+  expect_basic_auth_status /api/v1/config/status "${CONFIG_READER_USER}" "$1" "$2"
 }
 
 # Prove secret references on the plugin reload instance, which reads all its secrets through ${file:...} in strict
@@ -795,25 +855,25 @@ expect_reader_password() {
 # config_control runs first. The check starts from freshly written secrets and a restart, and the rotation runs in
 # a subshell whose EXIT trap restores the reader password and restarts the instance, also when a check fails.
 secret_references() {
-  local document=(-e 's/flush_interval: 0s/flush_interval: 3s/') reader="${PLUGIN_RELOAD_SECRET_MOUNT}/config-reader"
+  local reader="${PLUGIN_RELOAD_SECRET_MOUNT}/config-reader"
 
   write_plugin_reload_secrets
-  write_plugin_reload_config "${document[@]}"
+  write_plugin_reload_applied_config
   restart_plugin_reload
   expect_secret_sources_from_files
   echo "ok secret-references-counted-by-origin"
 
-  write_plugin_reload_config "${document[@]}" -e "s#${reader}#${PLUGIN_RELOAD_SECRET_MOUNT}/missing-secret#"
+  write_plugin_reload_applied_config -e "s#${reader}#${PLUGIN_RELOAD_SECRET_MOUNT}/missing-secret#"
   expect_config_outcome validate 7 rejected
   expect_config_errors "the file does not exist" "missing-secret" "${PLUGIN_RELOAD_SECRET_MOUNT}"
   echo "ok secret-reference-unresolvable-fails-validate"
 
-  write_plugin_reload_config "${document[@]}" -e "s#\"\${file:${reader}}\"#\"${CONFIG_READER_PASSWORD}\"#"
+  write_plugin_reload_applied_config -e "s#\"\${file:${reader}}\"#\"${CONFIG_READER_PASSWORD}\"#"
   expect_config_outcome validate 7 rejected
   expect_config_errors "runtime.secrets.strict" "${CONFIG_READER_PASSWORD}"
   echo "ok secret-strict-mode-refuses-inline"
 
-  write_plugin_reload_config "${document[@]}"
+  write_plugin_reload_applied_config
 
   # A plain statement, not a condition: errexit stays active inside, and the subshell keeps the status of a failed
   # check through the trap, which the caller's errexit then reports.
@@ -848,6 +908,137 @@ secret_rotation() {
 restore_reader_password() {
   write_plugin_reload_secret config-reader "${CONFIG_READER_PASSWORD}"
   restart_plugin_reload
+}
+
+# Run one bao command in the OpenBao container with the root token of its own environment, so that the token is
+# neither defined twice nor part of an argument list. Input such as a secret comes from stdin.
+openbao() {
+  # shellcheck disable=SC2016 # The container shell expands the variables.
+  "${COMPOSE[@]}" exec -T -e BAO_ADDR=http://127.0.0.1:8200 openbao \
+    sh -c 'BAO_TOKEN="${BAO_DEV_ROOT_TOKEN_ID}" exec bao "$@"' bao "$@"
+}
+
+# Start the OpenBao dev server and give it the AppRole of the plugin reload instance, with fixed role and secret
+# IDs, a read policy for its secrets, and the KV v2 secret with the metrics password.
+start_openbao() {
+  "${COMPOSE[@]}" up -d openbao
+
+  for _ in $(seq 1 30); do
+    if openbao status >/dev/null 2>&1; then
+      break
+    fi
+
+    sleep 1
+  done
+
+  if ! openbao status >/dev/null 2>&1; then
+    echo "The OpenBao dev server did not become ready." >&2
+    return 1
+  fi
+
+  if ! openbao auth list -format=json | grep '"approle/"' >/dev/null; then
+    openbao auth enable approle >/dev/null
+  fi
+
+  printf 'path "secret/data/nauthilus/*" { capabilities = ["read"] }\n' | openbao policy write nauthilus - >/dev/null
+  openbao write auth/approle/role/plugin-reload token_policies=nauthilus token_ttl=5m >/dev/null
+  openbao write auth/approle/role/plugin-reload/role-id role_id="${VAULT_ROLE_ID}" >/dev/null
+  printf '{"secret_id":"%s"}\n' "${VAULT_SECRET_ID}" |
+    openbao write auth/approle/role/plugin-reload/custom-secret-id - >/dev/null
+  printf '{"metrics_password":"%s"}\n' "${VAULT_METRICS_PASSWORD}" |
+    openbao kv put -mount=secret nauthilus/plugin-reload - >/dev/null
+}
+
+# Print the number of tokens OpenBao holds; a load that revokes its token leaves it unchanged.
+openbao_token_count() {
+  openbao list -format=json auth/token/accessors | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'
+}
+
+# Write the include that gives the plugin reload instance the Vault provider, with its secret ID in a file, and
+# protects the metrics route with a password from OpenBao.
+write_plugin_reload_vault_include() {
+  write_plugin_reload_secret vault-secret-id "${VAULT_SECRET_ID}"
+  cat >"${PLUGIN_RELOAD_VAULT_INCLUDE}.tmp" <<VAULT
+runtime:
+  secrets:
+    vault:
+      address: "http://openbao:8200"
+      auth:
+        method: approle
+        approle:
+          role_id: "${VAULT_ROLE_ID}"
+          secret_id: "\${file:${PLUGIN_RELOAD_SECRET_MOUNT}/vault-secret-id}"
+observability:
+  metrics:
+    endpoint_auth:
+      basic:
+        enabled: true
+        username: "${VAULT_METRICS_USER}"
+        password: "\${vault:${VAULT_SECRET_PATH}#metrics_password}"
+VAULT
+  mv "${PLUGIN_RELOAD_VAULT_INCLUDE}.tmp" "${PLUGIN_RELOAD_VAULT_INCLUDE}"
+}
+
+# Restore the baseline document, remove the Vault include and its secret ID, and restart the plugin reload instance
+# without them, also after a check that left a changed document behind.
+remove_plugin_reload_vault_include() {
+  write_plugin_reload_applied_config
+  rm -f "${PLUGIN_RELOAD_VAULT_INCLUDE}" "${PLUGIN_RELOAD_SECRET_DIR}/vault-secret-id"
+  restart_plugin_reload
+}
+
+# Prove Vault references on the plugin reload instance against OpenBao. The checks run in a subshell whose EXIT
+# trap removes the include and restarts the instance, also when a check fails.
+vault_references() {
+  start_openbao
+  write_plugin_reload_secrets
+  write_plugin_reload_applied_config
+
+  # A plain statement, not a condition: errexit stays active inside, as in secret_references.
+  (
+    trap remove_plugin_reload_vault_include EXIT
+    vault_reference_checks
+  )
+
+  expect_secret_sources_from_files
+}
+
+# Start the instance with a metrics password from OpenBao; then refuse a Vault reference for a bootstrap value and
+# a candidate whose login OpenBao refuses, without repeating a path or a secret.
+vault_reference_checks() {
+  local tokens reader="${PLUGIN_RELOAD_SECRET_MOUNT}/config-reader"
+
+  tokens="$(openbao_token_count)"
+  write_plugin_reload_vault_include
+  restart_plugin_reload
+  expect_basic_auth_status /metrics "${VAULT_METRICS_USER}" "${VAULT_METRICS_PASSWORD}" 200
+  expect_basic_auth_status /metrics "${VAULT_METRICS_USER}" "${CONFIG_READER_PASSWORD}" 401
+  expect_secret_sources "$((${#PLUGIN_RELOAD_SECRETS[@]} + 1))" 1
+  echo "ok vault-reference-resolved-at-start"
+
+  if [[ "$(openbao_token_count)" != "${tokens}" ]]; then
+    echo "A load of the plugin reload instance left its OpenBao token behind." >&2
+    return 1
+  fi
+
+  echo "ok vault-token-revoked-after-load"
+
+  write_plugin_reload_applied_config -e "s|\"\${file:${reader}}\"|\"\${vault:${VAULT_SECRET_PATH}#metrics_password}\"|"
+  if ! grep -F "\${vault:${VAULT_SECRET_PATH}#metrics_password}" "${PLUGIN_RELOAD_DIR}/nauthilus.yml" >/dev/null; then
+    echo "The candidate of the bootstrap check holds no Vault reference." >&2
+    return 1
+  fi
+
+  expect_config_outcome validate 7 rejected
+  expect_config_errors "bootstrap value" "${VAULT_SECRET_PATH}" "${VAULT_METRICS_PASSWORD}"
+  echo "ok vault-reference-refused-for-bootstrap"
+
+  write_plugin_reload_applied_config
+  write_plugin_reload_secret vault-secret-id "${VAULT_WRONG_SECRET_ID}"
+  expect_config_outcome validate 7 rejected
+  expect_config_errors "refused the login" "${VAULT_WRONG_SECRET_ID}" "${VAULT_SECRET_PATH}" "openbao"
+  write_plugin_reload_secret vault-secret-id "${VAULT_SECRET_ID}"
+  echo "ok vault-login-refused-fails-validate"
 }
 
 # Query the disposable E2E ClickHouse and print tab-separated rows.
@@ -1951,6 +2142,7 @@ smoke() {
   plugin_reload
   config_control
   secret_references
+  vault_references
   pgo_workload
 }
 
@@ -2006,6 +2198,9 @@ case "${command}" in
     ;;
   secret-references)
     secret_references
+    ;;
+  vault-references)
+    vault_references
     ;;
   clickhouse-events)
     clickhouse_events_check

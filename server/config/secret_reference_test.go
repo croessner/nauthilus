@@ -169,8 +169,8 @@ func TestSecretReferencesThatCannotBeResolvedFailTheCandidate(t *testing.T) {
 			tree: secretRefTree("prefix-${file:"+existing+"}", "", ""),
 		},
 		{
-			name: "unknown provider", path: secretRefNoncePath, contains: "unknown secret provider",
-			tree: secretRefTree("${vault:kv/data/nauthilus#key}", "", ""),
+			name: "unknown provider", path: secretRefNoncePath, contains: "supported are file, vault and env",
+			tree: secretRefTree("${aws:nauthilus/key}", "", ""),
 		},
 		{
 			name: "invalid env name", path: secretRefNoncePath, contains: envExpansionInvalidSyntaxError,
@@ -181,8 +181,12 @@ func TestSecretReferencesThatCannotBeResolvedFailTheCandidate(t *testing.T) {
 			tree: secretRefTree("${file:}", "", ""),
 		},
 		{
-			name: "plain field", path: "runtime.instance_name", contains: "only by a secret field",
+			name: "plain field", path: "runtime.instance_name", contains: "a provider reference is accepted only by a secret field",
 			tree: map[string]any{"runtime": map[string]any{"instance_name": "${file:" + existing + "}"}},
+		},
+		{
+			name: "vault reference in a plain field", path: "runtime.instance_name", contains: "a provider reference is accepted only by a secret field",
+			tree: map[string]any{"runtime": map[string]any{"instance_name": "${vault:secret/data/app#name}"}},
 		},
 	}
 

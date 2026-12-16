@@ -216,6 +216,10 @@ scenarios:
   - secret-strict-mode-refuses-inline
   - secret-rotation-refused-until-restart
   - secret-rotation-applies-after-restart
+  - vault-reference-resolved-at-start
+  - vault-token-revoked-after-load
+  - vault-reference-refused-for-bootstrap
+  - vault-login-refused-fails-validate
   - config-routes-refuse-security-scope
   - tenant-discovery-issuer-per-host
   - tenant-webauthn-related-origins

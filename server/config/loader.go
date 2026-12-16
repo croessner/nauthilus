@@ -530,10 +530,27 @@ func parsePatchOperations(settings map[string]any) ([]PatchOperation, bool, erro
 	return patches, true, nil
 }
 
+// decodeConfigValue decodes a subtree of the document without the conversions of the configuration types.
 func decodeConfigValue(input any, output any) error {
+	return decodeConfigValueWith(input, output, nil)
+}
+
+// decodeTypedConfigValue decodes a subtree of the document like the configuration file is decoded: durations,
+// lists from comma-separated text and the project's own types, such as secret.Value.
+func decodeTypedConfigValue(input any, output any) error {
+	return decodeConfigValueWith(input, output, mapstructure.ComposeDecodeHookFunc(
+		mapstructure.StringToTimeDurationHookFunc(),
+		mapstructure.StringToSliceHookFunc(","),
+		projectDecodeHook(),
+	))
+}
+
+// decodeConfigValueWith decodes a subtree of the document with an optional decode hook.
+func decodeConfigValueWith(input any, output any, hook mapstructure.DecodeHookFunc) error {
 	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		TagName:          "mapstructure",
 		WeaklyTypedInput: true,
+		DecodeHook:       hook,
 		Result:           output,
 	})
 	if err != nil {

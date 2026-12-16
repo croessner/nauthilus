@@ -2527,6 +2527,7 @@ func (f *FileSettings) validate() (err error) {
 		f.validateBackchannelBasicAuth,
 		f.validateHistory,
 		f.validateEtcd,
+		f.validateSecretsVault,
 		f.validateManagedLists,
 		f.validateManagedListReferences,
 		f.validateOperationsDiagnostics,
@@ -3858,15 +3859,17 @@ func processBackends(input any) (any, error) {
 // createDecoderOption returns a viper.DecoderConfigOption to configure a mapstructure decoder with custom DecodeHook functions.
 // The DecodeHook functions handle conversions to specific types such as Verbosity, DbgModule, Control, Service, Protocol, and Backend.
 func createDecoderOption() viper.DecoderConfigOption {
+	return func(config *mapstructure.DecoderConfig) {
+		config.DecodeHook = mapstructure.ComposeDecodeHookFunc(config.DecodeHook, projectDecodeHook())
+	}
+}
+
+// projectDecodeHook converts decoded values into the project's own configuration types, such as secret.Value.
+func projectDecodeHook() mapstructure.DecodeHookFunc {
 	types := newDecoderHookTypes()
 
-	return func(config *mapstructure.DecoderConfig) {
-		config.DecodeHook = mapstructure.ComposeDecodeHookFunc(
-			config.DecodeHook,
-			func(_ reflect.Type, to reflect.Type, data any) (any, error) {
-				return types.decode(to, data)
-			},
-		)
+	return func(_ reflect.Type, to reflect.Type, data any) (any, error) {
+		return types.decode(to, data)
 	}
 }
 
@@ -4335,11 +4338,7 @@ func secretValueForValidation(field reflect.Value) any {
 
 // validateLoadedConfig runs structural and semantic validation for loaded settings.
 func (f *FileSettings) validateLoadedConfig(validate *validator.Validate) error {
-	if err := validate.Struct(f); err != nil {
-		if validationErrors, ok := stderrors.AsType[validator.ValidationErrors](err); ok {
-			return formatValidationErrors(validationErrors)
-		}
-
+	if err := validateConfigStruct(validate, f, ""); err != nil {
 		return err
 	}
 
@@ -4349,9 +4348,25 @@ func (f *FileSettings) validateLoadedConfig(validate *validator.Validate) error 
 
 	f.warnDeprecatedConfig()
 	f.warnUnsupportedConfig()
+	f.warnInsecureVaultTransport()
 	f.Other = nil
 
 	return nil
+}
+
+// validateConfigStruct applies the validation tags of value and reports a failure with configuration paths; root
+// names the validator namespace of value inside the document and stays empty for the document itself.
+func validateConfigStruct(validate *validator.Validate, value any, root string) error {
+	err := validate.Struct(value)
+	if err == nil {
+		return nil
+	}
+
+	if validationErrors, ok := stderrors.AsType[validator.ValidationErrors](err); ok {
+		return formatValidationErrorsBelow(validationErrors, root)
+	}
+
+	return err
 }
 
 // registerValidation registers a named validator and adds context to setup errors.

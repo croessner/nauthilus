@@ -67,6 +67,9 @@ var (
 // Provider resolves the target of one secret reference into the secret value.
 type Provider interface {
 	Resolve(target string) (string, error)
+
+	// Origin names the source a resolved value is recorded with.
+	Origin() Origin
 }
 
 // FileProvider reads a secret from a local file, as written by an agent, a CSI driver or a mounted Kubernetes
@@ -76,6 +79,11 @@ type FileProvider struct{}
 // NewFileProvider returns the file provider.
 func NewFileProvider() FileProvider {
 	return FileProvider{}
+}
+
+// Origin reports that the file provider delivers file references.
+func (FileProvider) Origin() Origin {
+	return OriginFile
 }
 
 // Resolve reads the file and removes one trailing newline. Errors never repeat the path or the content, so

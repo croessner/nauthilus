@@ -6185,6 +6185,7 @@ components:
         - inline
         - env
         - file
+        - vault
       properties:
         strict:
           type: boolean
@@ -6202,6 +6203,11 @@ components:
         file:
           type: integer
           description: Number of secret values that are one whole ${file:/path} reference.
+        vault:
+          type: integer
+          description: >-
+            Number of secret values that are one whole ${vault:path#key} reference into a KV v2 secret of
+            HashiCorp Vault or OpenBao.
         inline_paths:
           type: array
           description: >-

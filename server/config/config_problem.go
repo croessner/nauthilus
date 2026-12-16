@@ -109,7 +109,10 @@ func formatDecodeErrors(err error) error {
 	return formatConfigProblems(problems)
 }
 
-func formatValidationErrors(validationErrors validator.ValidationErrors) error {
+// formatValidationErrorsBelow formats the errors of a validated part of the document. root replaces the first
+// segment of every struct namespace, such as FileSettings.Runtime.Secrets.Vault for a validated vault section, so
+// that the problems name configuration paths; an empty root keeps the namespaces as they are.
+func formatValidationErrorsBelow(validationErrors validator.ValidationErrors, root string) error {
 	schemaIndex, err := getConfigSchemaIndex()
 	if err != nil {
 		return err
@@ -118,9 +121,14 @@ func formatValidationErrors(validationErrors validator.ValidationErrors) error {
 	problems := make([]Problem, 0, len(validationErrors))
 
 	for _, fieldErr := range validationErrors {
-		path := schemaIndex.configPathFromStructNamespace(fieldErr.StructNamespace())
+		namespace := fieldErr.StructNamespace()
+		if _, rest, found := strings.Cut(namespace, "."); root != "" && found {
+			namespace = root + "." + rest
+		}
+
+		path := schemaIndex.configPathFromStructNamespace(namespace)
 		if path == "" {
-			path = fieldErr.StructNamespace()
+			path = namespace
 		}
 
 		message := fmt.Sprintf("failed validation rule '%s'", fieldErr.Tag())

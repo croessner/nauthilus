@@ -2,6 +2,11 @@
 # scripts/run.sh copies this file to .work/plugin-reload/nauthilus.yml, edits the
 # copy, and sends SIGHUP to prove which plugin settings apply without a restart.
 
+# scripts/run.sh writes vault.yml beside this document for the Vault secret provider check and removes it after.
+includes:
+  optional:
+    - "vault.yml"
+
 runtime:
   instance_name: "plugin-reload"
 

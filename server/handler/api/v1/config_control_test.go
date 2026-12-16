@@ -503,7 +503,7 @@ func TestConfigAPIStatusReportsTheOriginOfSecrets(t *testing.T) {
 	sources := func() (config.SecretSourceStatus, bool) {
 		return config.SecretSourceStatus{
 			InlinePaths: []string{"auth.backends.ldap.default.bind_pw"},
-			Inline:      1, Env: 2, File: 3, Strict: false,
+			Inline:      1, Env: 2, File: 3, Vault: 4, Strict: false,
 		}, true
 	}
 
@@ -514,9 +514,9 @@ func TestConfigAPIStatusReportsTheOriginOfSecrets(t *testing.T) {
 	}{
 		"no source": {scope: definitions.ScopeConfigWrite, want: `{"generation":7}`},
 		"read scope": {source: sources, scope: definitions.ScopeConfigRead,
-			want: `{"generation":7,"secrets":{"strict":false,"inline":1,"env":2,"file":3}}`},
+			want: `{"generation":7,"secrets":{"strict":false,"inline":1,"env":2,"file":3,"vault":4}}`},
 		"write scope": {source: sources, scope: definitions.ScopeConfigWrite,
-			want: `{"generation":7,"secrets":{"strict":false,"inline":1,"env":2,"file":3,
+			want: `{"generation":7,"secrets":{"strict":false,"inline":1,"env":2,"file":3,"vault":4,
 				"inline_paths":["auth.backends.ldap.default.bind_pw"]}}`},
 	} {
 		t.Run(name, func(t *testing.T) {

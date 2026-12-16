@@ -193,13 +193,14 @@ type secretSourcesStatusResponse struct {
 	Inline      int       `json:"inline"`
 	Env         int       `json:"env"`
 	File        int       `json:"file"`
+	Vault       int       `json:"vault"`
 	Strict      bool      `json:"strict"`
 }
 
 // newSecretSourcesStatusResponse renders the secret sources for a caller.
 func newSecretSourcesStatusResponse(status config.SecretSourceStatus, reasons bool) *secretSourcesStatusResponse {
 	response := &secretSourcesStatusResponse{
-		Inline: status.Inline, Env: status.Env, File: status.File, Strict: status.Strict,
+		Inline: status.Inline, Env: status.Env, File: status.File, Vault: status.Vault, Strict: status.Strict,
 	}
 
 	if reasons {
