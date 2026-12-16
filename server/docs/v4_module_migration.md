@@ -451,7 +451,7 @@ It contains every fix of 4.1.3.
 
 ### Build
 
-- Local guardrails and CI require golangci-lint 2.15.0.
+- Local guardrails and CI require golangci-lint 2.16.0.
 
 **Action:**
 

@@ -92,9 +92,9 @@ jobs:
 
       - name: Run golangci-lint
         if: github.event_name == 'pull_request'
-        uses: golangci/golangci-lint-action@v8
+        uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          version: v2.16.0
           args: --enable dupl --enable goconst --enable revive --enable govet --enable errcheck --enable gocyclo --enable funlen ./...
           only-new-issues: true
 
