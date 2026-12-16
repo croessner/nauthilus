@@ -102,8 +102,43 @@ Repeated `--resolve` flags replace `NAUTHILUS_RESOLVE`; without CLI overrides,
 the process environment takes precedence over the env file. Comma-separated
 environment values remain supported.
 
+A secret (`client-secret`, `bearer-token`, `basic-password`) comes from the
+first of the command line, the process environment and the env file that names
+it, by its value or by its `*-file` form: `--client-secret-file` therefore wins
+over a `NAUTHILUS_CLIENT_SECRET` that is set for another instance.
+
 The `raw` subcommand is deliberately included so operators can reach future
 backchannel routes before the convenience layer grows first-class subcommands.
+
+## Managed SAML service providers
+
+The `saml service-providers` commands work like `oidc clients` (below) for the
+SAML service providers that are kept in the managed resource store. They need
+`identity.saml.managed_service_providers.enabled` and `storage.etcd`. A service
+provider is named by its entity ID; the commands send it as the `entity_id`
+query parameter, so a URL or a URN needs no escaping on the command line.
+
+```sh
+./nauthilus-admin.py saml service-providers list
+./nauthilus-admin.py saml service-providers show https://sp.example.test/saml/metadata
+# Create from a JSON object; the certificate comes from a PEM file
+./nauthilus-admin.py saml service-providers create https://sp.example.test/saml/metadata \
+  --data-file sp.json --cert-file sp.pem
+./nauthilus-admin.py saml service-providers replace https://sp.example.test/saml/metadata --data-file sp.json
+./nauthilus-admin.py saml service-providers history https://sp.example.test/saml/metadata
+./nauthilus-admin.py saml service-providers rollback https://sp.example.test/saml/metadata --to 1234
+./nauthilus-admin.py saml service-providers delete https://sp.example.test/saml/metadata
+./nauthilus-admin.py saml service-providers export --file service-providers.json
+./nauthilus-admin.py saml service-providers import service-providers.json --prune
+```
+
+The settings carry the keys of `identity.saml.service_providers`, such as
+`name`, `acs_url`, `slo_url` and `allowed_attributes`; their URLs and
+attributes must lie within the bounds of the file. `replace`, `delete` and
+`rollback` read the revision first, as for clients. The document of `export`
+and `import` lists the service providers under
+`identity.saml.service_providers`. See
+`server/docs/managed_saml_service_providers.md`.
 
 ## Managed OIDC clients
 

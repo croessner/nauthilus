@@ -938,6 +938,22 @@ code:
   caller of the management API or an authority, and `Rules.checkScopes` ties `offline_access` to the refresh
   grant.
 
+### 3.2b Managed SAML Service Providers
+
+A tenant with `identity.saml.managed_service_providers.enabled` accepts service providers that are written
+through the management API and kept in the managed resource store, beside those of the configuration file.
+[`managed_saml_service_providers.md`](managed_saml_service_providers.md) is their operator page; for the code:
+
+- `server/idp/managedsp` holds the resource, the rules that bound it, the kind the store decodes records with,
+  and the `Service` behind the API. A record is stored under `managedsp.ID`, the SHA-256 of
+  `config.CanonicalSAMLEntityID`, so every spelling of an entity ID a login accepts names one record.
+- `server/idp/managedresource` holds the lifecycle both managed kinds share: writes, revisions, tombstones,
+  history, export and import. `server/handler/api/v1/managed_api.go` is the handler layer both APIs share.
+- Every reader of service providers asks `deps.FindServiceProvider`, which looks at the file first and then at
+  the managed copy, so the login, the logout in both directions and the pages treat both owners alike.
+- `Rules.Build` gives a managed service provider without `allowed_attributes` the list of the file, never every
+  attribute of the backend.
+
 ### 3.3 OIDC Logout (Front-channel and Back-channel)
 
 Nauthilus supports both Front-channel and Back-channel logout to ensure that users are logged out from all Relying

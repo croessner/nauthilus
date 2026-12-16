@@ -929,6 +929,27 @@ class ManagementCredentialTest(unittest.TestCase):
                     self.assertEqual((scheme, ADMIN.base64.b64decode(value).decode("ascii")), ("Basic", basic))
                 self.assertIn(body, send.call_args.kwargs["body"].decode("ascii"))
 
+    def test_a_secret_comes_from_the_first_layer_that_names_it(self):
+        # A layer is the command line, then the process environment, then the env file. A secret file of a
+        # layer counts like its value, so a file named on the command line wins over a value in the environment.
+        with tempfile.TemporaryDirectory() as directory:
+            cli_file, env_secret_file, env_file = (Path(directory) / name for name in ("cli", "env", "client.env"))
+            cli_file.write_text("from-cli-file\n")
+            env_secret_file.write_text("from-env-file\n")
+            env_file.write_text("NAUTHILUS_CLIENT_SECRET=from-env-file-value\n")
+            cases = [
+                (["--client-secret-file", str(cli_file)], {"NAUTHILUS_CLIENT_SECRET": "from-env"}, "from-cli-file"),
+                (["--client-secret", "from-cli"], {"NAUTHILUS_CLIENT_SECRET_FILE": str(env_secret_file)}, "from-cli"),
+                ([], {"NAUTHILUS_CLIENT_SECRET_FILE": str(env_secret_file)}, "from-env-file"),
+                ([], {"NAUTHILUS_CLIENT_SECRET": "from-env"}, "from-env"),
+                ([], {}, "from-env-file-value"),
+            ]
+            for cli, environment, expected in cases:
+                with self.subTest(cli=cli, environment=sorted(environment)), \
+                        patch.dict(ADMIN.os.environ, environment, clear=True):
+                    args = ADMIN.build_parser().parse_args(["--env-file", str(env_file), *cli, "token", "status"])
+                    self.assertEqual(ADMIN.build_config(args).client_secret, expected)
+
     def test_an_invalid_env_file_line_is_named_by_its_number_only(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "env"
@@ -952,11 +973,10 @@ def digest_of(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
 
 
-class ManagedClientCommandTest(unittest.TestCase):
-    """Pin the requests of the managed client commands, where their secrets come from, and how problems read."""
+class ManagedCommandHarness:
+    """Run the commands of one kind of managed resource against mocked answers; COMMAND names the kind."""
 
-    CLIENTS = ADMIN.DEFAULT_URL + "/api/v1/identity/oidc/clients"
-    SETTINGS = {"client_id": "app-one", "redirect_uris": ["https://app.example.test/callback"]}
+    COMMAND: tuple[str, ...] = ()
 
     @staticmethod
     def answer(payload=None, status=200, headers=None, content_type="application/json"):
@@ -968,12 +988,20 @@ class ManagedClientCommandTest(unittest.TestCase):
         """Run a command against the given responses; returns the exit code, stdout, stderr and the requests."""
         with hermetic_main(side_effect=list(responses)) as (stdout, stderr, http), \
                 patch.object(ADMIN.sys, "stdin", stdin if stdin is not None else ADMIN.sys.stdin):
-            code = ADMIN.main(["--bearer-token", "synthetic", "oidc", "clients", *argv])
+            code = ADMIN.main(["--bearer-token", "synthetic", *self.COMMAND, *argv])
 
         requests = [(call.args[0], call.args[1], json.loads(call.kwargs["body"]) if call.kwargs["body"] else None,
                      call.kwargs["headers"].get("If-Match")) for call in http.call_args_list]
 
         return code, stdout.getvalue(), stderr.getvalue(), requests
+
+
+class ManagedClientCommandTest(ManagedCommandHarness, unittest.TestCase):
+    """Pin the requests of the managed client commands, where their secrets come from, and how problems read."""
+
+    COMMAND = ("oidc", "clients")
+    CLIENTS = ADMIN.DEFAULT_URL + "/api/v1/identity/oidc/clients"
+    SETTINGS = {"client_id": "app-one", "redirect_uris": ["https://app.example.test/callback"]}
 
     def test_reads_name_the_tenant_and_follow_the_pages(self):
         first = self.answer({"clients": [{"client_id": "alpha"}], "next": "alpha"})
@@ -1046,7 +1074,10 @@ class ManagedClientCommandTest(unittest.TestCase):
             self.assertEqual((code, requests[1][2]), (0, {**shown, "client_public_key": pem}))
 
     def test_a_secret_is_never_an_argument(self):
+        # The server matches field names without regard to case, so no spelling of the field may pass.
         for argv in (["create", "--data", json.dumps({**self.SETTINGS, "client_secret": "x" * 40})],
+                     ["create", "--data", json.dumps({**self.SETTINGS, "Client_Secret": "x" * 40})],
+                     ["replace", "app-one", "--data", json.dumps({**self.SETTINGS, "CLIENT_SECRET": "x" * 40})],
                      ["secret", "set", "app-one", "--secret-file", "-"]):
             with self.subTest(argv=argv):
                 stdin = io.TextIOWrapper(io.BytesIO(b""))
@@ -1223,7 +1254,7 @@ class ManagedClientCommandTest(unittest.TestCase):
                 ["import", "-", "--prune"], short, shorter, done, stdin=io.StringIO(json.dumps(self.DOCUMENT)))
 
         self.assertEqual((code, len(requests), json.loads(stdout)["complete"]), (0, 3, True))
-        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2.0, ADMIN.OIDC_CLIENTS_IMPORT_MAX_PAUSE])
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [2.0, ADMIN.MANAGED_IMPORT_MAX_PAUSE])
         self.assertIn("took 3 requests and 5 writes", stderr)
 
         # An import that is cut short without a single write is not repeated for ever.
@@ -1297,6 +1328,84 @@ class ManagedClientCommandTest(unittest.TestCase):
 
         code, _, stderr, _ = self.run_command(["show", "x"], ADMIN.HTTPClientError("generic failure", 502, self.answer("bad", 502)))
         self.assertEqual((code, stderr), (1, "error: generic failure\n"))
+
+
+class ManagedServiceProviderCommandTest(ManagedCommandHarness, unittest.TestCase):
+    """Pin the requests of the managed SAML service provider commands: the entity ID goes into the query."""
+
+    COMMAND = ("saml", "service-providers")
+    COLLECTION = ADMIN.DEFAULT_URL + "/api/v1/identity/saml/service-providers"
+    ONE = ADMIN.DEFAULT_URL + "/api/v1/identity/saml/service-provider"
+    ENTITY_ID = "https://sp.example.test/saml/metadata"
+    SETTINGS = {"acs_url": "https://sp.example.test/saml/acs"}
+
+    def query(self, url):
+        """Return the query of a request URL."""
+        return urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+
+    def test_reads_name_the_service_provider_in_the_query(self):
+        listed = self.answer({"service_providers": [{"entity_id": self.ENTITY_ID, "source": "managed"}]})
+        code, stdout, _, requests = self.run_command(["list"], listed)
+        self.assertEqual((code, json.loads(stdout)["service_providers"][0]["entity_id"]), (0, self.ENTITY_ID))
+        self.assertEqual(urllib.parse.urlsplit(requests[0][1]).path, "/api/v1/identity/saml/service-providers")
+
+        for command, path in (("show", ""), ("history", "/history")):
+            with self.subTest(command=command):
+                code, _, _, requests = self.run_command([command, self.ENTITY_ID, "--tenant", "acme"], self.answer({}))
+                self.assertEqual((code, urllib.parse.urlsplit(requests[0][1]).path),
+                                 (0, "/api/v1/identity/saml/service-provider" + path))
+                self.assertEqual(self.query(requests[0][1]), {"entity_id": [self.ENTITY_ID], "tenant": ["acme"]})
+
+    def test_writes_carry_the_entity_id_and_the_revision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cert = Path(directory) / "sp.pem"
+            cert.write_text("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", encoding="utf-8")
+
+            code, _, _, requests = self.run_command(
+                ["create", self.ENTITY_ID, "--data", json.dumps(self.SETTINGS), "--cert-file", str(cert)],
+                self.answer({"entity_id": self.ENTITY_ID}, 201))
+
+        self.assertEqual(code, 0)
+        self.assertEqual(requests, [("POST", self.COLLECTION, {**self.SETTINGS, "entity_id": self.ENTITY_ID,
+                                                               "cert": "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"},
+                                     None)])
+
+        read = self.answer({"entity_id": self.ENTITY_ID}, headers={"etag": '"7"'})
+        code, _, _, requests = self.run_command(["replace", self.ENTITY_ID, "--data", json.dumps(self.SETTINGS)],
+                                                read, self.answer({"entity_id": self.ENTITY_ID}))
+        self.assertEqual(code, 0)
+        self.assertEqual([(method, self.query(url), revision) for method, url, _, revision in requests], [
+            ("GET", {"entity_id": [self.ENTITY_ID]}, None), ("PUT", {"entity_id": [self.ENTITY_ID]}, '"7"')])
+
+        code, _, _, requests = self.run_command(["rollback", self.ENTITY_ID, "--to", "5", "--revision", "9"],
+                                                self.answer({"entity_id": self.ENTITY_ID}))
+        self.assertEqual((code, requests[0][2], requests[0][3]), (0, {"revision": 5}, '"9"'))
+        self.assertEqual(urllib.parse.urlsplit(requests[0][1]).path, "/api/v1/identity/saml/service-provider/rollback")
+
+        code, _, stderr, requests = self.run_command(["delete", "https://portal.example.test/saml/metadata"],
+                                                     self.answer({"entity_id": "x", "source": "file"}))
+        self.assertEqual((code, len(requests)), (1, 1))
+        self.assertIn("service provider https://portal.example.test/saml/metadata is not a managed service provider", stderr)
+
+    def test_documents_move_under_the_saml_list(self):
+        document = {"identity": {"saml": {"service_providers": [{"entity_id": self.ENTITY_ID, **self.SETTINGS}]}}}
+
+        code, stdout, _, requests = self.run_command(["export"], self.answer(document))
+        self.assertEqual((code, json.loads(stdout), requests[0][1]), (0, document, self.COLLECTION + "-export"))
+
+        code, _, stderr, requests = self.run_command(["import", "-"], stdin=io.StringIO(json.dumps({"identity": {}})))
+        self.assertEqual((code, requests), (1, []))
+        self.assertIn("identity.saml.service_providers must be a list", stderr)
+
+        problem = {"type": "urn:nauthilus:problem:import-incomplete", "title": "The import is incomplete", "status": 409,
+                   "service_providers": [{"entity_id": self.ENTITY_ID, "outcome": "failed",
+                                          "problem": {"title": "The identifier is not free yet"}}],
+                   "summary": {"failed": 1}, "complete": False}
+        code, _, stderr, requests = self.run_command(
+            ["import", "-", "--prune"], self.answer(problem, 409, content_type="application/problem+json"),
+            stdin=io.StringIO(json.dumps(document)))
+        self.assertEqual((code, requests[0][1]), (ADMIN.EXIT_IMPORT_INCOMPLETE, self.COLLECTION + "-import?prune=true"))
+        self.assertIn(f"  {self.ENTITY_ID}: The identifier is not free yet", stderr)
 
 
 class ClientSecretDigestCommandTest(unittest.TestCase):

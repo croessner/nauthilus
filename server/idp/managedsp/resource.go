@@ -33,12 +33,9 @@ const (
 	SchemaVersion = 1
 )
 
-// Resource is the stored form of a managed service provider and, without the times, what the API accepts.
-// Additive fields do not raise the schema version, so an instance passes over fields it does not know.
-type Resource struct {
-	// Lifecycle holds when the service provider was created and deleted.
-	managedresource.Lifecycle
-
+// Settings are what a caller sets on a managed service provider: everything of its record but the times. The
+// names are those of the configuration file.
+type Settings struct {
 	EntityID          string `json:"entity_id,omitempty"`
 	Name              string `json:"name,omitempty"`
 	ACSURL            string `json:"acs_url,omitempty"`
@@ -58,13 +55,30 @@ type Resource struct {
 }
 
 // clone returns a copy that shares no list with the receiver.
-func (r *Resource) clone() Resource {
-	copied := *r
-	copied.AllowedAttributes = slices.Clone(r.AllowedAttributes)
-	copied.RequireMFA = slices.Clone(r.RequireMFA)
-	copied.SupportedMFA = slices.Clone(r.SupportedMFA)
+func (s *Settings) clone() Settings {
+	copied := *s
+	copied.AllowedAttributes = slices.Clone(s.AllowedAttributes)
+	copied.RequireMFA = slices.Clone(s.RequireMFA)
+	copied.SupportedMFA = slices.Clone(s.SupportedMFA)
 
 	return copied
+}
+
+// Resource is the stored form of a managed service provider: its settings and when it was created and deleted.
+// Additive fields do not raise the schema version, so an instance passes over fields it does not know.
+type Resource struct {
+	managedresource.Lifecycle
+	Settings
+}
+
+// NewResource returns the resource of the settings a caller sent, without times: the service sets those.
+func NewResource(settings Settings) Resource {
+	return Resource{Settings: settings.clone()}
+}
+
+// clone returns a copy that shares no list with the receiver.
+func (r *Resource) clone() Resource {
+	return Resource{Lifecycle: r.Lifecycle, Settings: r.Settings.clone()}
 }
 
 // Entry is what the index keeps for one record of the kind: the service provider as the protocol paths use it

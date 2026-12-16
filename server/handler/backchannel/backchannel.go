@@ -388,6 +388,7 @@ func registerAuthenticatedBackchannelRoutes(
 		registerManagementModules(groups, deps)
 		registerOIDCSessionManagement(groups.scoped, deps)
 		handlerapiv1.NewOIDCClientsAPI(deps).Register(groups.scoped)
+		handlerapiv1.NewSAMLServiceProvidersAPI(deps).Register(groups.scoped)
 		registerConfigControl(groups.scoped, deps)
 	})
 

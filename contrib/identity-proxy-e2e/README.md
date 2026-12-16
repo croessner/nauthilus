@@ -581,6 +581,7 @@ ok authority-webauthn-sign-count
 ok managed-client-rollback-keeps-secret
 ok managed-client-python-round-trip
 ok managed-client-reaches-authority
+ok managed-service-provider-python-round-trip
 ok managed-store-edges-synchronized
 ok managed-store-network-separation
 ok managed-store-invalid-record-reported
@@ -802,6 +803,7 @@ ok managed-client-import-prune-reconciles
 | `managed-client-identifier-kept-after-delete` | Managed clients negative | A create names the identifier of the client that was just deleted. | The API answers 409 `client-deleted` and names the time the identifier is free. |
 | `managed-client-rollback-keeps-secret` | Owner Python client | The history of the client of the round trip is read after create, replace and rotate, and the client is rolled back to its first version. | The history names the three writes with what each did to the secret and carries neither secret nor digest; after the rollback the client has its first name, the rotated secret still signs in on both edges, and the history ends with the rollback. |
 | `managed-client-python-round-trip` | Owner Python client | One client is created, replaced, rotated and deleted with `nauthilus-admin.py oidc clients` against edge-a. | Every step succeeds and shows on both edges; a supplied secret is never printed; a delete at a stale revision is refused and names `revision-mismatch`. |
+| `managed-service-provider-python-round-trip` | Owner Python client | One SAML service provider below the synthetic SP is created, replaced, rolled back, exported, imported unchanged and deleted with `nauthilus-admin.py saml service-providers` against edge-a. | Both edges answer an unsigned AuthnRequest of its entity ID with 400 before the create, with 302 to the login while it exists, and with 400 after the delete; the entity ID of the service provider of the file is refused with `service-provider-owned`, and the deleted one is named `service-provider-not-found`. |
 | `managed-client-reaches-authority` | Edge and authority | The authority log is read after the managed client login of the browser part. | The authority decided that login with the identifier of the managed client, which the edge resolved from its copy of the store. |
 | `managed-client-outage-keeps-serving-clients` | Managed store outage | etcd is paused while a managed client exists. | On both edges its secret authenticates and an authorization request starts a login. |
 | `managed-client-outage-refuses-writes` | Managed store outage | A client is created through the client API while etcd is paused. | Both edges answer 503 `store-unavailable`; a read answers 200. |

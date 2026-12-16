@@ -732,6 +732,8 @@ func logMissingInternalIDP(runtime httpServerRuntime) {
 // The cache flush restricts token revocation to one tenant through this interface.
 var _ core.TenantTokenFlusher = (*idp.TenantTokenStorages)(nil)
 
+// buildBackchannelSetupCallback returns the callback that registers the backchannel API on an engine, with
+// handler dependencies built from the runtime and token storages scoped to each tenant.
 func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) {
 	tokenStorage := idp.NewTenantTokenStorages(runtime.store.redisClient, runtime.cfg)
 

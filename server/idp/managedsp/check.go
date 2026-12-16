@@ -16,10 +16,8 @@
 package managedsp
 
 import (
-	"encoding/pem"
 	"fmt"
 	"net/url"
-	"slices"
 	"strings"
 	"unicode"
 
@@ -35,6 +33,7 @@ const (
 	maxCertBytes = 16 * 1024
 
 	fieldCert              = "cert"
+	pemCertificateType     = "CERTIFICATE"
 	fieldACSURL            = "acs_url"
 	fieldAllowedAttributes = "allowed_attributes"
 )
@@ -121,28 +120,39 @@ func checkCertificate(resource *Resource, found *managedresource.Findings) {
 	}
 }
 
-// isOneCertificate reports whether a text is exactly one PEM block, a certificate that parses, with nothing but
-// white space around it.
+// isOneCertificate reports whether a text is exactly one PEM block of the type CERTIFICATE, a certificate that
+// parses, with nothing but white space around it.
 func isOneCertificate(text string) bool {
-	block, rest := pem.Decode([]byte(text))
-	if block == nil || len(block.Headers) > 0 || strings.TrimSpace(string(rest)) != "" {
+	if _, ok := managedresource.OnePEMBlock(text, pemCertificateType); !ok {
 		return false
 	}
 
 	return config.ValidateSAMLCertificate(text) == nil
 }
 
-// checkAttributes admits only attributes of the list of the file, each once.
+// checkAttributes admits only attributes of the list of the file, each once. A list longer than that of the
+// file breaks the rule whatever it holds, so it is refused before its entries are compared, which keeps the
+// work of a check bounded by the list of the file.
 func (r *Rules) checkAttributes(attributes []string, found *managedresource.Findings) {
+	if len(attributes) > len(r.attributes) {
+		found.Add(fieldAllowedAttributes, fmt.Sprintf("must list at most the %d attributes the configuration allows", len(r.attributes)))
+
+		return
+	}
+
+	seen := make(map[string]bool, len(attributes))
+
 	for index, attribute := range attributes {
 		path := fmt.Sprintf("%s[%d]", fieldAllowedAttributes, index)
 
 		switch {
-		case slices.Contains(attributes[:index], attribute):
+		case seen[attribute]:
 			found.Add(path, managedresource.DetailDuplicate)
-		case !slices.Contains(r.attributes, attribute):
+		case !r.allowed[attribute]:
 			found.Add(path, "lies outside the attributes the configuration allows")
 		}
+
+		seen[attribute] = true
 	}
 }
 

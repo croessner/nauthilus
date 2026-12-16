@@ -91,7 +91,7 @@ func Start(t testing.TB, configured config.File, clock *managedresourcetest.Cloc
 
 // Resource returns a service provider of EntityID that keeps every rule of Settings.
 func Resource() managedsp.Resource {
-	return managedsp.Resource{Name: "Example service", EntityID: EntityID, ACSURL: ACSURL}
+	return managedsp.NewResource(managedsp.Settings{Name: "Example service", EntityID: EntityID, ACSURL: ACSURL})
 }
 
 // Write returns a write of the service provider of an entity ID in the default tenant at any revision.

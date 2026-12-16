@@ -1243,7 +1243,7 @@ func TestSupportedManagementClientWritesOIDCClients(t *testing.T) {
 
 	history, err := oidcClientRoute(t, http.MethodGet, oidcClientTestPath+"/history", http.StatusOK, management.OIDCClientHistory{
 		ClientId: oidcClientTestID,
-		Versions: []management.OIDCClientVersion{{Revision: 7, Operation: management.Create}},
+		Versions: []management.OIDCClientVersion{{Revision: 7, Operation: management.OIDCClientVersionOperationCreate}},
 	}, nil).GetOIDCClientHistory(ctx, oidcClientTestID, nil)
 	if err != nil || history.JSON200 == nil || len(history.JSON200.Versions) != 1 || history.JSON200.Versions[0].Revision != 7 {
 		t.Fatalf("history = %+v, %v", history, err)
@@ -1315,5 +1315,109 @@ func TestSupportedManagementClientMovesOIDCClientDocuments(t *testing.T) {
 	if err != nil || stopped.ApplicationproblemJSON409 == nil || stopped.ApplicationproblemJSON409.Summary.Failed != 1 ||
 		stopped.ApplicationproblemJSON409.Complete {
 		t.Fatalf("incomplete import = %+v, %v", stopped, err)
+	}
+}
+
+const (
+	samlTestEntityID   = "https://sp.example.test/saml/metadata"
+	samlTestCollection = "/api/v1/identity/saml/service-providers"
+	samlTestOne        = "/api/v1/identity/saml/service-provider"
+)
+
+// entityIDOf returns a request editor that records the entity_id query of the request it edits.
+func entityIDOf(seen *string) management.RequestEditorFn {
+	return func(_ context.Context, request *http.Request) error {
+		*seen = request.URL.Query().Get("entity_id")
+
+		return nil
+	}
+}
+
+// TestSupportedManagementClientServesSAMLServiceProviders sends every operation on one service provider through
+// the supported client: the entity ID goes into the query, the answers are parsed.
+func TestSupportedManagementClientServesSAMLServiceProviders(t *testing.T) {
+	ctx := context.Background()
+	stored := management.SAMLServiceProvider{EntityId: samlTestEntityID, Source: management.SAMLServiceProviderSourceManaged}
+	body := management.SAMLServiceProviderSettings{EntityId: new(samlTestEntityID), AcsUrl: new("https://sp.example.test/saml/acs")}
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+
+	var seen string
+
+	read, err := oidcClientRoute(t, http.MethodGet, samlTestOne, http.StatusOK, stored, nil).
+		GetSAMLServiceProvider(ctx, &management.GetSAMLServiceProviderParams{EntityId: samlTestEntityID}, entityIDOf(&seen))
+	if err != nil || read.JSON200 == nil || seen != samlTestEntityID {
+		t.Fatalf("read = %+v, %v, entity_id %q", read, err, seen)
+	}
+
+	replaced, err := oidcClientRoute(t, http.MethodPut, samlTestOne, http.StatusOK, stored, conditional).ReplaceSAMLServiceProvider(ctx,
+		&management.ReplaceSAMLServiceProviderParams{EntityId: samlTestEntityID, IfMatch: oidcClientTestTag}, body)
+	if err != nil || replaced.JSON200 == nil {
+		t.Fatalf("replace = %+v, %v", replaced, err)
+	}
+
+	deleted, err := oidcClientRoute(t, http.MethodDelete, samlTestOne, http.StatusOK, management.OIDCClientDeleted{Revision: 9}, conditional).
+		DeleteSAMLServiceProvider(ctx, &management.DeleteSAMLServiceProviderParams{EntityId: samlTestEntityID, IfMatch: oidcClientTestTag})
+	if err != nil || deleted.JSON200 == nil || deleted.JSON200.Revision != 9 {
+		t.Fatalf("delete = %+v, %v", deleted, err)
+	}
+}
+
+// TestSupportedManagementClientRestoresSAMLServiceProviders sends the history and a rollback of one service
+// provider through the supported client.
+func TestSupportedManagementClientRestoresSAMLServiceProviders(t *testing.T) {
+	ctx := context.Background()
+	stored := management.SAMLServiceProvider{EntityId: samlTestEntityID, Source: management.SAMLServiceProviderSourceManaged}
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
+
+	history, err := oidcClientRoute(t, http.MethodGet, samlTestOne+"/history", http.StatusOK, management.SAMLServiceProviderHistory{
+		EntityId: samlTestEntityID,
+		Versions: []management.SAMLServiceProviderVersion{{Revision: 7, Operation: management.SAMLServiceProviderVersionOperationCreate}},
+	}, nil).GetSAMLServiceProviderHistory(ctx, &management.GetSAMLServiceProviderHistoryParams{EntityId: samlTestEntityID})
+	if err != nil || history.JSON200 == nil || len(history.JSON200.Versions) != 1 {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+
+	rolled, err := oidcClientRoute(t, http.MethodPost, samlTestOne+"/rollback", http.StatusOK, stored, conditional).RollbackSAMLServiceProvider(ctx,
+		&management.RollbackSAMLServiceProviderParams{EntityId: samlTestEntityID, IfMatch: oidcClientTestTag}, management.OIDCClientRollback{Revision: 7})
+	if err != nil || rolled.JSON200 == nil {
+		t.Fatalf("rollback = %+v, %v", rolled, err)
+	}
+}
+
+// TestSupportedManagementClientListsAndMovesSAMLServiceProviders sends list, create, export and import through
+// the supported client.
+func TestSupportedManagementClientListsAndMovesSAMLServiceProviders(t *testing.T) {
+	ctx := context.Background()
+	stored := management.SAMLServiceProvider{EntityId: samlTestEntityID, Source: management.SAMLServiceProviderSourceManaged}
+	settings := management.SAMLServiceProviderSettings{EntityId: new(samlTestEntityID)}
+
+	listed, err := oidcClientRoute(t, http.MethodGet, samlTestCollection, http.StatusOK,
+		management.SAMLServiceProviderList{ServiceProviders: []management.SAMLServiceProvider{stored}}, nil).ListSAMLServiceProviders(ctx, nil)
+	if err != nil || listed.JSON200 == nil || len(listed.JSON200.ServiceProviders) != 1 {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+
+	created, err := oidcClientRoute(t, http.MethodPost, samlTestCollection, http.StatusCreated, stored, nil).
+		CreateSAMLServiceProvider(ctx, nil, settings)
+	if err != nil || created.JSON201 == nil {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+
+	var document management.SAMLServiceProviderDocument
+
+	document.Identity.Saml.ServiceProviders = []management.SAMLServiceProviderSettings{settings}
+
+	exported, err := oidcClientRoute(t, http.MethodGet, samlTestCollection+"-export", http.StatusOK, document, nil).ExportSAMLServiceProviders(ctx, nil)
+	if err != nil || exported.JSON200 == nil || len(exported.JSON200.Identity.Saml.ServiceProviders) != 1 {
+		t.Fatalf("export = %+v, %v", exported, err)
+	}
+
+	report := management.SAMLServiceProviderImportReport{Complete: true, Revision: 9}
+	report.Summary.Unchanged = 1
+
+	imported, err := oidcClientRoute(t, http.MethodPost, samlTestCollection+"-import", http.StatusOK, report, nil).
+		ImportSAMLServiceProviders(ctx, nil, document)
+	if err != nil || imported.JSON200 == nil || imported.JSON200.Summary.Unchanged != 1 {
+		t.Fatalf("import = %+v, %v", imported, err)
 	}
 }

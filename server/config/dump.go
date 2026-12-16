@@ -1045,6 +1045,8 @@ func slicesSortedKeys[K ~string, V any](input map[K]V) []K {
 	return keys
 }
 
+// configDumpDefaultProviders returns the providers of the defaults a dump shows for settings the file leaves
+// out, by setting path, gathered from every section that has such defaults.
 func configDumpDefaultProviders() map[string]configDumpValueProvider {
 	providers := make(map[string]configDumpValueProvider)
 	addConfigDumpDefaultProviders(providers, configDumpRuntimeDefaults())

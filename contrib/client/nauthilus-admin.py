@@ -57,15 +57,16 @@ OIDC_CLIENT_SECRET_FIELD = "client_secret"
 OIDC_CLIENT_PUBLIC_KEY_FIELD = "client_public_key"
 OIDC_CLIENT_AUTH_METHOD_FIELD = "token_endpoint_auth_method"
 OIDC_CLIENT_KEY_AUTH_METHOD = "private_key_jwt"
-OIDC_CLIENT_PAGE_SIZE = 500
-OIDC_CLIENT_HISTORY_SUFFIX = "/history"
-OIDC_CLIENT_ROLLBACK_SUFFIX = "/rollback"
-OIDC_CLIENTS_EXPORT_PATH = OIDC_CLIENTS_PATH + "-export"
-OIDC_CLIENTS_IMPORT_PATH = OIDC_CLIENTS_PATH + "-import"
-OIDC_CLIENTS_IMPORT_INCOMPLETE = "import-incomplete"
+SAML_SERVICE_PROVIDERS_PATH = "/api/v1/identity/saml/service-providers"
+SAML_SERVICE_PROVIDER_PATH = "/api/v1/identity/saml/service-provider"
+SAML_SERVICE_PROVIDER_CERT_FIELD = "cert"
+MANAGED_PAGE_SIZE = 500
+MANAGED_HISTORY_SUFFIX = "/history"
+MANAGED_ROLLBACK_SUFFIX = "/rollback"
+MANAGED_IMPORT_INCOMPLETE = "import-incomplete"
 # An import that runs out of time is repeated while it makes progress, up to this number of requests.
-OIDC_CLIENTS_IMPORT_ATTEMPTS = 100
-OIDC_CLIENTS_IMPORT_MAX_PAUSE = 10.0
+MANAGED_IMPORT_ATTEMPTS = 100
+MANAGED_IMPORT_MAX_PAUSE = 10.0
 PROBLEM_TYPE_PREFIX = "urn:nauthilus:problem:"
 GENERATED_SECRET_NOTE = "note: the client secret is shown this once; the server keeps only its digest"
 LINE_BREAK_NOTE = "note: the line break at the end of the input is not part of the secret and was left out"
@@ -104,12 +105,6 @@ CONFIG_EXIT_HELP = """exit codes:
   2  command-line usage error
 
 Each command acts on the instance that answers the request, not on a fleet."""
-
-OIDC_IMPORT_EXIT_HELP = """exit codes:
-  0  every client is in the state of the document (with --dry-run: nothing would fail)
-  9  incomplete: a client failed, or clients were left when the store stopped answering; the report names them
-  1  any other error (a document the server refuses, HTTP 401/403/404, transport)
-  2  command-line usage error"""
 
 SUPPORT_PATH = "/api/v1/support/"
 SUPPORT_SCHEMA_VERSION = "1"
@@ -600,6 +595,28 @@ def first_value(name: str, args: argparse.Namespace, env_file: dict[str, str],
     return default
 
 
+def secret_setting(name: str, args: argparse.Namespace, env_file: dict[str, str]) -> str | None:
+    """Resolve a secret from the first layer that names it: CLI, process environment, then env file.
+
+    A layer names a secret with its value or with the file that holds it, and both count alike: a file named
+    on the command line wins over a value in the environment, which an operator may have set for another
+    instance.
+    """
+
+    env_name = "NAUTHILUS_" + name
+    layers = (
+        (getattr(args, name.lower(), None), getattr(args, name.lower() + "_file", None)),
+        (os.environ.get(env_name), os.environ.get(env_name + "_FILE")),
+        (env_file.get(env_name), env_file.get(env_name + "_FILE")),
+    )
+
+    for value, file_value in layers:
+        if value or file_value:
+            return read_optional_secret(value, file_value)
+
+    return None
+
+
 def read_optional_secret(value: str | None, file_value: str | None) -> str | None:
     """Read a secret from a direct value or file path."""
 
@@ -651,18 +668,9 @@ def build_config(args: argparse.Namespace) -> ClientConfig:
     env_file = load_env_file(args.env_file or os.environ.get("NAUTHILUS_ENV_FILE"))
     url = first_value("URL", args, env_file, DEFAULT_URL) or DEFAULT_URL
     token_url = first_value("TOKEN_URL", args, env_file, url.rstrip("/") + "/oidc/token")
-    client_secret = read_optional_secret(
-        first_value("CLIENT_SECRET", args, env_file),
-        first_value("CLIENT_SECRET_FILE", args, env_file),
-    )
-    bearer_token = read_optional_secret(
-        first_value("BEARER_TOKEN", args, env_file),
-        first_value("BEARER_TOKEN_FILE", args, env_file),
-    )
-    basic_password = read_optional_secret(
-        first_value("BASIC_PASSWORD", args, env_file),
-        first_value("BASIC_PASSWORD_FILE", args, env_file),
-    )
+    client_secret = secret_setting("CLIENT_SECRET", args, env_file)
+    bearer_token = secret_setting("BEARER_TOKEN", args, env_file)
+    basic_password = secret_setting("BASIC_PASSWORD", args, env_file)
 
     cache_value = first_value("TOKEN_CACHE", args, env_file, str(default_token_cache()))
     token_cache = None if cache_value in ("", "none", "off", "false") else Path(cache_value or "")
@@ -1259,17 +1267,9 @@ def oidc_client_secret_digest(_client: NauthilusClient | None, args: argparse.Na
                           text=CLIENT_SECRET_DIGEST_PREFIX + hashlib.sha256(secret).hexdigest())
 
 
-def oidc_client_path(client_id: str | None = None, suffix: str = "") -> str:
-    """Return the path of the client collection, of one client, or of a sub-resource of one client."""
-
-    if client_id is None:
-        return OIDC_CLIENTS_PATH
-
-    return f"{OIDC_CLIENTS_PATH}/{urllib.parse.quote(client_id, safe='')}{suffix}"
-
-
-def oidc_client_query(args: argparse.Namespace, **fields: str | None) -> dict[str, str] | None:
-    """Build the query of a client request from the tenant, the dry-run switch and the given fields."""
+def managed_query(args: argparse.Namespace, **fields: str | None) -> dict[str, str] | None:
+    """Build the query of a request on managed resources from the tenant, the dry-run switch and the given
+    fields."""
 
     query = dict(tenant_query(args) or {})
     if getattr(args, "dry_run", False):
@@ -1280,9 +1280,9 @@ def oidc_client_query(args: argparse.Namespace, **fields: str | None) -> dict[st
     return query or None
 
 
-def oidc_client_problem(exc: HTTPClientError) -> ClientError:
-    """Turn a problem answer of the client API into one message with the fields it names; any other answer keeps
-    the generic message."""
+def managed_problem(exc: HTTPClientError) -> ClientError:
+    """Turn a problem answer of a managed resource API into one message with the fields it names; any other
+    answer keeps the generic message."""
 
     problem = exc.response.parsed if exc.response is not None else None
     if not isinstance(problem, dict) or not str(problem.get("type", "")).startswith(PROBLEM_TYPE_PREFIX):
@@ -1302,52 +1302,15 @@ def oidc_client_problem(exc: HTTPClientError) -> ClientError:
     return ClientError("\n".join(lines))
 
 
-def send_oidc_client(client: NauthilusClient, method: str, path: str, args: argparse.Namespace, *,
-                     body: Any | None = None, revision: str | None = None, **fields: str | None) -> Response:
-    """Send one request of the client API; a revision becomes the If-Match header of a conditional write."""
+def refuse_oidc_client_secret_argument(args: argparse.Namespace, settings: dict[str, Any]) -> None:
+    """Refuse a secret in --data, which is an argument and would leave it in the shell history and the process
+    list, and put the key of --public-key-file into the settings."""
 
-    headers = {"If-Match": revision} if revision else None
-
-    try:
-        return client.request(method, path, body=body, query=oidc_client_query(args, **fields), headers=headers)
-    except HTTPClientError as exc:
-        raise oidc_client_problem(exc) from None
-
-
-def oidc_client_revision(client: NauthilusClient, args: argparse.Namespace) -> str:
-    """Return the If-Match value of a conditional write: the revision named on the command line, or the entity
-    tag the server holds for the client now."""
-
-    if args.revision is not None:
-        return f'"{args.revision}"'
-
-    try:
-        current = client.request("GET", oidc_client_path(args.managed_client_id), query=tenant_query(args))
-    except HTTPClientError as exc:
-        raise oidc_client_problem(exc) from None
-
-    tag = current.headers.get("etag")
-    if not tag:
-        raise ClientError(f"client {args.managed_client_id} is not a managed client; only managed clients can be changed "
-                          "through the API")
-
-    return tag
-
-
-def read_oidc_client_settings(args: argparse.Namespace) -> dict[str, Any]:
-    """Read the settings of a client as a JSON object from --data or --data-file. A secret is refused in --data,
-    which is an argument and would leave it in the shell history and the process list."""
-
-    settings = read_json_argument(args.data, args.data_file)
-    if not isinstance(settings, dict):
-        raise ClientError("the client settings must be a JSON object; pass --data or --data-file")
-
-    if args.data and OIDC_CLIENT_SECRET_FIELD in settings:
+    # The server matches a field name without regard to case, so every spelling of the secret field counts.
+    if args.data and any(str(key).casefold() == OIDC_CLIENT_SECRET_FIELD for key in settings):
         raise ClientError(f"{OIDC_CLIENT_SECRET_FIELD} is not accepted in --data; use --secret-file or --ask-secret")
 
     add_oidc_client_public_key(args, settings)
-
-    return settings
 
 
 def add_oidc_client_public_key(args: argparse.Namespace, settings: dict[str, Any]) -> None:
@@ -1361,6 +1324,121 @@ def add_oidc_client_public_key(args: argparse.Namespace, settings: dict[str, Any
 
     settings[OIDC_CLIENT_PUBLIC_KEY_FIELD] = Path(key_file).read_text(encoding="utf-8")
     settings.setdefault(OIDC_CLIENT_AUTH_METHOD_FIELD, OIDC_CLIENT_KEY_AUTH_METHOD)
+
+
+def add_saml_service_provider_cert(args: argparse.Namespace, settings: dict[str, Any]) -> None:
+    """Put the PEM text of --cert-file into the settings, so that a certificate need not be written as a JSON
+    string. It takes the place of a certificate the settings name."""
+
+    cert_file = getattr(args, "cert_file", None)
+    if cert_file:
+        settings[SAML_SERVICE_PROVIDER_CERT_FIELD] = Path(cert_file).read_text(encoding="utf-8")
+
+
+@dataclass(frozen=True)
+class ManagedKind:
+    """ManagedKind describes one kind of managed resource of the management API: its paths, the words that name
+    it, the place of its list in a document, and what its settings take from the command line. A kind with a path
+    of one resource names that resource in the query instead of a path segment."""
+
+    collection: str
+    item: str
+    items: str
+    list_field: str
+    id_field: str
+    id_arg: str
+    document: tuple[str, ...]
+    prepare_settings: Callable[[argparse.Namespace, dict[str, Any]], None]
+    one: str | None = None
+    secrets: bool = False
+
+    def path(self, name: str | None = None, suffix: str = "") -> str:
+        """Return the path of the collection, of one resource, or of a sub-resource of one resource."""
+
+        if name is None:
+            return self.collection
+
+        if self.one is not None:
+            return self.one + suffix
+
+        return f"{self.collection}/{urllib.parse.quote(name, safe='')}{suffix}"
+
+    def query_of(self, name: str | None) -> dict[str, str]:
+        """Return the query that names one resource, which only a kind with a path of one resource has."""
+
+        return {self.id_field: name} if self.one is not None and name is not None else {}
+
+    def named(self, args: argparse.Namespace) -> str | None:
+        """Return the resource the command line names."""
+
+        return getattr(args, self.id_arg, None)
+
+    @property
+    def place(self) -> str:
+        """Return the place of the list of a document, such as identity.oidc.clients."""
+
+        return ".".join(self.document)
+
+
+OIDC_CLIENTS = ManagedKind(OIDC_CLIENTS_PATH, "client", "clients", "clients", "client_id", "managed_client_id",
+                           ("identity", "oidc", "clients"), refuse_oidc_client_secret_argument, secrets=True)
+SAML_SERVICE_PROVIDERS = ManagedKind(SAML_SERVICE_PROVIDERS_PATH, "service provider", "service providers",
+                                     "service_providers", "entity_id", "entity_id",
+                                     ("identity", "saml", "service_providers"), add_saml_service_provider_cert,
+                                     one=SAML_SERVICE_PROVIDER_PATH)
+
+
+def send_managed(client: NauthilusClient, method: str, args: argparse.Namespace, *, name: str | None = None,
+                 suffix: str = "", body: Any | None = None, revision: str | None = None,
+                 **fields: str | None) -> Response:
+    """Send one request on the managed resources of the kind of the command; a revision becomes the If-Match
+    header of a conditional write."""
+
+    kind: ManagedKind = args.managed_kind
+    headers = {"If-Match": revision} if revision else None
+
+    try:
+        return client.request(method, kind.path(name, suffix), body=body, headers=headers,
+                              query=managed_query(args, **kind.query_of(name), **fields))
+    except HTTPClientError as exc:
+        raise managed_problem(exc) from None
+
+
+def managed_revision(client: NauthilusClient, args: argparse.Namespace) -> str:
+    """Return the If-Match value of a conditional write: the revision named on the command line, or the entity
+    tag the server holds for the resource now."""
+
+    if args.revision is not None:
+        return f'"{args.revision}"'
+
+    kind: ManagedKind = args.managed_kind
+    name = kind.named(args)
+
+    try:
+        current = client.request("GET", kind.path(name), query={**(tenant_query(args) or {}), **kind.query_of(name)})
+    except HTTPClientError as exc:
+        raise managed_problem(exc) from None
+
+    tag = current.headers.get("etag")
+    if not tag:
+        raise ClientError(f"{kind.item} {name} is not a managed {kind.item}; only managed {kind.items} can be changed "
+                          "through the API")
+
+    return tag
+
+
+def read_managed_settings(args: argparse.Namespace) -> dict[str, Any]:
+    """Read the settings of a resource as a JSON object from --data or --data-file, with what the kind takes
+    from further options."""
+
+    kind: ManagedKind = args.managed_kind
+    settings = read_json_argument(args.data, args.data_file)
+    if not isinstance(settings, dict):
+        raise ClientError(f"the {kind.item} settings must be a JSON object; pass --data or --data-file")
+
+    kind.prepare_settings(args, settings)
+
+    return settings
 
 
 def read_oidc_client_secret(args: argparse.Namespace) -> tuple[str | None, tuple[str, ...]]:
@@ -1385,7 +1463,7 @@ def read_oidc_client_secret(args: argparse.Namespace) -> tuple[str | None, tuple
         raise ClientError("the secret is not valid UTF-8 text") from None
 
 
-def oidc_client_outcome(response: Response, notes: tuple[str, ...] = ()) -> CommandOutcome:
+def managed_outcome(response: Response, notes: tuple[str, ...] = ()) -> CommandOutcome:
     """Add the note that a generated secret is shown once to the answer of a write that carries one."""
 
     payload = response.parsed
@@ -1395,63 +1473,62 @@ def oidc_client_outcome(response: Response, notes: tuple[str, ...] = ()) -> Comm
     return CommandOutcome(response, notes=notes)
 
 
-def oidc_clients_list(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """List the clients of both owners, following the pages of the server to the end."""
+def managed_list(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """List the resources of both owners, following the pages of the server to the end."""
 
-    clients: list[Any] = []
+    kind: ManagedKind = args.managed_kind
+    listed: list[Any] = []
     after: str | None = None
 
     while True:
-        response = send_oidc_client(client, "GET", oidc_client_path(), args, source=args.source, after=after,
-                                    limit=str(OIDC_CLIENT_PAGE_SIZE))
-        clients.extend(list_field(response.parsed, "clients"))
+        response = send_managed(client, "GET", args, source=args.source, after=after, limit=str(MANAGED_PAGE_SIZE))
+        listed.extend(list_field(response.parsed, kind.list_field))
 
         after = response.parsed.get("next") if isinstance(response.parsed, dict) else None
         if not after:
-            return CommandOutcome({"clients": clients})
+            return CommandOutcome({kind.list_field: listed})
 
 
-def oidc_clients_show(client: NauthilusClient, args: argparse.Namespace) -> Response:
-    """Show one client; a file client is shown with its identifier and owner only."""
+def managed_show(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Show one resource; one of the configuration file is shown with its name and owner only."""
 
-    return send_oidc_client(client, "GET", oidc_client_path(args.managed_client_id), args)
+    return send_managed(client, "GET", args, name=args.managed_kind.named(args))
 
 
-def oidc_clients_create(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """Create a managed client. Without a supplied secret the server generates one where the client needs it."""
+def managed_create(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Create a managed resource. A client without a supplied secret gets one the server generates where it
+    needs one."""
 
-    settings = read_oidc_client_settings(args)
-    secret, notes = read_oidc_client_secret(args)
+    kind: ManagedKind = args.managed_kind
+    settings = read_managed_settings(args)
+    secret, notes = read_oidc_client_secret(args) if kind.secrets else (None, ())
 
-    if args.managed_client_id:
-        settings["client_id"] = args.managed_client_id
+    if kind.named(args):
+        settings[kind.id_field] = kind.named(args)
 
     if secret is not None:
         settings[OIDC_CLIENT_SECRET_FIELD] = secret
 
-    return oidc_client_outcome(send_oidc_client(client, "POST", oidc_client_path(), args, body=settings), notes)
+    return managed_outcome(send_managed(client, "POST", args, body=settings), notes)
 
 
-def oidc_clients_replace(client: NauthilusClient, args: argparse.Namespace) -> Response:
-    """Replace the settings of a managed client at the revision named or read; its secret stays."""
+def managed_replace(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Replace the settings of a managed resource at the revision named or read; a client keeps its secret."""
 
-    settings = read_oidc_client_settings(args)
-
-    return send_oidc_client(client, "PUT", oidc_client_path(args.managed_client_id), args, body=settings,
-                            revision=oidc_client_revision(client, args))
+    return send_managed(client, "PUT", args, name=args.managed_kind.named(args), body=read_managed_settings(args),
+                        revision=managed_revision(client, args))
 
 
-def oidc_clients_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
-    """Delete a managed client at the revision named or read."""
+def managed_delete(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Delete a managed resource at the revision named or read."""
 
-    return send_oidc_client(client, "DELETE", oidc_client_path(args.managed_client_id), args,
-                            revision=oidc_client_revision(client, args))
+    return send_managed(client, "DELETE", args, name=args.managed_kind.named(args), revision=managed_revision(client, args))
 
 
 def oidc_clients_secret_rotate(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
     """Let the server generate a new secret for a client that signs in with one; it is shown once."""
 
-    return oidc_client_outcome(send_oidc_client(client, "POST", oidc_client_path(args.managed_client_id, "/secret"), args))
+    return managed_outcome(send_managed(client, "POST", args, name=args.managed_client_id, suffix="/secret"))
 
 
 def oidc_clients_secret_set(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
@@ -1460,37 +1537,36 @@ def oidc_clients_secret_set(client: NauthilusClient, args: argparse.Namespace) -
     args.ask_secret = args.secret_file is None
     secret, notes = read_oidc_client_secret(args)
 
-    return oidc_client_outcome(send_oidc_client(client, "POST", oidc_client_path(args.managed_client_id, "/secret"), args,
-                                                body={OIDC_CLIENT_SECRET_FIELD: secret}), notes)
+    return managed_outcome(send_managed(client, "POST", args, name=args.managed_client_id, suffix="/secret",
+                                        body={OIDC_CLIENT_SECRET_FIELD: secret}), notes)
 
 
-def oidc_clients_history(client: NauthilusClient, args: argparse.Namespace) -> Response:
-    """Show the versions the store keeps of a managed client, oldest first. No version carries a secret."""
+def managed_history(client: NauthilusClient, args: argparse.Namespace) -> Response:
+    """Show the versions the store keeps of a managed resource, oldest first. No version carries a secret."""
 
-    return send_oidc_client(client, "GET", oidc_client_path(args.managed_client_id, OIDC_CLIENT_HISTORY_SUFFIX), args)
+    return send_managed(client, "GET", args, name=args.managed_kind.named(args), suffix=MANAGED_HISTORY_SUFFIX)
 
 
-def oidc_clients_rollback(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """Restore the settings of the version --to names, at the revision named or read. The client keeps its secret;
+def managed_rollback(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Restore the settings of the version --to names, at the revision named or read. A client keeps its secret;
     a version that needs one while the client holds none brings a generated secret, shown once."""
 
-    return oidc_client_outcome(send_oidc_client(
-        client, "POST", oidc_client_path(args.managed_client_id, OIDC_CLIENT_ROLLBACK_SUFFIX), args,
-        body={"revision": args.to}, revision=oidc_client_revision(client, args)))
+    return managed_outcome(send_managed(client, "POST", args, name=args.managed_kind.named(args),
+                                        suffix=MANAGED_ROLLBACK_SUFFIX, body={"revision": args.to},
+                                        revision=managed_revision(client, args)))
 
 
-def oidc_document_clients(document: Any) -> list[Any]:
-    """Return the client list of a document, or fail when the text is no document as export writes it."""
+def managed_document_entries(kind: ManagedKind, document: Any) -> list[Any]:
+    """Return the list of a document, or fail when the text is no document as export writes it."""
 
-    try:
-        clients = document["identity"]["oidc"]["clients"]
-    except (KeyError, TypeError):
-        clients = None
+    entries = document
+    for key in kind.document:
+        entries = entries.get(key) if isinstance(entries, dict) else None
 
-    if not isinstance(clients, list):
-        raise ClientError("this is no document of managed clients: identity.oidc.clients must be a list")
+    if not isinstance(entries, list):
+        raise ClientError(f"this is no document of managed {kind.items}: {kind.place} must be a list")
 
-    return clients
+    return entries
 
 
 def write_private_file(path: str, text: str) -> None:
@@ -1508,33 +1584,38 @@ def write_private_file(path: str, text: str) -> None:
         raise
 
 
-def oidc_clients_export(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """Fetch the managed clients as a document in the syntax of the configuration file. The document carries
-    the digests of the client secrets, so --file writes it for its owner alone."""
+def managed_export(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Fetch the managed resources as a document in the syntax of the configuration file. A document of clients
+    carries the digests of their secrets, so --file writes it for its owner alone."""
 
-    response = send_oidc_client(client, "GET", OIDC_CLIENTS_EXPORT_PATH, args)
-    clients = oidc_document_clients(response.parsed)
+    kind: ManagedKind = args.managed_kind
+    try:
+        response = client.request("GET", kind.collection + "-export", query=managed_query(args))
+    except HTTPClientError as exc:
+        raise managed_problem(exc) from None
+
+    entries = managed_document_entries(kind, response.parsed)
 
     if not args.file:
         return CommandOutcome(response)
 
     write_private_file(args.file, json.dumps(response.parsed, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
 
-    return CommandOutcome(None, text=f"wrote {len(clients)} managed clients to {args.file}")
+    return CommandOutcome(None, text=f"wrote {len(entries)} managed {kind.items} to {args.file}")
 
 
-def oidc_import_report(exc: HTTPClientError) -> dict[str, Any] | None:
+def managed_import_report(exc: HTTPClientError) -> dict[str, Any] | None:
     """Return the report an incomplete import answers with, or none for any other failure."""
 
     problem = exc.response.parsed if exc.response is not None else None
-    if isinstance(problem, dict) and problem.get("type") == PROBLEM_TYPE_PREFIX + OIDC_CLIENTS_IMPORT_INCOMPLETE:
+    if isinstance(problem, dict) and problem.get("type") == PROBLEM_TYPE_PREFIX + MANAGED_IMPORT_INCOMPLETE:
         return problem
 
     return None
 
 
-def oidc_import_count(report: dict[str, Any], *outcomes: str) -> int:
-    """Add up the clients of a report with one of the given outcomes."""
+def managed_import_count(report: dict[str, Any], *outcomes: str) -> int:
+    """Add up the resources of a report with one of the given outcomes."""
 
     summary = report.get("summary")
     if not isinstance(summary, dict):
@@ -1543,7 +1624,7 @@ def oidc_import_count(report: dict[str, Any], *outcomes: str) -> int:
     return sum(int(summary.get(outcome) or 0) for outcome in outcomes)
 
 
-def oidc_import_pause(exc: HTTPClientError) -> float:
+def managed_import_pause(exc: HTTPClientError) -> float:
     """Return how long the server asks to wait before the import is repeated, within a bound."""
 
     try:
@@ -1551,67 +1632,69 @@ def oidc_import_pause(exc: HTTPClientError) -> float:
     except ValueError:
         pause = 1.0
 
-    return min(max(pause, 0.0), OIDC_CLIENTS_IMPORT_MAX_PAUSE)
+    return min(max(pause, 0.0), MANAGED_IMPORT_MAX_PAUSE)
 
 
-def oidc_import_notes(report: dict[str, Any]) -> tuple[str, ...]:
-    """Say why an import is incomplete: every client that failed with its reason, and how many were left."""
+def managed_import_notes(kind: ManagedKind, report: dict[str, Any]) -> tuple[str, ...]:
+    """Say why an import is incomplete: every resource that failed with its reason, and how many were left."""
 
     notes = [f"error: the import is incomplete: {report.get('detail') or 'see the report'}"]
 
-    for entry in list_field(report, "clients"):
+    for entry in list_field(report, kind.list_field):
         problem = entry.get("problem") if isinstance(entry, dict) else None
         if not isinstance(problem, dict):
             continue
 
-        line = f"  {entry.get('client_id')}: {problem.get('title') or problem.get('type')}"
+        line = f"  {entry.get(kind.id_field)}: {problem.get('title') or problem.get('type')}"
         if problem.get("free_at"):
             line += f"; the identifier is free at {problem['free_at']}"
 
         notes.append(line)
 
-    skipped = oidc_import_count(report, "skipped")
+    skipped = managed_import_count(report, "skipped")
     if skipped:
-        notes.append(f"  {skipped} clients were not attempted; run the import again")
+        notes.append(f"  {skipped} {kind.items} were not attempted; run the import again")
 
     return tuple(notes)
 
 
-def oidc_clients_import(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
-    """Bring the managed clients to the state of a document. An import that leaves clients untried is repeated
-    while it makes progress; one that ends with a client failed or untried has its own exit code."""
+def managed_import(client: NauthilusClient, args: argparse.Namespace) -> CommandOutcome:
+    """Bring the managed resources to the state of a document. An import that leaves resources untried is
+    repeated while it makes progress; one that ends with a resource failed or untried has its own exit code."""
 
+    kind: ManagedKind = args.managed_kind
     document = read_json_argument(None, args.document)
-    oidc_document_clients(document)
+    managed_document_entries(kind, document)
 
-    query = oidc_client_query(args, prune="true" if args.prune else None)
+    query = managed_query(args, prune="true" if args.prune else None)
     written = 0
 
-    for attempt in range(1, OIDC_CLIENTS_IMPORT_ATTEMPTS + 1):
+    for attempt in range(1, MANAGED_IMPORT_ATTEMPTS + 1):
         try:
-            response = client.request("POST", OIDC_CLIENTS_IMPORT_PATH, body=document, query=query)
+            response = client.request("POST", kind.collection + "-import", body=document, query=query)
         except HTTPClientError as exc:
-            report = oidc_import_report(exc)
+            report = managed_import_report(exc)
             if report is None:
-                raise oidc_client_problem(exc) from None
+                raise managed_problem(exc) from None
 
-            progress = oidc_import_count(report, "created", "replaced", "deleted")
+            progress = managed_import_count(report, "created", "replaced", "deleted")
             written += progress
 
-            # Only an import that left clients untried and moved on is worth another request. A client that
+            # Only an import that left resources untried and moved on is worth another request. A resource that
             # failed for a reason of its own fails again, and is named when the import ends.
-            if not oidc_import_count(report, "skipped") or not progress or attempt == OIDC_CLIENTS_IMPORT_ATTEMPTS:
-                return CommandOutcome(exc.response, exit_code=EXIT_IMPORT_INCOMPLETE, notes=oidc_import_notes(report))
+            if not managed_import_count(report, "skipped") or not progress or attempt == MANAGED_IMPORT_ATTEMPTS:
+                return CommandOutcome(exc.response, exit_code=EXIT_IMPORT_INCOMPLETE,
+                                      notes=managed_import_notes(kind, report))
 
             print(f"note: the server cut the import short after {written} writes; continuing", file=sys.stderr, flush=True)
-            time.sleep(oidc_import_pause(exc))
+            time.sleep(managed_import_pause(exc))
 
             continue
 
         if attempt == 1 or not isinstance(response.parsed, dict):
             return CommandOutcome(response)
 
-        written += oidc_import_count(response.parsed, "created", "replaced", "deleted")
+        written += managed_import_count(response.parsed, "created", "replaced", "deleted")
 
         return CommandOutcome(response, notes=(
             f"note: the import took {attempt} requests and {written} writes; the report shows the last request",))
@@ -1619,117 +1702,199 @@ def oidc_clients_import(client: NauthilusClient, args: argparse.Namespace) -> Co
     raise ClientError("the import did not finish")
 
 
-def add_managed_client_commands(commands: Any) -> None:
-    """Register the commands that read and change clients through the management API."""
+@dataclass(frozen=True)
+class ManagedHelp:
+    """ManagedHelp holds the texts of the commands of one kind of managed resource that differ beyond its
+    words."""
 
-    def command(parent: Any, name: str, func: Callable[..., Any], help_text: str, *, client_id: bool = True,
-                description: str | None = None, epilog: str | None = None,
-                formatter_class: type[argparse.HelpFormatter] = argparse.HelpFormatter,
-                **defaults: Any) -> argparse.ArgumentParser:
-        # Without abbreviations "--secret VALUE" is an error instead of a file name taken from a secret.
-        parser = parent.add_parser(name, help=help_text, description=description or help_text, allow_abbrev=False,
-                                   epilog=epilog, formatter_class=formatter_class)
-        if client_id:
-            # The destination differs from --client-id, the credential of the caller, which it would overwrite.
-            parser.add_argument("managed_client_id", metavar="client_id")
+    create: str
+    replace: str
+    delete: str
+    history: str
+    rollback: str
+    export: str
 
-        parser.add_argument(TENANT_OPTION, help="act in this tenant (default: the default tenant)")
-        parser.set_defaults(func=func, **defaults)
 
-        return parser
+def managed_command(parent: Any, kind: ManagedKind, name: str, func: Callable[..., Any], help_text: str, *,
+                    named: bool = True, description: str | None = None, epilog: str | None = None,
+                    formatter_class: type[argparse.HelpFormatter] = argparse.HelpFormatter,
+                    **defaults: Any) -> argparse.ArgumentParser:
+    """Add one command on managed resources of a kind: its resource argument, the tenant, and its function."""
 
-    def add_write_args(parser: argparse.ArgumentParser, *, settings: bool, revision: bool) -> None:
-        parser.add_argument("--dry-run", action="store_true", help="check the request and change nothing")
-        if settings:
-            parser.add_argument("--data", metavar="JSON", help="the client settings as a JSON object")
-            parser.add_argument("--data-file", metavar="FILE",
-                                help="read the client settings from FILE, or from standard input with '-'")
-            parser.add_argument("--public-key-file", metavar="FILE",
-                                help="read the PEM-encoded public key of a client that signs in with "
-                                     f"{OIDC_CLIENT_KEY_AUTH_METHOD} from FILE; it takes the place of a key in "
-                                     "the settings")
+    # Without abbreviations "--secret VALUE" is an error instead of a file name taken from a secret.
+    parser = parent.add_parser(name, help=help_text, description=description or help_text, allow_abbrev=False,
+                               epilog=epilog, formatter_class=formatter_class)
+    if named:
+        # The destination of a client differs from --client-id, the credential of the caller, which it would
+        # overwrite.
+        parser.add_argument(kind.id_arg, metavar=kind.id_field)
 
-        if revision:
-            parser.add_argument("--revision", type=bounded_int(1, sys.maxsize), metavar="N",
-                                help="change the client only at this revision (default: the revision the server "
-                                     "holds when the command starts)")
+    parser.add_argument(TENANT_OPTION, help="act in this tenant (default: the default tenant)")
+    parser.set_defaults(func=func, managed_kind=kind, **defaults)
 
-    secret_file_help = ("read the secret from FILE, or from standard input with '-'; one line break at the end is "
-                        "not part of the secret")
+    return parser
 
-    listing = command(commands, "list", oidc_clients_list, "list the clients of the file and the managed clients",
-                      client_id=False, local_object=True)
-    listing.add_argument("--source", choices=("file", "managed"), help="list the clients of one owner only")
 
-    command(commands, "show", oidc_clients_show, "show one client; a file client by identifier and owner only")
+def add_managed_write_args(parser: argparse.ArgumentParser, kind: ManagedKind, *, settings: bool,
+                           revision: bool) -> None:
+    """Add the options of a write: the dry run, the settings, and the revision of a conditional write."""
 
-    create = command(commands, "create", oidc_clients_create, "create a managed client", client_id=False,
-                     description="Create a managed client from a JSON object of its settings. Without --secret-file "
-                                 "or --ask-secret the server generates the secret of a client that signs in with one and "
-                                 "the answer shows it once. A secret is never an argument.")
-    create.add_argument("managed_client_id", metavar="client_id", nargs="?",
-                        help="the identifier, when the settings do not name it")
-    add_write_args(create, settings=True, revision=False)
-    create.add_argument("--secret-file", metavar="FILE", help=secret_file_help)
-    create.add_argument("--ask-secret", action="store_true", help="ask for the secret twice without echo")
+    parser.add_argument("--dry-run", action="store_true", help="check the request and change nothing")
+    if settings:
+        parser.add_argument("--data", metavar="JSON", help=f"the {kind.item} settings as a JSON object")
+        parser.add_argument("--data-file", metavar="FILE",
+                            help=f"read the {kind.item} settings from FILE, or from standard input with '-'")
 
-    replace = command(commands, "replace", oidc_clients_replace,
-                      "replace the settings of a managed client; its secret stays",
-                      description="Replace every setting of a managed client with the JSON object given; the output "
-                                  "of show can be edited and sent back. The secret and the creation time stay.")
-    add_write_args(replace, settings=True, revision=True)
+    if revision:
+        parser.add_argument("--revision", type=bounded_int(1, sys.maxsize), metavar="N",
+                            help=f"change the {kind.item} only at this revision (default: the revision the server "
+                                 "holds when the command starts)")
 
-    delete = command(commands, "delete", oidc_clients_delete,
-                     "delete a managed client; its tokens and consents end with it")
-    add_write_args(delete, settings=False, revision=True)
 
-    command(commands, "history", oidc_clients_history, "show the versions the store keeps of a managed client",
-            description="Show the newest versions of a managed client, oldest first: when, by whom and by which "
-                        "operation each was stored, what it did to the secret, and its settings. No version carries "
-                        "a secret or its digest. The revision of a version is what rollback --to takes.")
+def add_managed_commands(commands: Any, kind: ManagedKind, texts: ManagedHelp) -> dict[str, argparse.ArgumentParser]:
+    """Register the commands that read and change the resources of a kind through the management API, and return
+    the parsers of the writes, which a kind extends with options of its own."""
 
-    rollback = command(commands, "rollback", oidc_clients_rollback,
-                       "restore the settings of an earlier version of a managed client",
-                       description="Store the settings of the version --to names as the newest version, as a "
-                                   "replace with them would. The client keeps its secret and its creation time; a "
-                                   "version without a secret drops it, and one that needs a secret while the client "
-                                   "holds none brings a generated secret, shown once. A deleted client cannot be "
-                                   "rolled back.")
+    listing = managed_command(commands, kind, "list", managed_list,
+                              f"list the {kind.items} of the file and the managed {kind.items}", named=False,
+                              local_object=True)
+    listing.add_argument("--source", choices=("file", "managed"), help=f"list the {kind.items} of one owner only")
+
+    managed_command(commands, kind, "show", managed_show,
+                    f"show one {kind.item}; one of the file by {kind.id_field} and owner only")
+
+    create = managed_command(commands, kind, "create", managed_create, f"create a managed {kind.item}", named=False,
+                             description=texts.create)
+    create.add_argument(kind.id_arg, metavar=kind.id_field, nargs="?",
+                        help=f"the {kind.id_field}, when the settings do not name it")
+    add_managed_write_args(create, kind, settings=True, revision=False)
+
+    replace = managed_command(commands, kind, "replace", managed_replace, f"replace the settings of a managed {kind.item}",
+                              description=texts.replace)
+    add_managed_write_args(replace, kind, settings=True, revision=True)
+
+    delete = managed_command(commands, kind, "delete", managed_delete, texts.delete)
+    add_managed_write_args(delete, kind, settings=False, revision=True)
+
+    managed_command(commands, kind, "history", managed_history,
+                    f"show the versions the store keeps of a managed {kind.item}", description=texts.history)
+
+    rollback = managed_command(commands, kind, "rollback", managed_rollback,
+                               f"restore the settings of an earlier version of a managed {kind.item}",
+                               description=texts.rollback)
     rollback.add_argument("--to", type=bounded_int(1, sys.maxsize), metavar="REVISION", required=True,
                           help="the revision of the version to restore, as history shows it")
-    add_write_args(rollback, settings=False, revision=True)
+    add_managed_write_args(rollback, kind, settings=False, revision=True)
 
-    secret = commands.add_parser("secret", help="change the secret of a managed client that signs in with one")
-    secrets = secret.add_subparsers(dest="secret_command", required=True)
-    command(secrets, "rotate", oidc_clients_secret_rotate, "let the server generate a new secret and show it once")
-    setter = command(secrets, "set", oidc_clients_secret_set, "set a secret from a prompt, a file or standard input",
-                     description="Set the secret of a managed client that signs in with one. The secret is asked for twice, "
-                                 "or read from a file or standard input, and is never an argument.")
-    setter.add_argument("--secret-file", metavar="FILE", help=secret_file_help)
-
-    export = command(commands, "export", oidc_clients_export, "write the managed clients as a document",
-                     client_id=False,
-                     description="Fetch the managed clients of a tenant as a document in the syntax of the "
-                                 "configuration file (identity.oidc.clients), as JSON, which the loader of the "
-                                 "configuration file reads as YAML. The document carries the digests of the client "
-                                 "secrets and no secret; the call needs the configuration write scope. Clients "
-                                 "of the configuration file are no part of it.")
+    export = managed_command(commands, kind, "export", managed_export, f"write the managed {kind.items} as a document",
+                             named=False, description=texts.export)
     export.add_argument("--file", metavar="FILE",
                         help="write the document to FILE, readable by its owner only, instead of printing it")
 
-    importer = command(commands, "import", oidc_clients_import,
-                       "bring the managed clients to the state of a document", client_id=False,
-                       description="Send a document as export writes it. Clients the server does not hold are "
-                                   "created, clients that differ are replaced, the others are left alone; the "
-                                   "document decides, whatever another caller stored. A document that breaks a "
-                                   "rule changes nothing. Run it again after an incomplete import: every write "
-                                   "only moves a client towards the document.",
-                       epilog=OIDC_IMPORT_EXIT_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    importer = managed_command(commands, kind, "import", managed_import,
+                               f"bring the managed {kind.items} to the state of a document", named=False,
+                               description=f"Send a document as export writes it. {kind.items.capitalize()} the server "
+                                           f"does not hold are created, {kind.items} that differ are replaced, the "
+                                           "others are left alone; the document decides, whatever another caller "
+                                           f"stored. A document that breaks a rule changes nothing. "
+                                           "Run it again after an incomplete import: every write only moves a "
+                                           f"{kind.item} towards the document.",
+                               epilog=managed_import_exit_help(kind), formatter_class=argparse.RawDescriptionHelpFormatter)
     importer.add_argument("document", metavar="FILE", help="the document, or '-' for standard input")
     importer.add_argument("--prune", action="store_true",
-                          help="also delete the managed clients the document does not name; with an empty client "
-                               "list that is every managed client of the tenant")
+                          help=f"also delete the managed {kind.items} the document does not name; with an empty list "
+                               f"that is every managed {kind.item} of the tenant")
     importer.add_argument("--dry-run", action="store_true", help="report what the import would do and change nothing")
+
+    return {"create": create, "replace": replace}
+
+
+def managed_import_exit_help(kind: ManagedKind) -> str:
+    """Return the exit codes of the import of a kind."""
+
+    return f"""exit codes:
+  0  every {kind.item} is in the state of the document (with --dry-run: nothing would fail)
+  9  incomplete: a {kind.item} failed, or {kind.items} were left when the store stopped answering; the report names them
+  1  any other error (a document the server refuses, HTTP 401/403/404, transport)
+  2  command-line usage error"""
+
+
+OIDC_CLIENT_HELP = ManagedHelp(
+    create="Create a managed client from a JSON object of its settings. Without --secret-file or --ask-secret the "
+           "server generates the secret of a client that signs in with one and the answer shows it once. A secret is "
+           "never an argument.",
+    replace="Replace every setting of a managed client with the JSON object given; the output of show can be edited "
+            "and sent back. The secret and the creation time stay.",
+    delete="delete a managed client; its tokens and consents end with it",
+    history="Show the newest versions of a managed client, oldest first: when, by whom and by which operation each was "
+            "stored, what it did to the secret, and its settings. No version carries a secret or its digest. The "
+            "revision of a version is what rollback --to takes.",
+    rollback="Store the settings of the version --to names as the newest version, as a replace with them would. The "
+             "client keeps its secret and its creation time; a version without a secret drops it, and one that needs a "
+             "secret while the client holds none brings a generated secret, shown once. A deleted client cannot be "
+             "rolled back.",
+    export="Fetch the managed clients of a tenant as a document in the syntax of the configuration file "
+           "(identity.oidc.clients), as JSON, which the loader of the configuration file reads as YAML. The document "
+           "carries the digests of the client secrets and no secret; the call needs the configuration write scope. "
+           "Clients of the configuration file are no part of it.",
+)
+
+SAML_SERVICE_PROVIDER_HELP = ManagedHelp(
+    create="Create a managed SAML service provider from a JSON object of its settings, under the names of the "
+           "configuration file. Its URLs must lie within the patterns of identity.saml.managed_service_providers.",
+    replace="Replace every setting of a managed service provider with the JSON object given; the output of show can be "
+            "edited and sent back. The creation time stays.",
+    delete="delete a managed service provider; it stops serving logins and logouts",
+    history="Show the newest versions of a managed service provider, oldest first: when, by whom and by which "
+            "operation each was stored, and its settings. The revision of a version is what rollback --to takes.",
+    rollback="Store the settings of the version --to names as the newest version, as a replace with them would. The "
+             "service provider keeps its creation time. A deleted service provider cannot be rolled back.",
+    export="Fetch the managed service providers of a tenant as a document in the syntax of the configuration file "
+           "(identity.saml.service_providers), as JSON; the call needs the configuration write scope. Service "
+           "providers of the configuration file are no part of it.",
+)
+
+
+def add_managed_client_commands(commands: Any) -> None:
+    """Register the commands that read and change clients through the management API, with the options of their
+    secrets and keys."""
+
+    writes = add_managed_commands(commands, OIDC_CLIENTS, OIDC_CLIENT_HELP)
+    secret_file_help = ("read the secret from FILE, or from standard input with '-'; one line break at the end is "
+                        "not part of the secret")
+
+    for parser in writes.values():
+        parser.add_argument("--public-key-file", metavar="FILE",
+                            help="read the PEM-encoded public key of a client that signs in with "
+                                 f"{OIDC_CLIENT_KEY_AUTH_METHOD} from FILE; it takes the place of a key in the settings")
+
+    writes["create"].add_argument("--secret-file", metavar="FILE", help=secret_file_help)
+    writes["create"].add_argument("--ask-secret", action="store_true", help="ask for the secret twice without echo")
+
+    secret = commands.add_parser("secret", help="change the secret of a managed client that signs in with one")
+    secrets = secret.add_subparsers(dest="secret_command", required=True)
+    managed_command(secrets, OIDC_CLIENTS, "rotate", oidc_clients_secret_rotate,
+                    "let the server generate a new secret and show it once")
+    setter = managed_command(secrets, OIDC_CLIENTS, "set", oidc_clients_secret_set,
+                             "set a secret from a prompt, a file or standard input",
+                             description="Set the secret of a managed client that signs in with one. The secret is "
+                                         "asked for twice, or read from a file or standard input, and is never an "
+                                         "argument.")
+    setter.add_argument("--secret-file", metavar="FILE", help=secret_file_help)
+
+
+def add_saml_commands(subcommands: Any) -> None:
+    """Register the SAML commands: the managed service providers."""
+
+    saml = subcommands.add_parser("saml", help="SAML service providers")
+    saml_commands = saml.add_subparsers(dest="saml_command", required=True)
+    providers = saml_commands.add_parser("service-providers", help="SAML service providers of the file and managed ones")
+    commands = providers.add_subparsers(dest="service_providers_command", required=True)
+
+    for parser in add_managed_commands(commands, SAML_SERVICE_PROVIDERS, SAML_SERVICE_PROVIDER_HELP).values():
+        parser.add_argument("--cert-file", metavar="FILE",
+                            help="read the PEM-encoded signing certificate of the service provider from FILE; it "
+                                 "takes the place of a certificate in the settings")
 
 
 def add_oidc_client_commands(oidc_commands: Any) -> None:
@@ -2881,6 +3046,7 @@ def build_parser() -> argparse.ArgumentParser:
     sessions_delete.add_argument(TENANT_OPTION, help="delete only in one tenant (default: every tenant)")
     sessions_delete.set_defaults(func=oidc_sessions_delete)
 
+    add_saml_commands(subcommands)
     add_mfa_commands(subcommands)
 
     auth = subcommands.add_parser("auth", help="auth endpoint helpers")

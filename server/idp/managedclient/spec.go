@@ -135,6 +135,11 @@ func (clientSpec) DocumentField(field string) string {
 	return field
 }
 
+// Name returns "": the identifier of a client is its client ID, the name the API uses.
+func (clientSpec) Name(*Resource) string {
+	return ""
+}
+
 // sameDigest reports whether two digests are one: the hexadecimal digits may be written in either case.
 func sameDigest(a, b string) bool {
 	return strings.EqualFold(a, b)

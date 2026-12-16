@@ -13,6 +13,7 @@ output-options:
     - OIDCSessions
     - Policy
     - Reputation
+    - SAMLServiceProviders
     - SupportHistory
     - WebAuthnDevices
 output: server/openapi/generated/management/bindings.gen.go

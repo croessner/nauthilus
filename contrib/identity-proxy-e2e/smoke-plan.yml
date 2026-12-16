@@ -185,6 +185,7 @@ scenarios:
   - managed-client-identifier-kept-after-delete
   - managed-client-rollback-keeps-secret
   - managed-client-python-round-trip
+  - managed-service-provider-python-round-trip
   - managed-client-reaches-authority
   - managed-client-outage-keeps-serving-clients
   - managed-client-outage-refuses-writes
@@ -237,6 +238,7 @@ commands:
   smoke: "contrib/identity-proxy-e2e/scripts/run.sh smoke"
   browser: "npm --prefix contrib/identity-proxy-e2e run browser"
   managed-clients: "contrib/identity-proxy-e2e/scripts/run.sh managed-clients"
+  managed-service-providers: "contrib/identity-proxy-e2e/scripts/run.sh managed-service-providers"
   managed-store: "contrib/identity-proxy-e2e/scripts/run.sh managed-store"
   managed-transfer: "contrib/identity-proxy-e2e/scripts/run.sh managed-transfer"
   config-control: "contrib/identity-proxy-e2e/scripts/run.sh config-control"

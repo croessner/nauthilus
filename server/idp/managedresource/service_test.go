@@ -65,6 +65,7 @@ func (noteSpec) TooLarge() managedresource.FieldError {
 	return managedresource.FieldError{Field: "text"}
 }
 func (noteSpec) DocumentField(field string) string { return field }
+func (noteSpec) Name(resource *note) string        { return resource.Text }
 
 // Describes compares the text alone.
 func (noteSpec) Describes(wanted, stored *note) bool { return wanted.Text == stored.Text }

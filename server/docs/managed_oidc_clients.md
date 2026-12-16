@@ -156,7 +156,9 @@ Two routes beside the collection move all managed clients of a tenant at once; s
   create and replace like every other setting.
 - **Problems.** An error is an RFC 9457 problem document (`application/problem+json`) whose `type` is
   `urn:nauthilus:problem:<name>`. A refused client names the fields it breaks under `errors`. A problem names
-  fields and rules and never repeats a value of the request, which may be a secret.
+  fields and rules and never repeats a value of the request, which may be a secret; the one exception is the
+  report an incomplete import carries, which names every client by its client ID like the report of a complete
+  import, and never a secret or its digest.
 
 | Problem | Status | Meaning |
 |---|---|---|
@@ -328,8 +330,8 @@ Typical uses:
 
 ## Deleting a client
 
-A delete ends the client at once on the instance that handled it, and on every other instance as soon as its
-watch delivers the change, usually within a second.
+A delete ends the client on every instance as soon as its copy of the store applies the change, usually within
+a second; the instance that handled the delete waits up to two seconds for its own copy before it answers.
 
 Nauthilus does not search Redis for what the client was given. It applies a rule when a token or a consent is
 presented instead: **what was issued to a managed client is accepted only while that very client resolves.**

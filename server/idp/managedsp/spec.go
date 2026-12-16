@@ -101,3 +101,19 @@ func (spSpec) TooLarge() managedresource.FieldError {
 func (spSpec) DocumentField(field string) string {
 	return field
 }
+
+// Name returns the entity ID, which the API names a service provider by; its identifier is the digest of it.
+func (spSpec) Name(resource *Resource) string {
+	return resource.EntityID
+}
+
+// ImportBoundFinding is the finding of a document that lists more service providers than an import takes.
+func ImportBoundFinding() managedresource.FieldError {
+	return names.BoundFinding()
+}
+
+// ImportField names a field of one service provider of a document by its place, as the problem of a refused
+// document does. An empty field names the service provider itself.
+func ImportField(index int, field string) string {
+	return names.DocumentField(index, field)
+}

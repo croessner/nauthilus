@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -103,6 +104,27 @@ func TestTheProtocolPathsGetEverySetting(t *testing.T) {
 
 	if !reflect.DeepEqual(sp, want) {
 		t.Fatalf("the service provider of the protocol paths = %+v, want %+v", sp, want)
+	}
+}
+
+// TestARecordIdentifierNamesItsEntityID pins that the entity ID of a record identifier is that of the managed
+// service provider or of the service provider of the file, and none for an identifier nobody holds.
+func TestARecordIdentifierNamesItsEntityID(t *testing.T) {
+	service, store := managedsptest.Start(t, managedsptest.Config(), nil)
+	managedsptest.Create(t, service, store, managedsptest.Resource())
+
+	for entityID, want := range map[string]string{
+		managedsptest.EntityID:     managedsptest.EntityID,
+		managedsptest.FileEntityID: managedsptest.FileEntityID,
+		"urn:unknown":              "",
+	} {
+		if got := service.EntityID(config.DefaultTenantName, managedsp.ID(entityID)); got != want {
+			t.Errorf("EntityID(ID(%s)) = %q, want %q", entityID, got, want)
+		}
+	}
+
+	if got := service.EntityID("elsewhere", managedsp.ID(managedsptest.FileEntityID)); got != "" {
+		t.Errorf("a tenant without managed service providers names %q", got)
 	}
 }
 
@@ -239,5 +261,58 @@ func TestARecordUnderAnotherKeyServesNoLogin(t *testing.T) {
 		if _, found := service.Find(config.DefaultTenantName, entityID); found {
 			t.Fatalf("the record under another key serves %s", entityID)
 		}
+	}
+}
+
+// TestAPrunedServiceProviderIsNamedByItsEntityID pins that the report of an import names a service provider it
+// pruned by the entity ID of the record it found, also one the document never named: the identifier alone is a
+// digest nobody can read.
+func TestAPrunedServiceProviderIsNamedByItsEntityID(t *testing.T) {
+	service, store := managedsptest.Start(t, managedsptest.Config(), nil)
+	created := managedsptest.Create(t, service, store, managedsptest.Resource())
+
+	for _, dryRun := range []bool{true, false} {
+		report, err := service.Import(context.Background(), managedresource.ImportOptions{
+			Tenant: config.DefaultTenantName, Actor: "test", Prune: true, DryRun: dryRun,
+		}, managedresource.ImportDocument[managedsp.Resource]{})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(report.Entries) != 1 || report.Entries[0].Outcome != managedresource.ImportDeleted ||
+			report.Entries[0].ID != created.View.ID || report.Entries[0].Name != managedsptest.EntityID {
+			t.Fatalf("dry run %t: report = %+v; want the pruned service provider by its entity ID", dryRun, report.Entries)
+		}
+	}
+}
+
+// TestARefusedDocumentListsAHundredFindingsAndNoMore pins the bound of the findings of a refused document: the
+// first hundred in the order of the document, then one that says more rules are broken.
+func TestARefusedDocumentListsAHundredFindingsAndNoMore(t *testing.T) {
+	service, _ := managedsptest.Start(t, managedsptest.Config(), nil)
+
+	var document managedresource.ImportDocument[managedsp.Resource]
+
+	for index := range 150 {
+		resource := managedsptest.Resource()
+		resource.EntityID = fmt.Sprintf("https://sp%d.example.test/metadata", index)
+		resource.ACSURL = "https://outside.example.test/acs"
+		document.Entries = append(document.Entries, managedresource.ImportEntry[managedsp.Resource]{
+			ID: managedsp.ID(resource.EntityID), Resource: resource,
+		})
+	}
+
+	_, err := service.Import(context.Background(), managedresource.ImportOptions{
+		Tenant: config.DefaultTenantName, Actor: "test", DryRun: true,
+	}, document)
+
+	var refused *managedresource.Problem
+	if !errors.As(err, &refused) || refused.Kind != managedresource.ProblemInvalid || len(refused.Fields) != 101 {
+		t.Fatalf("err = %v; want an invalid document with 101 findings", err)
+	}
+
+	if first, last := refused.Fields[0].Field, refused.Fields[100]; first != managedsp.ImportField(0, "acs_url") ||
+		last.Field != managedsp.ImportServiceProvidersField || last.Detail != "breaks more rules than are listed" {
+		t.Fatalf("findings start with %q and end with %+v", first, last)
 	}
 }

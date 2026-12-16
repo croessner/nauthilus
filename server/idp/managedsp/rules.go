@@ -27,8 +27,11 @@ import (
 // the facts of the identity section a record is checked against. It is built once from the configuration the
 // process started with; identity is bound to a restart, so the rules never change while the process runs.
 type Rules struct {
-	section     *config.IDPSection
-	fileOwned   map[string]bool
+	section *config.IDPSection
+	// fileEntityIDs maps the record identifier of every service provider of the file to its entity ID.
+	fileEntityIDs map[string]string
+	// allowed holds the attributes of the file as a set, so that a check looks each one up once.
+	allowed     map[string]bool
 	tenant      string
 	fileIDs     []string
 	attributes  []string
@@ -49,19 +52,24 @@ func NewRules(tenant *config.Tenant) *Rules {
 	}
 
 	rules := &Rules{
-		section:     section,
-		fileOwned:   map[string]bool{},
-		tenant:      tenant.Name(),
-		attributes:  slices.Clone(managed.AllowedAttributes),
-		acs:         managedresource.ParsePatterns(managed.AllowedACSURLs),
-		logout:      managedresource.ParsePatterns(managed.GetLogoutURLPatterns()),
-		backchannel: managedresource.ParsePatterns(managed.AllowedBackchannelLogoutURLs),
+		section:       section,
+		fileEntityIDs: map[string]string{},
+		allowed:       map[string]bool{},
+		tenant:        tenant.Name(),
+		attributes:    slices.Clone(managed.AllowedAttributes),
+		acs:           managedresource.ParsePatterns(managed.AllowedACSURLs),
+		logout:        managedresource.ParsePatterns(managed.GetLogoutURLPatterns()),
+		backchannel:   managedresource.ParsePatterns(managed.AllowedBackchannelLogoutURLs),
+	}
+
+	for _, attribute := range rules.attributes {
+		rules.allowed[attribute] = true
 	}
 
 	for index := range section.SAML2.ServiceProviders {
-		id := ID(section.SAML2.ServiceProviders[index].EntityID)
-		if id != "" && !rules.fileOwned[id] {
-			rules.fileOwned[id] = true
+		entityID := section.SAML2.ServiceProviders[index].EntityID
+		if id := ID(entityID); id != "" && !rules.FileOwned(id) {
+			rules.fileEntityIDs[id] = entityID
 			rules.fileIDs = append(rules.fileIDs, id)
 		}
 	}
@@ -82,7 +90,15 @@ func (r *Rules) GracePeriod() time.Duration {
 // FileOwned reports whether a service provider of the configuration file has the entity ID a record
 // identifier stands for.
 func (r *Rules) FileOwned(id string) bool {
-	return r.fileOwned[id]
+	_, owned := r.fileEntityIDs[id]
+
+	return owned
+}
+
+// FileEntityID returns the entity ID of the service provider of the file a record identifier stands for, or ""
+// when the file holds none.
+func (r *Rules) FileEntityID(id string) string {
+	return r.fileEntityIDs[id]
 }
 
 // FileIDs returns the record identifiers of the service providers of the configuration file.

@@ -120,10 +120,13 @@ type ImportOptions struct {
 	DryRun bool
 }
 
-// Imported is what an import did with one resource. Problem says why when the outcome is ImportFailed.
+// Imported is what an import did with one resource. Problem says why when the outcome is ImportFailed. Name is
+// the name of the kind's spec, taken from the record the import worked on: for a pruned resource that is the
+// record it found in the store, so the report names it even when it was created after the import began.
 type Imported struct {
 	Problem  *Problem
 	ID       string
+	Name     string
 	Outcome  ImportOutcome
 	Revision int64
 }
@@ -211,7 +214,7 @@ func (s *Service[R, T]) Import(ctx context.Context, options ImportOptions, docum
 
 	run := &importRun[R, T]{
 		service: s, rules: rules, source: source, repository: repository, options: options,
-		deadline: s.now().Add(s.importBudget), report: ImportReport{Complete: true},
+		deadline: s.now().Add(s.importBudget), report: ImportReport{Complete: true}, names: map[string]string{},
 	}
 
 	for index := range document.Entries {
@@ -291,10 +294,16 @@ func (s *Service[R, T]) checkDocument(rules Rules[R, T], document ImportDocument
 	found := Findings(slices.Clone(document.Findings))
 	seen := make(map[string]bool, len(entries))
 
-	for index := range entries {
+	// The check stops at the first finding past the listed ones: that one is enough to refuse the document and
+	// to say that more rules are broken, so a large broken document is not checked to its end.
+	for index := 0; index < len(entries) && len(found) <= maxImportFindings; index++ {
 		entry := &entries[index]
 
 		for _, finding := range s.checkImported(rules, entry, seen[entry.ID]) {
+			if len(found) > maxImportFindings {
+				break
+			}
+
 			found.Add(s.names.DocumentField(index, finding.Field), finding.Detail)
 		}
 
@@ -344,9 +353,11 @@ type importRun[R, T any] struct {
 	rules      Rules[R, T]
 	source     *Source[R, T]
 	repository managedstore.Repository
-	options    ImportOptions
-	report     ImportReport
-	stopped    bool
+	// names holds the name of the spec of every resource the run worked on, by identifier.
+	names   map[string]string
+	options ImportOptions
+	report  ImportReport
+	stopped bool
 }
 
 // skips reports whether the run writes no more, and enters the resource as skipped when it does not: the
@@ -418,6 +429,8 @@ func (r *importRun[R, T]) preview(id string, desired *R) {
 // reconcile brings one resource to the state the document names. A stored resource keeps its creation time, so
 // that what was issued to it stays valid; a resource the store does not hold is created now.
 func (r *importRun[R, T]) reconcile(ctx context.Context, id string, desired *R) {
+	r.names[id] = r.service.spec.Name(desired)
+
 	if r.isCurrent(id, desired) {
 		r.add(id, ImportUnchanged, 0, nil)
 
@@ -473,6 +486,7 @@ func (r *importRun[R, T]) prune(ctx context.Context, entries []ImportEntry[R]) {
 	r.source.Each(func(id string, _ int64, entry *Entry[R, T]) {
 		if !entry.IsTombstone() && !named[id] {
 			surplus = append(surplus, id)
+			r.names[id] = r.service.spec.Name(&entry.Resource)
 		}
 	})
 
@@ -507,7 +521,7 @@ func (r *importRun[R, T]) finish(operation string, outcome ImportOutcome, write 
 // would wait for its timeout, so the resources left are reported as skipped. An error that is no problem of a
 // resource ends the run with that error.
 func (r *importRun[R, T]) add(id string, outcome ImportOutcome, revision int64, err error) {
-	imported := Imported{ID: id, Outcome: outcome, Revision: revision}
+	imported := Imported{ID: id, Name: r.names[id], Outcome: outcome, Revision: revision}
 
 	var failed *Problem
 

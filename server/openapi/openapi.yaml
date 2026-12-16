@@ -39,6 +39,15 @@ tags:
       instance. A managed client is restricted: it uses the authorization code and refresh token grants only and
       stays within the bounds of identity.oidc.managed_clients. Clients of the configuration file are listed by
       identifier and owner alone.
+  - name: SAMLServiceProviders
+    x-displayName: /api/v1/identity/saml/service-providers
+    description: >-
+      Managed SAML service providers: service providers that are created, changed and removed through this API
+      instead of the configuration file, kept in the managed resource store like managed OIDC clients. A service
+      provider is named by its entity ID in the entity_id query parameter. A managed service provider stays within
+      the bounds of identity.saml.managed_service_providers: its URLs lie within the patterns of the file and use
+      https, it releases only attributes of the list of the file, and its certificate is stored inline. Service
+      providers of the configuration file are listed by entity ID and owner alone.
   - name: Async
     x-displayName: /api/v1/async
     description: Asynchronous backchannel job status endpoint.
@@ -1649,6 +1658,431 @@ paths:
           $ref: "#/components/responses/OIDCClientProblem"
         "503":
           $ref: "#/components/responses/OIDCClientImportIncomplete"
+  /api/v1/identity/saml/service-providers:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: listSAMLServiceProviders
+      summary: List the SAML service providers of a tenant.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of
+        the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the
+        canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer
+        comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a
+        write another instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+        - name: source
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [file, managed]
+          description: Restricts the list to the service providers of one owner.
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: string
+          description: The value of next of the previous page.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: One page of service providers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderList"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+    post:
+      tags:
+        - SAMLServiceProviders
+      operationId: createSAMLServiceProvider
+      summary: Create a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every
+        spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new
+        service provider. An entity ID a service provider of the configuration file has answers 409, and so does
+        the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it
+        is free). dry_run=true checks the service provider and stores nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SAMLServiceProviderSettings"
+      responses:
+        "200":
+          description: The service provider passed the check of a dry run and was not stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "201":
+          description: The service provider was created.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+            Location:
+              schema:
+                type: string
+              description: The path of the service provider with its entity ID in the query.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-provider:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: getSAMLServiceProvider
+      summary: Read one SAML service provider.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service
+        provider is the revision of its record; send it in If-Match to change it. A service provider of the
+        configuration file answers with its entity ID and its owner alone.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The service provider.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+    put:
+      tags:
+        - SAMLServiceProviders
+      operationId: replaceSAMLServiceProvider
+      summary: Replace the settings of a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns
+        to its default. A body without entity_id takes the one of the query; one that names another service
+        provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or
+        * to replace the service provider whatever its revision.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SAMLServiceProviderSettings"
+      responses:
+        "200":
+          description: The service provider as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "428":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+    delete:
+      tags:
+        - SAMLServiceProviders
+      operationId: deleteSAMLServiceProvider
+      summary: Delete a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on
+        every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of
+        identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      responses:
+        "200":
+          description: The service provider was deleted, or a dry run found that it can be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCClientDeleted"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "428":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-provider/history:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: getSAMLServiceProviderHistory
+      summary: List the versions the store keeps of a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service
+        provider stores a version in the same transaction: the store keeps the newest 20. A deleted service
+        provider keeps its history until its entity ID is free again. The history is read from the store, so the
+        instance needs to reach it.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+      responses:
+        "200":
+          description: The versions of the service provider, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderHistory"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-provider/rollback:
+    post:
+      tags:
+        - SAMLServiceProviders
+      operationId: rollbackSAMLServiceProvider
+      summary: Restore the settings of an earlier version of a managed SAML service provider.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as
+        a replace with them would; the service provider keeps its creation time. A deleted service provider cannot
+        be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/SAMLServiceProviderEntityID"
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - $ref: "#/components/parameters/OIDCClientIfMatchRequired"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCClientRollback"
+      responses:
+        "200":
+          description: The service provider as stored, or as checked by a dry run.
+          headers:
+            ETag:
+              $ref: "#/components/headers/OIDCClientETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProvider"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "428":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-providers-export:
+    get:
+      tags:
+        - SAMLServiceProviders
+      operationId: exportSAMLServiceProviders
+      summary: Export the managed SAML service providers of a tenant as a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the
+        document and nothing else: the managed service providers in the order of their record identifiers, in the
+        syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or
+        imported again. Service providers of the configuration file and deleted ones are no part of it. Every
+        export writes an audit line that names the caller. min_revision makes it wait for a write another
+        instance answered.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientMinRevision"
+      responses:
+        "200":
+          description: The document.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderDocument"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "412":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+  /api/v1/identity/saml/service-providers-import:
+    post:
+      tags:
+        - SAMLServiceProviders
+      operationId: importSAMLServiceProviders
+      summary: Bring the managed SAML service providers of a tenant to the state of a document.
+      description: >-
+        Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB
+        and 10000 service providers, and works like the import of managed clients: a service provider the store
+        does not hold is created, one that differs is replaced, one that is stored as the document names it is
+        left alone, and prune=true also deletes every managed service provider the document does not name. A
+        document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as
+        identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the
+        list, an entity ID a service provider of the file has, and two entries that name one service provider. A
+        document the reader cannot take answers 400. An import that could not finish answers with the problem
+        import-incomplete, which carries the report. dry_run=true reports what the import would do and stores
+        nothing.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      parameters:
+        - $ref: "#/components/parameters/OIDCClientTenant"
+        - $ref: "#/components/parameters/OIDCClientDryRun"
+        - name: prune
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: >-
+            Deletes the managed service providers the document does not name. With an empty list that is every
+            managed service provider of the tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SAMLServiceProviderDocument"
+      responses:
+        "200":
+          description: The import is complete, or the dry run found nothing that would fail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SAMLServiceProviderImportReport"
+        "400":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "409":
+          $ref: "#/components/responses/SAMLServiceProviderImportIncomplete"
+        "422":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/SAMLServiceProviderProblem"
+        "503":
+          $ref: "#/components/responses/SAMLServiceProviderImportIncomplete"
   /api/v1/oidc/sessions/{user_id}:
     get:
       tags:
@@ -2169,6 +2603,18 @@ components:
         type: string
         pattern: "^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$"
       description: The identifier of the client.
+    SAMLServiceProviderEntityID:
+      name: entity_id
+      in: query
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 1024
+      description: >-
+        The entity ID of the service provider. Every spelling a login accepts for it names the same service
+        provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not
+        count (a path of only "/" does).
     OIDCClientTenant:
       name: tenant
       in: query
@@ -2177,7 +2623,7 @@ components:
         type: string
       description: >-
         Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A
-        tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter
+        tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter
         and acts on its own tenant only.
     OIDCClientDryRun:
       name: dry_run
@@ -2520,6 +2966,36 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/OIDCClientImportIncomplete"
+    SAMLServiceProviderProblem:
+      description: >-
+        The request did not happen. The body is an RFC 9457 problem; its type tells the cases apart: bad-request
+        (400), managed-service-providers-disabled and service-provider-not-found (404), service-provider-owned,
+        service-provider-exists and service-provider-deleted (409), revision-mismatch and revision-not-applied
+        (412), invalid-service-provider (422), revision-required (428), store-unavailable (503). After
+        store-unavailable a write may or may not have happened.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the request; sent with 503, with service-provider-deleted and with revision-not-applied.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    SAMLServiceProviderImportIncomplete:
+      description: >-
+        The import did not finish. The body is an RFC 9457 problem of the type import-incomplete with the report
+        of the import as extension members: 409 when a service provider failed for a reason of its own, 503 when
+        the store stopped answering or the import used up its time.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before repeating the import; sent with 503.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/SAMLServiceProviderImportIncomplete"
     SupportHistoryBadRequest:
       description: Malformed request, window above 31 days, foreign cursor, malformed attempt id, or query parameters.
       content:
@@ -5704,22 +6180,7 @@ components:
               problem:
                 $ref: "#/components/schemas/Problem"
         summary:
-          type: object
-          description: The number of clients by outcome.
-          required: [created, replaced, unchanged, deleted, failed, skipped]
-          properties:
-            created:
-              type: integer
-            replaced:
-              type: integer
-            unchanged:
-              type: integer
-            deleted:
-              type: integer
-            failed:
-              type: integer
-            skipped:
-              type: integer
+          $ref: "#/components/schemas/ManagedImportSummary"
         revision:
           type: integer
           format: int64
@@ -5766,6 +6227,196 @@ components:
           description: The store revision of the delete; 0 for a dry run. Pass it as min_revision to another instance.
         dry_run:
           type: boolean
+    ManagedImportSummary:
+      type: object
+      description: The number of resources of an import by outcome.
+      required: [created, replaced, unchanged, deleted, failed, skipped]
+      properties:
+        created:
+          type: integer
+        replaced:
+          type: integer
+        unchanged:
+          type: integer
+        deleted:
+          type: integer
+        failed:
+          type: integer
+        skipped:
+          type: integer
+    SAMLServiceProviderSettings:
+      type: object
+      description: >-
+        The settings of a managed service provider, under the names of the configuration file. A setting that is
+        left out takes its default.
+      properties:
+        entity_id:
+          type: string
+          description: An absolute URI of at most 1024 bytes without space; required.
+        name:
+          type: string
+          description: The name the login page shows; at most 200 characters.
+        acs_url:
+          type: string
+          description: The assertion consumer service URL; required, https, within allowed_acs_urls.
+        slo_url:
+          type: string
+          description: The single logout URL of the front channel; https, within allowed_logout_urls.
+        slo_back_channel_url:
+          type: string
+          description: The URL the server sends a logout to; https, within allowed_backchannel_logout_urls.
+        logout_redirect_uri:
+          type: string
+          description: Where a browser goes after a logout; https, within allowed_logout_urls.
+        cert:
+          type: string
+          description: >-
+            One PEM certificate of at most 16 KiB the service provider signs with, and nothing else. Required
+            when a signed flag is set.
+        authn_requests_signed:
+          type: boolean
+        logout_requests_signed:
+          type: boolean
+        logout_responses_signed:
+          type: boolean
+        allowed_attributes:
+          type: array
+          items:
+            type: string
+          description: >-
+            The attributes the service provider receives, each from allowed_attributes of the file. Without the
+            list it receives every attribute of that list.
+        require_mfa:
+          type: array
+          items:
+            type: string
+        supported_mfa:
+          type: array
+          items:
+            type: string
+        required_mfa_level:
+          type: integer
+          minimum: 0
+    SAMLServiceProvider:
+      description: >-
+        A service provider as the API shows it. One of the configuration file carries entity_id and source alone.
+      allOf:
+        - $ref: "#/components/schemas/SAMLServiceProviderSettings"
+        - type: object
+          required: [entity_id, source]
+          properties:
+            source:
+              type: string
+              enum: [file, managed]
+            created_at:
+              type: string
+              format: date-time
+            revision:
+              type: integer
+              format: int64
+              description: The revision of the record; its ETag.
+            dry_run:
+              type: boolean
+    SAMLServiceProviderList:
+      type: object
+      required: [service_providers]
+      properties:
+        service_providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SAMLServiceProvider"
+        next:
+          type: string
+          description: Present when there are more service providers; pass it as after.
+    SAMLServiceProviderHistory:
+      type: object
+      required: [entity_id, versions]
+      properties:
+        entity_id:
+          type: string
+        versions:
+          type: array
+          description: The versions, oldest first.
+          items:
+            $ref: "#/components/schemas/SAMLServiceProviderVersion"
+    SAMLServiceProviderVersion:
+      type: object
+      description: >-
+        One version of a managed service provider: when it was stored, by whom and by which operation, and the
+        settings it stored. The version of a deletion carries no settings.
+      required: [revision, time, operation]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          description: The store revision of the version; name it to roll back to the version.
+        time:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: The caller that wrote the version, as the audit line names it.
+        operation:
+          type: string
+          enum: [create, replace, delete, import, rollback]
+        deleted:
+          type: boolean
+          description: The version records the deletion of the service provider.
+        settings:
+          $ref: "#/components/schemas/SAMLServiceProviderSettings"
+    SAMLServiceProviderDocument:
+      type: object
+      required: [identity]
+      properties:
+        identity:
+          type: object
+          required: [saml]
+          properties:
+            saml:
+              type: object
+              required: [service_providers]
+              properties:
+                service_providers:
+                  type: array
+                  maxItems: 10000
+                  items:
+                    $ref: "#/components/schemas/SAMLServiceProviderSettings"
+    SAMLServiceProviderImportReport:
+      type: object
+      description: What an import did, or with dry_run would do.
+      required: [service_providers, summary, revision, complete]
+      properties:
+        service_providers:
+          type: array
+          description: Every service provider of the document in its order, then the ones pruning removed.
+          items:
+            type: object
+            required: [entity_id, outcome]
+            properties:
+              entity_id:
+                type: string
+              outcome:
+                type: string
+                enum: [created, replaced, unchanged, deleted, failed, skipped]
+              revision:
+                type: integer
+                format: int64
+              problem:
+                $ref: "#/components/schemas/Problem"
+        summary:
+          $ref: "#/components/schemas/ManagedImportSummary"
+        revision:
+          type: integer
+          format: int64
+        complete:
+          type: boolean
+        dry_run:
+          type: boolean
+    SAMLServiceProviderImportIncomplete:
+      description: The problem import-incomplete with the report of the import as extension members.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - $ref: "#/components/schemas/SAMLServiceProviderImportReport"
     OIDCSessions:
       type: object
       required:

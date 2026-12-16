@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(cd "${ROOT_DIR}/../.." && pwd)"
 COMPOSE=(docker compose --project-directory "${ROOT_DIR}" -f "${ROOT_DIR}/docker-compose.yml")
+# Synthetic client secrets of the run, one new owner-only file each; the directory goes when the script ends.
+SECRET_DIR="$(mktemp -d "${TMPDIR:-/tmp}/identity-proxy-e2e-secrets.XXXXXX")"
+trap 'rm -rf -- "${SECRET_DIR:?}"' EXIT
 PGO_DIR="${ROOT_DIR}/.work/pgo"
 PLUGIN_RELOAD_DIR="${ROOT_DIR}/.work/plugin-reload"
 PLUGIN_RELOAD_URL="http://127.0.0.1:38083"
@@ -53,6 +56,9 @@ EDGE_API_URLS=("https://127.0.0.1:38080" "https://127.0.0.1:38082")
 MANAGED_CLIENTS_PATH="/api/v1/identity/oidc/clients"
 MANAGED_CLIENT_REDIRECT_URI="https://split.example.test:39094/callback"
 MANAGED_CLIENTS_EVIDENCE="${ROOT_DIR}/.work/managed-clients.json"
+# The managed service provider check uses the ACS of the synthetic SP; the entity ID of the file must stay its own.
+MANAGED_SP_ACS_URL="https://localhost:39095/saml/acs"
+MANAGED_SP_FILE_ENTITY_ID="https://localhost:39095/saml/metadata"
 
 usage() {
   cat <<'USAGE'
@@ -67,6 +73,8 @@ Commands:
   redis-check    Prove authority and edge Redis are isolated at the Compose network layer.
   managed-clients Run one managed OIDC client through the owner Python client: create, replace, rotate, delete.
                  It also reads the authority log for the managed client login of the browser part.
+  managed-service-providers Run one managed SAML service provider through the owner Python client: create, replace,
+                 rollback, an unchanged import, and delete; both edges take its AuthnRequest only while it exists.
   managed-store  Prove the managed resource store on both edges: isolation of its etcd, an invalid record, an etcd
                  outage with a managed client that keeps working, and the start gate. It restarts edge-b and
                  pauses etcd, so it runs after the browser.
@@ -240,7 +248,8 @@ pgo_workload() {
     cd "${REPO_DIR}" &&
       exec "${load_client}" --mode pgo-load \
         --load-duration "$((seconds + PGO_LOAD_WARMUP_SECONDS + PGO_LOAD_TAIL_SECONDS))s" \
-        --edge-client-id "${HISTORY_CLIENT_ID}" --edge-client-secret "${HISTORY_CLIENT_SECRET}"
+        --edge-client-id "${HISTORY_CLIENT_ID}" \
+        --edge-client-secret-file "$(client_secret_file pgo "${HISTORY_CLIENT_SECRET}")"
   ) &
   load_pid=$!
 
@@ -464,9 +473,33 @@ plugin_reload() {
 
 # Run the owner Python client with the synthetic credentials of the caller only. Credentials and settings the
 # operator's shell exports for a real instance must never reach the E2E stack, and must not decide its result.
+# Every NAUTHILUS_ setting of the environment is dropped, so that no credential, endpoint or token cache of a
+# real instance reaches the disposable stack. A call therefore names all it needs as options; a NAUTHILUS_
+# assignment in front of the call would be dropped as well.
 admin_client() {
-  env -u NAUTHILUS_BEARER_TOKEN -u NAUTHILUS_BEARER_TOKEN_FILE -u NAUTHILUS_ENV_FILE \
-    python3 "${REPO_DIR}/contrib/client/nauthilus-admin.py" "$@"
+  local unset=() name
+
+  while IFS= read -r name; do
+    unset+=(-u "${name}")
+  done < <(compgen -e | grep '^NAUTHILUS_' || true)
+
+  env ${unset[@]+"${unset[@]}"} python3 "${REPO_DIR}/contrib/client/nauthilus-admin.py" "$@"
+}
+
+# Print a curl configuration with Basic credentials. curl reads it with -K - from stdin, so that the secret
+# stays out of its arguments, which other users of the host can read.
+basic_auth_config() {
+  printf 'user = "%s:%s"\n' "$1" "$2"
+}
+
+# Write a synthetic client secret to a new file only its owner reads and print the path, so that the Python
+# client reads it with --client-secret-file instead of finding it in its arguments.
+client_secret_file() {
+  local path
+
+  path="$(mktemp "${SECRET_DIR}/$1.XXXXXX")" || return 1
+  printf '%s' "$2" >"${path}" || return 1
+  printf '%s' "${path}"
 }
 
 # Print every plugin reload counter of the plugin reload instance, to compare two points in time.
@@ -485,8 +518,8 @@ config_client() {
     password="${CONFIG_READER_PASSWORD}"
   fi
 
-  NAUTHILUS_URL="${PLUGIN_RELOAD_URL}" NAUTHILUS_BASIC_USER="${user}" NAUTHILUS_BASIC_PASSWORD="${password}" \
-    admin_client --token-cache off --output json config "${command}" \
+  admin_client --url "${PLUGIN_RELOAD_URL}" --basic-user "${user}" \
+    --basic-password-file "$(client_secret_file basic "${password}")" --token-cache off --output json config "${command}" \
     >"${CONFIG_EVIDENCE}" 2>"${CONFIG_EVIDENCE}.stderr"
 }
 
@@ -716,8 +749,9 @@ provision_history_reader() {
 
 # Run the owner Python client against the edge-a history API with the synthetic support console.
 history_client() {
-  NAUTHILUS_URL="https://127.0.0.1:38080" admin_client --insecure \
-    --token-cache off --client-id "${HISTORY_CLIENT_ID}" --client-secret "${HISTORY_CLIENT_SECRET}" \
+  admin_client --url "https://127.0.0.1:38080" --insecure \
+    --token-cache off --client-id "${HISTORY_CLIENT_ID}" \
+    --client-secret-file "$(client_secret_file history "${HISTORY_CLIENT_SECRET}")" \
     --scopes "nauthilus:authenticate nauthilus:history_read nauthilus:history_detail" "$@"
 }
 
@@ -792,7 +826,7 @@ PY
 
 # Print a client-credentials access token of edge-a for a synthetic client, its secret and the given scopes.
 client_token() {
-  curl -ksSf -u "$1:$2" --data-urlencode "grant_type=client_credentials" \
+  basic_auth_config "$1" "$2" | curl -ksSf -K - --data-urlencode "grant_type=client_credentials" \
     --data-urlencode "scope=$3" "https://127.0.0.1:38080/oidc/token" |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
 }
@@ -1014,9 +1048,20 @@ expect_start_refused_without_etcd() {
 # Run one "oidc clients" command of the owner Python client against edge-a as the synthetic config operator.
 # The answer goes to the evidence file, the notes and errors beside it.
 clients_client() {
-  NAUTHILUS_URL="${EDGE_API_URLS[0]}" admin_client --insecure --token-cache off --output json \
-    --client-id "${CONFIG_CLIENT_ID}" --client-secret "${CONFIG_CLIENT_SECRET}" --scopes "nauthilus:config_write" \
-    oidc clients "$@" >"${MANAGED_CLIENTS_EVIDENCE}" 2>"${MANAGED_CLIENTS_EVIDENCE}.stderr"
+  managed_command oidc clients "$@"
+}
+
+# Run one managed service provider command of the Python client against edge-a, like clients_client.
+providers_client() {
+  managed_command saml service-providers "$@"
+}
+
+# Run one command of the Python client on managed resources against edge-a with the write scope.
+managed_command() {
+  admin_client --url "${EDGE_API_URLS[0]}" --insecure --token-cache off --output json \
+    --client-id "${CONFIG_CLIENT_ID}" --client-secret-file "$(client_secret_file config "${CONFIG_CLIENT_SECRET}")" \
+    --scopes "nauthilus:config_write" \
+    "$@" >"${MANAGED_CLIENTS_EVIDENCE}" 2>"${MANAGED_CLIENTS_EVIDENCE}.stderr"
 }
 
 # Show what the last command of the Python client answered.
@@ -1088,18 +1133,25 @@ json.dump({"name": sys.argv[2], "redirect_uris": [sys.argv[3]], "scopes": ["open
 # which no managed client has: "unauthorized_client" means the secret authenticated, "invalid_client" that it
 # did not.
 client_secret_answer() {
-  curl -ksS -u "$2:$3" --data-urlencode "grant_type=client_credentials" "$1/oidc/token" |
+  basic_auth_config "$2" "$3" | curl -ksS -K - --data-urlencode "grant_type=client_credentials" "$1/oidc/token" |
     python3 -c 'import json,sys; print(json.load(sys.stdin).get("error", "token issued"))'
 }
 
 # Wait until both edges answer a secret of a managed client the given way; a write reaches the other edge
 # through its watch.
 wait_for_client_secret() {
-  local id="$1" secret="$2" want="$3" url answer=""
+  wait_for_edge_answer "$3" "a secret of $1" client_secret_answer "$1" "$2"
+}
+
+# Wait until a probe of both edges prints the wanted answer. The probe gets the URL of an edge and the further
+# arguments, which are left out of the message because they may carry a secret; what names the request.
+wait_for_edge_answer() {
+  local want="$1" what="$2" probe="$3" url answer=""
+  shift 3
 
   for url in "${EDGE_API_URLS[@]}"; do
     for _ in $(seq 1 30); do
-      answer="$(client_secret_answer "${url}" "${id}" "${secret}")" || answer=""
+      answer="$("${probe}" "${url}" "$@")" || answer=""
       if [[ "${answer}" == "${want}" ]]; then
         break
       fi
@@ -1108,7 +1160,7 @@ wait_for_client_secret() {
     done
 
     if [[ "${answer}" != "${want}" ]]; then
-      echo "${url} answers a secret of ${id} with '${answer}', expected '${want}'." >&2
+      echo "${url} answers ${what} with '${answer}', expected '${want}'." >&2
       return 1
     fi
   done
@@ -1222,6 +1274,103 @@ managed_clients() {
   rm -rf "${work}"
   echo "ok managed-client-python-round-trip"
   expect_authority_decided_managed_login
+}
+
+# Print the HTTP status an edge answers an unsigned AuthnRequest of a service provider with, sent with the
+# redirect binding to the SSO location the metadata of the edge names: 302 to the login when the edge knows the
+# service provider, 400 when it does not.
+sso_status() {
+  local url="$1" entity_id="$2" request
+
+  request="$(curl -ksSf "${url}/saml/metadata" | python3 -c '
+import base64, datetime, sys, urllib.parse, uuid, xml.etree.ElementTree as tree, zlib
+
+REDIRECT = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
+metadata = tree.parse(sys.stdin)
+location = next(service.get("Location") for service in metadata.iter("{urn:oasis:names:tc:SAML:2.0:metadata}SingleSignOnService")
+                if service.get("Binding") == REDIRECT)
+now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+request = (
+    f"<samlp:AuthnRequest xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" "
+    f"xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\" ID=\"id-{uuid.uuid4().hex}\" Version=\"2.0\" "
+    f"IssueInstant=\"{now}\" Destination=\"{location}\" AssertionConsumerServiceURL=\"{sys.argv[2]}\">"
+    f"<saml:Issuer>{sys.argv[1]}</saml:Issuer></samlp:AuthnRequest>")
+deflate = zlib.compressobj(9, zlib.DEFLATED, -15)
+encoded = base64.b64encode(deflate.compress(request.encode()) + deflate.flush()).decode()
+print(urllib.parse.urlsplit(location).path + "?" + urllib.parse.urlencode({"SAMLRequest": encoded}))
+' "${entity_id}" "${MANAGED_SP_ACS_URL}")" || return 1
+
+  curl -ksS -o /dev/null -w '%{http_code}' "${url}${request}"
+}
+
+# Write the settings of a synthetic managed service provider with the given name to a file.
+write_managed_service_provider_settings() {
+  python3 -c '
+import json, sys
+
+json.dump({"name": sys.argv[2], "acs_url": sys.argv[3], "allowed_attributes": ["uid"]}, open(sys.argv[1], "w"))
+' "$1" "$2" "${MANAGED_SP_ACS_URL}"
+}
+
+# Run one managed SAML service provider through the owner Python client against a real server: create, replace,
+# history and rollback, a document that is imported unchanged, and delete. Both edges take an AuthnRequest of the
+# service provider while it exists and refuse it before and after; the entity ID of a service provider of the
+# configuration file cannot be taken.
+managed_service_providers() {
+  local entity_id work settings first
+  entity_id="https://localhost:39095/saml/managed-$(date +%s)"
+  work="$(mktemp -d)"
+  settings="${work}/provider.json"
+
+  mkdir -p "${ROOT_DIR}/.work"
+  wait_for_edge_answer 400 "an AuthnRequest of an unknown service provider" sso_status "${entity_id}"
+  write_managed_service_provider_settings "${settings}" "Managed SAML client"
+
+  providers_client create "${entity_id}" --data-file "${settings}" --dry-run || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['dry_run'] is True"
+  if providers_client show "${entity_id}"; then
+    echo "A dry run created ${entity_id}." >&2
+    return 1
+  fi
+
+  providers_client create "${entity_id}" --data-file "${settings}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['entity_id'] == '${entity_id}' and answer['source'] == 'managed'"
+  wait_for_edge_answer 302 "an AuthnRequest of ${entity_id}" sso_status "${entity_id}"
+
+  write_managed_service_provider_settings "${settings}" "Managed SAML client, renamed"
+  providers_client replace "${entity_id}" --data-file "${settings}" || { show_managed_client_evidence; return 1; }
+  providers_client history "${entity_id}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "[version['operation'] for version in answer['versions']] == ['create', 'replace'] \
+    and answer['entity_id'] == '${entity_id}'"
+  first="$(managed_client_value "answer['versions'][0]['revision']")"
+  providers_client rollback "${entity_id}" --to "${first}" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['name'] == 'Managed SAML client'"
+
+  providers_client list --source managed || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "'${entity_id}' in [provider['entity_id'] for provider in answer['service_providers']]"
+
+  providers_client export --file "${work}/document.json" || { show_managed_client_evidence; return 1; }
+  providers_client import "${work}/document.json" || { show_managed_client_evidence; return 1; }
+  expect_managed_client_answer "answer['complete'] and answer['summary']['unchanged'] >= 1 \
+    and '${entity_id}' in [entry['entity_id'] for entry in answer['service_providers']]"
+
+  if providers_client create "${MANAGED_SP_FILE_ENTITY_ID}" --data-file "${settings}" ||
+    ! grep -q "service-provider-owned" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The entity ID of the service provider of the file was taken, or the refusal is not named:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  providers_client delete "${entity_id}" || { show_managed_client_evidence; return 1; }
+  wait_for_edge_answer 400 "an AuthnRequest of the deleted ${entity_id}" sso_status "${entity_id}"
+  if providers_client show "${entity_id}" || ! grep -q "service-provider-not-found" "${MANAGED_CLIENTS_EVIDENCE}.stderr"; then
+    echo "The deleted service provider ${entity_id} is still shown, or its absence is not named:" >&2
+    show_managed_client_evidence
+    return 1
+  fi
+
+  rm -rf "${work}"
+  echo "ok managed-service-provider-python-round-trip"
 }
 
 # The login of a managed client is decided by the authority like any other: the edge that resolved the client
@@ -1540,6 +1689,7 @@ smoke() {
   diagnostics_check
   rpc_post_browser
   managed_clients
+  managed_service_providers
   managed_store
   managed_transfer
   plugin_reload
@@ -1578,6 +1728,9 @@ case "${command}" in
     ;;
   managed-clients)
     managed_clients
+    ;;
+  managed-service-providers)
+    managed_service_providers
     ;;
   managed-store)
     managed_store

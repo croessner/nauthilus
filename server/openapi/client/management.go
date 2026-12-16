@@ -114,6 +114,15 @@ type SupportedManagementClient interface {
 	RollbackOIDCClient(context.Context, string, *management.RollbackOIDCClientParams, management.RollbackOIDCClientJSONRequestBody, ...management.RequestEditorFn) (*management.RollbackOIDCClientResponse, error)
 	ExportOIDCClients(context.Context, *management.ExportOIDCClientsParams, ...management.RequestEditorFn) (*management.ExportOIDCClientsResponse, error)
 	ImportOIDCClients(context.Context, *management.ImportOIDCClientsParams, management.ImportOIDCClientsJSONRequestBody, ...management.RequestEditorFn) (*management.ImportOIDCClientsResponse, error)
+	ListSAMLServiceProviders(context.Context, *management.ListSAMLServiceProvidersParams, ...management.RequestEditorFn) (*management.ListSAMLServiceProvidersResponse, error)
+	CreateSAMLServiceProvider(context.Context, *management.CreateSAMLServiceProviderParams, management.CreateSAMLServiceProviderJSONRequestBody, ...management.RequestEditorFn) (*management.CreateSAMLServiceProviderResponse, error)
+	GetSAMLServiceProvider(context.Context, *management.GetSAMLServiceProviderParams, ...management.RequestEditorFn) (*management.GetSAMLServiceProviderResponse, error)
+	ReplaceSAMLServiceProvider(context.Context, *management.ReplaceSAMLServiceProviderParams, management.ReplaceSAMLServiceProviderJSONRequestBody, ...management.RequestEditorFn) (*management.ReplaceSAMLServiceProviderResponse, error)
+	DeleteSAMLServiceProvider(context.Context, *management.DeleteSAMLServiceProviderParams, ...management.RequestEditorFn) (*management.DeleteSAMLServiceProviderResponse, error)
+	GetSAMLServiceProviderHistory(context.Context, *management.GetSAMLServiceProviderHistoryParams, ...management.RequestEditorFn) (*management.GetSAMLServiceProviderHistoryResponse, error)
+	RollbackSAMLServiceProvider(context.Context, *management.RollbackSAMLServiceProviderParams, management.RollbackSAMLServiceProviderJSONRequestBody, ...management.RequestEditorFn) (*management.RollbackSAMLServiceProviderResponse, error)
+	ExportSAMLServiceProviders(context.Context, *management.ExportSAMLServiceProvidersParams, ...management.RequestEditorFn) (*management.ExportSAMLServiceProvidersResponse, error)
+	ImportSAMLServiceProviders(context.Context, *management.ImportSAMLServiceProvidersParams, management.ImportSAMLServiceProvidersJSONRequestBody, ...management.RequestEditorFn) (*management.ImportSAMLServiceProvidersResponse, error)
 	LookupReputation(context.Context, management.LookupReputationJSONRequestBody, ...management.RequestEditorFn) (*management.LookupReputationResponse, error)
 	PutReputationOverride(context.Context, management.PutReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.PutReputationOverrideResponse, error)
 	DeleteReputationOverride(context.Context, management.DeleteReputationOverrideJSONRequestBody, ...management.RequestEditorFn) (*management.DeleteReputationOverrideResponse, error)
@@ -587,6 +596,143 @@ func (client *ManagementClient) ImportOIDCClients(
 	}
 
 	return generated.ImportOIDCClientsWithResponse(ctx, params, body, requestEditors...)
+}
+
+// ListSAMLServiceProviders lists the SAML service providers of a tenant: those of the configuration file by entity ID
+// and owner, the managed ones with their settings.
+func (client *ManagementClient) ListSAMLServiceProviders(
+	ctx context.Context,
+	params *management.ListSAMLServiceProvidersParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ListSAMLServiceProvidersResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ListSAMLServiceProvidersWithResponse(ctx, params, requestEditors...)
+}
+
+// CreateSAMLServiceProvider creates a managed SAML service provider under the entity ID of the body.
+func (client *ManagementClient) CreateSAMLServiceProvider(
+	ctx context.Context,
+	params *management.CreateSAMLServiceProviderParams,
+	body management.CreateSAMLServiceProviderJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.CreateSAMLServiceProviderResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.CreateSAMLServiceProviderWithResponse(ctx, params, body, requestEditors...)
+}
+
+// GetSAMLServiceProvider reads one SAML service provider, named by EntityId of the parameters. The ETag of the
+// answer goes into IfMatch of a replace or a delete.
+func (client *ManagementClient) GetSAMLServiceProvider(
+	ctx context.Context,
+	params *management.GetSAMLServiceProviderParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.GetSAMLServiceProviderResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.GetSAMLServiceProviderWithResponse(ctx, params, requestEditors...)
+}
+
+// ReplaceSAMLServiceProvider replaces the settings of a managed SAML service provider. IfMatch of the parameters is
+// required.
+func (client *ManagementClient) ReplaceSAMLServiceProvider(
+	ctx context.Context,
+	params *management.ReplaceSAMLServiceProviderParams,
+	body management.ReplaceSAMLServiceProviderJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ReplaceSAMLServiceProviderResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ReplaceSAMLServiceProviderWithResponse(ctx, params, body, requestEditors...)
+}
+
+// DeleteSAMLServiceProvider deletes a managed SAML service provider. IfMatch of the parameters is required.
+func (client *ManagementClient) DeleteSAMLServiceProvider(
+	ctx context.Context,
+	params *management.DeleteSAMLServiceProviderParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.DeleteSAMLServiceProviderResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.DeleteSAMLServiceProviderWithResponse(ctx, params, requestEditors...)
+}
+
+// GetSAMLServiceProviderHistory lists the versions the store keeps of a managed SAML service provider, oldest first.
+func (client *ManagementClient) GetSAMLServiceProviderHistory(
+	ctx context.Context,
+	params *management.GetSAMLServiceProviderHistoryParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.GetSAMLServiceProviderHistoryResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.GetSAMLServiceProviderHistoryWithResponse(ctx, params, requestEditors...)
+}
+
+// RollbackSAMLServiceProvider restores the settings of an earlier version of a managed SAML service provider, named
+// by its revision. IfMatch of the parameters is required.
+func (client *ManagementClient) RollbackSAMLServiceProvider(
+	ctx context.Context,
+	params *management.RollbackSAMLServiceProviderParams,
+	body management.RollbackSAMLServiceProviderJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.RollbackSAMLServiceProviderResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.RollbackSAMLServiceProviderWithResponse(ctx, params, body, requestEditors...)
+}
+
+// ExportSAMLServiceProviders returns the managed SAML service providers of a tenant as a document in the syntax of
+// the configuration file.
+func (client *ManagementClient) ExportSAMLServiceProviders(
+	ctx context.Context,
+	params *management.ExportSAMLServiceProvidersParams,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ExportSAMLServiceProvidersResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ExportSAMLServiceProvidersWithResponse(ctx, params, requestEditors...)
+}
+
+// ImportSAMLServiceProviders brings the managed SAML service providers of a tenant to the state of a document.
+// JSON200 carries the report of a complete import; an import that did not finish answers 409 or 503 with the
+// problem import-incomplete, which carries the report as well.
+func (client *ManagementClient) ImportSAMLServiceProviders(
+	ctx context.Context,
+	params *management.ImportSAMLServiceProvidersParams,
+	body management.ImportSAMLServiceProvidersJSONRequestBody,
+	requestEditors ...management.RequestEditorFn,
+) (*management.ImportSAMLServiceProvidersResponse, error) {
+	generated, err := client.generatedClient()
+	if err != nil {
+		return nil, err
+	}
+
+	return generated.ImportSAMLServiceProvidersWithResponse(ctx, params, body, requestEditors...)
 }
 
 func (client *ManagementClient) generatedClient() (generatedManagementClient, error) {

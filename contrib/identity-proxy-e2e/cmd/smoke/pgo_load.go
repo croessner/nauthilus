@@ -25,6 +25,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -91,8 +93,9 @@ func (r *runner) newPGOLoad(parent context.Context) (*pgoLoad, error) {
 		return nil, errors.New("pgo-load needs a positive -load-workers and -load-duration")
 	}
 
-	if r.opts.edgeClientID == "" || r.opts.edgeClientSecret == "" {
-		return nil, errors.New("pgo-load needs -edge-client-id and -edge-client-secret")
+	secret, err := readSecretFile(r.opts.edgeClientSecretFile)
+	if r.opts.edgeClientID == "" || err != nil {
+		return nil, errors.New("pgo-load needs -edge-client-id and a non-empty -edge-client-secret-file")
 	}
 
 	edge, err := r.edgeHTTPClient()
@@ -100,7 +103,7 @@ func (r *runner) newPGOLoad(parent context.Context) (*pgoLoad, error) {
 		return nil, err
 	}
 
-	edgeToken, err := r.acquireEdgeToken(parent, edge)
+	edgeToken, err := r.acquireEdgeToken(parent, edge, secret)
 	if err != nil {
 		return nil, err
 	}
@@ -131,14 +134,14 @@ func (r *runner) edgeHTTPClient() (*http.Client, error) {
 }
 
 // acquireEdgeToken obtains an edge backchannel token for the JSON authentication endpoint with client_secret_basic.
-func (r *runner) acquireEdgeToken(parent context.Context, client *http.Client) (string, error) {
+func (r *runner) acquireEdgeToken(parent context.Context, client *http.Client, secret string) (string, error) {
 	form := url.Values{}
 	form.Set("grant_type", "client_credentials")
 	form.Set("scope", definitions.ScopeAuthenticate)
 
 	return tokenRequest{client: client, url: r.opts.edgeURL + edgeTokenPath, form: form, name: "edge backchannel",
 		prepare: func(request *http.Request) {
-			request.SetBasicAuth(r.opts.edgeClientID, r.opts.edgeClientSecret)
+			request.SetBasicAuth(r.opts.edgeClientID, secret)
 		}}.exchange(parent)
 }
 
@@ -250,4 +253,24 @@ func (l *pgoLoad) authorityLookup(ctx context.Context, account string) error {
 	_, err := l.runner.lookupIdentity(ctx, l.authorityToken, account)
 
 	return err
+}
+
+// readSecretFile returns the secret a file holds without the white space around it. A secret is read from a
+// file so that it never stands in the arguments of the process, which other users of the host can read.
+func readSecretFile(path string) (string, error) {
+	if path == "" {
+		return "", errors.New("no secret file")
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+
+	secret := strings.TrimSpace(string(raw))
+	if secret == "" {
+		return "", errors.New("the secret file is empty")
+	}
+
+	return secret, nil
 }

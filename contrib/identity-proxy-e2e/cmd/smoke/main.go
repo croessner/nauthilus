@@ -106,7 +106,7 @@ type options struct {
 	webauthnUsername       string
 	edgeURL                string
 	edgeClientID           string
-	edgeClientSecret       string
+	edgeClientSecretFile   string
 	loadDuration           time.Duration
 	loadWorkers            int
 }
@@ -133,6 +133,7 @@ func main() {
 	}
 }
 
+// parseOptions reads the options of the smoke command from its flags.
 func parseOptions() options {
 	var opts options
 
@@ -153,7 +154,7 @@ func parseOptions() options {
 	flag.StringVar(&opts.webauthnUsername, "webauthn-username", "split-user@example.test.mfa", "username registered by the browser WebAuthn smoke")
 	flag.StringVar(&opts.edgeURL, "edge-url", "https://127.0.0.1:38080", "edge-a base URL reachable from the host (pgo-load)")
 	flag.StringVar(&opts.edgeClientID, "edge-client-id", "", "edge backchannel client id with nauthilus:authenticate (pgo-load)")
-	flag.StringVar(&opts.edgeClientSecret, "edge-client-secret", "", "edge backchannel client secret (pgo-load)")
+	flag.StringVar(&opts.edgeClientSecretFile, "edge-client-secret-file", "", "file holding the edge backchannel client secret (pgo-load)")
 	flag.DurationVar(&opts.loadDuration, "load-duration", 35*time.Second, "authentication workload duration (pgo-load)")
 	flag.IntVar(&opts.loadWorkers, "load-workers", 12, "concurrent authentication workers (pgo-load)")
 	flag.Parse()

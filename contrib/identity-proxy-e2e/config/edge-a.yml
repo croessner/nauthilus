@@ -501,6 +501,14 @@ identity:
     entity_id: "https://split.example.test:38080/saml/metadata"
     cert_file: "/etc/nauthilus/e2e/certs/edge-saml.crt"
     key_file: "/etc/nauthilus/e2e/certs/edge-saml.key"
+    # The managed service provider check creates service providers below the synthetic SP of saml-sp.
+    managed_service_providers:
+      enabled: true
+      allowed_acs_urls:
+        - "https://localhost:39095/saml/*"
+      allowed_attributes:
+        - uid
+        - displayName
     service_providers:
       - name: "Split SAML Test Client"
         entity_id: "https://localhost:39095/saml/metadata"

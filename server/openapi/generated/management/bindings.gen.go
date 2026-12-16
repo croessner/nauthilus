@@ -513,28 +513,28 @@ func (e OIDCClientSettingsTokenEndpointAuthMethod) Valid() bool {
 
 // Defines values for OIDCClientVersionOperation.
 const (
-	Create   OIDCClientVersionOperation = "create"
-	Delete   OIDCClientVersionOperation = "delete"
-	Import   OIDCClientVersionOperation = "import"
-	Replace  OIDCClientVersionOperation = "replace"
-	Rollback OIDCClientVersionOperation = "rollback"
-	Secret   OIDCClientVersionOperation = "secret"
+	OIDCClientVersionOperationCreate   OIDCClientVersionOperation = "create"
+	OIDCClientVersionOperationDelete   OIDCClientVersionOperation = "delete"
+	OIDCClientVersionOperationImport   OIDCClientVersionOperation = "import"
+	OIDCClientVersionOperationReplace  OIDCClientVersionOperation = "replace"
+	OIDCClientVersionOperationRollback OIDCClientVersionOperation = "rollback"
+	OIDCClientVersionOperationSecret   OIDCClientVersionOperation = "secret"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientVersionOperation enum.
 func (e OIDCClientVersionOperation) Valid() bool {
 	switch e {
-	case Create:
+	case OIDCClientVersionOperationCreate:
 		return true
-	case Delete:
+	case OIDCClientVersionOperationDelete:
 		return true
-	case Import:
+	case OIDCClientVersionOperationImport:
 		return true
-	case Replace:
+	case OIDCClientVersionOperationReplace:
 		return true
-	case Rollback:
+	case OIDCClientVersionOperationRollback:
 		return true
-	case Secret:
+	case OIDCClientVersionOperationSecret:
 		return true
 	default:
 		return false
@@ -1231,6 +1231,111 @@ const (
 func (e ReputationViewSchema) Valid() bool {
 	switch e {
 	case ReputationManagementV1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderSource.
+const (
+	SAMLServiceProviderSourceFile    SAMLServiceProviderSource = "file"
+	SAMLServiceProviderSourceManaged SAMLServiceProviderSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderSource enum.
+func (e SAMLServiceProviderSource) Valid() bool {
+	switch e {
+	case SAMLServiceProviderSourceFile:
+		return true
+	case SAMLServiceProviderSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderImportIncompleteServiceProvidersOutcome.
+const (
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeCreated   SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "created"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeDeleted   SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "deleted"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeFailed    SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "failed"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeReplaced  SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "replaced"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeSkipped   SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "skipped"
+	SAMLServiceProviderImportIncompleteServiceProvidersOutcomeUnchanged SAMLServiceProviderImportIncompleteServiceProvidersOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderImportIncompleteServiceProvidersOutcome enum.
+func (e SAMLServiceProviderImportIncompleteServiceProvidersOutcome) Valid() bool {
+	switch e {
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeCreated:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeDeleted:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeFailed:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeReplaced:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeSkipped:
+		return true
+	case SAMLServiceProviderImportIncompleteServiceProvidersOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderImportReportServiceProvidersOutcome.
+const (
+	SAMLServiceProviderImportReportServiceProvidersOutcomeCreated   SAMLServiceProviderImportReportServiceProvidersOutcome = "created"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeDeleted   SAMLServiceProviderImportReportServiceProvidersOutcome = "deleted"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeFailed    SAMLServiceProviderImportReportServiceProvidersOutcome = "failed"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeReplaced  SAMLServiceProviderImportReportServiceProvidersOutcome = "replaced"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeSkipped   SAMLServiceProviderImportReportServiceProvidersOutcome = "skipped"
+	SAMLServiceProviderImportReportServiceProvidersOutcomeUnchanged SAMLServiceProviderImportReportServiceProvidersOutcome = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderImportReportServiceProvidersOutcome enum.
+func (e SAMLServiceProviderImportReportServiceProvidersOutcome) Valid() bool {
+	switch e {
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeCreated:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeDeleted:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeFailed:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeReplaced:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeSkipped:
+		return true
+	case SAMLServiceProviderImportReportServiceProvidersOutcomeUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SAMLServiceProviderVersionOperation.
+const (
+	SAMLServiceProviderVersionOperationCreate   SAMLServiceProviderVersionOperation = "create"
+	SAMLServiceProviderVersionOperationDelete   SAMLServiceProviderVersionOperation = "delete"
+	SAMLServiceProviderVersionOperationImport   SAMLServiceProviderVersionOperation = "import"
+	SAMLServiceProviderVersionOperationReplace  SAMLServiceProviderVersionOperation = "replace"
+	SAMLServiceProviderVersionOperationRollback SAMLServiceProviderVersionOperation = "rollback"
+)
+
+// Valid indicates whether the value is a known member of the SAMLServiceProviderVersionOperation enum.
+func (e SAMLServiceProviderVersionOperation) Valid() bool {
+	switch e {
+	case SAMLServiceProviderVersionOperationCreate:
+		return true
+	case SAMLServiceProviderVersionOperationDelete:
+		return true
+	case SAMLServiceProviderVersionOperationImport:
+		return true
+	case SAMLServiceProviderVersionOperationReplace:
+		return true
+	case SAMLServiceProviderVersionOperationRollback:
 		return true
 	default:
 		return false
@@ -2455,6 +2560,24 @@ func (e ListOIDCClientsParamsSource) Valid() bool {
 	}
 }
 
+// Defines values for ListSAMLServiceProvidersParamsSource.
+const (
+	ListSAMLServiceProvidersParamsSourceFile    ListSAMLServiceProvidersParamsSource = "file"
+	ListSAMLServiceProvidersParamsSourceManaged ListSAMLServiceProvidersParamsSource = "managed"
+)
+
+// Valid indicates whether the value is a known member of the ListSAMLServiceProvidersParamsSource enum.
+func (e ListSAMLServiceProvidersParamsSource) Valid() bool {
+	switch e {
+	case ListSAMLServiceProvidersParamsSourceFile:
+		return true
+	case ListSAMLServiceProvidersParamsSourceManaged:
+		return true
+	default:
+		return false
+	}
+}
+
 // AsyncAcceptedPayload defines model for AsyncAcceptedPayload.
 type AsyncAcceptedPayload struct {
 	JobId string `json:"jobId"`
@@ -2620,6 +2743,16 @@ type FieldError struct {
 // FieldErrorResponse defines model for FieldErrorResponse.
 type FieldErrorResponse struct {
 	Errors []FieldError `json:"errors"`
+}
+
+// ManagedImportSummary The number of resources of an import by outcome.
+type ManagedImportSummary struct {
+	Created   int `json:"created"`
+	Deleted   int `json:"deleted"`
+	Failed    int `json:"failed"`
+	Replaced  int `json:"replaced"`
+	Skipped   int `json:"skipped"`
+	Unchanged int `json:"unchanged"`
 }
 
 // ManagedStoreSkippedRecord defines model for ManagedStoreSkippedRecord.
@@ -2921,16 +3054,9 @@ type OIDCClientImportIncomplete struct {
 	Revision int64 `json:"revision"`
 	Status   int   `json:"status"`
 
-	// Summary The number of clients by outcome.
-	Summary struct {
-		Created   int `json:"created"`
-		Deleted   int `json:"deleted"`
-		Failed    int `json:"failed"`
-		Replaced  int `json:"replaced"`
-		Skipped   int `json:"skipped"`
-		Unchanged int `json:"unchanged"`
-	} `json:"summary"`
-	Title string `json:"title"`
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+	Title   string               `json:"title"`
 
 	// Type A name of the form urn:nauthilus:problem:<case>.
 	Type string `json:"type"`
@@ -2964,15 +3090,8 @@ type OIDCClientImportReport struct {
 	// Revision The highest store revision the import wrote; 0 when it wrote nothing. Pass it as min_revision to another instance.
 	Revision int64 `json:"revision"`
 
-	// Summary The number of clients by outcome.
-	Summary struct {
-		Created   int `json:"created"`
-		Deleted   int `json:"deleted"`
-		Failed    int `json:"failed"`
-		Replaced  int `json:"replaced"`
-		Skipped   int `json:"skipped"`
-		Unchanged int `json:"unchanged"`
-	} `json:"summary"`
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
 }
 
 // OIDCClientImportReportClientsOutcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
@@ -3682,6 +3801,189 @@ type ResultEnvelope struct {
 	Result    interface{} `json:"result"`
 	Session   string      `json:"session"`
 }
+
+// SAMLServiceProvider A service provider as the API shows it. One of the configuration file carries entity_id and source alone.
+type SAMLServiceProvider struct {
+	// AcsUrl The assertion consumer service URL; required, https, within allowed_acs_urls.
+	AcsUrl *string `json:"acs_url,omitempty"`
+
+	// AllowedAttributes The attributes the service provider receives, each from allowed_attributes of the file. Without the list it receives every attribute of that list.
+	AllowedAttributes   *[]string `json:"allowed_attributes,omitempty"`
+	AuthnRequestsSigned *bool     `json:"authn_requests_signed,omitempty"`
+
+	// Cert One PEM certificate of at most 16 KiB the service provider signs with, and nothing else. Required when a signed flag is set.
+	Cert      *string    `json:"cert,omitempty"`
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+	DryRun    *bool      `json:"dry_run,omitempty"`
+
+	// EntityId An absolute URI of at most 1024 bytes without space; required.
+	EntityId string `json:"entity_id"`
+
+	// LogoutRedirectUri Where a browser goes after a logout; https, within allowed_logout_urls.
+	LogoutRedirectUri     *string `json:"logout_redirect_uri,omitempty"`
+	LogoutRequestsSigned  *bool   `json:"logout_requests_signed,omitempty"`
+	LogoutResponsesSigned *bool   `json:"logout_responses_signed,omitempty"`
+
+	// Name The name the login page shows; at most 200 characters.
+	Name             *string   `json:"name,omitempty"`
+	RequireMfa       *[]string `json:"require_mfa,omitempty"`
+	RequiredMfaLevel *int      `json:"required_mfa_level,omitempty"`
+
+	// Revision The revision of the record; its ETag.
+	Revision *int64 `json:"revision,omitempty"`
+
+	// SloBackChannelUrl The URL the server sends a logout to; https, within allowed_backchannel_logout_urls.
+	SloBackChannelUrl *string `json:"slo_back_channel_url,omitempty"`
+
+	// SloUrl The single logout URL of the front channel; https, within allowed_logout_urls.
+	SloUrl       *string                   `json:"slo_url,omitempty"`
+	Source       SAMLServiceProviderSource `json:"source"`
+	SupportedMfa *[]string                 `json:"supported_mfa,omitempty"`
+}
+
+// SAMLServiceProviderSource defines model for SAMLServiceProvider.Source.
+type SAMLServiceProviderSource string
+
+// SAMLServiceProviderDocument defines model for SAMLServiceProviderDocument.
+type SAMLServiceProviderDocument struct {
+	Identity struct {
+		Saml struct {
+			ServiceProviders []SAMLServiceProviderSettings `json:"service_providers"`
+		} `json:"saml"`
+	} `json:"identity"`
+}
+
+// SAMLServiceProviderHistory defines model for SAMLServiceProviderHistory.
+type SAMLServiceProviderHistory struct {
+	EntityId string `json:"entity_id"`
+
+	// Versions The versions, oldest first.
+	Versions []SAMLServiceProviderVersion `json:"versions"`
+}
+
+// SAMLServiceProviderImportIncomplete The problem import-incomplete with the report of the import as extension members.
+type SAMLServiceProviderImportIncomplete struct {
+	Complete bool    `json:"complete"`
+	Detail   *string `json:"detail,omitempty"`
+	DryRun   *bool   `json:"dry_run,omitempty"`
+
+	// Errors The fields that broke a rule. A detail names the rule and never a value of the request.
+	Errors *[]struct {
+		Detail string `json:"detail"`
+		Field  string `json:"field"`
+	} `json:"errors,omitempty"`
+
+	// FreeAt When the identifier of a deleted client can be used again.
+	FreeAt *time.Time `json:"free_at,omitempty"`
+
+	// Owner The owner of a client the caller may not change.
+	Owner    *string `json:"owner,omitempty"`
+	Revision int64   `json:"revision"`
+
+	// ServiceProviders Every service provider of the document in its order, then the ones pruning removed.
+	ServiceProviders []struct {
+		EntityId string                                                     `json:"entity_id"`
+		Outcome  SAMLServiceProviderImportIncompleteServiceProvidersOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"service_providers"`
+	Status int `json:"status"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+	Title   string               `json:"title"`
+
+	// Type A name of the form urn:nauthilus:problem:<case>.
+	Type string `json:"type"`
+}
+
+// SAMLServiceProviderImportIncompleteServiceProvidersOutcome defines model for SAMLServiceProviderImportIncomplete.ServiceProviders.Outcome.
+type SAMLServiceProviderImportIncompleteServiceProvidersOutcome string
+
+// SAMLServiceProviderImportReport What an import did, or with dry_run would do.
+type SAMLServiceProviderImportReport struct {
+	Complete bool  `json:"complete"`
+	DryRun   *bool `json:"dry_run,omitempty"`
+	Revision int64 `json:"revision"`
+
+	// ServiceProviders Every service provider of the document in its order, then the ones pruning removed.
+	ServiceProviders []struct {
+		EntityId string                                                 `json:"entity_id"`
+		Outcome  SAMLServiceProviderImportReportServiceProvidersOutcome `json:"outcome"`
+
+		// Problem An RFC 9457 problem with the extension members of this API.
+		Problem  *Problem `json:"problem,omitempty"`
+		Revision *int64   `json:"revision,omitempty"`
+	} `json:"service_providers"`
+
+	// Summary The number of resources of an import by outcome.
+	Summary ManagedImportSummary `json:"summary"`
+}
+
+// SAMLServiceProviderImportReportServiceProvidersOutcome defines model for SAMLServiceProviderImportReport.ServiceProviders.Outcome.
+type SAMLServiceProviderImportReportServiceProvidersOutcome string
+
+// SAMLServiceProviderList defines model for SAMLServiceProviderList.
+type SAMLServiceProviderList struct {
+	// Next Present when there are more service providers; pass it as after.
+	Next             *string               `json:"next,omitempty"`
+	ServiceProviders []SAMLServiceProvider `json:"service_providers"`
+}
+
+// SAMLServiceProviderSettings The settings of a managed service provider, under the names of the configuration file. A setting that is left out takes its default.
+type SAMLServiceProviderSettings struct {
+	// AcsUrl The assertion consumer service URL; required, https, within allowed_acs_urls.
+	AcsUrl *string `json:"acs_url,omitempty"`
+
+	// AllowedAttributes The attributes the service provider receives, each from allowed_attributes of the file. Without the list it receives every attribute of that list.
+	AllowedAttributes   *[]string `json:"allowed_attributes,omitempty"`
+	AuthnRequestsSigned *bool     `json:"authn_requests_signed,omitempty"`
+
+	// Cert One PEM certificate of at most 16 KiB the service provider signs with, and nothing else. Required when a signed flag is set.
+	Cert *string `json:"cert,omitempty"`
+
+	// EntityId An absolute URI of at most 1024 bytes without space; required.
+	EntityId *string `json:"entity_id,omitempty"`
+
+	// LogoutRedirectUri Where a browser goes after a logout; https, within allowed_logout_urls.
+	LogoutRedirectUri     *string `json:"logout_redirect_uri,omitempty"`
+	LogoutRequestsSigned  *bool   `json:"logout_requests_signed,omitempty"`
+	LogoutResponsesSigned *bool   `json:"logout_responses_signed,omitempty"`
+
+	// Name The name the login page shows; at most 200 characters.
+	Name             *string   `json:"name,omitempty"`
+	RequireMfa       *[]string `json:"require_mfa,omitempty"`
+	RequiredMfaLevel *int      `json:"required_mfa_level,omitempty"`
+
+	// SloBackChannelUrl The URL the server sends a logout to; https, within allowed_backchannel_logout_urls.
+	SloBackChannelUrl *string `json:"slo_back_channel_url,omitempty"`
+
+	// SloUrl The single logout URL of the front channel; https, within allowed_logout_urls.
+	SloUrl       *string   `json:"slo_url,omitempty"`
+	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
+}
+
+// SAMLServiceProviderVersion One version of a managed service provider: when it was stored, by whom and by which operation, and the settings it stored. The version of a deletion carries no settings.
+type SAMLServiceProviderVersion struct {
+	// Actor The caller that wrote the version, as the audit line names it.
+	Actor *string `json:"actor,omitempty"`
+
+	// Deleted The version records the deletion of the service provider.
+	Deleted   *bool                               `json:"deleted,omitempty"`
+	Operation SAMLServiceProviderVersionOperation `json:"operation"`
+
+	// Revision The store revision of the version; name it to roll back to the version.
+	Revision int64 `json:"revision"`
+
+	// Settings The settings of a managed service provider, under the names of the configuration file. A setting that is left out takes its default.
+	Settings *SAMLServiceProviderSettings `json:"settings,omitempty"`
+	Time     time.Time                    `json:"time"`
+}
+
+// SAMLServiceProviderVersionOperation defines model for SAMLServiceProviderVersion.Operation.
+type SAMLServiceProviderVersionOperation string
 
 // SupportHistoryActivation defines model for SupportHistoryActivation.
 type SupportHistoryActivation struct {
@@ -4564,6 +4866,9 @@ type PageLimit = int
 // PageOffset defines model for PageOffset.
 type PageOffset = int
 
+// SAMLServiceProviderEntityID defines model for SAMLServiceProviderEntityID.
+type SAMLServiceProviderEntityID = string
+
 // SessionTenant defines model for SessionTenant.
 type SessionTenant = string
 
@@ -4617,6 +4922,9 @@ type PolicyUnavailable = PolicyError
 // PolicyUnsupportedMediaType defines model for PolicyUnsupportedMediaType.
 type PolicyUnsupportedMediaType = PolicyError
 
+// SAMLServiceProviderProblem An RFC 9457 problem with the extension members of this API.
+type SAMLServiceProviderProblem = Problem
+
 // SupportHistoryBadRequest defines model for SupportHistoryBadRequest.
 type SupportHistoryBadRequest = SupportHistoryError
 
@@ -4658,7 +4966,7 @@ type ListFilteredBruteForceEntriesParams struct {
 
 // ListOIDCClientsParams defines parameters for ListOIDCClients.
 type ListOIDCClientsParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
@@ -4677,7 +4985,7 @@ type ListOIDCClientsParamsSource string
 
 // CreateOIDCClientParams defines parameters for CreateOIDCClient.
 type CreateOIDCClientParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// DryRun Checks the request with every rule and stores nothing.
@@ -4686,7 +4994,7 @@ type CreateOIDCClientParams struct {
 
 // ExportOIDCClientsParams defines parameters for ExportOIDCClients.
 type ExportOIDCClientsParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
@@ -4695,7 +5003,7 @@ type ExportOIDCClientsParams struct {
 
 // ImportOIDCClientsParams defines parameters for ImportOIDCClients.
 type ImportOIDCClientsParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// DryRun Checks the request with every rule and stores nothing.
@@ -4707,7 +5015,7 @@ type ImportOIDCClientsParams struct {
 
 // DeleteOIDCClientParams defines parameters for DeleteOIDCClient.
 type DeleteOIDCClientParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// DryRun Checks the request with every rule and stores nothing.
@@ -4719,7 +5027,7 @@ type DeleteOIDCClientParams struct {
 
 // GetOIDCClientParams defines parameters for GetOIDCClient.
 type GetOIDCClientParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
@@ -4728,7 +5036,7 @@ type GetOIDCClientParams struct {
 
 // ReplaceOIDCClientParams defines parameters for ReplaceOIDCClient.
 type ReplaceOIDCClientParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// DryRun Checks the request with every rule and stores nothing.
@@ -4740,13 +5048,13 @@ type ReplaceOIDCClientParams struct {
 
 // GetOIDCClientHistoryParams defines parameters for GetOIDCClientHistory.
 type GetOIDCClientHistoryParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 }
 
 // RollbackOIDCClientParams defines parameters for RollbackOIDCClient.
 type RollbackOIDCClientParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// DryRun Checks the request with every rule and stores nothing.
@@ -4758,11 +5066,126 @@ type RollbackOIDCClientParams struct {
 
 // SetOIDCClientSecretParams defines parameters for SetOIDCClientSecret.
 type SetOIDCClientSecretParams struct {
-	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has managed clients off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
 	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 
 	// IfMatch The ETag of the client as a read returned it, or * for any revision.
 	IfMatch *OIDCClientIfMatch `json:"If-Match,omitempty"`
+}
+
+// DeleteSAMLServiceProviderParams defines parameters for DeleteSAMLServiceProvider.
+type DeleteSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetSAMLServiceProviderParams defines parameters for GetSAMLServiceProvider.
+type GetSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ReplaceSAMLServiceProviderParams defines parameters for ReplaceSAMLServiceProvider.
+type ReplaceSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// GetSAMLServiceProviderHistoryParams defines parameters for GetSAMLServiceProviderHistory.
+type GetSAMLServiceProviderHistoryParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+}
+
+// RollbackSAMLServiceProviderParams defines parameters for RollbackSAMLServiceProvider.
+type RollbackSAMLServiceProviderParams struct {
+	// EntityId The entity ID of the service provider. Every spelling a login accepts for it names the same service provider: the scheme and host of a URL are compared in lower case, a fragment and a trailing slash do not count (a path of only "/" does).
+	EntityId SAMLServiceProviderEntityID `form:"entity_id" json:"entity_id"`
+
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// IfMatch The ETag of the client as a read returned it, or * for any revision. Without it the answer is 428 revision-required.
+	IfMatch OIDCClientIfMatchRequired `json:"If-Match"`
+}
+
+// ListSAMLServiceProvidersParams defines parameters for ListSAMLServiceProviders.
+type ListSAMLServiceProvidersParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+
+	// Source Restricts the list to the service providers of one owner.
+	Source *ListSAMLServiceProvidersParamsSource `form:"source,omitempty" json:"source,omitempty"`
+
+	// After The value of next of the previous page.
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListSAMLServiceProvidersParamsSource defines parameters for ListSAMLServiceProviders.
+type ListSAMLServiceProvidersParamsSource string
+
+// CreateSAMLServiceProviderParams defines parameters for CreateSAMLServiceProvider.
+type CreateSAMLServiceProviderParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+}
+
+// ExportSAMLServiceProvidersParams defines parameters for ExportSAMLServiceProviders.
+type ExportSAMLServiceProvidersParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// MinRevision The revision a write returned. The instance waits up to two seconds until its copy of the store has applied that revision and answers 412 when it has not by then; the caller repeats the request.
+	MinRevision *OIDCClientMinRevision `form:"min_revision,omitempty" json:"min_revision,omitempty"`
+}
+
+// ImportSAMLServiceProvidersParams defines parameters for ImportSAMLServiceProviders.
+type ImportSAMLServiceProvidersParams struct {
+	// Tenant Tenant name (`default` for the implicit default tenant, which also applies without the parameter). A tenant that is unknown or has the managed resources of the route off answers 404. A pinned listener ignores the parameter and acts on its own tenant only.
+	Tenant *OIDCClientTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
+
+	// DryRun Checks the request with every rule and stores nothing.
+	DryRun *OIDCClientDryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+
+	// Prune Deletes the managed service providers the document does not name. With an empty list that is every managed service provider of the tenant.
+	Prune *bool `form:"prune,omitempty" json:"prune,omitempty"`
 }
 
 // DeleteOIDCSessionsParams defines parameters for DeleteOIDCSessions.
@@ -4824,6 +5247,18 @@ type RollbackOIDCClientJSONRequestBody = OIDCClientRollback
 
 // SetOIDCClientSecretJSONRequestBody defines body for SetOIDCClientSecret for application/json ContentType.
 type SetOIDCClientSecretJSONRequestBody = OIDCClientSecret
+
+// ReplaceSAMLServiceProviderJSONRequestBody defines body for ReplaceSAMLServiceProvider for application/json ContentType.
+type ReplaceSAMLServiceProviderJSONRequestBody = SAMLServiceProviderSettings
+
+// RollbackSAMLServiceProviderJSONRequestBody defines body for RollbackSAMLServiceProvider for application/json ContentType.
+type RollbackSAMLServiceProviderJSONRequestBody = OIDCClientRollback
+
+// CreateSAMLServiceProviderJSONRequestBody defines body for CreateSAMLServiceProvider for application/json ContentType.
+type CreateSAMLServiceProviderJSONRequestBody = SAMLServiceProviderSettings
+
+// ImportSAMLServiceProvidersJSONRequestBody defines body for ImportSAMLServiceProviders for application/json ContentType.
+type ImportSAMLServiceProvidersJSONRequestBody = SAMLServiceProviderDocument
 
 // DeleteWebAuthnDevicesJSONRequestBody defines body for DeleteWebAuthnDevices for application/json ContentType.
 type DeleteWebAuthnDevicesJSONRequestBody = WebAuthnDeviceRequest
@@ -5999,6 +6434,113 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
 	SetOIDCClientSecret(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteSAMLServiceProvider Delete a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+	DeleteSAMLServiceProvider(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSAMLServiceProvider Read one SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+	GetSAMLServiceProvider(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceSAMLServiceProviderWithBody Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProviderWithBody(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceSAMLServiceProvider Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProvider(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSAMLServiceProviderHistory List the versions the store keeps of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+	GetSAMLServiceProviderHistory(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackSAMLServiceProviderWithBody Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProviderWithBody(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RollbackSAMLServiceProvider Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProvider(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSAMLServiceProviders List the SAML service providers of a tenant.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+	ListSAMLServiceProviders(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSAMLServiceProviderWithBody Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProviderWithBody(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSAMLServiceProvider Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProvider(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ExportSAMLServiceProviders Export the managed SAML service providers of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+	ExportSAMLServiceProviders(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportSAMLServiceProvidersWithBody Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProvidersWithBody(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportSAMLServiceProviders Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProviders(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteWebAuthnDevicesWithBody Delete one registered WebAuthn device of an identity, or all of them.
 	//
 	// Requires nauthilus:webauthn_write or nauthilus:admin. The request names exactly one of device_id or all=true, so a missing device id never deletes every device.
@@ -6801,6 +7343,243 @@ func (c *Client) SetOIDCClientSecretWithBody(ctx context.Context, clientId OIDCC
 // Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
 func (c *Client) SetOIDCClientSecret(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetOIDCClientSecretRequest(c.Server, clientId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSAMLServiceProvider Delete a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+func (c *Client) DeleteSAMLServiceProvider(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSAMLServiceProviderRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSAMLServiceProvider Read one SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+func (c *Client) GetSAMLServiceProvider(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSAMLServiceProviderRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceSAMLServiceProviderWithBody Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *Client) ReplaceSAMLServiceProviderWithBody(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceSAMLServiceProviderRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceSAMLServiceProvider Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *Client) ReplaceSAMLServiceProvider(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceSAMLServiceProviderRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSAMLServiceProviderHistory List the versions the store keeps of a managed SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+func (c *Client) GetSAMLServiceProviderHistory(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSAMLServiceProviderHistoryRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackSAMLServiceProviderWithBody Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *Client) RollbackSAMLServiceProviderWithBody(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackSAMLServiceProviderRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RollbackSAMLServiceProvider Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *Client) RollbackSAMLServiceProvider(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRollbackSAMLServiceProviderRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSAMLServiceProviders List the SAML service providers of a tenant.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+func (c *Client) ListSAMLServiceProviders(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSAMLServiceProvidersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSAMLServiceProviderWithBody Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *Client) CreateSAMLServiceProviderWithBody(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSAMLServiceProviderRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSAMLServiceProvider Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *Client) CreateSAMLServiceProvider(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSAMLServiceProviderRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ExportSAMLServiceProviders Export the managed SAML service providers of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+func (c *Client) ExportSAMLServiceProviders(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewExportSAMLServiceProvidersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportSAMLServiceProvidersWithBody Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *Client) ImportSAMLServiceProvidersWithBody(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportSAMLServiceProvidersRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportSAMLServiceProviders Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *Client) ImportSAMLServiceProviders(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportSAMLServiceProvidersRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8539,6 +9318,767 @@ func NewSetOIDCClientSecretRequestWithBody(server string, clientId OIDCClientID,
 	return req, nil
 }
 
+// NewDeleteSAMLServiceProviderRequest constructs an http.Request for the DeleteSAMLServiceProvider method
+func NewDeleteSAMLServiceProviderRequest(server string, params *DeleteSAMLServiceProviderParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetSAMLServiceProviderRequest constructs an http.Request for the GetSAMLServiceProvider method
+func NewGetSAMLServiceProviderRequest(server string, params *GetSAMLServiceProviderParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewReplaceSAMLServiceProviderRequest calls the generic ReplaceSAMLServiceProvider builder with application/json body
+func NewReplaceSAMLServiceProviderRequest(server string, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceSAMLServiceProviderRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewReplaceSAMLServiceProviderRequestWithBody constructs an http.Request for the ReplaceSAMLServiceProvider method, with any body, and a specified content type
+func NewReplaceSAMLServiceProviderRequestWithBody(server string, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetSAMLServiceProviderHistoryRequest constructs an http.Request for the GetSAMLServiceProviderHistory method
+func NewGetSAMLServiceProviderHistoryRequest(server string, params *GetSAMLServiceProviderHistoryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider/history")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRollbackSAMLServiceProviderRequest calls the generic RollbackSAMLServiceProvider builder with application/json body
+func NewRollbackSAMLServiceProviderRequest(server string, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRollbackSAMLServiceProviderRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRollbackSAMLServiceProviderRequestWithBody constructs an http.Request for the RollbackSAMLServiceProvider method, with any body, and a specified content type
+func NewRollbackSAMLServiceProviderRequestWithBody(server string, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-provider/rollback")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "entity_id", params.EntityId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewListSAMLServiceProvidersRequest constructs an http.Request for the ListSAMLServiceProviders method
+func NewListSAMLServiceProvidersRequest(server string, params *ListSAMLServiceProvidersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Source != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", *params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateSAMLServiceProviderRequest calls the generic CreateSAMLServiceProvider builder with application/json body
+func NewCreateSAMLServiceProviderRequest(server string, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSAMLServiceProviderRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateSAMLServiceProviderRequestWithBody constructs an http.Request for the CreateSAMLServiceProvider method, with any body, and a specified content type
+func NewCreateSAMLServiceProviderRequestWithBody(server string, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewExportSAMLServiceProvidersRequest constructs an http.Request for the ExportSAMLServiceProviders method
+func NewExportSAMLServiceProvidersRequest(server string, params *ExportSAMLServiceProvidersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers-export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.MinRevision != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_revision", *params.MinRevision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewImportSAMLServiceProvidersRequest calls the generic ImportSAMLServiceProviders builder with application/json body
+func NewImportSAMLServiceProvidersRequest(server string, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportSAMLServiceProvidersRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewImportSAMLServiceProvidersRequestWithBody constructs an http.Request for the ImportSAMLServiceProviders method, with any body, and a specified content type
+func NewImportSAMLServiceProvidersRequestWithBody(server string, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/identity/saml/service-providers-import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Tenant != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tenant", *params.Tenant, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.DryRun != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "dry_run", *params.DryRun, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Prune != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "prune", *params.Prune, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDeleteWebAuthnDevicesRequest calls the generic DeleteWebAuthnDevices builder with application/json body
 func NewDeleteWebAuthnDevicesRequest(server string, body DeleteWebAuthnDevicesJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -9384,6 +10924,123 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/identity/oidc/clients/{client_id}/secret (the `SetOIDCClientSecret` operationId).
 	SetOIDCClientSecretWithResponse(ctx context.Context, clientId OIDCClientID, params *SetOIDCClientSecretParams, body SetOIDCClientSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOIDCClientSecretResponse, error)
+
+	// DeleteSAMLServiceProviderWithResponse Delete a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+	DeleteSAMLServiceProviderWithResponse(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*DeleteSAMLServiceProviderResponse, error)
+
+	// GetSAMLServiceProviderWithResponse Read one SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+	GetSAMLServiceProviderWithResponse(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderResponse, error)
+
+	// ReplaceSAMLServiceProviderWithBodyWithResponse Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error)
+
+	// ReplaceSAMLServiceProviderWithResponse Replace the settings of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+	ReplaceSAMLServiceProviderWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error)
+
+	// GetSAMLServiceProviderHistoryWithResponse List the versions the store keeps of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+	GetSAMLServiceProviderHistoryWithResponse(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderHistoryResponse, error)
+
+	// RollbackSAMLServiceProviderWithBodyWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error)
+
+	// RollbackSAMLServiceProviderWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+	RollbackSAMLServiceProviderWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error)
+
+	// ListSAMLServiceProvidersWithResponse List the SAML service providers of a tenant.
+	//
+	// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+	ListSAMLServiceProvidersWithResponse(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ListSAMLServiceProvidersResponse, error)
+
+	// CreateSAMLServiceProviderWithBodyWithResponse Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error)
+
+	// CreateSAMLServiceProviderWithResponse Create a managed SAML service provider.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+	CreateSAMLServiceProviderWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error)
+
+	// ExportSAMLServiceProvidersWithResponse Export the managed SAML service providers of a tenant as a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+	ExportSAMLServiceProvidersWithResponse(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ExportSAMLServiceProvidersResponse, error)
+
+	// ImportSAMLServiceProvidersWithBodyWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProvidersWithBodyWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error)
+
+	// ImportSAMLServiceProvidersWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+	//
+	// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+	ImportSAMLServiceProvidersWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error)
 
 	// DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
 	//
@@ -11942,6 +13599,1139 @@ func (r SetOIDCClientSecretResponse) ContentType() string {
 	return ""
 }
 
+// DeleteSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse428Headers the declared response headers of an HTTP 428 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse428Headers struct {
+	RetryAfter *int
+}
+
+// DeleteSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for DeleteSAMLServiceProvider
+type DeleteSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type DeleteSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OIDCClientDeleted
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *DeleteSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *DeleteSAMLServiceProviderResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *DeleteSAMLServiceProviderResponse412Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *DeleteSAMLServiceProviderResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *DeleteSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteSAMLServiceProviderResponse) GetJSON200() *OIDCClientDeleted {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON428() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetSAMLServiceProviderResponse200Headers the declared response headers of an HTTP 200 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse200Headers struct {
+	ETag *string
+}
+
+// GetSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for GetSAMLServiceProvider
+type GetSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+type GetSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetSAMLServiceProviderResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetSAMLServiceProviderResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *GetSAMLServiceProviderResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r GetSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ReplaceSAMLServiceProviderResponse200Headers the declared response headers of an HTTP 200 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse200Headers struct {
+	ETag *string
+}
+
+// ReplaceSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse422Headers the declared response headers of an HTTP 422 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse428Headers the declared response headers of an HTTP 428 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse428Headers struct {
+	RetryAfter *int
+}
+
+// ReplaceSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for ReplaceSAMLServiceProvider
+type ReplaceSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ReplaceSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ReplaceSAMLServiceProviderResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ReplaceSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ReplaceSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ReplaceSAMLServiceProviderResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ReplaceSAMLServiceProviderResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ReplaceSAMLServiceProviderResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *ReplaceSAMLServiceProviderResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ReplaceSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplaceSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplaceSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplaceSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON428() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ReplaceSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetSAMLServiceProviderHistoryResponse400Headers the declared response headers of an HTTP 400 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse400Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderHistoryResponse404Headers the declared response headers of an HTTP 404 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse404Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderHistoryResponse409Headers the declared response headers of an HTTP 409 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse409Headers struct {
+	RetryAfter *int
+}
+
+// GetSAMLServiceProviderHistoryResponse503Headers the declared response headers of an HTTP 503 response for GetSAMLServiceProviderHistory
+type GetSAMLServiceProviderHistoryResponse503Headers struct {
+	RetryAfter *int
+}
+
+type GetSAMLServiceProviderHistoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderHistory
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *GetSAMLServiceProviderHistoryResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetSAMLServiceProviderHistoryResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *GetSAMLServiceProviderHistoryResponse409Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *GetSAMLServiceProviderHistoryResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetJSON200() *SAMLServiceProviderHistory {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetSAMLServiceProviderHistoryResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSAMLServiceProviderHistoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSAMLServiceProviderHistoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSAMLServiceProviderHistoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSAMLServiceProviderHistoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RollbackSAMLServiceProviderResponse200Headers the declared response headers of an HTTP 200 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse200Headers struct {
+	ETag *string
+}
+
+// RollbackSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse412Headers the declared response headers of an HTTP 412 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse412Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse422Headers the declared response headers of an HTTP 422 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse422Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse428Headers the declared response headers of an HTTP 428 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse428Headers struct {
+	RetryAfter *int
+}
+
+// RollbackSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for RollbackSAMLServiceProvider
+type RollbackSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type RollbackSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *RollbackSAMLServiceProviderResponse200Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *RollbackSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RollbackSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *RollbackSAMLServiceProviderResponse409Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *RollbackSAMLServiceProviderResponse412Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *RollbackSAMLServiceProviderResponse422Headers
+	// Headers428 the parsed response headers for an HTTP 428 response
+	Headers428 *RollbackSAMLServiceProviderResponse428Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *RollbackSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RollbackSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RollbackSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RollbackSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON428() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RollbackSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RollbackSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RollbackSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RollbackSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RollbackSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListSAMLServiceProvidersResponse400Headers the declared response headers of an HTTP 400 response for ListSAMLServiceProviders
+type ListSAMLServiceProvidersResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ListSAMLServiceProvidersResponse404Headers the declared response headers of an HTTP 404 response for ListSAMLServiceProviders
+type ListSAMLServiceProvidersResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ListSAMLServiceProvidersResponse412Headers the declared response headers of an HTTP 412 response for ListSAMLServiceProviders
+type ListSAMLServiceProvidersResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ListSAMLServiceProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ListSAMLServiceProvidersResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ListSAMLServiceProvidersResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ListSAMLServiceProvidersResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSAMLServiceProvidersResponse) GetJSON200() *SAMLServiceProviderList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListSAMLServiceProvidersResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListSAMLServiceProvidersResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListSAMLServiceProvidersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSAMLServiceProvidersResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ListSAMLServiceProvidersResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSAMLServiceProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSAMLServiceProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSAMLServiceProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSAMLServiceProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateSAMLServiceProviderResponse201Headers the declared response headers of an HTTP 201 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse201Headers struct {
+	ETag     *string
+	Location *string
+}
+
+// CreateSAMLServiceProviderResponse400Headers the declared response headers of an HTTP 400 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse400Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse404Headers the declared response headers of an HTTP 404 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse404Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse409Headers the declared response headers of an HTTP 409 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse409Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse422Headers the declared response headers of an HTTP 422 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse422Headers struct {
+	RetryAfter *int
+}
+
+// CreateSAMLServiceProviderResponse503Headers the declared response headers of an HTTP 503 response for CreateSAMLServiceProvider
+type CreateSAMLServiceProviderResponse503Headers struct {
+	RetryAfter *int
+}
+
+type CreateSAMLServiceProviderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProvider
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SAMLServiceProvider
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderProblem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateSAMLServiceProviderResponse201Headers
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *CreateSAMLServiceProviderResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *CreateSAMLServiceProviderResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *CreateSAMLServiceProviderResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *CreateSAMLServiceProviderResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *CreateSAMLServiceProviderResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON200() *SAMLServiceProvider {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON201() *SAMLServiceProvider {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateSAMLServiceProviderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON409() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateSAMLServiceProviderResponse) GetApplicationproblemJSON503() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSAMLServiceProviderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSAMLServiceProviderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSAMLServiceProviderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSAMLServiceProviderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ExportSAMLServiceProvidersResponse400Headers the declared response headers of an HTTP 400 response for ExportSAMLServiceProviders
+type ExportSAMLServiceProvidersResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ExportSAMLServiceProvidersResponse404Headers the declared response headers of an HTTP 404 response for ExportSAMLServiceProviders
+type ExportSAMLServiceProvidersResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ExportSAMLServiceProvidersResponse412Headers the declared response headers of an HTTP 412 response for ExportSAMLServiceProviders
+type ExportSAMLServiceProvidersResponse412Headers struct {
+	RetryAfter *int
+}
+
+type ExportSAMLServiceProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderDocument
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *SAMLServiceProviderProblem
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ExportSAMLServiceProvidersResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ExportSAMLServiceProvidersResponse404Headers
+	// Headers412 the parsed response headers for an HTTP 412 response
+	Headers412 *ExportSAMLServiceProvidersResponse412Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ExportSAMLServiceProvidersResponse) GetJSON200() *SAMLServiceProviderDocument {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ExportSAMLServiceProvidersResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ExportSAMLServiceProvidersResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ExportSAMLServiceProvidersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ExportSAMLServiceProvidersResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r ExportSAMLServiceProvidersResponse) GetApplicationproblemJSON412() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetBody returns the raw response body bytes
+func (r ExportSAMLServiceProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ExportSAMLServiceProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ExportSAMLServiceProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ExportSAMLServiceProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ImportSAMLServiceProvidersResponse400Headers the declared response headers of an HTTP 400 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse400Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse404Headers the declared response headers of an HTTP 404 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse404Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse409Headers the declared response headers of an HTTP 409 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse409Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse422Headers the declared response headers of an HTTP 422 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse422Headers struct {
+	RetryAfter *int
+}
+
+// ImportSAMLServiceProvidersResponse503Headers the declared response headers of an HTTP 503 response for ImportSAMLServiceProviders
+type ImportSAMLServiceProvidersResponse503Headers struct {
+	RetryAfter *int
+}
+
+type ImportSAMLServiceProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SAMLServiceProviderImportReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *SAMLServiceProviderProblem
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *SAMLServiceProviderImportIncomplete
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *SAMLServiceProviderProblem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *SAMLServiceProviderImportIncomplete
+	// Headers400 the parsed response headers for an HTTP 400 response
+	Headers400 *ImportSAMLServiceProvidersResponse400Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ImportSAMLServiceProvidersResponse404Headers
+	// Headers409 the parsed response headers for an HTTP 409 response
+	Headers409 *ImportSAMLServiceProvidersResponse409Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ImportSAMLServiceProvidersResponse422Headers
+	// Headers503 the parsed response headers for an HTTP 503 response
+	Headers503 *ImportSAMLServiceProvidersResponse503Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ImportSAMLServiceProvidersResponse) GetJSON200() *SAMLServiceProviderImportReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON400() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ImportSAMLServiceProvidersResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ImportSAMLServiceProvidersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON404() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON409() *SAMLServiceProviderImportIncomplete {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON422() *SAMLServiceProviderProblem {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ImportSAMLServiceProvidersResponse) GetApplicationproblemJSON503() *SAMLServiceProviderImportIncomplete {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportSAMLServiceProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportSAMLServiceProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportSAMLServiceProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportSAMLServiceProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteWebAuthnDevicesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -13287,6 +16077,201 @@ func (c *ClientWithResponses) SetOIDCClientSecretWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseSetOIDCClientSecretResponse(rsp)
+}
+
+// DeleteSAMLServiceProviderWithResponse Delete a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider stops serving logins and logouts on every instance as soon as the change arrives there. Its entity ID stays unusable for the grace period of identity.saml.managed_service_providers.deletion_grace_period. If-Match is required, as for a replace.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/identity/saml/service-provider (the `DeleteSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) DeleteSAMLServiceProviderWithResponse(ctx context.Context, params *DeleteSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*DeleteSAMLServiceProviderResponse, error) {
+	rsp, err := c.DeleteSAMLServiceProvider(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSAMLServiceProviderResponse(rsp)
+}
+
+// GetSAMLServiceProviderWithResponse Read one SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. The ETag of a managed service provider is the revision of its record; send it in If-Match to change it. A service provider of the configuration file answers with its entity ID and its owner alone.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider (the `GetSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) GetSAMLServiceProviderWithResponse(ctx context.Context, params *GetSAMLServiceProviderParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderResponse, error) {
+	rsp, err := c.GetSAMLServiceProvider(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSAMLServiceProviderResponse(rsp)
+}
+
+// ReplaceSAMLServiceProviderWithBodyWithResponse Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) ReplaceSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error) {
+	rsp, err := c.ReplaceSAMLServiceProviderWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceSAMLServiceProviderResponse(rsp)
+}
+
+// ReplaceSAMLServiceProviderWithResponse Replace the settings of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The body carries every setting; one it leaves out returns to its default. A body without entity_id takes the one of the query; one that names another service provider answers 422. The creation time stays as it is. If-Match is required: the ETag the caller read, or * to replace the service provider whatever its revision.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/v1/identity/saml/service-provider (the `ReplaceSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) ReplaceSAMLServiceProviderWithResponse(ctx context.Context, params *ReplaceSAMLServiceProviderParams, body ReplaceSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceSAMLServiceProviderResponse, error) {
+	rsp, err := c.ReplaceSAMLServiceProvider(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceSAMLServiceProviderResponse(rsp)
+}
+
+// GetSAMLServiceProviderHistoryWithResponse List the versions the store keeps of a managed SAML service provider.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Every write of a managed service provider stores a version in the same transaction: the store keeps the newest 20. A deleted service provider keeps its history until its entity ID is free again. The history is read from the store, so the instance needs to reach it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-provider/history (the `GetSAMLServiceProviderHistory` operationId).
+func (c *ClientWithResponses) GetSAMLServiceProviderHistoryWithResponse(ctx context.Context, params *GetSAMLServiceProviderHistoryParams, reqEditors ...RequestEditorFn) (*GetSAMLServiceProviderHistoryResponse, error) {
+	rsp, err := c.GetSAMLServiceProviderHistory(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSAMLServiceProviderHistoryResponse(rsp)
+}
+
+// RollbackSAMLServiceProviderWithBodyWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) RollbackSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error) {
+	rsp, err := c.RollbackSAMLServiceProviderWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackSAMLServiceProviderResponse(rsp)
+}
+
+// RollbackSAMLServiceProviderWithResponse Restore the settings of an earlier version of a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The settings of the version become the newest version, as a replace with them would; the service provider keeps its creation time. A deleted service provider cannot be rolled back; it comes back as a new one. If-Match is required, as for a replace.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-provider/rollback (the `RollbackSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) RollbackSAMLServiceProviderWithResponse(ctx context.Context, params *RollbackSAMLServiceProviderParams, body RollbackSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*RollbackSAMLServiceProviderResponse, error) {
+	rsp, err := c.RollbackSAMLServiceProvider(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRollbackSAMLServiceProviderResponse(rsp)
+}
+
+// ListSAMLServiceProvidersWithResponse List the SAML service providers of a tenant.
+//
+// Needs nauthilus:config_read, nauthilus:config_write, or nauthilus:admin. Lists the service providers of the configuration file and the managed ones in the order of their record identifiers, the SHA-256 of the canonical entity ID. A service provider of the file carries its entity ID and its owner alone. The answer comes from the copy of the managed resource store this instance holds; min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers (the `ListSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ListSAMLServiceProvidersWithResponse(ctx context.Context, params *ListSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ListSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ListSAMLServiceProviders(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSAMLServiceProvidersResponse(rsp)
+}
+
+// CreateSAMLServiceProviderWithBodyWithResponse Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) CreateSAMLServiceProviderWithBodyWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error) {
+	rsp, err := c.CreateSAMLServiceProviderWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSAMLServiceProviderResponse(rsp)
+}
+
+// CreateSAMLServiceProviderWithResponse Create a managed SAML service provider.
+//
+// Needs nauthilus:config_write or nauthilus:admin. The service provider is named by entity_id; every spelling a login accepts for that entity ID names the same service provider, and a new entity ID is a new service provider. An entity ID a service provider of the configuration file has answers 409, and so does the entity ID of a service provider that was deleted less than the grace period ago (free_at tells when it is free). dry_run=true checks the service provider and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers (the `CreateSAMLServiceProvider` operationId).
+func (c *ClientWithResponses) CreateSAMLServiceProviderWithResponse(ctx context.Context, params *CreateSAMLServiceProviderParams, body CreateSAMLServiceProviderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSAMLServiceProviderResponse, error) {
+	rsp, err := c.CreateSAMLServiceProvider(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSAMLServiceProviderResponse(rsp)
+}
+
+// ExportSAMLServiceProvidersWithResponse Export the managed SAML service providers of a tenant as a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin, like the export of managed clients. The body is the document and nothing else: the managed service providers in the order of their record identifiers, in the syntax of the configuration file (identity.saml.service_providers), so that it can be stored, compared or imported again. Service providers of the configuration file and deleted ones are no part of it. Every export writes an audit line that names the caller. min_revision makes it wait for a write another instance answered.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/identity/saml/service-providers-export (the `ExportSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ExportSAMLServiceProvidersWithResponse(ctx context.Context, params *ExportSAMLServiceProvidersParams, reqEditors ...RequestEditorFn) (*ExportSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ExportSAMLServiceProviders(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseExportSAMLServiceProvidersResponse(rsp)
+}
+
+// ImportSAMLServiceProvidersWithBodyWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ImportSAMLServiceProvidersWithBodyWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ImportSAMLServiceProvidersWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportSAMLServiceProvidersResponse(rsp)
+}
+
+// ImportSAMLServiceProvidersWithResponse Bring the managed SAML service providers of a tenant to the state of a document.
+//
+// Needs nauthilus:config_write or nauthilus:admin. Takes a document as the export writes it, of at most 8 MiB and 10000 service providers, and works like the import of managed clients: a service provider the store does not hold is created, one that differs is replaced, one that is stored as the document names it is left alone, and prune=true also deletes every managed service provider the document does not name. A document that breaks a rule anywhere answers 422 (errors name the fields by their place, such as identity.saml.service_providers[3].acs_url) and nothing is written; that includes a document without the list, an entity ID a service provider of the file has, and two entries that name one service provider. A document the reader cannot take answers 400. An import that could not finish answers with the problem import-incomplete, which carries the report. dry_run=true reports what the import would do and stores nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/identity/saml/service-providers-import (the `ImportSAMLServiceProviders` operationId).
+func (c *ClientWithResponses) ImportSAMLServiceProvidersWithResponse(ctx context.Context, params *ImportSAMLServiceProvidersParams, body ImportSAMLServiceProvidersJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportSAMLServiceProvidersResponse, error) {
+	rsp, err := c.ImportSAMLServiceProviders(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportSAMLServiceProvidersResponse(rsp)
 }
 
 // DeleteWebAuthnDevicesWithBodyWithResponse Delete one registered WebAuthn device of an identity, or all of them.
@@ -15787,6 +18772,1178 @@ func ParseSetOIDCClientSecretResponse(rsp *http.Response) (*SetOIDCClientSecretR
 		response.Headers422 = &headers
 	case rsp.StatusCode == 503:
 		var headers SetOIDCClientSecretResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSAMLServiceProviderResponse parses an HTTP response from a DeleteSAMLServiceProviderWithResponse call
+func ParseDeleteSAMLServiceProviderResponse(rsp *http.Response) (*DeleteSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OIDCClientDeleted
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers DeleteSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers DeleteSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers DeleteSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers DeleteSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 428:
+		var headers DeleteSAMLServiceProviderResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers DeleteSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSAMLServiceProviderResponse parses an HTTP response from a GetSAMLServiceProviderWithResponse call
+func ParseGetSAMLServiceProviderResponse(rsp *http.Response) (*GetSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetSAMLServiceProviderResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers GetSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers GetSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseReplaceSAMLServiceProviderResponse parses an HTTP response from a ReplaceSAMLServiceProviderWithResponse call
+func ParseReplaceSAMLServiceProviderResponse(rsp *http.Response) (*ReplaceSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ReplaceSAMLServiceProviderResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers ReplaceSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ReplaceSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ReplaceSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers ReplaceSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers ReplaceSAMLServiceProviderResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers ReplaceSAMLServiceProviderResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers ReplaceSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSAMLServiceProviderHistoryResponse parses an HTTP response from a GetSAMLServiceProviderHistoryWithResponse call
+func ParseGetSAMLServiceProviderHistoryResponse(rsp *http.Response) (*GetSAMLServiceProviderHistoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSAMLServiceProviderHistoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderHistory
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers GetSAMLServiceProviderHistoryResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetSAMLServiceProviderHistoryResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers GetSAMLServiceProviderHistoryResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 503:
+		var headers GetSAMLServiceProviderHistoryResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRollbackSAMLServiceProviderResponse parses an HTTP response from a RollbackSAMLServiceProviderWithResponse call
+func ParseRollbackSAMLServiceProviderResponse(rsp *http.Response) (*RollbackSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RollbackSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers RollbackSAMLServiceProviderResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 400:
+		var headers RollbackSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers RollbackSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers RollbackSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 412:
+		var headers RollbackSAMLServiceProviderResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	case rsp.StatusCode == 422:
+		var headers RollbackSAMLServiceProviderResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 428:
+		var headers RollbackSAMLServiceProviderResponse428Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers428 = &headers
+	case rsp.StatusCode == 503:
+		var headers RollbackSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListSAMLServiceProvidersResponse parses an HTTP response from a ListSAMLServiceProvidersWithResponse call
+func ParseListSAMLServiceProvidersResponse(rsp *http.Response) (*ListSAMLServiceProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSAMLServiceProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ListSAMLServiceProvidersResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ListSAMLServiceProvidersResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ListSAMLServiceProvidersResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateSAMLServiceProviderResponse parses an HTTP response from a CreateSAMLServiceProviderWithResponse call
+func ParseCreateSAMLServiceProviderResponse(rsp *http.Response) (*CreateSAMLServiceProviderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSAMLServiceProviderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SAMLServiceProvider
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateSAMLServiceProviderResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 400:
+		var headers CreateSAMLServiceProviderResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers CreateSAMLServiceProviderResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers CreateSAMLServiceProviderResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers CreateSAMLServiceProviderResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers CreateSAMLServiceProviderResponse503Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers503 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseExportSAMLServiceProvidersResponse parses an HTTP response from a ExportSAMLServiceProvidersWithResponse call
+func ParseExportSAMLServiceProvidersResponse(rsp *http.Response) (*ExportSAMLServiceProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ExportSAMLServiceProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderDocument
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ExportSAMLServiceProvidersResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ExportSAMLServiceProvidersResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 412:
+		var headers ExportSAMLServiceProvidersResponse412Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers412 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseImportSAMLServiceProvidersResponse parses an HTTP response from a ImportSAMLServiceProvidersWithResponse call
+func ParseImportSAMLServiceProvidersResponse(rsp *http.Response) (*ImportSAMLServiceProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportSAMLServiceProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SAMLServiceProviderImportReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest SAMLServiceProviderImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest SAMLServiceProviderProblem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest SAMLServiceProviderImportIncomplete
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 400:
+		var headers ImportSAMLServiceProvidersResponse400Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers400 = &headers
+	case rsp.StatusCode == 404:
+		var headers ImportSAMLServiceProvidersResponse404Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 409:
+		var headers ImportSAMLServiceProvidersResponse409Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers409 = &headers
+	case rsp.StatusCode == 422:
+		var headers ImportSAMLServiceProvidersResponse422Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = &value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 503:
+		var headers ImportSAMLServiceProvidersResponse503Headers
 		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
 			var value int
 			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "integer", Format: ""}); err != nil {

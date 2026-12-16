@@ -136,6 +136,9 @@ type Spec[R any] interface {
 	// DocumentField names a field of a record as a document carries it, such as the digest of a secret in
 	// place of the secret.
 	DocumentField(field string) string
+	// Name returns the name the API gives a record when its identifier is not that name, such as the entity ID
+	// whose digest is the identifier. A kind whose identifier is the name returns "".
+	Name(resource *R) string
 }
 
 // Rules is what a record of one tenant has to keep. They are built from the configuration the process started

@@ -40,12 +40,15 @@ type Source = managedresource.Source[Resource, *config.SAML2ServiceProvider]
 // lifecycle of managed resources; a service provider adds no input beyond its record.
 type Service struct {
 	*managedresource.Service[Resource, *config.SAML2ServiceProvider]
+
+	rules RuleSet
 }
 
 // NewService returns the service over the rules of the configuration and the copy of the store.
 func NewService(rules RuleSet, store managedresource.Store, logger *slog.Logger, options ...managedresource.Option) *Service {
 	return &Service{
 		Service: managedresource.NewService[Resource, *config.SAML2ServiceProvider](spSpec{}, rules.lifecycle(), store, logger, options...),
+		rules:   rules,
 	}
 }
 
@@ -62,6 +65,22 @@ func (s *Service) Source(tenant string) *Source {
 	}
 
 	return s.TenantSource(tenant)
+}
+
+// EntityID returns the entity ID a record identifier of a tenant stands for: that of the managed service
+// provider stored under it, or that of the service provider of the file. It returns "" when neither holds it.
+func (s *Service) EntityID(tenant, id string) string {
+	if source := s.Source(tenant); source != nil {
+		if entry, found := source.Lookup(id); found && !entry.IsTombstone() {
+			return entry.Resource.EntityID
+		}
+	}
+
+	if rules := s.rules[tenant]; rules != nil {
+		return rules.FileEntityID(id)
+	}
+
+	return ""
 }
 
 // Find returns the live managed service provider of a tenant that an entity ID names, compared the way a login

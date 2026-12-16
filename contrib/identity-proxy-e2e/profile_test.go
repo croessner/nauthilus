@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -220,6 +221,25 @@ func TestManagedClientsHaveOneSetOfBoundsOnBothEdges(t *testing.T) {
 
 	if !reflect.DeepEqual(bounds[edgeAConfig], bounds[edgeBConfig]) {
 		t.Errorf("managed client bounds differ: %v on edge-a, %v on edge-b", bounds[edgeAConfig], bounds[edgeBConfig])
+	}
+}
+
+// TestManagedServiceProvidersHaveOneSetOfBoundsOnBothEdges pins the same for managed SAML service providers: both
+// edges read one store, so their bounds are the same.
+func TestManagedServiceProvidersHaveOneSetOfBoundsOnBothEdges(t *testing.T) {
+	root := fixtureRoot(t)
+	bounds := map[string]map[string]any{}
+
+	for _, name := range []string{edgeAConfig, edgeBConfig} {
+		bounds[name] = mapping(loadYAML(t, filepath.Join(root, configDir, name)), "identity", "saml", "managed_service_providers")
+
+		if !boolValue(bounds[name], "enabled") {
+			t.Errorf("%s has managed service providers off", name)
+		}
+	}
+
+	if !reflect.DeepEqual(bounds[edgeAConfig], bounds[edgeBConfig]) {
+		t.Errorf("managed service provider bounds differ: %v on edge-a, %v on edge-b", bounds[edgeAConfig], bounds[edgeBConfig])
 	}
 }
 
@@ -755,6 +775,7 @@ func managedClientSmokePlanScenarios() []string {
 		"managed-client-identifier-kept-after-delete",
 		"managed-client-rollback-keeps-secret",
 		"managed-client-python-round-trip",
+		"managed-service-provider-python-round-trip",
 		"managed-client-reaches-authority",
 		"managed-client-outage-keeps-serving-clients",
 		"managed-client-outage-refuses-writes",
@@ -977,13 +998,70 @@ func TestRunScriptIncludesExecutablePositiveNegativeAndTopologyChecks(t *testing
 		"redis-cli -h authority-redis",
 		"NAUTHILUS_E2E_SAML_URL",
 		"kill -s HUP plugin-reload",
-		`admin_client --token-cache off --output json config "${command}"`,
-		"env -u NAUTHILUS_BEARER_TOKEN -u NAUTHILUS_BEARER_TOKEN_FILE -u NAUTHILUS_ENV_FILE",
+		`--token-cache off --output json config "${command}"`,
+		"compgen -e | grep '^NAUTHILUS_'", "--client-secret-file", "curl -ksS -K -",
 		"expect_config_outcome reload 6 restart_required",
 		"expect_config_reader_refused reload",
 		`up -d prometheus`,
 		"/api/v1/support/operations/diagnostics",
 	})
+}
+
+// TestAdminClientDropsTheOperatorEnvironment runs admin_client against a stand-in for python3: no NAUTHILUS_
+// setting of the environment reaches the Python client, also none set in front of the call, while the options
+// of the call pass unchanged. Since such an assignment would be dropped, no call may make one, and no curl call
+// may carry Basic credentials in its arguments.
+func TestAdminClientDropsTheOperatorEnvironment(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(fixtureRoot(t), runScript))
+	if err != nil {
+		t.Fatalf("read run script: %v", err)
+	}
+
+	script := string(raw)
+	if found := regexp.MustCompile(`NAUTHILUS_[A-Z_]+=\S+\s+admin_client|curl[^|\n]*\s-u\s`).FindString(script); found != "" {
+		t.Fatalf("run script passes settings past the isolation: %q", found)
+	}
+
+	bin := t.TempDir()
+	stand := "#!/bin/sh\nprintf 'settings=%s args=%s\\n' \"$(env | grep -c '^NAUTHILUS_')\" \"$*\"\n"
+
+	if err = os.WriteFile(filepath.Join(bin, "python3"), []byte(stand), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	command := exec.CommandContext(t.Context(), "bash", "-c", "set -euo pipefail\nREPO_DIR=/repo\n"+
+		shellFunction(t, script, "admin_client")+"\nNAUTHILUS_URL=https://ignored admin_client --url https://edge status")
+
+	command.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"NAUTHILUS_CLIENT_SECRET=operator", "NAUTHILUS_TOKEN_URL=https://operator.example")
+
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("admin_client failed: %v\n%s", err, output)
+	}
+
+	want := "settings=0 args=/repo/contrib/client/nauthilus-admin.py --url https://edge status\n"
+	if string(output) != want {
+		t.Fatalf("admin_client gave the Python client %q, want %q", output, want)
+	}
+}
+
+// shellFunction returns the definition of a function of a shell script, from its name to the closing brace at
+// the start of a line.
+func shellFunction(t *testing.T, script, name string) string {
+	t.Helper()
+
+	_, body, found := strings.Cut(script, "\n"+name+"() {\n")
+	if !found {
+		t.Fatalf("run script has no %s function", name)
+	}
+
+	body, _, found = strings.Cut(body, "\n}\n")
+	if !found {
+		t.Fatalf("the %s function does not end", name)
+	}
+
+	return name + "() {\n" + body + "\n}"
 }
 
 // TestSmokeSequenceKeepsErrexitActiveInEveryStep guards the smoke sequence against swallowed failures: bash

@@ -40,6 +40,13 @@ This checklist is intended for release readiness and recurring security operatio
       create a client that resource server trusts. Alerts or reviews cover the audit line
       `Managed OIDC client write` and `managed_oidc_client_writes_total`. See
       [`managed_oidc_clients.md`](managed_oidc_clients.md).
+- [ ] Where managed SAML service providers are on (`identity.saml.managed_service_providers.enabled`),
+      `nauthilus:config_write` also creates, changes and deletes service providers below
+      `/api/v1/identity/saml/`. `allowed_acs_urls` and `allowed_logout_urls` are as narrow as the applications
+      allow, `allowed_backchannel_logout_urls` is set only where needed, and `allowed_attributes` releases no
+      attribute a self-service application must not receive. Alerts or reviews cover the audit line
+      `Managed SAML service provider write` and `managed_saml_service_provider_writes_total`. See
+      [`managed_saml_service_providers.md`](managed_saml_service_providers.md).
 - [ ] Basic callers use scoped credentials under `auth.backchannel.basic_auth.users`, one per person or tool. The
       unrestricted credential (`auth.backchannel.basic_auth.username` and `password`) grants full management access
       and is announced with a warning at startup; remove it where scoped credentials or Bearer tokens suffice.

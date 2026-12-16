@@ -261,6 +261,9 @@ tenant. The switch and the bounds (`identity.oidc.managed_clients`) belong to th
 share, so every tenant with OIDC enabled inherits them; an unknown tenant answers 404. A client of one tenant is
 unknown in every other. Instances that share a store must know the same tenants: a record of a tenant an
 instance does not have is reported there as refused. See [`managed_oidc_clients.md`](managed_oidc_clients.md).
+The managed service provider routes below `/api/v1/identity/saml/` follow the same rules with the switch and the
+bounds of `identity.saml.managed_service_providers`; a tenant with SAML off answers 404. See
+[`managed_saml_service_providers.md`](managed_saml_service_providers.md).
 
 The brute-force flush (`/api/v1/bruteforce/flush`) works on networks and has no tenant field, so it acts network-wide
 on a pinned listener as well. Pinning selects the tenant of requests; it is not an authorization boundary for

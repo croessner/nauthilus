@@ -16,6 +16,7 @@
 package managedsp_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -103,6 +104,16 @@ func checkCases(certificate, privateKey string) []checkCase {
 		{name: "no certificate", field: "cert", change: func(r *managedsp.Resource) { r.Cert = "unknown" }},
 		{name: "certificate with its key", field: "cert", change: func(r *managedsp.Resource) { r.Cert = certificate + privateKey }},
 		{name: "key alone", field: "cert", change: func(r *managedsp.Resource) { r.Cert = privateKey }},
+		{name: "more attributes than the file allows", field: "allowed_attributes", change: func(r *managedsp.Resource) {
+			r.AllowedAttributes = append(slices.Clone(managedsptest.Attributes), "mail")
+		}},
+		{name: "text before the certificate", field: "cert", change: func(r *managedsp.Resource) { r.Cert = "notes\n" + certificate }},
+		{name: "malformed block before the certificate", field: "cert", change: func(r *managedsp.Resource) {
+			r.Cert = "-----BEGIN CERTIFICATE-----\n!!!\n" + certificate
+		}},
+		{name: "certificate under another label", field: "cert", change: func(r *managedsp.Resource) {
+			r.Cert = strings.ReplaceAll(certificate, "CERTIFICATE", "TRUSTED CERTIFICATE")
+		}},
 		{name: "attribute outside the list", field: "allowed_attributes[1]", change: func(r *managedsp.Resource) {
 			r.AllowedAttributes = []string{"mail", "unknown"}
 		}},

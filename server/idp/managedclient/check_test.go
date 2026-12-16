@@ -24,6 +24,7 @@ import (
 	"encoding/asn1"
 	"encoding/pem"
 	"math/big"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -205,6 +206,9 @@ var boundCases = []boundCase{
 	{name: "client credentials grant", change: func(r *managedclient.Resource) {
 		r.GrantTypes = append(r.GrantTypes, "client_credentials")
 	}, field: "grant_types[2]"},
+	{name: "a long list of grant types", change: func(r *managedclient.Resource) {
+		r.GrantTypes = slices.Repeat([]string{definitions.OIDCFlowAuthorizationCode}, 9)
+	}, field: "grant_types"},
 	{name: "no authorization code grant", change: func(r *managedclient.Resource) {
 		r.GrantTypes = []string{definitions.OIDCFlowRefreshToken}
 	}, field: "grant_types"},

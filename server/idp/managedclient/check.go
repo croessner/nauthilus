@@ -19,7 +19,6 @@ import (
 	"bytes"
 	"crypto/rsa"
 	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/url"
@@ -36,6 +35,9 @@ import (
 const (
 	maxURIs   = 32
 	maxScopes = 64
+	// maxGrantTypes bounds the grant types of a client far above the two a managed client may use, so that a
+	// check never compares a long list entry by entry.
+	maxGrantTypes = 8
 
 	maxPublicKeyBytes = 8192
 	minRSAKeyBits     = 2048
@@ -179,6 +181,12 @@ func (r *Rules) checkScopes(resource *Resource, found *managedresource.Findings)
 // checkGrantTypes requires the authorization code grant and admits only the grants of the file's bound. The
 // client credentials grant is in no bound: a client the API can create must never become a service caller.
 func (r *Rules) checkGrantTypes(resource *Resource, found *managedresource.Findings) {
+	if len(resource.GrantTypes) > maxGrantTypes {
+		found.Add(fieldGrantTypes, fmt.Sprintf("must list at most %d grant types", maxGrantTypes))
+
+		return
+	}
+
 	if !slices.Contains(resource.GrantTypes, definitions.OIDCFlowAuthorizationCode) {
 		found.Add(fieldGrantTypes, "must include authorization_code")
 	}
@@ -279,12 +287,9 @@ func publicKeyFault(key, algorithm string) string {
 // over: text around the block, headers, a second block such as the private key of a combined file, or bytes
 // behind the key inside its encoding.
 func isOnePublicKeyBlock(key string) bool {
-	block, _ := pem.Decode([]byte(key))
-	if block == nil || block.Type != publicKeyPEMType || len(block.Headers) > 0 {
-		return false
-	}
+	block, ok := managedresource.OnePEMBlock(key, publicKeyPEMType)
 
-	return withoutSpace(key) == withoutSpace(string(pem.EncodeToMemory(block))) && isStandardKeyEncoding(block.Bytes)
+	return ok && isStandardKeyEncoding(block.Bytes)
 }
 
 // isStandardKeyEncoding reports whether the bytes are the one standard encoding of the public key they hold:
@@ -298,18 +303,6 @@ func isStandardKeyEncoding(der []byte) bool {
 	standard, err := x509.MarshalPKIXPublicKey(key)
 
 	return err == nil && bytes.Equal(standard, der)
-}
-
-// withoutSpace drops the white space of a PEM file from a text (blank, tab and line breaks), so that two PEM
-// forms compare equal whatever their line breaks and line length are. Other white space stays and differs.
-func withoutSpace(text string) string {
-	return strings.Map(func(char rune) rune {
-		if strings.ContainsRune(" \t\r\n", char) {
-			return -1
-		}
-
-		return char
-	}, text)
 }
 
 // isAcceptedRSAKey bounds an RSA key: long enough to be safe, short enough that checking a signature stays
