@@ -97,6 +97,13 @@ Run the local guardrails:
 make guardrails
 ```
 
+The lint step checks only code changed since `GOLANGCI_NEW_FROM_REV` (default `HEAD`, which means uncommitted
+changes). To include local commits as well, name the pushed base:
+
+```bash
+make lint GOLANGCI_NEW_FROM_REV=origin/features
+```
+
 ## Documentation
 
 - [LDAP identity lookup cache](server/docs/identity_cache.md): optional caching for passwordless identity requests.
