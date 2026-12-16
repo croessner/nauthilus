@@ -146,12 +146,6 @@ type oidcClientListResponse struct {
 	Clients []oidcClientResponse `json:"clients"`
 }
 
-// oidcClientDeletedResponse reports a delete: the store revision of the change, zero for a dry run.
-type oidcClientDeletedResponse struct {
-	Revision int64 `json:"revision"`
-	DryRun   bool  `json:"dry_run,omitempty"`
-}
-
 // newOIDCClientSettings returns the settings of a stored client as the API shows them.
 func newOIDCClientSettings(resource *managedclient.Resource) oidcClientSettings {
 	return oidcClientSettings{
@@ -192,4 +186,9 @@ func newOIDCClientWriteResponse(result managedclient.Result, dryRun bool) oidcCl
 	response.DryRun = dryRun
 
 	return response
+}
+
+// newOIDCClientWriteBody returns the body of a write, as the shared handlers take it.
+func newOIDCClientWriteBody(result managedclient.Result, dryRun bool) any {
+	return newOIDCClientWriteResponse(result, dryRun)
 }

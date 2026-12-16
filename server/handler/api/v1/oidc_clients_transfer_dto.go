@@ -16,12 +16,11 @@
 package v1
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
 )
 
 const (
@@ -87,64 +86,28 @@ type oidcClientImportDocument struct {
 	} `json:"identity"`
 }
 
-// oidcClientImportList is the client list of a document that is read. It keeps at most one client more than
-// an import takes: a body of empty entries would otherwise grow into memory many times its size before the
-// bound is looked at.
-type oidcClientImportList struct {
-	clients []oidcClientDocumentEntry
-	listed  bool
+// oidcClientImportList is the client list of a document that is read, bounded while it is read.
+type oidcClientImportList = importList[oidcClientDocumentEntry, oidcClientListShape]
+
+// oidcClientListShape names the client list of a document.
+type oidcClientListShape struct{}
+
+// listField returns the place of the client list.
+func (oidcClientListShape) listField() string { return managedclient.ImportClientsField }
+
+// entryField names a field of one client of the list by its place.
+func (oidcClientListShape) entryField(index int, field string) string {
+	return managedclient.ImportField(index, field)
 }
 
-// UnmarshalJSON reads the list entry by entry and stops above the bound. A list that is null counts as
-// missing. A value of the wrong type is reported by its place in the document.
-func (l *oidcClientImportList) UnmarshalJSON(raw []byte) error {
-	// The first byte tells the type: reading a token of another type first could fail on its value, such
-	// as a number too large for a float, and the error would not name the place.
-	value := bytes.TrimLeft(raw, jsonSpace)
-
-	switch {
-	case bytes.Equal(value, []byte("null")):
-		return nil
-	case len(value) == 0 || value[0] != '[':
-		return &wrongTypeError{place: managedclient.ImportClientsField}
-	}
-
-	decoder := json.NewDecoder(bytes.NewReader(value))
-	decoder.DisallowUnknownFields()
-
-	if _, err := decoder.Token(); err != nil {
-		return err
-	}
-
-	l.listed, l.clients = true, []oidcClientDocumentEntry{}
-
-	for decoder.More() && len(l.clients) <= managedclient.MaxImportClients {
-		var (
-			entry    oidcClientDocumentEntry
-			mismatch *json.UnmarshalTypeError
-		)
-
-		// The place is named here: the decoder of the whole document does not name the place of an error of
-		// this method the same way every time.
-		err := decoder.Decode(&entry)
-		if errors.As(err, &mismatch) {
-			return &wrongTypeError{place: entryPlace(len(l.clients), mismatch.Field)}
-		}
-
-		if err != nil {
-			return err
-		}
-
-		l.clients = append(l.clients, entry)
-	}
-
-	return nil
+// boundFinding returns the finding of a list of more clients than an import takes.
+func (oidcClientListShape) boundFinding() managedresource.FieldError {
+	return managedclient.ImportBoundFinding()
 }
 
-// entryPlace names an entry of the client list, or a field inside it as the decoder names it, by its place in
-// the document.
-func entryPlace(index int, field string) string {
-	return managedclient.ImportField(index, fieldPlace(field))
+// missingDetail says what a document without the client list lacks.
+func (oidcClientListShape) missingDetail() string {
+	return "must be a list; an empty one names no client"
 }
 
 // document returns what the service imports, with what is wrong with the document as it was read: no list of
@@ -154,20 +117,14 @@ func entryPlace(index int, field string) string {
 // same trace.
 func (d *oidcClientImportDocument) document() managedclient.ImportDocument {
 	list := &d.Identity.OIDC.Clients
-
-	switch {
-	case !list.listed:
-		return managedclient.ImportDocument{Findings: []managedclient.FieldError{{
-			Field: managedclient.ImportClientsField, Detail: "must be a list; an empty one names no client",
-		}}}
-	case len(list.clients) > managedclient.MaxImportClients:
-		return managedclient.ImportDocument{Findings: []managedclient.FieldError{managedclient.ImportBoundFinding()}}
+	if refusal := list.refusal(); refusal != nil {
+		return managedclient.ImportDocument{Findings: refusal}
 	}
 
-	document := managedclient.ImportDocument{Clients: make([]managedclient.ImportEntry, len(list.clients))}
+	document := managedclient.ImportDocument{Clients: make([]managedclient.ImportEntry, len(list.entries))}
 
-	for index := range list.clients {
-		document.Clients[index] = list.clients[index].entry(index, &document.Findings)
+	for index := range list.entries {
+		document.Clients[index] = list.entries[index].entry(index, &document.Findings)
 	}
 
 	return document
@@ -232,29 +189,14 @@ func lifetimeOfDocument(text string) (int64, bool) {
 // oidcClientImportResponse is the report of an import: what happened to every client, in the order of the
 // document and then the pruned ones, and the numbers of it.
 type oidcClientImportResponse struct {
-	Clients  []oidcClientImported    `json:"clients"`
-	Summary  oidcClientImportSummary `json:"summary"`
-	Revision int64                   `json:"revision"`
-	Complete bool                    `json:"complete"`
-	DryRun   bool                    `json:"dry_run,omitempty"`
+	Clients []oidcClientImported `json:"clients"`
+	managedImportOutcome
 }
 
-// oidcClientImported is what an import did with one client. Problem says why a client failed.
+// oidcClientImported is what an import did with one client.
 type oidcClientImported struct {
-	Problem  *problemDetails `json:"problem,omitempty"`
-	ClientID string          `json:"client_id"`
-	Outcome  string          `json:"outcome"`
-	Revision int64           `json:"revision,omitempty"`
-}
-
-// oidcClientImportSummary counts the clients of an import by outcome.
-type oidcClientImportSummary struct {
-	Created   int `json:"created"`
-	Replaced  int `json:"replaced"`
-	Unchanged int `json:"unchanged"`
-	Deleted   int `json:"deleted"`
-	Failed    int `json:"failed"`
-	Skipped   int `json:"skipped"`
+	ClientID string `json:"client_id"`
+	managedImported
 }
 
 // oidcClientImportIncomplete is the problem of an import that did not finish, with its report as extension
@@ -266,32 +208,15 @@ type oidcClientImportIncomplete struct {
 
 // newOIDCClientImportResponse returns the response form of a report.
 func newOIDCClientImportResponse(report *managedclient.ImportReport, dryRun bool) oidcClientImportResponse {
-	response := oidcClientImportResponse{
-		Clients:  make([]oidcClientImported, 0, len(report.Entries)),
-		Revision: report.StoreRevision,
-		Complete: report.Complete,
-		DryRun:   dryRun,
-		Summary: oidcClientImportSummary{
-			Created:   report.Count(managedclient.ImportCreated),
-			Replaced:  report.Count(managedclient.ImportReplaced),
-			Unchanged: report.Count(managedclient.ImportUnchanged),
-			Deleted:   report.Count(managedclient.ImportDeleted),
-			Failed:    report.Count(managedclient.ImportFailed),
-			Skipped:   report.Count(managedclient.ImportSkipped),
-		},
+	return oidcClientImportResponse{
+		Clients: managedImportEntries(oidcClientKind, report, func(entry *managedresource.Imported, outcome managedImported) oidcClientImported {
+			return oidcClientImported{ClientID: entry.ID, managedImported: outcome}
+		}),
+		managedImportOutcome: newManagedImportOutcome(report, dryRun),
 	}
+}
 
-	for index := range report.Entries {
-		client := &report.Entries[index]
-		imported := oidcClientImported{ClientID: client.ID, Outcome: string(client.Outcome), Revision: client.Revision}
-
-		if client.Problem != nil {
-			problem := oidcClientProblem(client.Problem)
-			imported.Problem = &problem
-		}
-
-		response.Clients = append(response.Clients, imported)
-	}
-
-	return response
+// incomplete returns the problem of an import that did not finish, with the report as its extension members.
+func (r oidcClientImportResponse) incomplete(problem problemDetails) any {
+	return oidcClientImportIncomplete{problemDetails: problem, oidcClientImportResponse: r}
 }

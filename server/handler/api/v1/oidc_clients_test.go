@@ -32,6 +32,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
+	"github.com/croessner/nauthilus/v4/server/idp/managedresource/managedresourcetest"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
 	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
@@ -72,26 +73,73 @@ func newOIDCClientsFixture(t *testing.T, scopes ...string) *oidcClientsFixture {
 	return &oidcClientsFixture{router: router, service: service, store: store, clock: clock}
 }
 
-// oidcClientsAnswer is what a request of a test returned.
-type oidcClientsAnswer struct {
-	header   http.Header
-	client   oidcClientResponse
-	list     oidcClientListResponse
-	gone     oidcClientDeletedResponse
-	report   oidcClientImportResponse
-	document oidcClientDocument
-	fault    problemDetails
-	body     string
-	status   int
+// managedAnswer is what a request of a test of a managed resource API returned, whatever the kind.
+type managedAnswer struct {
+	header http.Header
+	gone   managedDeletedResponse
+	fault  problemDetails
+	body   string
+	status int
 }
 
 // expect fails the test when one of the statements about the answer does not hold.
-func (a oidcClientsAnswer) expect(t *testing.T, what string, holds ...bool) {
+func (a managedAnswer) expect(t *testing.T, what string, holds ...bool) {
 	t.Helper()
 
 	if slices.Contains(holds, false) {
 		t.Fatalf("%s = %d %s, headers %v, statements %v", what, a.status, a.body, a.header, holds)
 	}
+}
+
+// answered returns the answer itself, the part every kind of answer shares.
+func (a managedAnswer) answered() managedAnswer {
+	return a
+}
+
+// sendManaged sends one request to a managed resource API, waits until the copy of the store shows what it
+// wrote, and decodes the body into every target that takes it.
+func sendManaged(t *testing.T, router *gin.Engine, store *managedresourcetest.Store, method, target string, body any, headers []string, into ...any) managedAnswer {
+	t.Helper()
+
+	var payload bytes.Buffer
+
+	switch typed := body.(type) {
+	case nil:
+	case string:
+		payload.WriteString(typed)
+	default:
+		if err := json.NewEncoder(&payload).Encode(typed); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	request := httptest.NewRequest(method, target, &payload)
+	request.Header.Set("Authorization", "Bearer token")
+
+	for index := 0; index+1 < len(headers); index += 2 {
+		request.Header.Set(headers[index], headers[index+1])
+	}
+
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+	store.Await(t)
+
+	answer := managedAnswer{header: recorder.Header(), body: recorder.Body.String(), status: recorder.Code}
+
+	for _, decoded := range append(into, &answer.gone, &answer.fault) {
+		_ = json.Unmarshal(recorder.Body.Bytes(), decoded)
+	}
+
+	return answer
+}
+
+// oidcClientsAnswer is what a request of a test of the client API returned.
+type oidcClientsAnswer struct {
+	managedAnswer
+	client   oidcClientResponse
+	list     oidcClientListResponse
+	report   oidcClientImportResponse
+	document oidcClientDocument
 }
 
 // revision returns the revision of the client in the answer, or -1 when the answer carries none.
@@ -121,34 +169,10 @@ func (a oidcClientsAnswer) freeAt() time.Time {
 func (f *oidcClientsFixture) do(t *testing.T, method, path string, body any, headers ...string) oidcClientsAnswer {
 	t.Helper()
 
-	var payload bytes.Buffer
+	var answer oidcClientsAnswer
 
-	switch typed := body.(type) {
-	case nil:
-	case string:
-		payload.WriteString(typed)
-	default:
-		if err := json.NewEncoder(&payload).Encode(typed); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	request := httptest.NewRequest(method, oidcClientsTestPath+path, &payload)
-	request.Header.Set("Authorization", "Bearer token")
-
-	for index := 0; index+1 < len(headers); index += 2 {
-		request.Header.Set(headers[index], headers[index+1])
-	}
-
-	recorder := httptest.NewRecorder()
-	f.router.ServeHTTP(recorder, request)
-	f.store.Await(t)
-
-	answer := oidcClientsAnswer{header: recorder.Header(), body: recorder.Body.String(), status: recorder.Code}
-
-	for _, target := range []any{&answer.client, &answer.list, &answer.gone, &answer.report, &answer.document, &answer.fault} {
-		_ = json.Unmarshal(recorder.Body.Bytes(), target)
-	}
+	answer.managedAnswer = sendManaged(t, f.router, f.store, method, oidcClientsTestPath+path, body, headers,
+		&answer.client, &answer.list, &answer.report, &answer.document)
 
 	return answer
 }
@@ -165,8 +189,10 @@ func confidentialBody(clientID string) map[string]any {
 }
 
 // requireProblem checks the status, the media type and the type of a problem answer.
-func requireProblem(t *testing.T, answer oidcClientsAnswer, status int, name string) {
+func requireProblem(t *testing.T, of interface{ answered() managedAnswer }, status int, name string) {
 	t.Helper()
+
+	answer := of.answered()
 
 	if answer.status != status || answer.fault.Type != problemTypePrefix+name || answer.fault.Status != status ||
 		answer.header.Get("Content-Type") != problemContentType {

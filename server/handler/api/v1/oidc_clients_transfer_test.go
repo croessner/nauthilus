@@ -28,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/testing/testpki"
@@ -234,7 +235,7 @@ func oidcClientTransferRefusals() []oidcClientRefusal {
 		{name: "list that is named twice in two spellings", method: post, path: oidcClientsImportSuffix + "?prune=true", body: `{"identity":{"oidc":{"clients":[{"client_id":"app-secret"}],"Clients":[]}}}`, status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "pruning that is no switch", method: post, path: oidcClientsImportSuffix + "?prune=perhaps", body: documentOf(""), status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "dry run that is no switch", method: post, path: oidcClientsImportSuffix + "?dry_run=perhaps", body: documentOf(""), status: http.StatusBadRequest, problem: problemBadRequest},
-		{name: "document above the size bound", method: post, path: oidcClientsImportSuffix, body: documentOf(`,"name":"` + strings.Repeat("n", oidcClientImportMaxBodyBytes) + `"`), status: http.StatusBadRequest, problem: problemBadRequest},
+		{name: "document above the size bound", method: post, path: oidcClientsImportSuffix, body: documentOf(`,"name":"` + strings.Repeat("n", managedImportMaxBodyBytes) + `"`), status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "import without a body", method: post, path: oidcClientsImportSuffix + "?prune=true", status: http.StatusBadRequest, problem: problemBadRequest},
 		{name: "import for an unknown tenant", method: post, path: oidcClientsImportSuffix + "?tenant=elsewhere", body: documentOf(""), status: http.StatusNotFound, problem: "managed-clients-disabled"},
 		{name: "export for an unknown tenant", method: http.MethodGet, path: oidcClientsExportSuffix + "?tenant=elsewhere", status: http.StatusNotFound, problem: "managed-clients-disabled"},
@@ -281,11 +282,11 @@ func TestImportListIsBoundedWhileItIsRead(t *testing.T) {
 	body := `{"identity":{"oidc":{"clients":[` + strings.Repeat(`{},`, managedclient.MaxImportClients+500) + `{}]}}}`
 
 	var document oidcClientImportDocument
-	if err := decodeOIDCClientBody([]byte(body), &document); err != nil {
+	if err := decodeManagedBody([]byte(body), &document); err != nil {
 		t.Fatal(err)
 	}
 
-	if kept := len(document.Identity.OIDC.Clients.clients); kept != managedclient.MaxImportClients+1 {
+	if kept := len(document.Identity.OIDC.Clients.entries); kept != managedclient.MaxImportClients+1 {
 		t.Fatalf("the reader kept %d clients, want one more than the bound", kept)
 	}
 
@@ -386,7 +387,7 @@ func incompleteAnswer(t *testing.T, report *managedclient.ImportReport) (*httpte
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 
-	respondIncompleteImport(ctx, report, newOIDCClientImportResponse(report, false))
+	NewOIDCClientsAPI(&deps.Deps{}).respondImport(ctx, report, newOIDCClientImportResponse(report, false))
 
 	var answer oidcClientImportIncomplete
 	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
