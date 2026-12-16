@@ -350,7 +350,7 @@ func handleFileFromContent(t *testing.T, content string) (*FileSettings, error) 
 
 	setDefaultEnvVars()
 
-	mergedSettings, rootPath, err := loadMergedConfigSettings(ConfigFileType)
+	mergedSettings, provenance, rootPath, err := loadMergedConfigSettings(ConfigFileType)
 	if err != nil {
 		t.Fatalf("load merged config: %v", err)
 	}
@@ -363,7 +363,7 @@ func handleFileFromContent(t *testing.T, content string) (*FileSettings, error) 
 		t.Fatalf("bind envs: %v", err)
 	}
 
-	cfg := &FileSettings{}
+	cfg := &FileSettings{secretSources: provenance}
 
 	return cfg, cfg.HandleFile()
 }

@@ -913,8 +913,7 @@ func (h *OIDCHandler) oidcEndpointURL(path string) string {
 
 // buildClientVerifier creates a signing.Verifier for the client's public key.
 func (h *OIDCHandler) buildClientVerifier(client *config.OIDCClient) (signing.Verifier, error) {
-	pemData, err := identityArtifactContent(
-		h.artifacts,
+	pemData, err := h.artifacts.CredentialContent(
 		client.ClientPublicKey,
 		client.ClientPublicKeyFile,
 		"OIDC client public key",

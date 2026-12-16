@@ -60,7 +60,7 @@ func (f tenantIdentityFixture) identitySection(t *testing.T) *config.IDPSection 
 			Enabled:  true,
 			EntityID: f.entityID,
 			Cert:     string(samlCert),
-			Key:      string(mustEncodeRSAPrivateKeyPEM(t, samlKey)),
+			Key:      secret.New(string(mustEncodeRSAPrivateKeyPEM(t, samlKey))),
 		},
 	}
 }

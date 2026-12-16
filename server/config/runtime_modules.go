@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
 const (
@@ -94,9 +96,9 @@ type BackendServer struct {
 	AuthMechanism string         `mapstructure:"auth_mechanism" validate:"omitempty,oneof=auto PLAIN LOGIN USERPASS BASIC"`
 	TLSMode       BackendTLSMode `mapstructure:"tls_mode" validate:"omitempty,oneof=plain implicit starttls"`
 
-	RequestURI   string `mapstructure:"request_uri" validate:"omitempty,url_encoded"`
-	TestUsername string `mapstructure:"test_username" validate:"omitempty,excludesall= "`
-	TestPassword string `mapstructure:"test_password" validate:"omitempty,excludesall= "`
+	RequestURI   string       `mapstructure:"request_uri" validate:"omitempty,url_encoded"`
+	TestUsername string       `mapstructure:"test_username" validate:"omitempty,excludesall= "`
+	TestPassword secret.Value `mapstructure:"test_password" validate:"omitempty,secret_excludesall= "`
 
 	ConnectTimeout time.Duration `mapstructure:"connect_timeout" validate:"omitempty,gt=0,max=1m"`
 	TLSTimeout     time.Duration `mapstructure:"tls_timeout" validate:"omitempty,gt=0,max=1m"`
@@ -264,7 +266,7 @@ func (n *BackendServer) GetTestPassword() string {
 		return ""
 	}
 
-	return n.TestPassword
+	return n.TestPassword.String()
 }
 
 // GetPort retrieves the port number from the BackendServer.

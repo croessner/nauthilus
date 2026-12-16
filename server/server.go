@@ -770,6 +770,8 @@ func buildBackchannelSetupCallback(runtime httpServerRuntime) func(*gin.Engine) 
 			ManagedLists:            runtime.store.managedLists,
 			// The configuration status names the references to managed lists that do not exist.
 			ManagedListStatus: policyfx.ManagedListStatus(runtime.store.policyStore, runtime.store.managedLists),
+			// The configuration status counts the secret values of the active generation by origin.
+			SecretSourceStatus: policyfx.SecretSourceStatus(runtime.store.policyStore),
 		}
 
 		if runtime.rateLimit != nil {

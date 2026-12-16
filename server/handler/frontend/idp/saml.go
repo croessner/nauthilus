@@ -343,7 +343,7 @@ func buildSPKeyDescriptors(
 	artifacts *config.ArtifactSnapshot,
 	sp *config.SAML2ServiceProvider,
 ) ([]saml.KeyDescriptor, error) {
-	certStr, err := identityArtifactContent(artifacts, sp.Cert, sp.CertFile, "SAML SP certificate")
+	certStr, err := artifacts.CredentialContent(sp.Cert, sp.CertFile, "SAML SP certificate")
 	if err != nil {
 		return nil, fmt.Errorf("failed to read SP certificate: %w", err)
 	}
@@ -376,12 +376,12 @@ func buildSPKeyDescriptors(
 func (h *SAMLHandler) getSAMLIDP() (*saml.IdentityProvider, error) {
 	samlCfg := h.deps.Cfg.GetIDP().SAML2
 
-	certStr, err := identityArtifactContent(h.artifacts, samlCfg.Cert, samlCfg.CertFile, "SAML IdP certificate")
+	certStr, err := h.artifacts.CredentialContent(samlCfg.Cert, samlCfg.CertFile, "SAML IdP certificate")
 	if err != nil {
 		return nil, err
 	}
 
-	keyStr, err := identityArtifactContent(h.artifacts, samlCfg.Key, samlCfg.KeyFile, "SAML IdP private key")
+	keyStr, err := h.artifacts.CredentialContent(samlCfg.Key, samlCfg.KeyFile, "SAML IdP private key")
 	if err != nil {
 		return nil, err
 	}

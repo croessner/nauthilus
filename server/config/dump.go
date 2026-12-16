@@ -147,6 +147,8 @@ func RenderNonDefaultConfigDumpWithFormat(settings map[string]any, format DumpFo
 		return "", err
 	}
 
+	settings, _ = schemaIndex.root.withSecretValues(settings).(map[string]any)
+
 	defaults := make(map[string]string)
 	for path, provider := range configDumpDefaultProviders() {
 		defaults[path] = formatConfigDumpValue(path, provider())
@@ -699,6 +701,8 @@ func collectConfiguredObjectValues(node *configSchemaNode, value any, prefix str
 	}
 }
 
+// collectConfiguredListValues records a list for the dump: a list of objects or lists element by element, a list
+// of scalars, or a value that is no list, as one value.
 func collectConfiguredListValues(node *configSchemaNode, value any, prefix string, out map[string]string) {
 	elements, ok := value.([]any)
 	if !ok || node.element == nil || node.element.kind == configSchemaScalar {
@@ -708,7 +712,7 @@ func collectConfiguredListValues(node *configSchemaNode, value any, prefix strin
 	}
 
 	for index := range elements {
-		collectConfiguredConfigDumpValues(node.element, elements[index], fmt.Sprintf("%s[%d]", prefix, index), out)
+		collectConfiguredConfigDumpValues(node.element, elements[index], indexConfigPath(prefix, index), out)
 	}
 }
 

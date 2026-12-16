@@ -10,11 +10,13 @@ package config
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/idp/signing"
+	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
 type sealedCredentialValidator struct {
@@ -69,7 +71,11 @@ func (v sealedCredentialValidator) validateIdentitySection(identity *IDPSection)
 // validateOIDC parses every static signing and private_key_jwt verification key.
 func (v sealedCredentialValidator) validateOIDC(oidc OIDCConfig) error {
 	for index, key := range oidc.SigningKeys {
-		content, err := v.content(key.Key, key.KeyFile, "OIDC signing key")
+		if err := validateSecretOrFile(fmt.Sprintf("identity.oidc.signing_keys[%d].key", index), key.Key, key.KeyFile); err != nil {
+			return err
+		}
+
+		content, err := v.artifacts.CredentialContent(key.Key, key.KeyFile, "OIDC signing key")
 		if err != nil {
 			return fmt.Errorf("identity.oidc.signing_keys[%d]: %w", index, err)
 		}
@@ -78,13 +84,13 @@ func (v sealedCredentialValidator) validateOIDC(oidc OIDCConfig) error {
 			continue
 		}
 
-		if err = validateOIDCPrivateKey(content, key.GetAlgorithm()); err != nil {
+		if err = validatePrivateKey(content, key.GetAlgorithm()); err != nil {
 			return fmt.Errorf("identity.oidc.signing_keys[%d]: invalid OIDC signing key: %w", index, err)
 		}
 	}
 
 	for index, client := range oidc.Clients {
-		content, err := v.content(client.ClientPublicKey, client.ClientPublicKeyFile, "OIDC client public key")
+		content, err := v.artifacts.CredentialContent(client.ClientPublicKey, client.ClientPublicKeyFile, "OIDC client public key")
 		if err != nil {
 			return fmt.Errorf("identity.oidc.clients[%d]: %w", index, err)
 		}
@@ -103,11 +109,15 @@ func (v sealedCredentialValidator) validateOIDC(oidc OIDCConfig) error {
 
 // validateSAML parses the IdP pair and every configured service-provider certificate.
 func (v sealedCredentialValidator) validateSAML(saml SAML2Config) error {
+	if err := validateSecretOrFile("identity.saml.key", saml.Key, saml.KeyFile); err != nil {
+		return err
+	}
+
 	if !saml.Enabled {
 		return nil
 	}
 
-	certificate, err := v.content(saml.Cert, saml.CertFile, "SAML IdP certificate")
+	certificate, err := v.artifacts.CredentialContent(saml.Cert, saml.CertFile, "SAML IdP certificate")
 	if err != nil {
 		return err
 	}
@@ -116,12 +126,12 @@ func (v sealedCredentialValidator) validateSAML(saml SAML2Config) error {
 		return fmt.Errorf("invalid SAML IdP certificate: %w", err)
 	}
 
-	privateKey, err := v.content(saml.Key, saml.KeyFile, "SAML IdP private key")
+	privateKey, err := v.artifacts.CredentialContent(saml.Key, saml.KeyFile, "SAML IdP private key")
 	if err != nil {
 		return err
 	}
 
-	if _, err = signing.ParseRSAPrivateKeyPEM(privateKey); err != nil {
+	if err = validatePrivateKey(privateKey, signing.AlgorithmRS256); err != nil {
 		return fmt.Errorf("invalid SAML IdP private key: %w", err)
 	}
 
@@ -130,7 +140,7 @@ func (v sealedCredentialValidator) validateSAML(saml SAML2Config) error {
 	}
 
 	for index, provider := range saml.ServiceProviders {
-		content, readErr := v.content(provider.Cert, provider.CertFile, "SAML SP certificate")
+		content, readErr := v.artifacts.CredentialContent(provider.Cert, provider.CertFile, "SAML SP certificate")
 		if readErr != nil {
 			return fmt.Errorf("identity.saml.service_providers[%d]: %w", index, readErr)
 		}
@@ -195,7 +205,7 @@ func (v sealedCredentialValidator) validateAuthorityTLS(path string, configured 
 	}
 
 	if configured.CA != "" {
-		ca, err := v.read(configured.CA, "authority CA")
+		ca, err := v.artifacts.ReadCredential(configured.CA, "authority CA")
 		if err != nil {
 			return fmt.Errorf("%s.tls.ca: %w", path, err)
 		}
@@ -214,13 +224,13 @@ func (v sealedCredentialValidator) validateAuthorityTLS(path string, configured 
 		return nil
 	}
 
-	certificate, err := v.read(configured.Cert, "authority client certificate")
+	certificate, err := v.artifacts.ReadCredential(configured.Cert, "authority client certificate")
 	if err != nil {
 		return fmt.Errorf("%s.tls.cert: %w", path, err)
 	}
 	defer clear(certificate)
 
-	privateKey, err := v.read(configured.Key, "authority client key")
+	privateKey, err := v.artifacts.ReadCredential(configured.Key, "authority client key")
 	if err != nil {
 		return fmt.Errorf("%s.tls.key: %w", path, err)
 	}
@@ -239,21 +249,21 @@ func (v sealedCredentialValidator) validateAuthorityBearer(
 	authority *NauthilusAuthorityClientSection,
 ) error {
 	configured := &authority.GetCallerAuth().OIDCBearer
-	if tokenPath := configured.GetStaticTokenFile(); tokenPath != "" {
-		raw, err := v.read(tokenPath, "authority static token file")
+	if configured.HasStaticToken() {
+		field := path + ".caller_auth.oidc_bearer." + credentialFieldName("static_token", configured.StaticToken)
+
+		token, err := v.artifacts.CredentialContent(configured.StaticToken, configured.GetStaticTokenFile(), "authority static token")
 		if err != nil {
-			return fmt.Errorf("%s.caller_auth.oidc_bearer.static_token_file: %w", path, err)
+			return fmt.Errorf("%s: %w", field, err)
 		}
 
-		token := strings.TrimSpace(string(raw))
-		clear(raw)
-
+		token = strings.TrimSpace(token)
 		if token == "" {
-			return fmt.Errorf("%s.caller_auth.oidc_bearer.static_token_file: authority static token file is empty", path)
+			return fmt.Errorf("%s: authority static token is empty", field)
 		}
 
 		if authority.IsSplitStrictMode() && strings.Count(token, ".") == 2 {
-			return fmt.Errorf("%s.caller_auth.oidc_bearer.static_token_file: strict split mode rejects JWT caller tokens", path)
+			return fmt.Errorf("%s: strict split mode rejects JWT caller tokens", field)
 		}
 	}
 
@@ -261,63 +271,50 @@ func (v sealedCredentialValidator) validateAuthorityBearer(
 		return nil
 	}
 
-	privateKey, err := v.read(configured.ClientPrivateKeyFile, "private_key_jwt key")
-	if err != nil {
-		return fmt.Errorf("%s.caller_auth.oidc_bearer.client_private_key_file: %w", path, err)
-	}
-	defer clear(privateKey)
+	field := path + ".caller_auth.oidc_bearer." + credentialFieldName("client_private_key", configured.ClientPrivateKey)
 
-	if err = validateOIDCPrivateKey(string(privateKey), configured.ClientAssertionAlg); err != nil {
-		return fmt.Errorf("%s.caller_auth.oidc_bearer.client_private_key_file: invalid private_key_jwt key: %w", path, err)
+	privateKey, err := v.artifacts.CredentialContent(configured.ClientPrivateKey, configured.ClientPrivateKeyFile, "private_key_jwt key")
+	if err != nil {
+		return fmt.Errorf("%s: %w", field, err)
+	}
+
+	if err = validatePrivateKey(privateKey, configured.ClientAssertionAlg); err != nil {
+		return fmt.Errorf("%s: invalid private_key_jwt key: %w", field, err)
 	}
 
 	return nil
 }
 
-// content resolves inline credential material or reads one candidate-captured file.
-func (v sealedCredentialValidator) content(raw any, path string, label string) (string, error) {
-	content, err := GetContent(raw, "")
-	if err != nil || content != "" || path == "" {
-		return content, err
+// credentialFieldName names the field that delivered a credential: the inline field when it is set and its
+// deprecated *_file variant otherwise.
+func credentialFieldName(field string, inline secret.Value) string {
+	if inline.IsZero() {
+		return field + "_file"
 	}
 
-	contentBytes, err := v.read(path, label)
-	if err != nil {
-		return "", err
-	}
-
-	content = string(contentBytes)
-	clear(contentBytes)
-
-	return content, nil
+	return field
 }
 
-// read returns one detached exact byte stream from the candidate snapshot.
-func (v sealedCredentialValidator) read(path string, label string) ([]byte, error) {
-	if v.artifacts == nil {
-		return nil, fmt.Errorf("read %s: %w", label, ErrArtifactNotCaptured)
-	}
+// errPrivateKeyUnparsable replaces every parse error of a private key. Parser errors can carry text of the key,
+// such as the algorithm identifier of a PKCS#8 wrapping, and configuration reports repeat validation errors.
+var errPrivateKeyUnparsable = errors.New("the key is no PEM private key of the configured algorithm")
 
-	content, err := v.artifacts.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", label, err)
-	}
+// validatePrivateKey type-checks one private key for a supported signing algorithm; RS256 is the default.
+func validatePrivateKey(content string, algorithm string) error {
+	var err error
 
-	return content, nil
-}
-
-// validateOIDCPrivateKey type-checks one supported signing key algorithm.
-func validateOIDCPrivateKey(content string, algorithm string) error {
 	switch strings.ToUpper(algorithm) {
 	case "", signing.AlgorithmRS256:
-		_, err := signing.ParseRSAPrivateKeyPEM(content)
-
-		return err
+		_, err = signing.ParseRSAPrivateKeyPEM(content)
 	case strings.ToUpper(signing.AlgorithmEdDSA):
-		_, err := signing.ParseEd25519PrivateKeyPEM(content)
-
-		return err
+		_, err = signing.ParseEd25519PrivateKeyPEM(content)
 	default:
 		return fmt.Errorf("unsupported signing algorithm %q", algorithm)
 	}
+
+	if err != nil {
+		return errPrivateKeyUnparsable
+	}
+
+	return nil
 }

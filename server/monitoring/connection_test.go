@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/pires/go-proxyproto"
 )
 
@@ -73,7 +74,7 @@ func TestConnectProbeDoesNotRunDeepProtocolCheck(t *testing.T) {
 		Port:         25,
 		DeepCheck:    true,
 		TestUsername: "monitor",
-		TestPassword: "secret",
+		TestPassword: secret.New("secret"),
 	}
 
 	err := checkBackendConnectionWithDialer(cfg, slog.Default(), server, backendCheckPhaseConnect, func(_ string, _ string, _ time.Duration) (net.Conn, error) {
@@ -98,7 +99,7 @@ func TestIMAPProxyV2PrecedesSTARTTLS(t *testing.T) {
 		Port:          30143,
 		DeepCheck:     true,
 		TestUsername:  "monitor",
-		TestPassword:  "secret",
+		TestPassword:  secret.New("secret"),
 		AuthMechanism: config.BackendAuthMechanismPlain,
 		TLSMode:       config.BackendTLSModeStartTLS,
 		TLSSkipVerify: true,

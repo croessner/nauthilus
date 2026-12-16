@@ -19,6 +19,20 @@ CONFIG_OPERATOR_PASSWORD="configOperatorBasic2026!"
 CONFIG_EVIDENCE="${ROOT_DIR}/.work/config-control.json"
 # Restart-bound classes a changed Redis prefix and a changed plugin artifact path belong to.
 CONFIG_RESTART_CLASSES=("Redis, account cache, and timeouts" "native plugin startup")
+# The secrets of the plugin reload instance: the files the run writes beside its document, where the container
+# mounts them, and their synthetic values. config/plugin-reload.yml references every one with ${file:...}.
+PLUGIN_RELOAD_SECRET_DIR="${PLUGIN_RELOAD_DIR}/secrets"
+PLUGIN_RELOAD_SECRET_MOUNT="/etc/nauthilus/plugin-reload/secrets"
+PLUGIN_RELOAD_SECRETS=(
+  "redis-encryption-secret=pluginReloadRedisSecret2026!"
+  "redis-password-nonce=pluginReloadRedisNonce2026!"
+  "basic-password=pluginReloadBasic2026!"
+  "config-reader=${CONFIG_READER_PASSWORD}"
+  "config-operator=${CONFIG_OPERATOR_PASSWORD}"
+)
+# A rotated reader password, and the restart-bound class the backchannel Basic credentials belong to.
+CONFIG_READER_ROTATED_PASSWORD="configReaderRotated2026!"
+SECRET_ROTATION_RESTART_CLASS="HTTP, backchannel, and IdP route graph"
 # Seconds the PGO workload runs before the profiles start (token, connections, account provisioning) and after they
 # end, so every sampled second carries request traffic.
 PGO_LOAD_WARMUP_SECONDS=3
@@ -89,6 +103,10 @@ Commands:
                  store, so it runs after every other check of managed clients.
   browser        Run the Playwright browser smoke against the running stack.
   plugin-reload  Prove that SIGHUP applies native plugin config and refuses artifact changes.
+  secret-references
+                 Prove file secret references in strict mode on the plugin reload instance: status by origin,
+                 refused unresolvable and inline secrets, and a rotation that needs a restart (run plugin-reload
+                 first; it restarts the instance).
   config-control Prove configuration status, validation, and reload through the management API and the owner
                  Python client on the plugin reload instance (run plugin-reload first).
   clickhouse-events  Prove that browser MFA flows produced the expected auth_events rows in ClickHouse.
@@ -400,8 +418,32 @@ browser() {
 # Write the plugin reload config from its fixture, applying optional sed expressions.
 write_plugin_reload_config() {
   mkdir -p "${PLUGIN_RELOAD_DIR}"
+
+  if [[ ! -d "${PLUGIN_RELOAD_SECRET_DIR}" ]]; then
+    write_plugin_reload_secrets
+  fi
+
   sed -e '' "$@" "${ROOT_DIR}/config/plugin-reload.yml" >"${PLUGIN_RELOAD_DIR}/nauthilus.yml.tmp"
   mv "${PLUGIN_RELOAD_DIR}/nauthilus.yml.tmp" "${PLUGIN_RELOAD_DIR}/nauthilus.yml"
+}
+
+# Write every secret file of the plugin reload instance with its synthetic value. Each ends with a newline, which
+# the file provider removes. The stack mounts them read-only into a container that runs as another user.
+write_plugin_reload_secrets() {
+  local entry
+
+  mkdir -p "${PLUGIN_RELOAD_SECRET_DIR}"
+
+  for entry in "${PLUGIN_RELOAD_SECRETS[@]}"; do
+    write_plugin_reload_secret "${entry%%=*}" "${entry#*=}"
+  done
+}
+
+# Replace one secret file of the plugin reload instance in one step, as a secret agent does.
+write_plugin_reload_secret() {
+  printf '%s\n' "$2" >"${PLUGIN_RELOAD_SECRET_DIR}/$1.tmp"
+  chmod 0644 "${PLUGIN_RELOAD_SECRET_DIR}/$1.tmp"
+  mv "${PLUGIN_RELOAD_SECRET_DIR}/$1.tmp" "${PLUGIN_RELOAD_SECRET_DIR}/$1"
 }
 
 # Print one clickhouse reload outcome counter, or 0 before the first observation.
@@ -439,6 +481,7 @@ plugin_reload_started_at() {
 plugin_reload() {
   local started logs
 
+  write_plugin_reload_secrets
   write_plugin_reload_config
   "${COMPOSE[@]}" up -d plugin-reload-redis plugin-reload
   wait_for_http "${PLUGIN_RELOAD_URL}/ping" "plugin-reload"
@@ -590,15 +633,30 @@ expect_config_status() {
   fi
 }
 
-# Fail unless the last config answer names both restart-bound classes the changed document touches.
+# Fail unless the last config answer names every given restart-bound class.
 expect_restart_classes() {
   if ! python3 -c '
 import json, sys
 
 classes = json.load(open(sys.argv[1])).get("restart_classes") or []
 sys.exit(0 if all(name in classes for name in sys.argv[2:]) else 1)
-' "${CONFIG_EVIDENCE}" "${CONFIG_RESTART_CLASSES[@]}"; then
-    echo "The report does not name every changed restart-bound class (${CONFIG_RESTART_CLASSES[*]}):" >&2
+' "${CONFIG_EVIDENCE}" "$@"; then
+    echo "The report does not name every changed restart-bound class ($*):" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Fail unless the errors of the last config answer contain the first text and none of the others. The others are
+# values of the document, which a report must never repeat.
+expect_config_errors() {
+  if ! python3 -c '
+import json, sys
+
+errors = " ".join(json.load(open(sys.argv[1])).get("errors") or [])
+sys.exit(0 if sys.argv[2] in errors and not any(value in errors for value in sys.argv[3:]) else 1)
+' "${CONFIG_EVIDENCE}" "$@"; then
+    echo "The report errors must name '$1' and repeat no configured value:" >&2
     show_config_evidence
     return 1
   fi
@@ -672,10 +730,10 @@ config_control() {
     -e 's#plugins/clickhouse.so#plugins/geoip.so#'
   counters="$(plugin_reload_counters)"
   expect_config_outcome validate 6 restart_required
-  expect_restart_classes
+  expect_restart_classes "${CONFIG_RESTART_CLASSES[@]}"
   expect_no_plugin_reload_counted "${counters}"
   expect_config_outcome reload 6 restart_required
-  expect_restart_classes
+  expect_restart_classes "${CONFIG_RESTART_CLASSES[@]}"
   expect_config_status "${generation}" restart_required
   echo "ok config-reload-reports-every-restart-class"
 
@@ -695,6 +753,101 @@ config_control() {
   fi
 
   echo "ok config-control-without-restart"
+}
+
+# Restart the plugin reload instance and wait until it serves again.
+restart_plugin_reload() {
+  "${COMPOSE[@]}" restart plugin-reload >/dev/null
+  wait_for_http "${PLUGIN_RELOAD_URL}/ping" "plugin-reload"
+}
+
+# Fail unless the status counts every secret of the plugin reload instance as a file reference, in strict mode,
+# and names no inline secret to the operator.
+expect_secret_sources_from_files() {
+  config_status operator
+
+  if [[ "$(config_field secrets.strict)" != "True" || "$(config_field secrets.inline)" != "0" ||
+    "$(config_field secrets.env)" != "0" || "$(config_field secrets.file)" != "${#PLUGIN_RELOAD_SECRETS[@]}" ||
+    "$(config_field secrets.inline_paths)" != "0" ]]; then
+    echo "The status must count ${#PLUGIN_RELOAD_SECRETS[@]} file secrets in strict mode and no inline one:" >&2
+    show_config_evidence
+    return 1
+  fi
+}
+
+# Fail unless the configuration status answers the reader with the given password with the given HTTP status:
+# 200 for the password the instance holds, 401 for any other. curl reads the credentials from stdin.
+expect_reader_password() {
+  local password="$1" want="$2" code
+
+  code="$(basic_auth_config "${CONFIG_READER_USER}" "${password}" |
+    curl -sS -o /dev/null -w '%{http_code}' -K - "${PLUGIN_RELOAD_URL}/api/v1/config/status")"
+
+  if [[ "${code}" != "${want}" ]]; then
+    echo "The configuration status answered the reader with HTTP ${code}, want ${want}." >&2
+    return 1
+  fi
+}
+
+# Prove secret references on the plugin reload instance, which reads all its secrets through ${file:...} in strict
+# mode: the status counts them by origin, an unresolvable reference and an inline secret fail validation without
+# repeating a value, and a rotated restart-bound secret is refused by every reload until the restart applies it.
+# config_control runs first. The check starts from freshly written secrets and a restart, and the rotation runs in
+# a subshell whose EXIT trap restores the reader password and restarts the instance, also when a check fails.
+secret_references() {
+  local document=(-e 's/flush_interval: 0s/flush_interval: 3s/') reader="${PLUGIN_RELOAD_SECRET_MOUNT}/config-reader"
+
+  write_plugin_reload_secrets
+  write_plugin_reload_config "${document[@]}"
+  restart_plugin_reload
+  expect_secret_sources_from_files
+  echo "ok secret-references-counted-by-origin"
+
+  write_plugin_reload_config "${document[@]}" -e "s#${reader}#${PLUGIN_RELOAD_SECRET_MOUNT}/missing-secret#"
+  expect_config_outcome validate 7 rejected
+  expect_config_errors "the file does not exist" "missing-secret" "${PLUGIN_RELOAD_SECRET_MOUNT}"
+  echo "ok secret-reference-unresolvable-fails-validate"
+
+  write_plugin_reload_config "${document[@]}" -e "s#\"\${file:${reader}}\"#\"${CONFIG_READER_PASSWORD}\"#"
+  expect_config_outcome validate 7 rejected
+  expect_config_errors "runtime.secrets.strict" "${CONFIG_READER_PASSWORD}"
+  echo "ok secret-strict-mode-refuses-inline"
+
+  write_plugin_reload_config "${document[@]}"
+
+  # A plain statement, not a condition: errexit stays active inside, and the subshell keeps the status of a failed
+  # check through the trap, which the caller's errexit then reports.
+  (
+    trap restore_reader_password EXIT
+    secret_rotation
+  )
+
+  expect_reader_password "${CONFIG_READER_PASSWORD}" 200
+}
+
+# Rotate the reader password on disk: every validation and reload is refused with the route class until the
+# restart, after which only the new password is accepted.
+secret_rotation() {
+  write_plugin_reload_secret config-reader "${CONFIG_READER_ROTATED_PASSWORD}"
+  expect_config_outcome validate 6 restart_required
+  expect_restart_classes "${SECRET_ROTATION_RESTART_CLASS}"
+  expect_config_outcome reload 6 restart_required
+  expect_restart_classes "${SECRET_ROTATION_RESTART_CLASS}"
+  expect_reader_password "${CONFIG_READER_PASSWORD}" 200
+  expect_reader_password "${CONFIG_READER_ROTATED_PASSWORD}" 401
+  echo "ok secret-rotation-refused-until-restart"
+
+  restart_plugin_reload
+  expect_reader_password "${CONFIG_READER_ROTATED_PASSWORD}" 200
+  expect_reader_password "${CONFIG_READER_PASSWORD}" 401
+  expect_secret_sources_from_files
+  echo "ok secret-rotation-applies-after-restart"
+}
+
+# Write the original reader password back and restart the plugin reload instance so that it holds it again.
+restore_reader_password() {
+  write_plugin_reload_secret config-reader "${CONFIG_READER_PASSWORD}"
+  restart_plugin_reload
 }
 
 # Query the disposable E2E ClickHouse and print tab-separated rows.
@@ -1797,6 +1950,7 @@ smoke() {
   managed_transfer
   plugin_reload
   config_control
+  secret_references
   pgo_workload
 }
 
@@ -1849,6 +2003,9 @@ case "${command}" in
     ;;
   config-control)
     config_control
+    ;;
+  secret-references)
+    secret_references
     ;;
   clickhouse-events)
     clickhouse_events_check

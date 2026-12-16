@@ -286,3 +286,64 @@ func TestCoordinatorCheckValidatesPluginConfigWithoutApplyingIt(t *testing.T) {
 
 	harness.assertRunnerValue(t, reloadTestNew)
 }
+
+// TestRestartBaselineNamesOperationsDiagnostics verifies that the operations diagnostics service, which is built
+// once at start, asks for a restart when it is switched or when a credential of a source rotates.
+func TestRestartBaselineNamesOperationsDiagnostics(t *testing.T) {
+	enabledLoki := func(token string) config.OperationsDiagnosticsSection {
+		return config.OperationsDiagnosticsSection{Enabled: true, Sources: config.OperationsDiagnosticsSources{
+			Loki: config.HistoricalDiagnosticsSource{Enabled: true, URL: "https://loki.example.test", BearerToken: secret.New(token)},
+		}}
+	}
+
+	mutations := map[string]config.OperationsDiagnosticsSection{
+		"switched on":    {Enabled: true},
+		"bearer rotated": enabledLoki("rotated-token"),
+	}
+
+	for name, section := range mutations {
+		t.Run(name, func(t *testing.T) {
+			fixture := newCandidateCheckFixture(t)
+			candidate := fixture.candidate(t)
+
+			if candidate.Observability == nil {
+				candidate.Observability = &config.ObservabilitySection{}
+			}
+
+			candidate.Observability.Diagnostics.Operations = section
+
+			var restart *RestartRequiredError
+			if err := fixture.coordinator.restart.Validate(candidate); !errors.As(err, &restart) {
+				t.Fatalf("Validate() error = %v, want a RestartRequiredError", err)
+			}
+
+			if got := restart.RestartClasses(); !slices.Contains(got, restartClassDiagnostics) {
+				t.Fatalf("RestartClasses() = %q, want %q among them", got, restartClassDiagnostics)
+			}
+		})
+	}
+
+	withDiagnostics := func(section config.OperationsDiagnosticsSection) *config.FileSettings {
+		return &config.FileSettings{Observability: &config.ObservabilitySection{Diagnostics: config.DiagnosticsSection{Operations: section}}}
+	}
+
+	short := enabledLoki("token")
+	written := enabledLoki("token")
+	written.Sources.Loki.Timeout = written.Sources.Loki.GetTimeout()
+	written.Sources.Loki.MaxSeries = written.Sources.Loki.GetMaxSeries()
+
+	if !reflect.DeepEqual(restartOperationsDiagnostics(withDiagnostics(short)), restartOperationsDiagnostics(withDiagnostics(written))) {
+		t.Fatal("restartOperationsDiagnostics() takes written-out defaults as a change")
+	}
+
+	if reflect.DeepEqual(restartOperationsDiagnostics(withDiagnostics(short)), restartOperationsDiagnostics(withDiagnostics(enabledLoki("other")))) {
+		t.Fatal("restartOperationsDiagnostics() ignores a rotated bearer token")
+	}
+
+	disabled := enabledLoki("token")
+	disabled.Enabled = false
+
+	if off := restartOperationsDiagnostics(withDiagnostics(disabled)); !reflect.DeepEqual(off, config.OperationsDiagnosticsSection{}) {
+		t.Fatalf("restartOperationsDiagnostics() of a disabled service = %+v, want the empty section", off)
+	}
+}

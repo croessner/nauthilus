@@ -148,6 +148,8 @@ type remoteAuthorityTLSFiles struct {
 	key  string
 }
 
+// remoteAuthorityValidationCases returns the table of remote authority documents and the validation error each
+// must produce; an empty error means the document is valid.
 func remoteAuthorityValidationCases(t *testing.T) []remoteAuthorityValidationCase {
 	t.Helper()
 
@@ -160,6 +162,7 @@ func remoteAuthorityValidationCases(t *testing.T) []remoteAuthorityValidationCas
 	cases := remoteAuthorityReferenceValidationCases()
 	cases = append(cases, remoteAuthorityTLSValidationCases(tlsFiles)...)
 	cases = append(cases, remoteAuthorityStaticTokenValidationCase(t))
+	cases = append(cases, remoteAuthorityInlineCredentialValidationCases(t)...)
 
 	return cases
 }
@@ -228,6 +231,47 @@ func remoteAuthorityStaticTokenValidationCase(t *testing.T) remoteAuthorityValid
 			viper.Set(remoteAuthorityStaticTokenFilePath, tokenFile)
 		},
 		wantErr: "static_token_file",
+	}
+}
+
+// remoteAuthorityInlineCredentialValidationCases cover the inline static token and private_key_jwt key fields.
+func remoteAuthorityInlineCredentialValidationCases(t *testing.T) []remoteAuthorityValidationCase {
+	t.Helper()
+
+	const bearerPath = "runtime.clients.grpc.nauthilus_authorities.edge.caller_auth.oidc_bearer."
+
+	return []remoteAuthorityValidationCase{
+		{
+			name: "inline static token requires explicit development mode",
+			mutate: func() {
+				viper.Set(remoteAuthorityOIDCEnabledPath, false)
+				viper.Set(bearerPath+"static_token", "static-token-value")
+			},
+			wantErr: bearerPath + "static_token requires",
+		},
+		{
+			name: "static token inline and as file",
+			mutate: func() {
+				viper.Set(bearerPath+"static_token", "static-token-value")
+				viper.Set(remoteAuthorityStaticTokenFilePath, writeRemoteAuthorityTempFile(t, "token"))
+			},
+			wantErr: bearerPath + "static_token and " + bearerPath + "static_token_file are exclusive",
+		},
+		{
+			name: "private key inline and as file",
+			mutate: func() {
+				viper.Set(bearerPath+"client_private_key", "inline-key")
+				viper.Set(bearerPath+"client_private_key_file", writeRemoteAuthorityTempFile(t, "client.key"))
+			},
+			wantErr: "client_private_key_file are exclusive",
+		},
+		{
+			name: "private_key_jwt without a key",
+			mutate: func() {
+				viper.Set(bearerPath+"token_endpoint_auth_method", AuthorityPrivateKeyJWTAuth)
+			},
+			wantErr: "client_private_key or client_private_key_file is required",
+		},
 	}
 }
 

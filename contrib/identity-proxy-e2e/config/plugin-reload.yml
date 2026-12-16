@@ -5,6 +5,11 @@
 runtime:
   instance_name: "plugin-reload"
 
+  # Every secret of this instance is a file reference to a file the run writes beside this document; strict mode
+  # refuses an inline secret.
+  secrets:
+    strict: true
+
   servers:
     http:
       address: "0.0.0.0:38083"
@@ -51,22 +56,22 @@ storage:
     idle_pool_size: 1
     positive_cache_ttl: 120
     negative_cache_ttl: 60
-    encryption_secret: "pluginReloadRedisSecret2026!"
-    password_nonce: "pluginReloadRedisNonce2026!"
+    encryption_secret: "${file:/etc/nauthilus/plugin-reload/secrets/redis-encryption-secret}"
+    password_nonce: "${file:/etc/nauthilus/plugin-reload/secrets/redis-password-nonce}"
 
 auth:
   backchannel:
     basic_auth:
       enabled: true
       username: "plugin-reload"
-      password: "pluginReloadBasic2026!"
+      password: "${file:/etc/nauthilus/plugin-reload/secrets/basic-password}"
       # Scoped callers of the configuration control check in scripts/run.sh.
       users:
         - username: "config-reader"
-          password: "configReaderBasic2026!"
+          password: "${file:/etc/nauthilus/plugin-reload/secrets/config-reader}"
           scopes: ["nauthilus:config_read"]
         - username: "config-operator"
-          password: "configOperatorBasic2026!"
+          password: "${file:/etc/nauthilus/plugin-reload/secrets/config-operator}"
           scopes: ["nauthilus:config_write"]
 
   backends:

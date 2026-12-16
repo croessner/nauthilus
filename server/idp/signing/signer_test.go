@@ -21,6 +21,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"strings"
 	"testing"
 	"time"
 
@@ -353,5 +354,14 @@ func TestNewPublicKeyVerifier(t *testing.T) {
 	verifier, err := NewPublicKeyVerifier(rsaPEM, "")
 	if assert.NoError(t, err) {
 		assert.Equal(t, rsaKey.N, verifier.(*RS256Verifier).PublicKey().N)
+	}
+}
+
+// TestParseRSAPrivateKeyErrorOmitsTheBlockType keeps text of a refused private key out of the parse error, which a
+// configuration report repeats.
+func TestParseRSAPrivateKeyErrorOmitsTheBlockType(t *testing.T) {
+	_, err := ParseRSAPrivateKeyPEM("-----BEGIN OPERATOR PAYLOAD-----\nAAAA\n-----END OPERATOR PAYLOAD-----\n")
+	if err == nil || strings.Contains(err.Error(), "OPERATOR PAYLOAD") {
+		t.Fatalf("ParseRSAPrivateKeyPEM() error = %v, want an error without the block type", err)
 	}
 }

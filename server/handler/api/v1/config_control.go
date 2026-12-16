@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/app/reloadfx"
+	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/managedlist"
 	"github.com/croessner/nauthilus/v4/server/managedstore"
@@ -46,6 +47,7 @@ type ConfigAPI struct {
 	controller   ConfigController
 	managedStore managedstore.StatusSource
 	managedLists managedlist.StatusSource
+	secrets      config.SecretSourceStatusSource
 	logger       *slog.Logger
 }
 
@@ -69,6 +71,13 @@ func (a *ConfigAPI) WithManagedStore(source managedstore.StatusSource) *ConfigAP
 // do not exist.
 func (a *ConfigAPI) WithManagedLists(source managedlist.StatusSource) *ConfigAPI {
 	a.managedLists = source
+
+	return a
+}
+
+// WithSecretSources makes the status report where the secret values of the active configuration come from.
+func (a *ConfigAPI) WithSecretSources(source config.SecretSourceStatusSource) *ConfigAPI {
+	a.secrets = source
 
 	return a
 }
@@ -112,7 +121,7 @@ func (a *ConfigAPI) requireProcessControl(ctx *gin.Context) {
 // state of its copy of the managed resource store. The reasons of the reload result are error text that names
 // the document, its keys, and what plugins and components said; only a caller that may reload, and would get
 // them from a reload anyway, reads them here. The same holds for what the store and its records were refused
-// for.
+// for. The parts are read one after another; during a reload they can describe neighbouring generations.
 func (a *ConfigAPI) Status(ctx *gin.Context) {
 	response := configStatusResponse{Generation: a.controller.Generation()}
 	reasons := mdauth.CallerFromContext(ctx).Grants(definitions.ConfigWriteScopes()...)
@@ -135,6 +144,12 @@ func (a *ConfigAPI) Status(ctx *gin.Context) {
 	if a.managedLists != nil {
 		if status, ok := a.managedLists(); ok {
 			response.ManagedLists = newManagedListsStatusResponse(status, reasons)
+		}
+	}
+
+	if a.secrets != nil {
+		if status, ok := a.secrets(); ok {
+			response.Secrets = newSecretSourcesStatusResponse(status, reasons)
 		}
 	}
 
@@ -163,10 +178,36 @@ func (a *ConfigAPI) logRequest(ctx *gin.Context, message string) {
 }
 
 type configStatusResponse struct {
-	LastReload   *configReportResponse       `json:"last_reload,omitempty"`
-	ManagedStore *managedStoreStatusResponse `json:"managed_store,omitempty"`
-	ManagedLists *managedListsStatusResponse `json:"managed_lists,omitempty"`
-	Generation   uint64                      `json:"generation"`
+	LastReload   *configReportResponse        `json:"last_reload,omitempty"`
+	ManagedStore *managedStoreStatusResponse  `json:"managed_store,omitempty"`
+	ManagedLists *managedListsStatusResponse  `json:"managed_lists,omitempty"`
+	Secrets      *secretSourcesStatusResponse `json:"secrets,omitempty"`
+	Generation   uint64                       `json:"generation"`
+}
+
+// secretSourcesStatusResponse counts the secret values of the active configuration by origin. The paths of
+// inline secrets are configuration keys, so only a caller that may read reasons gets them; no value is ever
+// part of it.
+type secretSourcesStatusResponse struct {
+	InlinePaths *[]string `json:"inline_paths,omitempty"`
+	Inline      int       `json:"inline"`
+	Env         int       `json:"env"`
+	File        int       `json:"file"`
+	Strict      bool      `json:"strict"`
+}
+
+// newSecretSourcesStatusResponse renders the secret sources for a caller.
+func newSecretSourcesStatusResponse(status config.SecretSourceStatus, reasons bool) *secretSourcesStatusResponse {
+	response := &secretSourcesStatusResponse{
+		Inline: status.Inline, Env: status.Env, File: status.File, Strict: status.Strict,
+	}
+
+	if reasons {
+		paths := append(make([]string, 0, len(status.InlinePaths)), status.InlinePaths...)
+		response.InlinePaths = &paths
+	}
+
+	return response
 }
 
 // managedListsStatusResponse counts the references of the active configuration to managed lists that do not

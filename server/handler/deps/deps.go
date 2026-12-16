@@ -273,6 +273,9 @@ type Deps struct {
 	// ManagedListStatus reports the references of the active configuration to lists that do not exist; nil
 	// where managed lists are off.
 	ManagedListStatus managedlist.StatusSource
+	// SecretSourceStatus reports where the secret values of the active configuration come from; nil without
+	// a generation store.
+	SecretSourceStatus config.SecretSourceStatusSource
 
 	// ClientResolver resolves the OIDC clients of Cfg from every owner. The composition root sets it, so all
 	// identity providers over these dependencies share one; nil makes each provider build its own.

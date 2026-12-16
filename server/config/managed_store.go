@@ -211,7 +211,7 @@ func (s *EtcdSection) UsesTLS() bool {
 // transport of all members from the first endpoint, so a mixed list would decide encryption by its order.
 func (s *EtcdSection) validateEndpoints() error {
 	for position, endpoint := range s.Endpoints {
-		name := fmt.Sprintf("%s[%d]", pathEtcdEndpoints, position)
+		name := indexConfigPath(pathEtcdEndpoints, position)
 
 		if err := validateEtcdEndpoint(endpoint); err != nil {
 			return fmt.Errorf("%s %w", name, err)

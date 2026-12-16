@@ -51,6 +51,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
@@ -96,7 +97,7 @@ func (m *mockSAMLCfg) GetIDP() *config.IDPSection {
 		SAML2: config.SAML2Config{
 			EntityID:         m.entityID,
 			Cert:             m.certificate,
-			Key:              m.key,
+			Key:              secret.New(m.key),
 			ServiceProviders: m.sps,
 			SLO: config.SAML2SLOConfig{
 				Enabled:               m.sloEnabled,

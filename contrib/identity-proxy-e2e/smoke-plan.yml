@@ -211,6 +211,11 @@ scenarios:
   - config-status-reasons-need-write-scope
   - config-validate-rejects-broken-document
   - config-control-without-restart
+  - secret-references-counted-by-origin
+  - secret-reference-unresolvable-fails-validate
+  - secret-strict-mode-refuses-inline
+  - secret-rotation-refused-until-restart
+  - secret-rotation-applies-after-restart
   - config-routes-refuse-security-scope
   - tenant-discovery-issuer-per-host
   - tenant-webauthn-related-origins

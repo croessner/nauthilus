@@ -498,6 +498,7 @@ func requiredSmokePlanScenarios() []string {
 		managedTransferSmokePlanScenarios(),
 		pluginReloadSmokePlanScenarios(),
 		configControlSmokePlanScenarios(),
+		secretReferenceSmokePlanScenarios(),
 		tenancySmokePlanScenarios(),
 		suiteGuardSmokePlanScenarios(),
 		routeCoverageSmokePlanScenarios(),
@@ -824,6 +825,17 @@ func configControlSmokePlanScenarios() []string {
 		"config-validate-rejects-broken-document",
 		"config-control-without-restart",
 		"config-routes-refuse-security-scope",
+	}
+}
+
+// secretReferenceSmokePlanScenarios returns the checks of the file secret references of the plugin reload instance.
+func secretReferenceSmokePlanScenarios() []string {
+	return []string{
+		"secret-references-counted-by-origin",
+		"secret-reference-unresolvable-fails-validate",
+		"secret-strict-mode-refuses-inline",
+		"secret-rotation-refused-until-restart",
+		"secret-rotation-applies-after-restart",
 	}
 }
 

@@ -48,6 +48,7 @@ const (
 	restartClassTransport       = "HTTP and gRPC listener and router graph"
 	restartClassPlugins         = "native plugin startup"
 	restartClassPluginVisible   = "native plugin host configuration"
+	restartClassDiagnostics     = "operations diagnostics service and sources"
 )
 
 var secretValueType = reflect.TypeFor[secret.Value]()
@@ -537,6 +538,10 @@ func projectRestartClassInputs(
 			artifacts: paths.plugins,
 		},
 		{name: restartClassPluginVisible, value: restartPluginVisibleConfig(configured, plugins)},
+		{
+			name: restartClassDiagnostics, value: restartOperationsDiagnostics(configured),
+			artifacts: append([]string(nil), manifest.Diagnostics...),
+		},
 	}
 }
 
@@ -573,6 +578,42 @@ func restartManagedLists(configured config.File) config.ManagedListsConfig {
 	return config.ManagedListsConfig{
 		Enabled: true, MaxElements: lists.GetMaxElements(), DeletionGracePeriod: lists.GetDeletionGracePeriod(),
 	}
+}
+
+// restartOperationsDiagnostics projects the operations diagnostics service. The process builds it once at start
+// with its sources and their credentials, so all of it is restart-bound while it is enabled. Defaults are
+// filled in, so that writing a default out is no change.
+func restartOperationsDiagnostics(configured config.File) config.OperationsDiagnosticsSection {
+	provider, ok := configured.(interface {
+		GetOperationsDiagnostics() *config.OperationsDiagnosticsSection
+	})
+	if !ok || !provider.GetOperationsDiagnostics().Enabled {
+		return config.OperationsDiagnosticsSection{}
+	}
+
+	section := *provider.GetOperationsDiagnostics()
+	runtimeEnabled := section.Sources.NauthilusRuntime.IsEnabled()
+
+	section.Sources.NauthilusRuntime = config.RuntimeDiagnosticsSource{Enabled: &runtimeEnabled}
+	section.Sources.Loki = restartHistoricalSource(section.Sources.Loki)
+	section.Sources.Prometheus = restartHistoricalSource(section.Sources.Prometheus)
+
+	return section
+}
+
+// restartHistoricalSource projects one historical source with its defaults; a disabled source is empty.
+func restartHistoricalSource(source config.HistoricalDiagnosticsSource) config.HistoricalDiagnosticsSource {
+	if !source.Enabled {
+		return config.HistoricalDiagnosticsSource{}
+	}
+
+	source.Timeout = source.GetTimeout()
+	source.MaxTimeWindow = source.GetMaxTimeWindow()
+	source.MaxSeries = source.GetMaxSeries()
+	source.MaxResponseBytes = source.GetMaxResponseBytes()
+	source.QueryProfile = source.GetQueryProfile()
+
+	return source
 }
 
 // restartTimeouts projects only timeouts consumed by process-owned auth dependencies.

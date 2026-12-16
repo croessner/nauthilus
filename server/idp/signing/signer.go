@@ -315,7 +315,8 @@ func ParseRSAPrivateKeyPEM(pemData string) (*rsa.PrivateKey, error) {
 
 		return rsaKey, nil
 	default:
-		return nil, fmt.Errorf("unsupported PEM block type: %s", block.Type)
+		// The block type is text of the refused key; a configuration report repeats this error, so it stays out.
+		return nil, fmt.Errorf("unsupported PEM block type for an RSA private key")
 	}
 }
 

@@ -121,7 +121,7 @@ func newAuthorityTokenSource(
 	deps core.AuthDeps,
 ) authorityclient.BearerTokenSource {
 	oidc := authorityCfg.GetCallerAuth().OIDCBearer
-	if !oidc.IsEnabled() && oidc.GetStaticTokenFile() == "" {
+	if !oidc.IsEnabled() && !oidc.HasStaticToken() {
 		return nil
 	}
 
@@ -131,7 +131,7 @@ func newAuthorityTokenSource(
 		Config:           &oidc,
 		Redis:            deps.Redis,
 		StrictSplitMode:  authorityCfg.IsSplitStrictMode(),
-		StaticTokenFiles: oidc.GetStaticTokenFile() != "",
+		StaticTokenFiles: oidc.HasStaticToken(),
 	})
 }
 

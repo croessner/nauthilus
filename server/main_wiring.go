@@ -950,7 +950,23 @@ func startHTTPAndDropPrivileges(p *runtimeLifecycleParams, cfg config.File) erro
 		return fmt.Errorf("privilege drop failed: %w", err)
 	}
 
-	return nil
+	return verifySecretFilesAfterPrivilegeDrop(cfg, srv)
+}
+
+// verifySecretFilesAfterPrivilegeDrop reads every secret file reference again once the process runs as the
+// unprivileged user or inside the chroot. Every reload reads them that way, so a file only root could read
+// fails the start instead of each later reload.
+func verifySecretFilesAfterPrivilegeDrop(cfg config.File, srv *config.ServerSection) error {
+	if srv.GetRunAsUser() == "" && srv.GetRunAsGroup() == "" && srv.GetChroot() == "" {
+		return nil
+	}
+
+	verifier, ok := cfg.(interface{ VerifySecretFiles() error })
+	if !ok {
+		return nil
+	}
+
+	return verifier.VerifySecretFiles()
 }
 
 // startRuntimeLoopServices starts runtime loop services after HTTP is serving.
@@ -1148,6 +1164,20 @@ func runtimePluginConfigView(cfg config.File) pluginapi.ConfigView {
 	return pluginregistry.NewConfigView(values)
 }
 
+// withoutPluginModuleSettings removes the settings of every native module from the shared host view. A module
+// reads its own settings from its module view; those of another module, such as its database password, are none
+// of its business. The module list itself stays.
+func withoutPluginModuleSettings(values map[string]any) {
+	plugins, _ := values["plugins"].(map[string]any)
+	modules, _ := plugins["modules"].([]any)
+
+	for _, module := range modules {
+		if entry, isEntry := module.(map[string]any); isEntry {
+			delete(entry, "config")
+		}
+	}
+}
+
 // runtimePluginConfigMap materializes process settings and safe admission metadata without Policy code or credentials.
 func runtimePluginConfigMap(cfg config.File) (map[string]any, error) {
 	if cfg == nil {
@@ -1168,6 +1198,12 @@ func runtimePluginConfigMap(cfg config.File) (map[string]any, error) {
 		return nil, err
 	}
 
+	values, err = config.WithoutSecretValues(values)
+	if err != nil {
+		return nil, err
+	}
+
+	withoutPluginModuleSettings(values)
 	delete(values, runtimePluginPolicyConfigKey)
 	values["policy_admission"] = runtimePluginAdmissionMap(cfg.GetPolicy())
 

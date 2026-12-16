@@ -203,7 +203,7 @@ func (v *oidcTokenIntrospectionValidator) validateClient(idx int, client *OIDCCl
 // validateResources enforces resource syntax, reserved audiences, and a single owner per resource.
 func (v *oidcTokenIntrospectionValidator) validateResources(idx int, path string, resources []string) error {
 	for position, resource := range resources {
-		elementPath := fmt.Sprintf("%s[%d]", path, position)
+		elementPath := indexConfigPath(path, position)
 
 		if err := ValidateOIDCResourceIndicator(resource); err != nil {
 			return NewValidationProblem(elementPath, err.Error())
@@ -230,7 +230,7 @@ func (v *oidcTokenIntrospectionValidator) validateResources(idx int, path string
 // validateClients requires every allowlisted issuer to be another configured static client.
 func (v *oidcTokenIntrospectionValidator) validateClients(path string, ownClientID string, clients []string) error {
 	for position, clientID := range clients {
-		elementPath := fmt.Sprintf("%s[%d]", path, position)
+		elementPath := indexConfigPath(path, position)
 
 		if clientID == ownClientID {
 			return NewValidationProblem(elementPath, "must not name the client itself")
@@ -252,7 +252,7 @@ func (v *oidcTokenIntrospectionValidator) validateProfiles(path string, profiles
 
 	for position, profile := range profiles {
 		if profile != v.dynamicProfile {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, position), "must name the configured dynamic client registration profile")
+			return NewValidationProblem(indexConfigPath(path, position), "must name the configured dynamic client registration profile")
 		}
 	}
 

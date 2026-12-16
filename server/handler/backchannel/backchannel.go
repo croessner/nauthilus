@@ -441,6 +441,7 @@ func registerConfigControl(authenticatedGroup *gin.RouterGroup, deps *handlerdep
 	handlerapiv1.NewConfigAPI(controller, deps.Logger).
 		WithManagedStore(deps.ManagedStore.Status).
 		WithManagedLists(deps.ManagedListStatus).
+		WithSecretSources(deps.SecretSourceStatus).
 		Register(authenticatedGroup)
 }
 

@@ -2903,7 +2903,7 @@ type ConfigReport struct {
 // ConfigReportOutcome applied and applied_with_errors mean the candidate is the active configuration; valid is the success of a validation; restart_required and rejected mean nothing was published. restart_required is reported only when every reason found is a restart-bound change; a candidate that is also invalid is rejected.
 type ConfigReportOutcome string
 
-// ConfigStatus defines model for ConfigStatus.
+// ConfigStatus State of the configuration of this process. The blocks are read one after another, not from one snapshot: while a reload publishes a new generation, generation and the blocks derived from the active configuration (managed_lists, secrets) can describe neighbouring generations. A second read after the reload agrees.
 type ConfigStatus struct {
 	// Generation Active configuration generation of this process.
 	Generation uint64 `json:"generation"`
@@ -2916,6 +2916,9 @@ type ConfigStatus struct {
 
 	// ManagedStore State of the answering process's copy of the managed resource store. Absent when managed resources are off, which is the case without storage.etcd.endpoints. The process answers from this copy; while the store does not answer, the copy stays as it was and age_seconds rises.
 	ManagedStore *ManagedStoreStatus `json:"managed_store,omitempty"`
+
+	// Secrets Where the secret values of the active configuration come from. A secret value is a non-empty field of a secret type, such as storage.redis.password or identity.oidc.clients[0].client_secret. It never carries a value.
+	Secrets *SecretSourcesStatus `json:"secrets,omitempty"`
 }
 
 // ErrorResponse defines model for ErrorResponse.
@@ -4372,6 +4375,24 @@ type SAMLServiceProviderVersion struct {
 
 // SAMLServiceProviderVersionOperation defines model for SAMLServiceProviderVersion.Operation.
 type SAMLServiceProviderVersionOperation string
+
+// SecretSourcesStatus Where the secret values of the active configuration come from. A secret value is a non-empty field of a secret type, such as storage.redis.password or identity.oidc.clients[0].client_secret. It never carries a value.
+type SecretSourcesStatus struct {
+	// Env Number of secret values that are one whole ${NAME} or ${env:NAME} reference, or that a NAUTHILUS_ environment variable overrides.
+	Env int `json:"env"`
+
+	// File Number of secret values that are one whole ${file:/path} reference.
+	File int `json:"file"`
+
+	// Inline Number of secret values written in the document, including text with an embedded ${NAME} placeholder.
+	Inline int `json:"inline"`
+
+	// InlinePaths The configuration paths of the inline secret values, sorted. Absent for a caller that holds only nauthilus:config_read.
+	InlinePaths *[]string `json:"inline_paths,omitempty"`
+
+	// Strict Whether runtime.secrets.strict refuses inline secrets.
+	Strict bool `json:"strict"`
+}
 
 // SupportHistoryActivation defines model for SupportHistoryActivation.
 type SupportHistoryActivation struct {

@@ -3,6 +3,7 @@ package config
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
@@ -52,6 +53,7 @@ type RuntimeSection struct {
 	Servers      RuntimeServersSection `mapstructure:"servers" validate:"omitempty"`
 	Timeouts     Timeouts              `mapstructure:"timeouts" validate:"omitempty"`
 	Clients      RuntimeClientsSection `mapstructure:"clients"`
+	Secrets      RuntimeSecretsSection `mapstructure:"secrets"`
 }
 
 // RuntimeProcessSection configures privilege dropping and chroot behavior.
@@ -492,13 +494,15 @@ func (s *AuthorityCallerAuthSection) HasCallerAuth() bool {
 		return false
 	}
 
-	return s.BasicAuth.IsEnabled() || s.OIDCBearer.IsEnabled() || s.OIDCBearer.GetStaticTokenFile() != ""
+	return s.BasicAuth.IsEnabled() || s.OIDCBearer.IsEnabled() || s.OIDCBearer.HasStaticToken()
 }
 
 // AuthorityOIDCBearerSection configures client-credentials bearer caller auth.
 type AuthorityOIDCBearerSection struct {
 	TokenCache               AuthorityTokenCacheSection `mapstructure:"token_cache" validate:"omitempty"`
 	ClientSecret             secret.Value               `mapstructure:"client_secret" validate:"omitempty"`
+	ClientPrivateKey         secret.Value               `mapstructure:"client_private_key" validate:"omitempty"`
+	StaticToken              secret.Value               `mapstructure:"static_token" validate:"omitempty"`
 	Mode                     string                     `mapstructure:"mode" validate:"omitempty,oneof=client_credentials"`
 	TokenEndpoint            string                     `mapstructure:"token_endpoint" validate:"omitempty,url"`
 	ClientID                 string                     `mapstructure:"client_id" validate:"omitempty,printascii,excludesall= "`
@@ -561,6 +565,16 @@ func (s *AuthorityOIDCBearerSection) GetClientSecret() secret.Value {
 	}
 
 	return s.ClientSecret
+}
+
+// HasStaticToken reports whether a development or emergency static token is configured, inline or as a file.
+func (s *AuthorityOIDCBearerSection) HasStaticToken() bool {
+	return s != nil && (!s.StaticToken.IsZero() || s.StaticTokenFile != "")
+}
+
+// HasClientPrivateKey reports whether a private_key_jwt key is configured, inline or as a file.
+func (s *AuthorityOIDCBearerSection) HasClientPrivateKey() bool {
+	return s != nil && (!s.ClientPrivateKey.IsZero() || strings.TrimSpace(s.ClientPrivateKeyFile) != "")
 }
 
 // GetStaticTokenFile returns the development or emergency token-file path.

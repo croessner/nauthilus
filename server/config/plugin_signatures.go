@@ -96,11 +96,11 @@ func (v *pluginConfigValidator) validateRequiredSignatureFormats() error {
 
 	for index, format := range formats {
 		if !isSupportedPluginSignatureFormat(format) {
-			return newPluginValidationProblem(fmt.Sprintf("%s[%d]", path, index), "is not supported")
+			return newPluginValidationProblem(indexConfigPath(path, index), "is not supported")
 		}
 
 		if slices.Index(formats, format) != index {
-			return newPluginValidationProblem(fmt.Sprintf("%s[%d]", path, index), "duplicates another format")
+			return newPluginValidationProblem(indexConfigPath(path, index), "duplicates another format")
 		}
 	}
 

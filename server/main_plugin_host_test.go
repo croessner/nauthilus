@@ -79,6 +79,14 @@ func TestRuntimePluginHostProvidesProductionFacades(t *testing.T) {
 func loadRuntimePluginHostConfig(t *testing.T) config.File {
 	t.Helper()
 
+	return loadRuntimePluginHostConfigWith(t, "", "")
+}
+
+// loadRuntimePluginHostConfigWith loads the plugin host fixture with extra module settings and extra top-level
+// sections; both are YAML in the indentation of their place.
+func loadRuntimePluginHostConfigWith(t *testing.T, moduleConfig string, sections string) config.File {
+	t.Helper()
+
 	directory := t.TempDir()
 
 	pluginPath := filepath.Join(directory, "geoip.so")
@@ -97,10 +105,12 @@ plugins:
       path: %q
       config:
         enabled: true
+%s
 policy:
   api:
     enabled: false
-`, directory, pluginPath)
+%s
+`, directory, pluginPath, moduleConfig, sections)
 	if err := os.WriteFile(configPath, []byte(contents), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}

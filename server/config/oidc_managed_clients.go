@@ -187,7 +187,7 @@ func (f *FileSettings) validateIDPOIDCManagedClients() error {
 func validateOIDCRedirectPatterns(path string, texts []string) error {
 	for index, text := range texts {
 		if _, err := ParseOIDCRedirectURIPattern(text); err != nil {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index), err.Error())
+			return NewValidationProblem(indexConfigPath(path, index), err.Error())
 		}
 	}
 

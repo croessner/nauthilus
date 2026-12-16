@@ -12,6 +12,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/pem"
 	"math/big"
 	"os"
@@ -20,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 )
 
@@ -74,7 +76,7 @@ func TestSealedIdentityAuthorityArtifactsRejectMalformedCredentials(t *testing.T
 		{name: "remote authority CA", mutate: func(a identityAuthorityTestArtifacts) string { return a.remoteCA }, wantErr: "authority CA"},
 		{name: "remote authority certificate", mutate: func(a identityAuthorityTestArtifacts) string { return a.remoteCert }, wantErr: "authority client certificate"},
 		{name: "remote authority key", mutate: func(a identityAuthorityTestArtifacts) string { return a.remoteKey }, wantErr: "authority client certificate"},
-		{name: "static token", mutate: func(a identityAuthorityTestArtifacts) string { return a.staticToken }, wantErr: "static token file is empty"},
+		{name: "static token", mutate: func(a identityAuthorityTestArtifacts) string { return a.staticToken }, wantErr: "authority static token is empty"},
 		{name: "private key JWT", mutate: func(a identityAuthorityTestArtifacts) string { return a.privateJWT }, wantErr: "private_key_jwt key"},
 	}
 
@@ -91,6 +93,53 @@ func TestSealedIdentityAuthorityArtifactsRejectMalformedCredentials(t *testing.T
 			writeIdentityAuthorityArtifact(t, path, content)
 
 			configured := identityAuthorityArtifactCandidate(artifacts)
+
+			snapshot, err := EnsureArtifactSnapshot(configured)
+			if err != nil {
+				t.Fatalf("EnsureArtifactSnapshot() error = %v", err)
+			}
+
+			err = validateSealedIdentityAuthorityArtifacts(configured, snapshot)
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("validateSealedIdentityAuthorityArtifacts() error = %v, want %q", err, test.wantErr)
+			}
+		})
+	}
+}
+
+// TestIdentityPrivateKeyAndKeyFileAreExclusive refuses an OIDC signing key or a SAML IdP key given both inline and
+// as a deprecated file, for an enabled and a disabled SAML section: one of them would be ignored silently.
+func TestIdentityPrivateKeyAndKeyFileAreExclusive(t *testing.T) {
+	material := mustIdentityAuthorityMaterial(t)
+	tests := []struct {
+		mutate  func(*FileSettings)
+		name    string
+		wantErr string
+	}{
+		{
+			name:    "OIDC signing key",
+			mutate:  func(c *FileSettings) { c.IDP.OIDC.SigningKeys[0].Key = secret.New(string(material["private"])) },
+			wantErr: "identity.oidc.signing_keys[0].key and identity.oidc.signing_keys[0].key_file are exclusive",
+		},
+		{
+			name:    "SAML IdP key",
+			mutate:  func(c *FileSettings) { c.IDP.SAML2.Key = secret.New(string(material["private"])) },
+			wantErr: "identity.saml.key and identity.saml.key_file are exclusive",
+		},
+		{
+			name: "disabled SAML IdP key",
+			mutate: func(c *FileSettings) {
+				c.IDP.SAML2.Enabled = false
+				c.IDP.SAML2.Key = secret.New(string(material["private"]))
+			},
+			wantErr: "identity.saml.key and identity.saml.key_file are exclusive",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			configured := identityAuthorityArtifactCandidate(writeIdentityAuthorityArtifacts(t, material))
+			test.mutate(configured)
 
 			snapshot, err := EnsureArtifactSnapshot(configured)
 			if err != nil {
@@ -222,5 +271,29 @@ func writeIdentityAuthorityArtifact(t *testing.T, path string, content []byte) {
 
 	if err := os.WriteFile(path, content, 0o600); err != nil {
 		t.Fatalf("write identity authority artifact %q: %v", path, err)
+	}
+}
+
+// TestPrivateKeyParseErrorsRepeatNothingOfTheKey keeps text derived from a refused private key, here the algorithm
+// identifier inside a PKCS#8 wrapping, out of the validation error that configuration reports repeat.
+func TestPrivateKeyParseErrorsRepeatNothingOfTheKey(t *testing.T) {
+	const identifier = "1.2.3.4.5.6.7"
+
+	der, err := asn1.Marshal(struct {
+		Version    int
+		Algorithm  pkix.AlgorithmIdentifier
+		PrivateKey []byte
+	}{Algorithm: pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 3, 4, 5, 6, 7}}, PrivateKey: []byte{1}})
+	if err != nil {
+		t.Fatalf("marshal PKCS#8: %v", err)
+	}
+
+	content := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+
+	for _, algorithm := range []string{"RS256", "EdDSA"} {
+		err = validatePrivateKey(content, algorithm)
+		if err == nil || strings.Contains(err.Error(), identifier) {
+			t.Fatalf("validatePrivateKey(%s) error = %v, want an error without the algorithm identifier", algorithm, err)
+		}
 	}
 }

@@ -96,14 +96,14 @@ func (f *FileSettings) validateTenantRPOrigins(path string, webAuthn WebAuthn) e
 	}
 
 	for index, origin := range webAuthn.RPOrigins {
-		parsed, err := f.parseWebAuthnOrigin(fmt.Sprintf("%s[%d]", path, index), origin)
+		parsed, err := f.parseWebAuthnOrigin(indexConfigPath(path, index), origin)
 		if err != nil {
 			return err
 		}
 
 		host := NormalizeTenantHost(parsed.Host)
 		if host != rpID && !strings.HasSuffix(host, "."+rpID) {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index), fmt.Sprintf("%q is not on the relying-party domain %q", origin, rpID))
+			return NewValidationProblem(indexConfigPath(path, index), fmt.Sprintf("%q is not on the relying-party domain %q", origin, rpID))
 		}
 	}
 
@@ -268,7 +268,7 @@ func (s *TenantSet) validateWebAuthnOriginOwners(path string, tenant string, web
 func (s *TenantSet) validateOriginOwner(path string, tenant string, origins []string) error {
 	for index, origin := range origins {
 		if owner, ok := s.hostOwner(urlHost(origin)); ok && owner != tenant {
-			return NewValidationProblem(fmt.Sprintf("%s[%d]", path, index),
+			return NewValidationProblem(indexConfigPath(path, index),
 				fmt.Sprintf("%q belongs to tenant %q", origin, owner))
 		}
 	}

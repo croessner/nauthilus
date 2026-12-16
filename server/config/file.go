@@ -34,6 +34,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
+	"github.com/croessner/nauthilus/v4/server/config/secretref"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/errors"
 	"github.com/croessner/nauthilus/v4/server/log"
@@ -393,6 +394,7 @@ type File interface {
 type FileSettings struct {
 	artifactSnapshot atomic.Pointer[ArtifactSnapshot] `mapstructure:"-" validate:"-"`
 	rawSettings      map[string]any                   `mapstructure:"-" validate:"-"`
+	secretSources    *secretref.Provenance            `mapstructure:"-" validate:"-"`
 	Runtime          *RuntimeSection                  `mapstructure:"runtime" validate:"omitempty"`
 	Observability    *ObservabilitySection            `mapstructure:"observability" validate:"omitempty"`
 	Storage          *StorageSection                  `mapstructure:"storage" validate:"omitempty"`
@@ -2756,8 +2758,35 @@ func validateRemoteAuthorityCallerAuth(
 		return err
 	}
 
-	if oidc.GetStaticTokenFile() != "" && !developerMode && !oidc.StaticTokenAllowed() {
-		return fmt.Errorf("%s.caller_auth.oidc_bearer.static_token_file requires developer_mode=true or static_token_emergency_mode=true", path)
+	if err := validateAuthorityBearerCredentialForms(path, oidc); err != nil {
+		return err
+	}
+
+	if oidc.HasStaticToken() && !developerMode && !oidc.StaticTokenAllowed() {
+		return fmt.Errorf(
+			"%s.caller_auth.oidc_bearer.%s requires developer_mode=true or static_token_emergency_mode=true",
+			path, credentialFieldName("static_token", oidc.StaticToken),
+		)
+	}
+
+	return nil
+}
+
+// validateAuthorityBearerCredentialForms refuses a credential written both inline and as a file.
+func validateAuthorityBearerCredentialForms(path string, oidc *AuthorityOIDCBearerSection) error {
+	prefix := path + ".caller_auth.oidc_bearer."
+
+	if err := validateSecretOrFile(prefix+"static_token", oidc.StaticToken, oidc.StaticTokenFile); err != nil {
+		return err
+	}
+
+	return validateSecretOrFile(prefix+"client_private_key", oidc.ClientPrivateKey, oidc.ClientPrivateKeyFile)
+}
+
+// validateSecretOrFile refuses a secret field that is set together with its deprecated *_file variant.
+func validateSecretOrFile(path string, inline secret.Value, file string) error {
+	if !inline.IsZero() && strings.TrimSpace(file) != "" {
+		return fmt.Errorf("%s and %s_file are exclusive; set one of them", path, path)
 	}
 
 	return nil
@@ -2806,8 +2835,8 @@ func validateRemoteAuthorityOIDCMethod(path string, oidc *AuthorityOIDCBearerSec
 			return fmt.Errorf("%s.caller_auth.oidc_bearer.client_secret is required for %s", path, oidc.GetTokenEndpointAuthMethod())
 		}
 	case AuthorityPrivateKeyJWTAuth:
-		if strings.TrimSpace(oidc.ClientPrivateKeyFile) == "" {
-			return fmt.Errorf("%s.caller_auth.oidc_bearer.client_private_key_file is required for %s", path, AuthorityPrivateKeyJWTAuth)
+		if !oidc.HasClientPrivateKey() {
+			return fmt.Errorf("%s.caller_auth.oidc_bearer.client_private_key or client_private_key_file is required for %s", path, AuthorityPrivateKeyJWTAuth)
 		}
 	default:
 		return fmt.Errorf("%s.caller_auth.oidc_bearer.token_endpoint_auth_method is required", path)
@@ -3401,6 +3430,11 @@ func (f *FileSettings) warnDeprecatedConfig() {
 	// IDP remember_me_ttl moved from per-client/per-SP settings to a global IDP setting.
 	warnDeprecatedIDPRememberMe(f.GetIDP())
 
+	// Secret *_file keys: the reference syntax ${file:/path} replaces them.
+	for _, warning := range f.deprecatedSecretFileWarnings() {
+		safeWarn("msg", "deprecated configuration parameter", "warning", warning)
+	}
+
 	// Brute force: brute_force learning is retired because ban rejections are never counted.
 	for _, warning := range f.GetBruteForce().retiredLearningWarnings() {
 		safeWarn("msg", "deprecated configuration parameter", "warning", warning)
@@ -3957,6 +3991,11 @@ func (f *FileSettings) handleFile(reader *viper.Viper) (err error) {
 	}
 
 	if err = f.validateLoadedConfig(validate); err != nil {
+		return err
+	}
+
+	// Strict mode refuses the candidate before any credential file is captured.
+	if err = f.bindSecretSources(f.secretSources); err != nil {
 		return err
 	}
 
@@ -4547,7 +4586,7 @@ func bindMapElementEnvs(target *viper.Viper, mapType reflect.Type, parts ...stri
 		return nil
 	}
 
-	envPrefix := "NAUTHILUS_" + strings.ToUpper(strings.ReplaceAll(strings.Join(parts, "_"), ".", "_")) + "_"
+	envPrefix := configEnvName(strings.Join(parts, "_")) + "_"
 	for _, entry := range os.Environ() {
 		if err := bindMapElementEnvEntry(target, entry, envPrefix, parts, leafPaths); err != nil {
 			return err
@@ -4693,7 +4732,7 @@ func PrepareFile() (File, error) {
 
 // prepareFileWithReader decodes and validates one file using an explicit settings owner.
 func prepareFileWithReader(reader *viper.Viper) (File, error) {
-	mergedSettings, rootPath, err := loadMergedConfigSettings(ConfigFileType)
+	mergedSettings, provenance, rootPath, err := loadMergedConfigSettings(ConfigFileType)
 	if err != nil {
 		return nil, err
 	}
@@ -4710,7 +4749,7 @@ func prepareFileWithReader(reader *viper.Viper) (File, error) {
 		return nil, err
 	}
 
-	candidate := &FileSettings{}
+	candidate := &FileSettings{secretSources: provenance}
 	if err = candidate.handleFile(reader); err != nil {
 		return nil, err
 	}

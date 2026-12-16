@@ -216,7 +216,7 @@ func TestIDPConfig_Validation(t *testing.T) {
 				Enabled:  true,
 				EntityID: "https://auth.example.com/saml",
 				Cert:     "cert",
-				Key:      "key",
+				Key:      secret.New("key"),
 			},
 		}
 		err := validate.Struct(cfg)

@@ -1471,7 +1471,7 @@ type SAML2Config struct {
 	EntityID          string                 `mapstructure:"entity_id" validate:"required_if=Enabled true"`
 	Cert              string                 `mapstructure:"cert" validate:"required_if=Enabled true CertFile ''"`
 	CertFile          string                 `mapstructure:"cert_file" validate:"required_if=Enabled true Cert ''"`
-	Key               string                 `mapstructure:"key" validate:"required_if=Enabled true KeyFile ''"`
+	Key               secret.Value           `mapstructure:"key" validate:"required_if=Enabled true KeyFile ''"`
 	KeyFile           string                 `mapstructure:"key_file" validate:"required_if=Enabled true Key ''"`
 	ServiceProviders  []SAML2ServiceProvider `mapstructure:"service_providers"`
 	SignatureMethod   string                 `mapstructure:"signature_method"`
