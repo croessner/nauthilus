@@ -75,7 +75,7 @@ Typical use cases include:
 
 ## Build and Test
 
-Requirement: Go 1.27.5 and golangci-lint 2.15.0 for local guardrails
+Requirement: Go 1.27.5 and golangci-lint 2.16.0 for local guardrails
 
 Build the main binaries:
 
