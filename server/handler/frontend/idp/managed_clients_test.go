@@ -159,7 +159,7 @@ func TestReadersSeeManagedClients(t *testing.T) {
 	}
 
 	name := func(clientID string) string {
-		return resolveIDPClientName(f.deps.Cfg, basePageSessionData{
+		return resolveIDPClientName(basePageSessionData{
 			flowType: definitions.ProtoOIDC, oidcClientID: clientID, operatorClient: f.deps.FindOperatorClient,
 		})
 	}

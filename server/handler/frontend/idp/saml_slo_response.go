@@ -232,12 +232,13 @@ func (h *SAMLHandler) resolveLogoutResponseDestination(issuer string) (string, e
 	return parsedSLOURL.String(), nil
 }
 
+// findConfiguredSAMLServiceProvider returns the service provider with an entity ID from the central lookup.
 func (h *SAMLHandler) findConfiguredSAMLServiceProvider(entityID string) (*config.SAML2ServiceProvider, bool) {
-	if h == nil || h.deps == nil || h.deps.Cfg == nil {
+	if h == nil {
 		return nil, false
 	}
 
-	return config.FindSAMLServiceProviderByEntityID(h.deps.Cfg.GetIDP().SAML2.ServiceProviders, entityID)
+	return h.deps.FindServiceProvider(entityID)
 }
 
 func parseAbsoluteURL(rawURL string) (*url.URL, error) {

@@ -1420,6 +1420,7 @@ func TestResolveIDPClientNameReadsFileClients(t *testing.T) {
 		{name: "unknown client", flow: definitions.ProtoOIDC, clientID: "dcr_unknown"},
 		{name: "no client", flow: definitions.ProtoOIDC},
 		{name: "service provider", flow: definitions.ProtoSAML, entityID: "urn:sp", want: "Wiki"},
+		{name: "unknown service provider", flow: definitions.ProtoSAML, entityID: "urn:other"},
 		{name: "client ID in a SAML flow", flow: definitions.ProtoSAML, clientID: "mail"},
 	}
 
@@ -1427,10 +1428,10 @@ func TestResolveIDPClientNameReadsFileClients(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			sessionData := basePageSessionData{
 				flowType: test.flow, oidcClientID: test.clientID, samlEntityID: test.entityID,
-				operatorClient: (&deps.Deps{Cfg: cfg}).FindOperatorClient,
+				operatorClient: (&deps.Deps{Cfg: cfg}).FindOperatorClient, serviceProvider: (&deps.Deps{Cfg: cfg}).FindServiceProvider,
 			}
 
-			if got := resolveIDPClientName(cfg, sessionData); got != test.want {
+			if got := resolveIDPClientName(sessionData); got != test.want {
 				t.Fatalf("resolveIDPClientName() = %q, want %q", got, test.want)
 			}
 		})

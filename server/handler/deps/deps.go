@@ -111,6 +111,17 @@ func (d *Deps) FindOperatorClient(clientID string) (*config.OIDCClient, bool) {
 	return entry.Client, true
 }
 
+// FindServiceProvider returns the SAML service provider of Cfg with an entity ID, compared the way a login
+// compares it. Every reader of a service provider asks here, so that a page, a login and a logout agree on
+// which entity ID names which service provider.
+func (d *Deps) FindServiceProvider(entityID string) (*config.SAML2ServiceProvider, bool) {
+	if d == nil || d.Cfg == nil {
+		return nil, false
+	}
+
+	return config.FindSAMLServiceProviderByEntityID(d.Cfg.GetIDP().SAML2.ServiceProviders, entityID)
+}
+
 // FormActionSources returns the extra CSP form-action sources of Cfg: computed once for bound dependencies and
 // on every call for unbound ones. The sources of the managed clients are added on every call, because those
 // clients change while the process runs; their owner computes them once per state of its store copy. Callers

@@ -283,7 +283,7 @@ func (n *NauthilusIDP) auditDynamicClient(ctx context.Context, operation string,
 
 // FindSAMLServiceProvider returns a SAML service provider by its entity ID.
 func (n *NauthilusIDP) FindSAMLServiceProvider(entityID string) (*config.SAML2ServiceProvider, bool) {
-	return config.FindSAMLServiceProviderByEntityID(n.deps.Cfg.GetIDP().SAML2.ServiceProviders, entityID)
+	return n.deps.FindServiceProvider(entityID)
 }
 
 // IsDelayedResponse returns true if delayed response is enabled for the given client.
