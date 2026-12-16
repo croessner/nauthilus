@@ -7,7 +7,9 @@ that use the store have pages of their own: [managed OIDC clients](managed_oidc_
 [managed SAML service providers](managed_saml_service_providers.md) and [managed lists](managed_lists.md).
 
 The store is opt-in. An instance without `storage.etcd.endpoints` needs no etcd, starts no connection, exports no
-store metrics, and is not affected by anything on this page.
+store metrics, and is not affected by anything on this page. [Upgrading to dynamic
+configuration](dynamic_configuration_upgrade.md) gives the order in which a running installation turns the store and
+the resource kinds on.
 
 ## Configuration
 

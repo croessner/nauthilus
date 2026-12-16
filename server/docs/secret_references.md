@@ -166,6 +166,12 @@ block never carries a value or a file path. The parts of the status are read one
 publishes a new generation, `generation` and `secrets` can describe neighbouring generations, and a second read
 agrees.
 
+## Upgrading a running installation
+
+A version before secret references refuses a document that holds a reference. Upgrade every instance before the
+first reference reaches the document; [Upgrading to dynamic configuration](dynamic_configuration_upgrade.md)
+describes the order.
+
 ## Deprecated `*_file` keys
 
 The reference syntax replaces the secret `*_file` keys. They stay valid; loading logs a warning, and a later
