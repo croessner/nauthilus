@@ -277,7 +277,7 @@ func registerRedisPoolWithConfig(L *lua.LState, configured config.File) int {
 
 		redisPools[name] = newRedisClient(conf, tlsConfig)
 	case redisLuaPoolModeSentinel, redisLuaPoolModeSentinelRO:
-		if _, okay := redisFailoverPools[failoverPool{name: name}]; okay {
+		if _, okay := failoverPoolByName(name); okay {
 			L.Push(lua.LNil)
 			L.Push(lua.LString(errMsg))
 
@@ -312,6 +312,18 @@ func pushRedisPoolError(L *lua.LState, message string) int {
 	return 2
 }
 
+// failoverPoolByName returns the Sentinel pool registered under name, whatever its read mode.
+// Pool names are unique across the sentinel and sentinel_replica modes.
+func failoverPoolByName(name string) (redis.UniversalClient, bool) {
+	for _, readOnly := range []bool{false, true} {
+		if client, okay := redisFailoverPools[failoverPool{name: name, readOnly: readOnly}]; okay {
+			return client, true
+		}
+	}
+
+	return nil, false
+}
+
 // GetRedisConnection retrieves a Redis connection by name. Searches through standalone, failover, and cluster pools.
 // If found, it returns the connection as a Lua userdata object. If not found, it returns nil and an error message.
 // Special case: If the name is "default", it returns the process-wide default conn.
@@ -327,10 +339,10 @@ func GetRedisConnection(L *lua.LState) int {
 	if name == redisLuaPoolDefault {
 		client = getDefaultClient().GetWriteHandle()
 	} else if client, okay = redisPools[name]; !okay {
-		if client, okay = redisFailoverPools[failoverPool{name: name}]; !okay {
+		if client, okay = failoverPoolByName(name); !okay {
 			if client, okay = redisClusterPools[name]; !okay {
 				L.Push(lua.LNil)
-				L.Push(lua.LString(fmt.Sprintf("No known redis configurtion found with name '%s'", name)))
+				L.Push(lua.LString(fmt.Sprintf("No known redis configuration found with name '%s'", name)))
 
 				return 2
 			}
