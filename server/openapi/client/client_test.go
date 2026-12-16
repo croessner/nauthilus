@@ -1240,6 +1240,13 @@ func TestSupportedManagementClientWritesOIDCClients(t *testing.T) {
 	if err != nil || rotated.JSON200 == nil || rotated.JSON200.ClientSecret == nil {
 		t.Fatalf("secret = %+v, %v", rotated, err)
 	}
+}
+
+// TestSupportedManagementClientRollsBackOIDCClients reads the history of a client through the supported client
+// and rolls it back to a listed revision with the If-Match header.
+func TestSupportedManagementClientRollsBackOIDCClients(t *testing.T) {
+	ctx := context.Background()
+	conditional := map[string]string{"If-Match": oidcClientTestTag}
 
 	history, err := oidcClientRoute(t, http.MethodGet, oidcClientTestPath+"/history", http.StatusOK, management.OIDCClientHistory{
 		ClientId: oidcClientTestID,

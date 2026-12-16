@@ -145,17 +145,43 @@ func TestSecretReferenceOriginOfWholeAndEmbeddedPlaceholders(t *testing.T) {
 	}
 }
 
+// unresolvableSecretRefCase is one reference the loader refuses, with the path and text its error must name.
+type unresolvableSecretRefCase struct {
+	tree     map[string]any
+	name     string
+	path     string
+	contains string
+}
+
 func TestSecretReferencesThatCannotBeResolvedFailTheCandidate(t *testing.T) {
 	directory := t.TempDir()
 	missing := filepath.Join(directory, "missing-secret")
 	existing := writeSecretRefFile(t, secretRefFileValue)
 
-	testCases := []struct {
-		tree     map[string]any
-		name     string
-		path     string
-		contains string
-	}{
+	for _, testCase := range unresolvableSecretRefCases(missing, existing) {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, _, err := loadSecretRefTree(t, testCase.tree)
+			if err == nil {
+				t.Fatal("load error = nil, want the reference refused")
+			}
+
+			text := err.Error()
+			if !strings.Contains(text, testCase.path) || !strings.Contains(text, testCase.contains) {
+				t.Fatalf("error = %q, want path %s and %q", text, testCase.path, testCase.contains)
+			}
+
+			for _, leaked := range []string{missing, existing, secretRefFileValue, "run/secrets", "kv/data"} {
+				if strings.Contains(text, leaked) {
+					t.Fatalf("error %q repeats the configured value %q", text, leaked)
+				}
+			}
+		})
+	}
+}
+
+// unresolvableSecretRefCases lists the references that fail the candidate, given a missing and an existing file.
+func unresolvableSecretRefCases(missing, existing string) []unresolvableSecretRefCase {
+	return []unresolvableSecretRefCase{
 		{
 			name: "missing file", path: secretRefNoncePath, contains: secretref.ErrFileMissing.Error(),
 			tree: secretRefTree("${file:"+missing+"}", "", ""),
@@ -188,26 +214,6 @@ func TestSecretReferencesThatCannotBeResolvedFailTheCandidate(t *testing.T) {
 			name: "vault reference in a plain field", path: "runtime.instance_name", contains: "a provider reference is accepted only by a secret field",
 			tree: map[string]any{"runtime": map[string]any{"instance_name": "${vault:secret/data/app#name}"}},
 		},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.name, func(t *testing.T) {
-			_, _, err := loadSecretRefTree(t, testCase.tree)
-			if err == nil {
-				t.Fatal("load error = nil, want the reference refused")
-			}
-
-			text := err.Error()
-			if !strings.Contains(text, testCase.path) || !strings.Contains(text, testCase.contains) {
-				t.Fatalf("error = %q, want path %s and %q", text, testCase.path, testCase.contains)
-			}
-
-			for _, leaked := range []string{missing, existing, secretRefFileValue, "run/secrets", "kv/data"} {
-				if strings.Contains(text, leaked) {
-					t.Fatalf("error %q repeats the configured value %q", text, leaked)
-				}
-			}
-		})
 	}
 }
 

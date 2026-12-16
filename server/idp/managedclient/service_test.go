@@ -479,6 +479,27 @@ func TestARecordWithoutACreationTimeIsReplacedByNothing(t *testing.T) {
 
 	f.store.Await(t)
 
+	entry := managedclient.ImportEntry{ClientID: testClientID, SecretDigest: validResource().ClientSecretDigest, Input: managedclienttest.Confidential()}
+
+	requireRecordWithoutCreationTimeRefused(t, f, entry)
+	requireDeleteDryRunKeepsRecord(t, f)
+
+	// The delete removes it at once, because it was a client nowhere, and the import then creates the client.
+	if _, err := f.service.Delete(context.Background(), write(testClientID)); err != nil {
+		t.Fatal(err)
+	}
+
+	report, err := importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
+	if err != nil || !report.Complete || report.Entries[0].Outcome != managedclient.ImportCreated {
+		t.Fatalf("import after the delete = %+v, %v", report, err)
+	}
+}
+
+// requireRecordWithoutCreationTimeRefused checks that the stored record is skipped and that neither a replace
+// nor an import of entry builds on it.
+func requireRecordWithoutCreationTimeRefused(t *testing.T, f *fixture, entry managedclient.ImportEntry) {
+	t.Helper()
+
 	if status, _ := f.store.Status(); status.SkippedRecords != 1 {
 		t.Fatalf("the record without a creation time is not refused: %+v", status)
 	}
@@ -487,34 +508,26 @@ func TestARecordWithoutACreationTimeIsReplacedByNothing(t *testing.T) {
 		t.Fatalf("replace over the record: %v", err)
 	}
 
-	entry := managedclient.ImportEntry{ClientID: testClientID, SecretDigest: validResource().ClientSecretDigest, Input: managedclienttest.Confidential()}
-
 	report, err := importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
 	if err != nil || report.Complete || report.Entries[0].Outcome != managedclient.ImportFailed ||
 		report.Entries[0].Problem.Kind != managedclient.ProblemInvalid {
 		t.Fatalf("import over the record = %+v, %v", report, err)
 	}
+}
 
-	// A dry run of the delete leaves the record where it is.
+// requireDeleteDryRunKeepsRecord runs a dry run of the delete and checks that the stored record is still there.
+func requireDeleteDryRunKeepsRecord(t *testing.T, f *fixture) {
+	t.Helper()
+
 	checked := write(testClientID)
 	checked.DryRun = true
 
-	if _, err = f.service.Delete(context.Background(), checked); err != nil {
+	if _, err := f.service.Delete(context.Background(), checked); err != nil {
 		t.Fatalf("dry run of the delete: %v", err)
 	}
 
-	if _, err = f.store.Memory.Get(context.Background(), managedclient.Key(config.DefaultTenantName, testClientID)); err != nil {
+	if _, err := f.store.Memory.Get(context.Background(), managedclient.Key(config.DefaultTenantName, testClientID)); err != nil {
 		t.Fatalf("the dry run of the delete removed the record: %v", err)
-	}
-
-	// The delete removes it at once, because it was a client nowhere, and the import then creates the client.
-	if _, err = f.service.Delete(context.Background(), write(testClientID)); err != nil {
-		t.Fatal(err)
-	}
-
-	report, err = importInto(t, f.service, []managedclient.ImportEntry{entry}, false, false)
-	if err != nil || !report.Complete || report.Entries[0].Outcome != managedclient.ImportCreated {
-		t.Fatalf("import after the delete = %+v, %v", report, err)
 	}
 }
 
