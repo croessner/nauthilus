@@ -49,17 +49,17 @@ write_pki() {
 }
 
 # start_etcd runs one etcd member in a container that publishes its client port on a random local port and
-# prints the container id. Arguments before -- are docker options, the rest are etcd flags.
+# prints the container id. The first argument is a directory to mount read-only at /pki, or empty for none; the
+# rest are etcd flags.
 start_etcd() {
-  docker_options=""
-  while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
-    docker_options="$docker_options $1"
-    shift
-  done
+  mount="$1"
   shift
 
-  # shellcheck disable=SC2086 # the docker options are words on purpose
-  docker run -d --tmpfs /etcd-data $docker_options -p 127.0.0.1::2379 "$image" etcd --data-dir /etcd-data "$@"
+  if [ -n "$mount" ]; then
+    docker run -d --tmpfs /etcd-data -v "$mount:/pki:ro" -p 127.0.0.1::2379 "$image" etcd --data-dir /etcd-data "$@"
+  else
+    docker run -d --tmpfs /etcd-data -p 127.0.0.1::2379 "$image" etcd --data-dir /etcd-data "$@"
+  fi
 }
 
 # etcdctl_in runs etcdctl inside a container, passing standard input through.
@@ -89,8 +89,8 @@ wait_healthy() {
 
 write_pki
 
-plain="$(start_etcd -- --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://127.0.0.1:2379)"
-secured="$(start_etcd -v "$server_pki:/pki:ro" -- --listen-client-urls https://0.0.0.0:2379 \
+plain="$(start_etcd "" --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://127.0.0.1:2379)"
+secured="$(start_etcd "$server_pki" --listen-client-urls https://0.0.0.0:2379 \
   --advertise-client-urls https://127.0.0.1:2379 --cert-file /pki/server.pem --key-file /pki/server.key \
   --auth-token simple --auth-token-ttl "$token_ttl_seconds")"
 

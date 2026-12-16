@@ -72,15 +72,18 @@ A Vault reference adds Vault to the dependencies of every start and reload of th
 `GET /api/v1/config/status` (`secrets.vault`), then roll it out to the others. Bootstrap values, such as
 the Redis, etcd and management API credentials, cannot come from Vault.
 
-`runtime.secrets.strict` refuses every secret written in the document. Turn it on last, once
-`GET /api/v1/config/status` reports `secrets.inline` as `0` on every instance.
+`runtime.secrets.strict` refuses every secret written in a secret field of the document. Turn it on last, once
+`GET /api/v1/config/status` reports `secrets.inline` as `0` on every instance. Strict mode and that count cover
+the secret fields of the schema only: a password in the opaque settings of a native plugin module, such as the
+ClickHouse plugin, is neither counted nor refused (see [Strict mode](secret_references.md#strict-mode)).
 
 ## Schema versions of managed resources
 
-Each record carries a schema version. An instance refuses a record whose version is newer than it understands
-and reports it as skipped. A later release that raises the version of a kind writes the new version only after
-every instance understands it; new optional fields do not raise it. Upgrading all instances before writing
-through a new version is therefore enough, and the order of instances within the rollout does not matter.
+Each record carries a schema version, today `1` for every kind. An instance refuses a record whose version is
+newer than it understands and reports it as skipped. An instance writes the version it knows; nothing checks
+across the cluster which versions the other instances understand. Keeping them compatible is therefore the job
+of the operator: when a release raises the version of a kind, its release notes say so, and writes of that kind
+wait until every instance runs that release. New optional fields do not raise the version.
 
 ## Callers and monitoring
 
@@ -96,5 +99,8 @@ through a new version is therefore enough, and the order of instances within the
 
 To return to an older version, first remove every new key and reference from the configuration and restart
 with the new binary, then roll the older binary out. Records in etcd stay where they are and are used again
-after a later upgrade. Managed clients do not work on the older version: their logins fail and their tokens are
-not accepted.
+after a later upgrade. On the older version managed clients cannot log in, since it does not know them. Tokens
+already issued to a managed client are a different matter: the older version does not check a token against its
+client, so an access token stays valid there until it expires, at most `maximum_access_token_lifetime` after it
+was issued. Where that matters, delete the managed clients on the new version first, which stops new tokens
+for them, and let the older binary serve requests only after that time has passed.

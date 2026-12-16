@@ -305,6 +305,10 @@ func TestSecuredRoleWithoutHistory(t *testing.T) {
 		t.Fatal("the record written by root was not followed")
 	}
 
+	if status := synchronizer.Status(); status.Failures != 0 || status.FullReads != 1 {
+		t.Fatalf("status after following = %+v, want the watch to deliver: no failure and one full read", status)
+	}
+
 	listing, err := repository.List(ctx)
 	if err != nil || len(listing.Records) != 1 {
 		t.Fatalf("List() = %+v, %v, want the record written by root", listing, err)

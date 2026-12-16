@@ -5652,9 +5652,9 @@
           },
           "editorMode": "code",
           "expr": "sum(increase(managed_list_unresolved_references_total{job=\"nauthilus\",instance=~\"$instance\"}[$__range]))",
-          "instant": false,
+          "instant": true,
           "legendFormat": "Reads",
-          "range": true,
+          "range": false,
           "refId": "A"
         }
       ],
