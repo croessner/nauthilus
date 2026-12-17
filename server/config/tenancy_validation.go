@@ -54,7 +54,10 @@ func (f *FileSettings) validateIdentityProtocols() error {
 
 // validateTenantIdentity runs the shared identity checks on a tenant section and the tenant-only rules.
 func (f *FileSettings) validateTenantIdentity(path string, tenant *Tenant) error {
-	probe := &FileSettings{Server: f.Server, Storage: f.Storage, IDP: tenant.identity, developerMode: f.developerMode}
+	probe := &FileSettings{
+		Server: f.Server, Storage: f.Storage, IDP: tenant.identity, Lua: f.GetLua(), Plugins: f.Plugins,
+		developerMode: f.developerMode,
+	}
 
 	if err := probe.validateIdentityProtocols(); err != nil {
 		return fmt.Errorf("%s: %w", path, err)

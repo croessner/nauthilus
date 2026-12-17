@@ -176,7 +176,17 @@
     }
 
     /**
-     * Validates absolute redirect URLs for allowed protocols.
+     * Protocols a browser handles itself; a logout never ends there. The server checks the target against the
+     * registered URIs of the client, so a native application scheme such as oc://host passes. The list follows
+     * browserSchemes of the managed client rules (server/idp/managedclient/check.go).
+     */
+    const blockedRedirectProtocols = [
+        'about:', 'blob:', 'chrome:', 'chrome-extension:', 'data:', 'edge:', 'file:', 'filesystem:', 'javascript:',
+        'moz-extension:', 'resource:', 'vbscript:',
+    ];
+
+    /**
+     * Validates absolute redirect URLs: web targets and the schemes of native applications.
      *
      * @param {unknown} redirect
      * @returns {boolean}
@@ -188,7 +198,7 @@
 
         try {
             const parsed = new URL(redirect);
-            return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+            return !blockedRedirectProtocols.includes(parsed.protocol.toLowerCase());
         } catch {
             return false;
         }

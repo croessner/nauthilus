@@ -31,6 +31,7 @@ type Rules struct {
 	section     *config.IDPSection
 	file        clientregistry.StaticClients
 	scopes      map[string]bool
+	hostScopes  map[string]bool
 	tenant      string
 	redirects   managedresource.URIBound
 	postLogout  managedresource.URIBound
@@ -39,8 +40,9 @@ type Rules struct {
 	scopesBound bool
 }
 
-// NewRules returns the rules of a tenant, or nil when managed clients are off for it.
-func NewRules(tenant *config.Tenant) *Rules {
+// NewRules returns the rules of a tenant, or nil when managed clients are off for it. hostScopes are the scopes
+// the configuration names at hooks of the server (config.HostScopes); a managed client may ask for them.
+func NewRules(tenant *config.Tenant, hostScopes []string) *Rules {
 	section := tenant.IDP()
 	managed := section.OIDC.ManagedClients
 
@@ -52,6 +54,7 @@ func NewRules(tenant *config.Tenant) *Rules {
 		section:     section,
 		file:        clientregistry.NewStaticClients(section.OIDC.Clients),
 		scopes:      map[string]bool{},
+		hostScopes:  map[string]bool{},
 		tenant:      tenant.Name(),
 		redirects:   managedresource.NarrowingBound(managed.AllowedRedirectURIs),
 		postLogout:  managedresource.NarrowingBound(managed.GetPostLogoutRedirectPatterns()),
@@ -60,8 +63,12 @@ func NewRules(tenant *config.Tenant) *Rules {
 		scopesBound: len(managed.AllowedScopes) > 0,
 	}
 
-	for _, scope := range section.OIDC.ManagedClientScopes() {
+	for _, scope := range section.OIDC.ManagedClientScopes(hostScopes) {
 		rules.scopes[scope] = true
+	}
+
+	for _, scope := range hostScopes {
+		rules.hostScopes[scope] = true
 	}
 
 	return rules
@@ -145,5 +152,9 @@ func (s RuleSet) lifecycle() map[string]managedresource.Rules[Resource, *config.
 
 // NewRuleSet returns the rules of a configuration.
 func NewRuleSet(configured config.File) RuleSet {
-	return managedresource.BuildRuleSet[Resource, *config.OIDCClient](configured, NewRules)
+	hostScopes := config.HostScopes(configured)
+
+	return managedresource.BuildRuleSet[Resource, *config.OIDCClient](configured, func(tenant *config.Tenant) *Rules {
+		return NewRules(tenant, hostScopes)
+	})
 }

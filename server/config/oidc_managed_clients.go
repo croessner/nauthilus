@@ -49,8 +49,9 @@ type OIDCManagedClientsConfig struct {
 	// AllowedBackchannelLogoutURIs lists the patterns for back-channel logout URIs, which make the server send
 	// requests. Without it no managed client may carry one.
 	AllowedBackchannelLogoutURIs []string `mapstructure:"allowed_backchannel_logout_uris"`
-	// AllowedScopes lists the scopes a managed client may ask for. Without it every scope the provider
-	// supports is allowed, except the scopes of Nauthilus itself.
+	// AllowedScopes lists the scopes a managed client may ask for. Without it every scope the provider knows is
+	// allowed: the supported and custom scopes, the scopes of Nauthilus and those hooks require; who may hand on a
+	// scope of Nauthilus, the rule against escalation decides (ManagedClientScopes).
 	AllowedScopes []string `mapstructure:"allowed_scopes"`
 	// AllowedGrantTypes lists the grant types a managed client may use.
 	AllowedGrantTypes []string `mapstructure:"allowed_grant_types"`
@@ -102,7 +103,7 @@ func (c OIDCManagedClientsConfig) GetPostLogoutRedirectPatterns() []string {
 // ManagedClientScopes returns the scopes a managed client of the section may ask for: the configured list, or
 // every scope the provider knows, the scopes of Nauthilus itself included. Which of those a caller may hand on
 // to a client, the rule against escalation decides when the client is written.
-func (o *OIDCConfig) ManagedClientScopes() []string {
+func (o *OIDCConfig) ManagedClientScopes(hostScopes []string) []string {
 	if o == nil {
 		return nil
 	}
@@ -111,7 +112,7 @@ func (o *OIDCConfig) ManagedClientScopes() []string {
 		return o.ManagedClients.AllowedScopes
 	}
 
-	known := o.managedKnownScopeSet()
+	known := o.managedKnownScopeSet(hostScopes)
 	scopes := make([]string, 0, len(known))
 
 	for scope := range known {
@@ -124,11 +125,11 @@ func (o *OIDCConfig) ManagedClientScopes() []string {
 }
 
 // managedKnownScopeSet returns the scopes a managed client can name: those the provider supports, the custom
-// scopes of the section, and every scope Nauthilus defines.
-func (o *OIDCConfig) managedKnownScopeSet() map[string]bool {
+// scopes of the section, every scope Nauthilus defines, and the scopes the operator names at hooks of the server.
+func (o *OIDCConfig) managedKnownScopeSet(hostScopes []string) map[string]bool {
 	known := o.supportedScopeSet()
 
-	for _, scope := range definitions.BuiltinScopes() {
+	for _, scope := range append(definitions.BuiltinScopes(), hostScopes...) {
 		known[scope] = true
 	}
 
@@ -184,7 +185,7 @@ func (f *FileSettings) validateIDPOIDCManagedClients() error {
 		return err
 	}
 
-	if err := validateOIDCManagedScopes(oidc); err != nil {
+	if err := validateOIDCManagedScopes(oidc, HostScopes(f)); err != nil {
 		return err
 	}
 
@@ -218,9 +219,9 @@ func validateOIDCManagedGrantTypes(grantTypes []string) error {
 	return nil
 }
 
-// validateOIDCManagedScopes requires every allowed scope to be known to the provider.
-func validateOIDCManagedScopes(oidc *OIDCConfig) error {
-	known := oidc.managedKnownScopeSet()
+// validateOIDCManagedScopes requires every allowed scope to be known to the provider or named at a hook.
+func validateOIDCManagedScopes(oidc *OIDCConfig, hostScopes []string) error {
+	known := oidc.managedKnownScopeSet(hostScopes)
 
 	for index, scope := range oidc.ManagedClients.AllowedScopes {
 		path := fmt.Sprintf("%sallowed_scopes[%d]", oidcManagedClientsPath, index)
@@ -257,4 +258,31 @@ func validateOIDCManagedDurations(managed OIDCManagedClientsConfig, deviceCodeEx
 	}
 
 	return nil
+}
+
+// HostScopes returns the bearer scopes the configuration names at hooks of the server: the scopes of Lua hooks
+// and the required scopes of plugin hooks, each once and sorted. Loading normalizes both lists, so a scope here
+// is the token a hook compares. A service client of the operator may need any of them, whether the file or the
+// management API holds it.
+func HostScopes(configured File) []string {
+	if configured == nil {
+		return nil
+	}
+
+	var scopes []string
+
+	for _, hook := range configured.GetLua().GetHooks() {
+		scopes = append(scopes, hook.GetScopes()...)
+	}
+
+	for _, module := range configured.GetPlugins().Modules {
+		for _, hook := range module.Hooks {
+			scopes = append(scopes, hook.RequiredScopes...)
+		}
+	}
+
+	unique := uniqueScopes(scopes)
+	slices.Sort(unique)
+
+	return unique
 }

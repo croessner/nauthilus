@@ -18,6 +18,7 @@ package managedclient_test
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -435,5 +436,130 @@ func TestALongScopeListIsRefusedAsAWhole(t *testing.T) {
 	found := rules.Check(testClientID, &resource)
 	if len(found) != 1 || found[0].Field != "implied_scopes" {
 		t.Fatalf("findings = %d, first %+v; want one for implied_scopes", len(found), found[0])
+	}
+}
+
+// hookScopeConfig returns the test configuration with a Lua hook and a plugin hook that each ask for a scope the
+// operator names, as the scopes of service clients that call those hooks.
+func hookScopeConfig() *config.FileSettings {
+	configured := testConfig()
+	configured.Lua = &config.LuaSection{Hooks: []config.LuaHooks{{
+		Location: "/mail-protocols", Method: http.MethodGet, Scopes: []string{"nauthilus:custom:mail-protocols"},
+	}}}
+	configured.Plugins = &config.PluginsSection{Modules: []config.PluginModule{{
+		Name: "postfix",
+		Hooks: []config.PluginHookAuthorization{
+			{Name: "postfix_map", RequiredScopes: []string{definitions.ScopeAdmin, "nauthilus:custom:postfix"}},
+			{Name: "postfix_policy", RequiredScopes: []string{"postfix:policy"}},
+		},
+	}}}
+
+	return configured
+}
+
+// hookServiceClient returns a service client that asks for the scopes of both hooks of hookScopeConfig and
+// describes one of them as a custom scope of its own, as a client of the file may.
+func hookServiceClient() managedclient.Resource {
+	resource := validResource()
+	resource.RedirectURIs = nil
+	resource.GrantTypes = []string{definitions.OIDCFlowClientCredentials}
+	resource.Scopes = []string{"nauthilus:custom:mail-protocols", "nauthilus:custom:postfix"}
+	resource.CustomScopes = []managedclient.CustomScope{{Name: "nauthilus:custom:postfix", Description: "Postfix maps"}}
+
+	return resource
+}
+
+// TestAServiceClientMayAskForTheScopesOfHooks pins parity with clients of the file for the scopes the operator
+// names at Lua and plugin hooks: a managed service client may carry them and describe them as its own custom
+// scopes. Only the names of the scopes Nauthilus itself defines stay refused as custom scopes.
+func TestAServiceClientMayAskForTheScopesOfHooks(t *testing.T) {
+	rules := managedclient.NewRuleSet(hookScopeConfig())[config.DefaultTenantName]
+	resource := hookServiceClient()
+
+	if found := rules.Check(testClientID, &resource); len(found) != 0 {
+		t.Fatalf("a service client of the hook scopes was refused: %+v", found)
+	}
+}
+
+// TestHandingOnAHookScopeNeedsTheScope pins the rule against escalation for the scopes of hooks: a caller that
+// does not hold such a scope may neither list it nor describe it as a custom scope of a client.
+func TestHandingOnAHookScopeNeedsTheScope(t *testing.T) {
+	rules := managedclient.NewRuleSet(hookScopeConfig())[config.DefaultTenantName]
+	resource := hookServiceClient()
+
+	found := rules.CheckAuthority(grantedScopes{definitions.ScopeConfigWrite, "nauthilus:custom:mail-protocols"}, &resource)
+
+	if fields := findingFields(found); !slices.Equal(fields, []string{"scopes[1]", "custom_scopes[0].name"}) {
+		t.Fatalf("findings = %v, want scopes[1] and custom_scopes[0].name", fields)
+	}
+}
+
+// TestAHookScopeOfAnyNameIsARight pins that the rule against escalation follows what a hook requires, not the
+// namespace: a scope an operator requires at a hook under a name outside nauthilus: is a right as well, listed or
+// described, while a scope no hook requires stays free to hand on.
+func TestAHookScopeOfAnyNameIsARight(t *testing.T) {
+	rules := managedclient.NewRuleSet(hookScopeConfig())[config.DefaultTenantName]
+	resource := validResource()
+	resource.RedirectURIs = nil
+	resource.GrantTypes = []string{definitions.OIDCFlowClientCredentials}
+	resource.Scopes = []string{"postfix:policy", "calendar"}
+	resource.CustomScopes = []managedclient.CustomScope{
+		{Name: "calendar", Description: "Calendar"},
+		{Name: "postfix:policy", Description: "Postfix policy"},
+	}
+
+	if found := rules.Check(testClientID, &resource); len(found) != 0 {
+		t.Fatalf("the client was refused: %+v", found)
+	}
+
+	if got := findingFields(rules.CheckAuthority(grantedScopes{definitions.ScopeConfigWrite}, &resource)); !slices.Equal(got, []string{"scopes[0]", "custom_scopes[1].name"}) {
+		t.Fatalf("findings = %v, want scopes[0] and custom_scopes[1].name", got)
+	}
+
+	if got := rules.CheckAuthority(grantedScopes{definitions.ScopeConfigWrite, "postfix:policy"}, &resource); len(got) != 0 {
+		t.Fatalf("a caller that holds the hook scope was refused: %+v", got)
+	}
+}
+
+// findingFields returns the places the findings name, in their order.
+func findingFields(found []managedclient.FieldError) []string {
+	places := make([]string, 0, len(found))
+	for _, finding := range found {
+		places = append(places, finding.Field)
+	}
+
+	return places
+}
+
+// TestANativeApplicationSchemeTakesAnyForm pins parity with clients of the file for the redirect URIs of native
+// applications: a scheme without a dot and a scheme that names a host, as mobile applications ship them, are
+// valid, while the schemes a browser handles itself stay refused.
+func TestANativeApplicationSchemeTakesAnyForm(t *testing.T) {
+	configured := testConfig()
+	configured.IDP.OIDC.ManagedClients.AllowedRedirectURIs = nil
+	configured.IDP.OIDC.ManagedClients.AllowedPostLogoutRedirectURIs = nil
+
+	rules := managedclient.NewRuleSet(configured)[config.DefaultTenantName]
+
+	for _, uri := range []string{"oc://android.example.org", "arcane:/callback", "com.example.app:/callback"} {
+		resource := validResource()
+		resource.RedirectURIs = []string{uri}
+		resource.PostLogoutRedirectURIs = []string{uri}
+
+		if found := rules.Check(testClientID, &resource); len(found) != 0 {
+			t.Fatalf("%s was refused: %+v", uri, found)
+		}
+	}
+
+	for _, uri := range []string{
+		"file:///etc/passwd", "FILESYSTEM:/x", "about:/blank", "blob:/x", "JaVaScRiPt:/x", "chrome://settings",
+		"oc:", "oc://user@host/cb", "oc://host/cb#", "javascript:alert(1)", "mailto:user@example.org",
+	} {
+		resource := validResource()
+		resource.RedirectURIs = []string{uri}
+
+		if fields := findingFields(rules.Check(testClientID, &resource)); !slices.Equal(fields, []string{"redirect_uris[0]"}) {
+			t.Fatalf("%s: findings = %v, want redirect_uris[0]", uri, fields)
+		}
 	}
 }
