@@ -84,10 +84,20 @@ func (h HostedResource) Scopes() []string {
 	return slices.Clone(h.cfg.Scopes)
 }
 
-// Admits reports whether the client may obtain tokens for the resource. Only listed clients of the configuration
-// file are admitted; a client of another owner never is, whatever it declared when it was created.
+// Admits reports whether the client may obtain tokens for the resource. Only listed clients an operator set up
+// are admitted: a client of the configuration file, which the load of the file checked, or a managed client that
+// keeps the rules of support access now, since its record may predate the listing. A dynamically registered
+// client never is, whatever it declared when it was created.
 func (h HostedResource) Admits(client *config.OIDCClient) bool {
-	return h.cfg != nil && client.IsFileOwned() && h.cfg.AdmitsClientID(client.ClientID)
+	if h.cfg == nil || client == nil || !h.cfg.AdmitsClientID(client.ClientID) {
+		return false
+	}
+
+	if client.IsManaged() {
+		return config.HostedResourceClientDefect(client, h.cfg) == ""
+	}
+
+	return client.IsFileOwned()
 }
 
 // PermitsUser reports whether the groups of a fresh backend lookup contain one of the entitling groups.

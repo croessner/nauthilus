@@ -65,7 +65,7 @@ func (s *Service[R, T]) CreateRecord(ctx context.Context, rules Rules[R, T], rep
 	// record a tombstone.
 	*s.spec.Lifecycle(resource) = Lifecycle{CreatedAt: wholeSecond(s.now())}
 
-	if found := rules.Check(write.ID, resource); len(found) > 0 {
+	if found := writeFindings(rules, write.ID, resource); len(found) > 0 {
 		return Result[R]{}, Invalid(found...)
 	}
 
@@ -264,7 +264,7 @@ func (s *Service[R, T]) successor(rules Rules[R, T], write Write, stored *R, alt
 		generated = ""
 	}
 
-	if found := append(rules.Check(write.ID, &resource), checkSuccessor(rules, stored, &resource)...); len(found) > 0 {
+	if found := append(writeFindings(rules, write.ID, &resource), checkSuccessor(rules, stored, &resource)...); len(found) > 0 {
 		return resource, "", Invalid(found...)
 	}
 

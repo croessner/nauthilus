@@ -61,6 +61,10 @@ a service that fetches its own tokens, or a resource server that introspects tok
   owns it on every instance from its next start. The managed client keeps the indicator in its record but owns
   nothing through it, and its next write has to leave the indicator out.
   The claim records need no grant of their own: they live below `tenants/` like the clients.
+- A hosted resource of the file, such as the [support MCP](support_mcp.md), may list a managed client in
+  `static_clients`. A write of such a client has to keep the rules of support access (public or PKCE, only
+  `authorization_code` and `refresh_token`, MFA required, a scope of the resource), and every request checks them
+  again.
 - It authenticates with a secret (`client_secret_basic` or `client_secret_post`), with an assertion it signs
   with its private key (`private_key_jwt`), or not at all (`none`) as a public client. A client without a
   secret, public or key based, must use PKCE.

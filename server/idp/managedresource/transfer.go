@@ -386,7 +386,7 @@ func (s *Service[R, T]) checkImported(rules Rules[R, T], source *Source[R, T], e
 
 	found = append(found, entry.Findings...)
 
-	findings := rules.Check(entry.ID, &entry.Resource)
+	findings := writeFindings(rules, entry.ID, &entry.Resource)
 	if stored, _, live := source.lookup(entry.ID); live && !stored.IsTombstone() {
 		findings = append(findings, checkSuccessor(rules, &stored.Resource, &entry.Resource)...)
 	}

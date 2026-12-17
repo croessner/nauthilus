@@ -281,7 +281,13 @@ func (v *oidcTokenIntrospectionValidator) knowsOperatorClient(clientID string) b
 		return true
 	}
 
-	return v.managedEnabled && managedClientIDPattern.MatchString(clientID) && !strings.HasPrefix(clientID, oidcDCRClientIDPrefix)
+	return managedClientCandidate(v.managedEnabled, clientID)
+}
+
+// managedClientCandidate reports whether, while managed clients are on, an identifier is one a managed client may
+// carry. The file cannot know whether such a client exists: it comes and goes at run time.
+func managedClientCandidate(managedEnabled bool, clientID string) bool {
+	return managedEnabled && managedClientIDPattern.MatchString(clientID) && !strings.HasPrefix(clientID, oidcDCRClientIDPrefix)
 }
 
 // validateProfiles requires every allowlisted profile to be the enabled dynamic registration profile.
