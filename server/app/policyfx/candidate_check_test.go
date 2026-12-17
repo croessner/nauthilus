@@ -24,7 +24,6 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/config"
-	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/secret"
 )
@@ -78,7 +77,7 @@ func TestRestartBaselineNamesEveryDifferingClass(t *testing.T) {
 	err := fixture.coordinator.restart.Validate(candidate)
 
 	var restart *RestartRequiredError
-	if !errors.As(err, &restart) || !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if !errors.As(err, &restart) || !isServerRestartRequired(err) {
 		t.Fatalf("Validate() error = %v, want a RestartRequiredError wrapping ErrRestartRequired", err)
 	}
 
@@ -225,7 +224,7 @@ func TestCoordinatorCheckPublishesNothing(t *testing.T) {
 	drifted.Server.Redis.Prefix = "changed"
 
 	err := fixture.coordinator.Check(t.Context(), configfx.Snapshot{File: drifted, Version: 2})
-	if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if !isServerRestartRequired(err) {
 		t.Fatalf("Check(drift) error = %v, want ErrRestartRequired", err)
 	}
 

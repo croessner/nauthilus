@@ -31,6 +31,7 @@ import (
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -53,8 +54,10 @@ var (
 	// ErrComponentKindMismatch is returned when a component exists under another extension kind.
 	ErrComponentKindMismatch = errors.New("plugin component kind mismatch")
 
-	// ErrRestartRequired is returned when reload input changes restart-only plugin fields.
-	ErrRestartRequired = errors.New("plugin restart required")
+	// ErrRestartRequired is returned when reload input changes restart-only plugin fields. It wraps the neutral
+	// reloadclass.ErrRestartRequired, so the reload report classifies plugin causes like every other
+	// restart-bound change while their text still names the plugin runtime.
+	ErrRestartRequired = fmt.Errorf("plugin %w", reloadclass.ErrRestartRequired)
 )
 
 const extensionPointPlugin = "plugin"

@@ -16,8 +16,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	corelanguage "github.com/croessner/nauthilus/v4/server/core/language"
 	"github.com/croessner/nauthilus/v4/server/core/localization"
-	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 )
 
 // StartupCatalog owns the immutable startup-Lua localization layer and script baseline.
@@ -73,20 +73,20 @@ func (c *StartupCatalog) Capture(
 
 	artifacts, err := config.EnsureArtifactSnapshot(configured)
 	if err != nil {
-		return fmt.Errorf("%w: inspect prepared startup artifact snapshot: %v", pluginruntime.ErrRestartRequired, err)
+		return fmt.Errorf("%w: inspect prepared startup artifact snapshot: %v", reloadclass.ErrRestartRequired, err)
 	}
 
 	if err = artifacts.ValidateLive(); err != nil {
-		return fmt.Errorf("%w: inspect prepared startup artifacts: %v", pluginruntime.ErrRestartRequired, err)
+		return fmt.Errorf("%w: inspect prepared startup artifacts: %v", reloadclass.ErrRestartRequired, err)
 	}
 
 	candidate, err := bootfx.FingerprintPreparedLuaInitScripts(artifacts, paths)
 	if err != nil {
-		return fmt.Errorf("%w: inspect prepared startup Lua scripts: %v", pluginruntime.ErrRestartRequired, err)
+		return fmt.Errorf("%w: inspect prepared startup Lua scripts: %v", reloadclass.ErrRestartRequired, err)
 	}
 
 	if !slices.Equal(scripts, candidate) {
-		return fmt.Errorf("%w: startup Lua script content changed during preparation", pluginruntime.ErrRestartRequired)
+		return fmt.Errorf("%w: startup Lua script content changed during preparation", reloadclass.ErrRestartRequired)
 	}
 
 	return c.capture(configured, preparation.CatalogOverlays(), scripts)
@@ -151,32 +151,32 @@ func (c *StartupCatalog) overlaysForCandidate(configured config.File) ([]localiz
 
 	paths := configured.GetLuaInitScriptPaths()
 	if !slices.Equal(startupScriptPaths(baseline), paths) {
-		return nil, fmt.Errorf("%w: startup Lua script paths changed", pluginruntime.ErrRestartRequired)
+		return nil, fmt.Errorf("%w: startup Lua script paths changed", reloadclass.ErrRestartRequired)
 	}
 
 	artifacts, err := config.EnsureArtifactSnapshot(configured)
 	if err != nil {
-		return nil, fmt.Errorf("%w: inspect startup artifact snapshot: %v", pluginruntime.ErrRestartRequired, err)
+		return nil, fmt.Errorf("%w: inspect startup artifact snapshot: %v", reloadclass.ErrRestartRequired, err)
 	}
 
 	if err = artifacts.ValidateLive(); err != nil {
-		return nil, fmt.Errorf("%w: inspect startup artifacts: %w", pluginruntime.ErrRestartRequired, err)
+		return nil, fmt.Errorf("%w: inspect startup artifacts: %w", reloadclass.ErrRestartRequired, err)
 	}
 
 	candidate, err := bootfx.FingerprintPreparedLuaInitScripts(artifacts, paths)
 	if err != nil {
-		return nil, fmt.Errorf("%w: inspect startup Lua scripts: %v", pluginruntime.ErrRestartRequired, err)
+		return nil, fmt.Errorf("%w: inspect startup Lua scripts: %v", reloadclass.ErrRestartRequired, err)
 	}
 
 	if !slices.Equal(baseline, candidate) {
-		return nil, fmt.Errorf("%w: startup Lua script content changed", pluginruntime.ErrRestartRequired)
+		return nil, fmt.Errorf("%w: startup Lua script content changed", reloadclass.ErrRestartRequired)
 	}
 
 	candidateSystem, err := corelanguage.CaptureSystemLocalizationFingerprint(configured)
 	if err != nil {
 		return nil, fmt.Errorf(
 			"%w: inspect system localization resources: %v",
-			pluginruntime.ErrRestartRequired,
+			reloadclass.ErrRestartRequired,
 			err,
 		)
 	}
@@ -194,20 +194,20 @@ func validateSystemLocalizationFingerprint(
 	candidate corelanguage.SystemLocalizationFingerprint,
 ) error {
 	if baseline.ResourcePath != candidate.ResourcePath {
-		return fmt.Errorf("%w: system localization resource path changed", pluginruntime.ErrRestartRequired)
+		return fmt.Errorf("%w: system localization resource path changed", reloadclass.ErrRestartRequired)
 	}
 
 	if !slices.Equal(baseline.ConfiguredLanguages, candidate.ConfiguredLanguages) ||
 		!slices.Equal(baseline.EffectiveLanguages, candidate.EffectiveLanguages) {
-		return fmt.Errorf("%w: system localization languages changed", pluginruntime.ErrRestartRequired)
+		return fmt.Errorf("%w: system localization languages changed", reloadclass.ErrRestartRequired)
 	}
 
 	if baseline.DefaultLanguage != candidate.DefaultLanguage {
-		return fmt.Errorf("%w: system localization default language changed", pluginruntime.ErrRestartRequired)
+		return fmt.Errorf("%w: system localization default language changed", reloadclass.ErrRestartRequired)
 	}
 
 	if !slices.Equal(baseline.Resources, candidate.Resources) {
-		return fmt.Errorf("%w: system localization resource content changed", pluginruntime.ErrRestartRequired)
+		return fmt.Errorf("%w: system localization resource content changed", reloadclass.ErrRestartRequired)
 	}
 
 	return nil

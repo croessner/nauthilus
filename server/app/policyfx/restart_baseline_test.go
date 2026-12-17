@@ -27,9 +27,17 @@ import (
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	"github.com/croessner/nauthilus/v4/server/policy/callerauth"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 	"github.com/croessner/nauthilus/v4/server/secret"
+
 	"go.uber.org/fx"
 )
+
+// isServerRestartRequired reports whether err is a restart-bound change that the server owns: it carries the
+// neutral restart sentinel and no plugin runtime cause, so its text does not blame a plugin.
+func isServerRestartRequired(err error) bool {
+	return errors.Is(err, reloadclass.ErrRestartRequired) && !errors.Is(err, pluginruntime.ErrRestartRequired)
+}
 
 type restartBaselineArtifacts struct {
 	backendScript      string
@@ -105,7 +113,7 @@ func TestProductionRestartBaselineRejectsEveryProcessOwnedDriftBeforeCommit(t *t
 			test.mutate(t, candidate, artifacts)
 
 			err = coordinator.Apply(t.Context(), configfx.Snapshot{File: candidate, Version: 2})
-			if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+			if !isServerRestartRequired(err) {
 				t.Fatalf("Apply(drift) error = %v, want ErrRestartRequired", err)
 			}
 
@@ -204,7 +212,7 @@ func TestProductionRestartBaselineDistinguishesAbsentOptionalInputs(t *testing.T
 			}
 
 			err = baseline.Validate(test.candidate)
-			if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+			if !isServerRestartRequired(err) {
 				t.Fatalf("Validate(optional presence drift) error = %v, want ErrRestartRequired", err)
 			}
 		})
@@ -254,7 +262,7 @@ func TestProductionRestartBaselineRejectsDisabledBearerDriftBeforeCandidateFacto
 	candidate.IDP.OIDC.Issuer = "https://changed-disabled-issuer.example.test"
 
 	err = coordinator.Apply(t.Context(), configfx.Snapshot{File: candidate, Version: 2})
-	if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if !isServerRestartRequired(err) {
 		t.Fatalf("Apply(disabled Bearer drift) error = %v, want ErrRestartRequired", err)
 	}
 
@@ -330,7 +338,7 @@ func assertRestartRejectedCandidateReleasesArtifacts(
 	rejected.Server.Address = "127.0.0.1:9440"
 
 	err := coordinator.Apply(t.Context(), configfx.Snapshot{File: rejected, Version: 2})
-	if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if !isServerRestartRequired(err) {
 		t.Fatalf("Apply(restart rejection) error = %v, want ErrRestartRequired", err)
 	}
 
