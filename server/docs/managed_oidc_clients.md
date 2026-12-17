@@ -25,8 +25,8 @@ a service that fetches its own tokens, or a resource server that introspects tok
 - Its grant types are any of `authorization_code`, `refresh_token`, `client_credentials` and the device grant
   `urn:ietf:params:oauth:grant-type:device_code`, within the bound of the file. The token endpoint refuses every
   grant the client does not list with `unauthorized_client`. `refresh_token` needs `authorization_code` or the
-  device grant, and the scope `offline_access` needs `refresh_token`. A client of `authorization_code` needs a
-  redirect URI; a service client and a device client need none.
+  device grant, and the scope `offline_access` needs `refresh_token`. A browser client lists its redirect
+  URIs; a service client, a device client and a resource server that only introspects need none.
 - `client_credentials` needs a confidential client, as a client of the file does: one that signs in with a
   secret, or with its key through `private_key_jwt` (RFC 7523). Such a client holds service tokens
   for the management API, the backchannel or an authority, as far as its scopes reach. They end with the client
@@ -55,6 +55,18 @@ a service that fetches its own tokens, or a resource server that introspects tok
 - It authenticates with a secret (`client_secret_basic` or `client_secret_post`), with an assertion it signs
   with its private key (`private_key_jwt`), or not at all (`none`) as a public client. A client without a
   secret, public or key based, must use PKCE.
+- A client that names no `token_endpoint_auth_method` signs in with its secret over Basic or in the form,
+  exactly like a client of the configuration file without the key. A public client therefore names `none`.
+  This holds for every write: a create, a replace and an import without the key. Before this release a
+  write without the key stored `client_secret_basic`; such records keep it until a replace or an import
+  leaves the key out. A caller that wants Basic only names `client_secret_basic`. With
+  `token_endpoint_allow_get` on, a client without a method may also send its secret in the query string,
+  as a client of the file may.
+- A client may list no redirect URI, like a client of the configuration file: a resource server that only
+  introspects the tokens of other clients needs none. An authorization request of such a client is refused.
+  A change of the redirect URIs applies to new authorization requests; a login that began before it, at most
+  the lifetime of the authorization flow ago, still ends at the redirect URI it began with, as for a client of
+  the file after a reload.
 - A `private_key_jwt` client stores one public key inline in `client_public_key`: an RSA key of 2048 to 8192
   bits with the public exponent 65537 (`RS256`, the default of `client_public_key_algorithm`) or an Ed25519
   key (`EdDSA`). The field takes exactly one PEM block of type `PUBLIC KEY`, at most 8192 bytes, and nothing

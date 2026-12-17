@@ -770,6 +770,7 @@ func managedClientSmokePlanScenarios() []string {
 		"managed-client-unlisted-grant-refused",
 		"managed-client-scope-authority",
 		"managed-client-service-token",
+		"managed-client-service-token-either-method",
 		"managed-client-key-service-token",
 		"managed-client-service-token-ends-with-client",
 		"managed-client-device-authorization",

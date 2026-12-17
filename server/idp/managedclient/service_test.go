@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
@@ -940,5 +941,58 @@ func TestATenantWithoutRulesHasManagedClientsOff(t *testing.T) {
 	}, managedclienttest.Confidential())
 	if kind := problemKind(t, err); kind != managedclient.ProblemDisabled {
 		t.Fatalf("create in a tenant without rules = %q, %v", kind, err)
+	}
+}
+
+// TestAClientWithoutAMethodSignsInWithItsSecretEitherWay pins parity with clients of the file: a confidential
+// client that names no authentication method keeps none and presents its secret over Basic or in the form, while
+// a client that names a method is held to it.
+func TestAClientWithoutAMethodSignsInWithItsSecretEitherWay(t *testing.T) {
+	f := newFixture(t, testConfig())
+
+	result := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, managedclienttest.Confidential())
+	if result.View.Resource.TokenEndpointAuthMethod != "" {
+		t.Fatalf("method = %q, want none named", result.View.Resource.TokenEndpointAuthMethod)
+	}
+
+	client, err := f.resolve(t, testClientID)
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+
+	if client.TokenEndpointAuthMethod != "" || !client.HasConfidentialClientAuth() || client.IsPublicClient() {
+		t.Fatalf("resolved client = method %q, confidential %t", client.TokenEndpointAuthMethod, client.HasConfidentialClientAuth())
+	}
+
+	pinned := managedclienttest.Confidential()
+	pinned.Resource.TokenEndpointAuthMethod = config.AuthorityClientSecretPostAuth
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, "pinned", pinned)
+
+	if client, err = f.resolve(t, "pinned"); err != nil || client.TokenEndpointAuthMethod != config.AuthorityClientSecretPostAuth {
+		t.Fatalf("a named method was not kept: %v", err)
+	}
+}
+
+// TestAResourceServerCreatedWithoutGrantsAndRedirectsIsValid pins the create of a resource server that only
+// introspects, as the file holds one: it names no grant, no redirect URI and no method, takes the default grant
+// and signs in with its secret.
+func TestAResourceServerCreatedWithoutGrantsAndRedirectsIsValid(t *testing.T) {
+	f := newFixture(t, testConfig())
+
+	input := managedclienttest.Confidential()
+	input.Resource.GrantTypes = nil
+	input.Resource.RedirectURIs = nil
+	input.Resource.TokenIntrospection = &managedclient.TokenIntrospection{Clients: []string{"portal"}}
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, input)
+
+	client, err := f.resolve(t, testClientID)
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+
+	if !slices.Equal(client.GrantTypes, []string{definitions.OIDCFlowAuthorizationCode}) || len(client.RedirectURIs) != 0 ||
+		!client.AllowsTokenIntrospection() {
+		t.Fatalf("resolved client = grants %v, redirects %v, introspection %t", client.GrantTypes, client.RedirectURIs, client.AllowsTokenIntrospection())
 	}
 }

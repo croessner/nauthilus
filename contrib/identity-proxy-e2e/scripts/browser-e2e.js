@@ -3297,7 +3297,7 @@ function basicAuthorization(id, secret) {
 }
 
 // managedClientToken sends a token request of a confidential managed client, which authenticates with HTTP
-// Basic: a managed client has one authentication method, and the token endpoint accepts no other from it.
+// Basic. A client that names no authentication method may also put its secret into the form.
 async function managedClientToken(base, client, fields) {
   return postFormResponse(`${base}/oidc/token`, fields, {
     headers: {authorization: basicAuthorization(client.id, client.secret)},
@@ -3336,6 +3336,8 @@ async function runManagedClientFlows(browser) {
     redirect_uris: [defaultRedirectURI()],
     scopes: ['openid', 'profile', 'email', 'offline_access'],
     grant_types: ['authorization_code', 'refresh_token'],
+    // Pinned to Basic, so the login proves that the token endpoint refuses a method the client does not name.
+    token_endpoint_auth_method: 'client_secret_basic',
   };
 
   const created = await apiA.create(settings);
@@ -3684,6 +3686,15 @@ async function runManagedServiceClient(apiA, apiB, run) {
   }
 
   console.log('ok managed-client-service-token');
+
+  // The service client names no authentication method, so its secret is accepted in the form as well.
+  const posted = await postFormResponse(`${edgeAAPI}/oidc/token`, {
+    grant_type: 'client_credentials', scope: 'nauthilus:config_read', client_id: service.id, client_secret: service.secret,
+  });
+
+  assert.equal(created.payload.token_endpoint_auth_method, undefined, 'a client created without a method names none');
+  assert.equal(posted.status, 200, `the managed service client could not sign in with its secret in the form: status ${posted.status}`);
+  console.log('ok managed-client-service-token-either-method');
   await runManagedKeyServiceClient(holderA, apiB, run);
 
   const revision = await holderA.remove(service.id);

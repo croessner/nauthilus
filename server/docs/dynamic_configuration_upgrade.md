@@ -85,6 +85,14 @@ across the cluster which versions the other instances understand. Keeping them c
 of the operator: when a release raises the version of a kind, its release notes say so, and writes of that kind
 wait until every instance runs that release. New optional fields do not raise the version.
 
+A release may also widen the rules a record is held to without raising the version. Since the release that lets
+managed OIDC clients name no `token_endpoint_auth_method`, list no redirect URI for the `authorization_code` grant
+(the default grant included), use the redirect scheme of a native application such as `oc://host`, or carry the
+scopes of hooks, an older instance refuses such a record as invalid and skips it: the client then works only on
+instances of the new release. A service or device client without redirect URIs that names its method stays
+readable. Write clients that use these forms once
+every instance runs it, and expect them to be skipped again when an instance goes back to an older release.
+
 ## Callers and monitoring
 
 - The management API has new routes below `/api/v1/config`, `/api/v1/identity/oidc/clients`,
