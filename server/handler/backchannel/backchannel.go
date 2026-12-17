@@ -56,8 +56,6 @@ var errBackchannelAuthNotConfigured = errors.New("backchannel setup requires at 
 const (
 	backchannelAuthNotConfigured = "backchannel authentication is not configured"
 	backchannelResponseKeyError  = "error"
-	openAPICategory              = "openapi"
-	openAPIService               = "spec"
 )
 
 type backchannelAuthState struct {
@@ -155,7 +153,7 @@ func authorizeBaseScopes(ctx *gin.Context, baseScopes []string) bool {
 
 // chargesFailureBudget reports whether the request consumes the per-IP failure budget: its caller authentication
 // was rejected with 401 or 403, or the route passed without caller authentication. An undecided token validation
-// (503) or a routing error (500) says nothing about the caller's credentials and is not charged.
+// (503) says nothing about the caller's credentials and is not charged.
 func chargesFailureBudget(ctx *gin.Context, authorized bool) bool {
 	if authorized {
 		return !isAuthenticatedCaller(ctx)
@@ -169,18 +167,6 @@ func chargesFailureBudget(ctx *gin.Context, authorized bool) bool {
 // isAuthenticatedCaller reports whether Basic or Bearer caller authentication succeeded for the request.
 func isAuthenticatedCaller(ctx *gin.Context) bool {
 	return mdauth.CallerFromContext(ctx) != nil
-}
-
-func openAPIContextMiddleware() gin.HandlerFunc {
-	return func(ctx *gin.Context) {
-		switch ctx.Request.URL.Path {
-		case definitions.APIV1PathPrefix + "/openapi.yaml", definitions.APIV1PathPrefix + "/openapi.json":
-			ctx.Set(definitions.CtxCategoryKey, openAPICategory)
-			ctx.Set(definitions.CtxServiceKey, openAPIService)
-		}
-
-		ctx.Next()
-	}
 }
 
 func authorizeBackchannelRequest(
@@ -326,7 +312,6 @@ func newBackchannelGroups(
 ) backchannelGroups {
 	newGroup := func(baseScopes ...string) *gin.RouterGroup {
 		group := router.Group(definitions.APIV1PathPrefix)
-		group.Use(openAPIContextMiddleware())
 
 		if hasConfiguredBackchannelAuth(cfg) {
 			group.Use(backchannelAuthMiddleware(cfg, validator, deps.Logger, deps.CallerRateLimiter, baseScopes))
