@@ -787,6 +787,7 @@ func managedClientSmokePlanScenarios() []string {
 		"managed-client-grpc-backchannel",
 		"managed-client-grpc-backchannel-opaque",
 		"managed-client-grpc-token-ends-with-client",
+		"managed-client-resource-claim",
 		"managed-client-outage-keeps-serving-clients",
 		"managed-client-outage-refuses-writes",
 	}

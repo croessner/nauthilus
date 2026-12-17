@@ -127,8 +127,8 @@ func (r *runner) newManagedGRPCSmoke(parent context.Context) (*managedGRPCSmoke,
 	return smoke, nil
 }
 
-// run creates one managed service client per access token type, proves its token on the gRPC listener, and then
-// proves that deleting the clients ends their tokens there.
+// run creates one managed service client per access token type, proves its token on the gRPC listener, proves
+// that deleting the clients ends their tokens there, and then runs the resource claim checks.
 func (s *managedGRPCSmoke) run(parent context.Context) error {
 	run, err := randomHex(4)
 	if err != nil {
@@ -169,7 +169,7 @@ func (s *managedGRPCSmoke) run(parent context.Context) error {
 
 	ok(managedGRPCEndsScenario)
 
-	return nil
+	return s.runClaimChecks(parent, run)
 }
 
 // create stores a managed service client that may only authenticate users and returns it with the secret the server
@@ -222,22 +222,14 @@ func (s *managedGRPCSmoke) proveToken(parent context.Context, client *managedGRP
 
 // deleteAndExpectRefusal deletes a managed client and waits until the gRPC listener refuses its service token.
 func (s *managedGRPCSmoke) deleteAndExpectRefusal(parent context.Context, client *managedGRPCClient) error {
-	ctx, cancel := context.WithTimeout(parent, 10*time.Second)
-	defer cancel()
-
-	response, err := s.api.DeleteOIDCClient(ctx, client.id, &management.DeleteOIDCClientParams{IfMatch: "*"})
-	if err != nil {
-		return fmt.Errorf("delete managed client %s: %w", client.id, err)
-	}
-
-	if response.StatusCode() != http.StatusOK {
-		return fmt.Errorf("delete managed client %s: status=%d body=%s", client.id, response.StatusCode(), string(response.Body))
+	if err := s.deleteClient(parent, client.id); err != nil {
+		return err
 	}
 
 	deadline := time.Now().Add(managedGRPCRevocationTimeout)
 
 	for {
-		_, err = s.edge.authenticateResponse(parent, client.token, s.opts.username, s.opts.password)
+		_, err := s.edge.authenticateResponse(parent, client.token, s.opts.username, s.opts.password)
 		if status.Code(err) == codes.Unauthenticated {
 			return nil
 		}
