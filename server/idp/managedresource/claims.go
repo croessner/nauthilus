@@ -282,8 +282,13 @@ func (w claimWrite[R, T]) acquire(ctx context.Context, name string) ([]managedst
 
 	taken := managedstore.Linked{Key: key, Value: value, Revision: stored.Revision, Action: managedstore.LinkedPut}
 
-	// A value that is no claim at all was a claim nowhere: no index holds it, so no owner answers for it.
+	// A value that is no claim at all names no owner. It is taken over only while no other live resource of the
+	// copy claims the name, so that a damaged claim never hands the name of a live owner to another.
 	if state == stateUnreadable {
+		if w.claimedElsewhere(name) {
+			return nil, false, nil
+		}
+
 		return []managedstore.Linked{taken}, true, nil
 	}
 
@@ -293,6 +298,19 @@ func (w claimWrite[R, T]) acquire(ctx context.Context, name string) ([]managedst
 	}
 
 	return []managedstore.Linked{taken, owner}, true, nil
+}
+
+// claimedElsewhere reports whether a live resource of the copy other than the writer claims a name.
+func (w claimWrite[R, T]) claimedElsewhere(name string) bool {
+	claimed := false
+
+	w.service.TenantSource(w.rules.Tenant()).Each(func(id string, _ int64, entry *Entry[R, T]) {
+		if id != w.id && !entry.IsTombstone() && slices.Contains(w.spec.Claims(&entry.Resource), name) {
+			claimed = true
+		}
+	})
+
+	return claimed
 }
 
 // ownerHolds reads the owner a claim names and reports whether it still claims the name. It also returns the
@@ -351,42 +369,52 @@ func appendLinks(links []managedstore.Linked, more ...managedstore.Linked) []man
 	return links
 }
 
-// claimPreview answers for a dry run of an import who holds the names its resources claim. It reads the copy of
-// this instance and needs no store, and it follows the names the resources before in the document claimed or
-// gave up, in the order the run would write them.
+// claimPreview answers for a dry run of an import who holds the names its resources claim, and follows the names
+// the resources before in the document claimed or gave up, in the order the run would write them. With a store it
+// reads the claims as the write does, so that it answers as the import would; without one it reads the copy of
+// this instance, which holds no claim of a newer schema and no claim of an owner it cannot read.
 type claimPreview[R, T any] struct {
-	service *Service[R, T]
-	spec    ClaimSpec[R]
-	rules   Rules[R, T]
-	source  *Source[R, T]
+	write  claimWrite[R, T]
+	source *Source[R, T]
 	// planned holds the names the run claimed, by name; an empty owner is a name the run gave up.
 	planned map[string]string
 }
 
 // newClaimPreview returns the preview of the claims of an import run, or nil for a kind without claims.
-func newClaimPreview[R, T any](service *Service[R, T], rules Rules[R, T], source *Source[R, T]) *claimPreview[R, T] {
+func newClaimPreview[R, T any](
+	service *Service[R, T], rules Rules[R, T], repository managedstore.Repository, source *Source[R, T],
+) *claimPreview[R, T] {
 	spec, ok := service.spec.(ClaimSpec[R])
 	if !ok {
 		return nil
 	}
 
-	return &claimPreview[R, T]{service: service, spec: spec, rules: rules, source: source, planned: map[string]string{}}
+	write := claimWrite[R, T]{service: service, spec: spec, rules: rules, repository: repository}
+
+	return &claimPreview[R, T]{write: write, source: source, planned: map[string]string{}}
 }
 
 // check reports the names of a resource that the file or another resource holds, as a claimed problem, or plans
 // the claims of the resource when it may have them. previous is the live resource the write replaces, if any.
-func (p *claimPreview[R, T]) check(id string, resource, previous *R) error {
+func (p *claimPreview[R, T]) check(ctx context.Context, id string, resource, previous *R) error {
 	if p == nil {
 		return nil
 	}
 
-	wanted := p.spec.Claims(resource)
+	write := p.write
+	write.id = id
+	wanted := write.names(resource)
 
 	var conflicts []FieldError
 
 	for position, name := range wanted {
-		if owner := p.owner(name); owner != "" && owner != id {
-			conflicts = append(conflicts, FieldError{Field: p.spec.ClaimField(position), Detail: "is held by another owner"})
+		free, err := p.free(ctx, write, name)
+		if err != nil {
+			return err
+		}
+
+		if !free {
+			conflicts = append(conflicts, FieldError{Field: write.spec.ClaimField(position), Detail: "is held by another owner"})
 		}
 	}
 
@@ -394,11 +422,18 @@ func (p *claimPreview[R, T]) check(id string, resource, previous *R) error {
 		return &Problem{Kind: ProblemClaimed, Fields: conflicts}
 	}
 
-	if previous != nil {
-		for _, name := range p.spec.Claims(previous) {
-			if !slices.Contains(wanted, name) {
-				p.planned[name] = ""
-			}
+	for _, name := range write.names(previous) {
+		if slices.Contains(wanted, name) {
+			continue
+		}
+
+		held, err := p.held(ctx, write, name)
+		if err != nil {
+			return err
+		}
+
+		if held {
+			p.planned[name] = ""
 		}
 	}
 
@@ -409,29 +444,53 @@ func (p *claimPreview[R, T]) check(id string, resource, previous *R) error {
 	return nil
 }
 
-// owner returns who holds a name: the file, as a placeholder that no managed identifier can carry, a resource the
-// run claimed it for, or the live resource of the copy whose claim names it and that still claims it.
-func (p *claimPreview[R, T]) owner(name string) string {
-	if claimRules, ok := p.rules.(ClaimRules); ok && claimRules.FileClaims(name) {
-		return fileClaimOwner
+// free reports whether the writer may claim a name: as the run left it, or else as the store or the copy holds it.
+func (p *claimPreview[R, T]) free(ctx context.Context, write claimWrite[R, T], name string) (bool, error) {
+	if claimRules, ok := write.rules.(ClaimRules); ok && claimRules.FileClaims(name) {
+		return false, nil
 	}
 
 	if owner, planned := p.planned[name]; planned {
-		return owner
+		return owner == "" || owner == write.id, nil
 	}
 
-	owner, found := ClaimOwner(p.source.Index(), p.rules.Tenant(), p.spec.ClaimKind(), name)
+	if write.repository != nil {
+		_, free, err := write.acquire(ctx, name)
+
+		return free, err
+	}
+
+	owner := p.copyOwner(name)
+
+	return owner == "" || owner == write.id, nil
+}
+
+// held reports whether the writer holds the claim of a name, so that dropping the name gives it up.
+func (p *claimPreview[R, T]) held(ctx context.Context, write claimWrite[R, T], name string) (bool, error) {
+	if owner, planned := p.planned[name]; planned {
+		return owner == write.id, nil
+	}
+
+	if write.repository != nil {
+		released, err := write.release(ctx, name)
+
+		return len(released) > 0, err
+	}
+
+	return p.copyOwner(name) == write.id, nil
+}
+
+// copyOwner returns the live resource of the copy whose claim names a name and that still claims it, or "".
+func (p *claimPreview[R, T]) copyOwner(name string) string {
+	owner, found := ClaimOwner(p.source.Index(), p.write.rules.Tenant(), p.write.spec.ClaimKind(), name)
 	if !found {
 		return ""
 	}
 
 	entry, live := p.source.Lookup(owner)
-	if !live || entry.IsTombstone() || !slices.Contains(p.spec.Claims(&entry.Resource), name) {
+	if !live || entry.IsTombstone() || !slices.Contains(p.write.spec.Claims(&entry.Resource), name) {
 		return ""
 	}
 
 	return owner
 }
-
-// fileClaimOwner stands for the configuration file as the holder of a name. It is no managed identifier.
-const fileClaimOwner = ":file"

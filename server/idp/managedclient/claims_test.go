@@ -34,6 +34,9 @@ const (
 	// claimedResource is the resource indicator the claim tests hand around.
 	claimedResource = "https://api.example.test/mail"
 
+	// newerResource is a resource indicator a claim of a newer schema holds.
+	newerResource = "https://api.example.test/newer"
+
 	// fileResource is the resource indicator a client of the file owns.
 	fileResource = "https://api.example.test/file"
 )
@@ -239,6 +242,41 @@ func TestAClaimOfANewerSchemaHoldsItsName(t *testing.T) {
 	}
 }
 
+// TestADamagedClaimKeepsTheNameOfALiveOwner pins that a claim record that is no claim at all is taken over only
+// while no other live client claims its name.
+func TestADamagedClaimKeepsTheNameOfALiveOwner(t *testing.T) {
+	f := newFixture(t, claimConfig())
+	ctx := context.Background()
+	key := managedresource.ClaimKey(config.DefaultTenantName, managedclient.ResourceClaimsPath, claimedResource)
+
+	if kind := f.create(t, "mail-api", resourceServer(claimedResource)); kind != "" {
+		t.Fatalf("create: %s", kind)
+	}
+
+	stored, err := f.store.Repository().Get(ctx, key)
+	if err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+
+	if _, err = f.store.Repository().Replace(ctx, key, []byte(`{"schema_version":1,"resource":{}}`), stored.Revision); err != nil {
+		t.Fatalf("damage: %v", err)
+	}
+
+	f.store.Await(t)
+
+	if kind := f.create(t, "other-api", resourceServer(claimedResource)); kind != managedresource.ProblemClaimed {
+		t.Fatalf("take-over of a damaged claim of a live owner: %q", kind)
+	}
+
+	if _, err = f.service.Delete(ctx, write("mail-api")); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+
+	if kind := f.create(t, "other-api", resourceServer(claimedResource)); kind != "" {
+		t.Fatalf("take-over of a damaged claim nobody holds: %s", kind)
+	}
+}
+
 // TestAnImportDryRunSeesClaims pins that the preview of an import answers as the import would: a name another
 // client holds fails, a name the document claims twice fails the second time, and a name an earlier entry of the
 // document gives up is free for a later one.
@@ -248,6 +286,13 @@ func TestAnImportDryRunSeesClaims(t *testing.T) {
 
 	if kind := f.create(t, "mail-api", resourceServer(claimedResource)); kind != "" {
 		t.Fatalf("create: %s", kind)
+	}
+
+	newerKey := managedresource.ClaimKey(config.DefaultTenantName, managedclient.ResourceClaimsPath, newerResource)
+	newer := []byte(`{"schema_version":2,"resource":{"name":"` + newerResource + `","owner":"gone-api"}}`)
+
+	if _, err := f.store.Repository().Create(context.Background(), newerKey, newer); err != nil {
+		t.Fatalf("seed: %v", err)
 	}
 
 	for name, tc := range map[string]struct {
@@ -264,6 +309,7 @@ func TestAnImportDryRunSeesClaims(t *testing.T) {
 		"given up later": {entries: []managedclient.ImportEntry{
 			importedServer("other-api", claimedResource), importedServer("mail-api", other),
 		}, failed: []string{"other-api"}},
+		"held by a newer claim": {entries: []managedclient.ImportEntry{importedServer("other-api", newerResource)}, failed: []string{"other-api"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			report, err := f.service.Import(context.Background(), managedclient.ImportOptions{
