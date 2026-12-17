@@ -576,6 +576,10 @@ func (r *importRun[R, T]) prune(ctx context.Context, entries []ImportEntry[R]) {
 
 	for _, id := range surplus {
 		if r.options.DryRun {
+			if r.previewSkips(id) {
+				continue
+			}
+
 			_, err := r.service.prepareRemoval(r.service.Key(r.rules.Tenant(), id), r.write(id))
 			r.add(id, ImportDeleted, 0, err)
 

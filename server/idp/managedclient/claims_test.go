@@ -348,13 +348,16 @@ func TestAnImportDryRunSeesClaims(t *testing.T) {
 }
 
 // TestAnImportDryRunStopsWhenTheStoreStops pins that the preview of an import, which reads the claims from the
-// store, stops at the first resource the store does not answer for and skips the rest, as the import would.
+// store, stops at the first resource the store does not answer for and skips the rest, the pruned ones included,
+// as the import would.
 func TestAnImportDryRunStopsWhenTheStoreStops(t *testing.T) {
 	f := newFixture(t, claimConfig())
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, managedclienttest.Confidential())
 	f.store.Memory.SetUnavailable(true)
 
 	report, err := f.service.Import(context.Background(), managedclient.ImportOptions{
-		Authority: everyScope{}, Tenant: config.DefaultTenantName, Actor: "operator", DryRun: true,
+		Authority: everyScope{}, Tenant: config.DefaultTenantName, Actor: "operator", DryRun: true, Prune: true,
 	}, managedclient.ImportDocument{Clients: []managedclient.ImportEntry{
 		importedServer("one-api", claimedResource), importedServer("two-api", "https://api.example.test/two"),
 	}})
@@ -362,9 +365,15 @@ func TestAnImportDryRunStopsWhenTheStoreStops(t *testing.T) {
 		t.Fatalf("import: %v", err)
 	}
 
-	if len(report.Entries) != 2 || report.Entries[0].Outcome != managedclient.ImportFailed ||
-		report.Entries[1].Outcome != managedclient.ImportSkipped || !report.Unavailable {
-		t.Fatalf("report = %+v", report)
+	want := []managedclient.ImportOutcome{managedclient.ImportFailed, managedclient.ImportSkipped, managedclient.ImportSkipped}
+	outcomes := make([]managedclient.ImportOutcome, 0, len(report.Entries))
+
+	for _, entry := range report.Entries {
+		outcomes = append(outcomes, entry.Outcome)
+	}
+
+	if !slices.Equal(outcomes, want) || !report.Unavailable {
+		t.Fatalf("outcomes = %v, unavailable = %t; want %v and an unavailable store", outcomes, report.Unavailable, want)
 	}
 }
 
