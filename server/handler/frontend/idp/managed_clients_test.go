@@ -194,35 +194,71 @@ func TestReadersSeeManagedClients(t *testing.T) {
 	}
 }
 
-// TestManagedClientGetsNoServiceToken pins the answer of the token endpoint to the client credentials grant
-// of a managed client: unauthorized_client, and no token.
-func TestManagedClientGetsNoServiceToken(t *testing.T) {
+// TestManagedServiceClientGetsAServiceToken pins the client credentials grant for a managed client an operator
+// gave it: the token endpoint issues an access token, and a managed client without the grant gets none.
+func TestManagedServiceClientGetsAServiceToken(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	f := newManagedReaderFixture(t)
-	handler := &OIDCHandler{deps: f.deps, idp: domainidp.NewNauthilusIDP(f.deps)}
+	handler := f.newTokenHandler(t)
 
-	client, err := handler.idp.ResolveClient(t.Context(), managedReaderClientID)
-	if err != nil {
-		t.Fatal(err)
+	service := managedclienttest.Confidential()
+	service.Resource.RedirectURIs = nil
+	service.Resource.Scopes = []string{definitions.ScopeConfigRead}
+	service.Resource.GrantTypes = []string{definitions.OIDCFlowClientCredentials}
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, "reporting", service)
+
+	issue := func(clientID string) *httptest.ResponseRecorder {
+		client, err := handler.idp.ResolveClient(t.Context(), clientID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ctx, recorder := tokenRequest(url.Values{"grant_type": {oidcGrantTypeClientCredentials}, "scope": {definitions.ScopeConfigRead}})
+		handler.handleClientCredentialsTokenExchange(ctx, client, oidcGrantTypeClientCredentials)
+
+		return recorder
 	}
 
-	recorder := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(recorder)
-	ctx.Request = httptest.NewRequest(http.MethodPost, "/oidc/token", strings.NewReader("grant_type=client_credentials"))
-	ctx.Request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if recorder := issue("reporting"); recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "access_token") {
+		t.Fatalf("client credentials of a managed service client = %d %s", recorder.Code, recorder.Body.String())
+	}
 
-	handler.handleClientCredentialsTokenExchange(ctx, client, oidcGrantTypeClientCredentials)
+	if recorder := issue(managedReaderClientID); recorder.Code != http.StatusBadRequest || strings.Contains(recorder.Body.String(), "access_token") {
+		t.Fatalf("client credentials of a managed client without the grant = %d %s", recorder.Code, recorder.Body.String())
+	}
+}
 
-	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), oidcErrorUnauthorizedClient) ||
-		strings.Contains(recorder.Body.String(), "access_token") {
-		t.Fatalf("client credentials of a managed client = %d %s", recorder.Code, recorder.Body.String())
+// TestManagedDeviceClientStartsADeviceAuthorization pins that the device endpoint knows a managed client an
+// operator gave the device grant, and still refuses a managed client without it.
+func TestManagedDeviceClientStartsADeviceAuthorization(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	f := newManagedReaderFixture(t)
+	handler := f.newTokenHandler(t)
+
+	device := managedclienttest.Confidential()
+	device.Resource.RedirectURIs = nil
+	device.Resource.TokenEndpointAuthMethod = managedclient.AuthMethodNone
+	device.Resource.GrantTypes = []string{definitions.OIDCGrantTypeDeviceCode, definitions.OIDCFlowRefreshToken}
+
+	managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, "television", device)
+
+	ctx, recorder := tokenRequest(url.Values{oidcParamClientID: {"television"}})
+	if client, ok := handler.deviceAuthorizationClient(ctx, "television"); !ok || !client.IsManaged() {
+		t.Fatalf("device authorization of a managed device client = %d %s", recorder.Code, recorder.Body.String())
+	}
+
+	ctx, recorder = tokenRequest(url.Values{oidcParamClientID: {managedReaderClientID}})
+	if _, ok := handler.deviceAuthorizationClient(ctx, managedReaderClientID); ok || recorder.Code != http.StatusBadRequest {
+		t.Fatalf("device authorization of a managed client without the grant = %d %s", recorder.Code, recorder.Body.String())
 	}
 }
 
 // TestManagedClientUsesOnlyItsGrants pins that the token endpoint holds a managed client to the grants of its
-// record before a grant is looked at: a client without the refresh grant redeems no refresh token, and no
-// managed client reaches the client credentials or the device grant.
+// record before a grant is looked at: a client without the refresh, the client credentials or the device grant
+// reaches none of them.
 func TestManagedClientUsesOnlyItsGrants(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -492,10 +528,10 @@ func TestCanonicalLogoutCallsOnlyTheClientTheSessionUsed(t *testing.T) {
 	}
 }
 
-// TestResourceServerSeesManagedClientTokensBySwitch runs the introspection decision for a user token of a
+// TestResourceServerSeesManagedClientTokensBySwitchOrList runs the introspection decision for a user token of a
 // managed client. A resource server of the file sees it when its token_introspection block has managed clients
-// switched on, and no longer once the client is deleted; naming the client in the clients list admits nothing.
-func TestResourceServerSeesManagedClientTokensBySwitch(t *testing.T) {
+// switched on or names the client in its clients list, and no longer once the client is deleted.
+func TestResourceServerSeesManagedClientTokensBySwitchOrList(t *testing.T) {
 	f := newManagedReaderFixture(t)
 	handler := &OIDCHandler{deps: f.deps, idp: domainidp.NewNauthilusIDP(f.deps)}
 	claims := userTokenClaims(managedReaderClientID, managedReaderClientID)
@@ -512,13 +548,13 @@ func TestResourceServerSeesManagedClientTokensBySwitch(t *testing.T) {
 		t.Fatal("a resource server with the switch does not see the token of a managed client")
 	}
 
-	if allows(config.OIDCTokenIntrospection{Clients: []string{managedReaderClientID}}) {
-		t.Fatal("the clients list admits a managed client")
+	if !allows(config.OIDCTokenIntrospection{Clients: []string{managedReaderClientID}}) {
+		t.Fatal("the clients list does not admit the managed client it names")
 	}
 
 	f.remove(t)
 
-	if allows(config.OIDCTokenIntrospection{ManagedClients: true}) {
+	if allows(config.OIDCTokenIntrospection{ManagedClients: true}) || allows(config.OIDCTokenIntrospection{Clients: []string{managedReaderClientID}}) {
 		t.Fatal("the token of a deleted managed client is still visible")
 	}
 }
@@ -550,7 +586,7 @@ func (f *managedReaderFixture) newTokenHandler(t *testing.T) *OIDCHandler {
 
 // TestManagedClientSignsInWithItsKey covers private_key_jwt for a managed client: the token endpoint accepts
 // an assertion of the registered key and of no other, a managed client without a key cannot use an assertion,
-// a deleted client is gone at once, and the key gives no access to introspection, which only the file grants.
+// a deleted client is gone at once, and the key authenticates the client at introspection too.
 func TestManagedClientSignsInWithItsKey(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -584,8 +620,8 @@ func TestManagedClientSignsInWithItsKey(t *testing.T) {
 	}
 
 	introspect := handler.oidcEndpointURL(oidcEndpointPathIntrospect)
-	if _, ok := handler.authenticateIntrospectionClient(assertionRequest(t, key, keyedClient, introspect)); ok {
-		t.Fatal("the key of a managed client opens introspection")
+	if client, ok := handler.authenticateIntrospectionClient(assertionRequest(t, key, keyedClient, introspect)); !ok || client.ClientID != keyedClient {
+		t.Fatal("the key of a managed client does not authenticate it at introspection")
 	}
 
 	f.removeClient(t, keyedClient)
@@ -777,5 +813,16 @@ func TestIntrospectionRefusesTokensOfAFormerManagedClient(t *testing.T) {
 
 	if _, active = introspected(); active {
 		t.Fatal("the token of the former client is active for its successor")
+	}
+}
+
+// TestADeviceSessionBelongsToTheManagedClientThatRedeemsIt pins the session a device authorization turns into:
+// it records when it was granted, so the refresh token it brings is redeemed by the managed client that holds it.
+func TestADeviceSessionBelongsToTheManagedClientThatRedeemsIt(t *testing.T) {
+	client := &config.OIDCClient{ClientID: "tv-app", Source: config.OIDCClientSourceManaged, ManagedSince: time.Now().Add(-time.Minute)}
+	session := newDeviceCodeOIDCSession(&domainidp.DeviceCodeRequest{ClientID: client.ClientID, UserID: "alice"})
+
+	if !client.OwnsStateFrom(session.GrantedAt) {
+		t.Fatalf("the device session granted at %v does not belong to the managed client", session.GrantedAt)
 	}
 }

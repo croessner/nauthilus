@@ -51,6 +51,10 @@ const (
 
 	// ProblemUnavailable reports that the store could not answer. A write may or may not have happened.
 	ProblemUnavailable ProblemKind = "unavailable"
+
+	// ProblemForbidden reports a resource that would carry a right the caller does not hold; Fields lists
+	// where.
+	ProblemForbidden ProblemKind = "forbidden"
 )
 
 // Problem is the error of every operation of the lifecycle.
@@ -87,6 +91,11 @@ func NewProblem(kind ProblemKind) *Problem {
 // Invalid returns the problem of a resource that breaks rules.
 func Invalid(fields ...FieldError) *Problem {
 	return &Problem{Kind: ProblemInvalid, Fields: fields}
+}
+
+// Forbidden returns the problem of a resource that would carry rights the caller does not hold.
+func Forbidden(fields ...FieldError) *Problem {
+	return &Problem{Kind: ProblemForbidden, Fields: fields}
 }
 
 // OwnedByFile returns the problem of an identifier a resource of the configuration file holds.

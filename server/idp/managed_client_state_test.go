@@ -135,7 +135,7 @@ func TestStateOfAFormerManagedClientIsRefused(t *testing.T) {
 	accepted := func(clientID string, at time.Time) bool {
 		t.Helper()
 
-		err := f.idp.validateManagedClientState(t.Context(), clientID, at)
+		err := f.idp.validateManagedClientState(t.Context(), clientID, at, true)
 		if err != nil && !errors.Is(err, errStateOfFormerClient) {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -172,7 +172,7 @@ func TestStateOfAFormerManagedClientIsRefused(t *testing.T) {
 	}
 
 	plain, _, _ := newTestIDPWithMock(t, config.OIDCConfig{Issuer: testIssuer})
-	if err := plain.validateManagedClientState(t.Context(), "anything", time.Time{}); err != nil {
+	if err := plain.validateManagedClientState(t.Context(), "anything", time.Time{}, false); err != nil {
 		t.Fatalf("a provider without managed clients applies the rule: %v", err)
 	}
 }
@@ -320,5 +320,118 @@ func TestServiceTokensStayValidBesideManagedClients(t *testing.T) {
 				t.Fatalf("a service token of a file client is refused beside managed clients: %v", err)
 			}
 		})
+	}
+}
+
+// TestServiceTokensOfADeletedManagedClientAreRefused pins the rule for the service tokens a managed client gets
+// through the client credentials grant: a JWT and an opaque token pass while the client lives and are refused
+// once it is deleted, as the tokens of a user are.
+func TestServiceTokensOfADeletedManagedClientAreRefused(t *testing.T) {
+	f := newManagedClientFixture(t)
+	issuedAt := f.clock.Now().Add(time.Minute)
+
+	claims := jwt.MapClaims{
+		definitions.ClaimClientID: managedTestClientID,
+		"aud":                     definitions.ScopeConfigRead,
+		claimIssuedAt:             float64(issuedAt.Unix()),
+		claimExpires:              float64(issuedAt.Add(time.Hour).Unix()),
+	}
+
+	opaque, err := json.Marshal(&OIDCSession{
+		ClientID: managedTestClientID, UserID: managedTestClientID, Scopes: []string{definitions.ScopeConfigRead},
+		ServiceToken: true, DynamicUserEpoch: testSubjectEpochFloor, AccessTokenIssuedAt: issuedAt,
+		AccessTokenExpiresAt: issuedAt.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = f.idp.validateDynamicJWTAccessToken(t.Context(), claims); err != nil {
+		t.Fatalf("service JWT of a live client: %v", err)
+	}
+
+	expectAccessTokenLookup(f.mock, managedTestClientID, "na_at_service", string(opaque))
+
+	if _, err = f.idp.ValidateToken(t.Context(), "na_at_service"); err != nil {
+		t.Fatalf("opaque service token of a live client: %v", err)
+	}
+
+	f.remove(t)
+
+	if err = f.idp.validateDynamicJWTAccessToken(t.Context(), claims); !errors.Is(err, errStateOfFormerClient) {
+		t.Fatalf("service JWT of a deleted client: %v", err)
+	}
+
+	expectAccessTokenLookup(f.mock, managedTestClientID, "na_at_service", string(opaque))
+
+	if _, err = f.idp.ValidateToken(t.Context(), "na_at_service"); !errors.Is(err, errStateOfFormerClient) {
+		t.Fatalf("opaque service token of a deleted client: %v", err)
+	}
+
+	if err = f.mock.ExpectationsWereMet(); err != nil {
+		t.Fatalf("Redis expectations: %v", err)
+	}
+}
+
+// TestAnInstanceWithoutManagedClientsRefusesTheirTokens pins what keeps the tokens of a managed client from
+// outliving the switch: an instance without managed clients cannot ask the store whether the client still lives,
+// so it refuses every token marked as one of a managed client, a deleted client's included, and keeps accepting
+// the tokens of its file clients.
+func TestAnInstanceWithoutManagedClientsRefusesTheirTokens(t *testing.T) {
+	configured := &config.FileSettings{
+		Server: &config.ServerSection{Redis: config.Redis{Prefix: testRedisPrefix}},
+		IDP:    managedclienttest.Identity(config.OIDCClient{ClientID: managedFileClientID}),
+	}
+	db, mock := redismock.NewClientMock()
+	provider := NewNauthilusIDP(&deps.Deps{Cfg: configured, Redis: rediscli.NewTestClient(db)})
+	issuedAt := time.Now()
+
+	serviceClaims := func(clientID string, managed bool) jwt.MapClaims {
+		session := &OIDCSession{ClientID: clientID, ServiceToken: true, ManagedClient: managed}
+		claims := jwt.MapClaims{"aud": definitions.ScopeConfigRead, claimIssuedAt: float64(issuedAt.Unix())}
+
+		copyClientIdentityClaims(claims, session)
+
+		return claims
+	}
+
+	if err := provider.validateDynamicJWTAccessToken(t.Context(), serviceClaims(managedTestClientID, true)); !errors.Is(err, errStateOfFormerClient) {
+		t.Fatalf("service JWT of a managed client: %v", err)
+	}
+
+	if err := provider.validateDynamicJWTAccessToken(t.Context(), serviceClaims(managedFileClientID, false)); err != nil {
+		t.Fatalf("service JWT of a file client: %v", err)
+	}
+
+	opaque, err := json.Marshal(&OIDCSession{
+		ClientID: managedTestClientID, UserID: "alice", Scopes: []string{definitions.ScopeOpenID}, ManagedClient: true,
+		DynamicUserEpoch: testSubjectEpochFloor, AccessTokenIssuedAt: issuedAt, AccessTokenExpiresAt: issuedAt.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expectAccessTokenLookup(mock, "alice", "na_at_managed", string(opaque))
+
+	if _, err = provider.ValidateToken(t.Context(), "na_at_managed"); !errors.Is(err, errStateOfFormerClient) {
+		t.Fatalf("opaque token of a managed client: %v", err)
+	}
+}
+
+// TestTokensOfAManagedClientCarryTheirSource pins the mark the rule above reads: the issuer sets it on the
+// session of a managed client alone, and a claim mapping cannot set it.
+func TestTokensOfAManagedClientCarryTheirSource(t *testing.T) {
+	for _, source := range []config.OIDCClientSource{config.OIDCClientSourceFile, config.OIDCClientSourceManaged, config.OIDCClientSourceDCR} {
+		session := &OIDCSession{}
+
+		markClientSource(session, &config.OIDCClient{Source: source})
+
+		if session.ManagedClient != (source == config.OIDCClientSourceManaged) {
+			t.Fatalf("source %q: managed mark = %v", source, session.ManagedClient)
+		}
+	}
+
+	if !definitions.IsReservedAccessTokenClaim(definitions.ClaimClientSource) {
+		t.Fatal("a claim mapping may set the source of a client")
 	}
 }

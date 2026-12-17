@@ -17,18 +17,38 @@ Nauthilus knows three owners of a client. An identifier belongs to exactly one o
 | Managed | managed resource store | a caller of the management API with `nauthilus:config_write` |
 | Dynamic | Redis | a native application through dynamic client registration |
 
-A managed client is a restricted client. It is meant for applications that users log in to, which an operator or
-an automation adds without a restart. It can never become a service caller:
+A managed client is a client like one of the file, written through the API instead of the document. It carries
+the settings of a client of the file under the same keys, and the per-client rules of the file hold for it. An
+operator or an automation adds it without a restart: an application users log in to, a device without a browser,
+a service that fetches its own tokens, or a resource server that introspects tokens.
 
-- Its grant types are `authorization_code` and `refresh_token`. The token endpoint refuses every other grant
-  for it with `unauthorized_client`. The `client_credentials` grant is not available, so a managed client never
-  holds a token for the management API, the support API or an authority. The scope `offline_access` needs the
-  grant `refresh_token`: a client without that grant gets no refresh token.
-- A resource server sees its user tokens only if the operator said so in the file: `token_introspection.clients`
-  of a file client names file clients only, and `token_introspection.managed_clients: true` on the client of
-  the resource server admits every managed client of the tenant, for introspection and for the resources that
-  resource server owns. The API cannot grant this, and it cannot be granted for a single managed client.
-- It may not ask for a scope of Nauthilus itself (`nauthilus:...`).
+- Its grant types are any of `authorization_code`, `refresh_token`, `client_credentials` and the device grant
+  `urn:ietf:params:oauth:grant-type:device_code`, within the bound of the file. The token endpoint refuses every
+  grant the client does not list with `unauthorized_client`. `refresh_token` needs `authorization_code` or the
+  device grant, and the scope `offline_access` needs `refresh_token`. A client of `authorization_code` needs a
+  redirect URI; a service client and a device client need none.
+- `client_credentials` needs a client that signs in with a secret, as a client of the file does; a
+  `private_key_jwt` client gets no service token either way. Such a client holds service tokens
+  for the management API, the backchannel or an authority, as far as its scopes reach. They end with the client
+  like the tokens of its users (see below).
+- It may ask for the scopes of Nauthilus itself (`nauthilus:...`), but **a caller hands on only the scopes of
+  Nauthilus it holds**. A credential with `nauthilus:config_write` cannot give a client `nauthilus:admin` or
+  `nauthilus:security`; `nauthilus:admin` and the unrestricted Basic credential hand on every scope. The rule
+  holds for every write that leaves a client with such a scope: create, replace, the secret route, import and
+  rollback. A narrower caller therefore cannot take over the secret of a client with more rights either; it may
+  still delete it. A write that breaks the rule is refused with `403` and `forbidden-client`.
+- It may carry custom scopes of its own with claims and localized descriptions (`description_de` beside
+  `description`, as in the file), implied, required and optional scopes, the consent settings (`consent_mode`,
+  `consent_ttl`, `skip_consent`), `passwordless_login`, `revoke_refresh_token`, `delayed_response`,
+  `logout_redirect_uri`, `mfa_policy` and claim mappings for the ID token and the access token. A client without
+  mappings gets those of `identity.oidc.managed_clients`. A custom scope never takes the name of a scope of
+  Nauthilus.
+- It may be a resource server: `allow_backchannel_introspection` and `token_introspection` with `clients`,
+  `dynamic_client_profiles` and `managed_clients` work as for a client of the file, and need a client that signs
+  in with a secret or a key. `token_introspection.clients` of any client names clients of the file and managed
+  clients alike. `token_introspection.resources` stays with the clients of the file: a resource indicator has
+  one owner across all clients, and the store writes records one at a time, so it could not keep two managed
+  clients from claiming the same indicator.
 - It authenticates with a secret (`client_secret_basic` or `client_secret_post`), with an assertion it signs
   with its private key (`private_key_jwt`), or not at all (`none`) as a public client. A client without a
   secret, public or key based, must use PKCE.
@@ -39,9 +59,9 @@ an automation adds without a restart. It can never become a service caller:
   so a file that also holds the private key is refused instead of stored. A managed client names no key file
   of the server and no JWKS URI. A replace with another key changes the key; the previous one stops working
   on every instance as soon as the change arrives there.
-- It brings no claim mappings. Every managed client gets the mappings of `identity.oidc.managed_clients`,
-  because a mapping releases backend attributes.
-- It has no `skip_consent`: a user is asked before a managed client receives data.
+- What a client of the file has and a managed client does not: `client_secret` (a managed client stores the
+  digest), `client_public_key_file` (the key is inline), the deprecated `remember_me_ttl`, and
+  `token_introspection.resources`.
 - A client of the configuration file always wins. An identifier that the file holds cannot be created through the
   API, and a managed record that a later file client shadows is refused on every instance. Deleting such a
   record leaves a tombstone like every delete.
@@ -66,15 +86,15 @@ identity:
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | Switches managed clients on. Needs `identity.oidc.enabled` and `storage.etcd.endpoints`. |
-| `allowed_redirect_uris` | none, required | Patterns a redirect URI has to lie within. |
-| `allowed_post_logout_redirect_uris` | `allowed_redirect_uris` | Patterns for post-logout redirect URIs and front-channel logout URIs. |
+| `allowed_redirect_uris` | none | Narrows the redirect URIs to patterns. Without it a redirect URI needs only its form: https, http to a loopback host, or a private-use scheme. |
+| `allowed_post_logout_redirect_uris` | `allowed_redirect_uris` | Narrows post-logout redirect URIs, the logout redirect URI and front-channel logout URIs to patterns. |
 | `allowed_backchannel_logout_uris` | none | Patterns for back-channel logout URIs. Without it no managed client may carry one, because such a URI makes the server send requests. |
-| `allowed_scopes` | every supported scope except `nauthilus:...` | Scopes a managed client may ask for. |
-| `allowed_grant_types` | `authorization_code`, `refresh_token` | May only narrow the two. Without `refresh_token` no managed client may ask for `offline_access`. |
-| `id_token_claims`, `access_token_claims` | none | Claim mappings of every managed client. |
+| `allowed_scopes` | every scope the provider knows, `nauthilus:...` included, and the custom scopes of a client | Narrows the scopes a managed client may ask for, its own custom scopes included. Who may hand on a scope of Nauthilus, the caller's scopes decide. |
+| `allowed_grant_types` | all four grants | Narrows the grants. Without `refresh_token` no managed client may ask for `offline_access`. |
+| `id_token_claims`, `access_token_claims` | none | Claim mappings of a managed client that names none of its own. |
 | `maximum_access_token_lifetime` | `1h` | Upper bound of the access token lifetime of a managed client. |
 | `maximum_refresh_token_lifetime` | `720h` | Upper bound of its refresh token lifetime. |
-| `deletion_grace_period` | `15m` | How long the identifier of a deleted client stays unusable. At least `11m`. |
+| `deletion_grace_period` | `15m` | How long the identifier of a deleted client stays unusable. At least `11m`, and while the device grant is allowed at least the device code lifetime and one minute. |
 
 The section belongs to the identity section that all tenants share. Every tenant with OIDC enabled inherits the
 switch and the bounds, like the supported scopes and the token settings; a tenant cannot set bounds of its own.
@@ -98,7 +118,9 @@ part: `https://*.example.com/cb` does not admit `https://evil.test/x.example.com
   `http://127.0.0.1:*/callback` says so openly.
 
 The bounds are owned by the file on purpose: a credential that may write clients must not be able to widen them.
-They are restart-bound like the rest of the identity section.
+They are optional: without them a managed client may be everything a client of the file may be, except that a
+back-channel logout URI, which makes the server send requests, always needs a pattern of
+`allowed_backchannel_logout_uris`. The opt-in is `enabled`. They are restart-bound like the rest of the identity section.
 
 **Instances that share a store must share the bounds.** Every instance checks a record against its own bounds,
 at the write and again whenever it reads the store. A record that one instance accepts and another refuses is
@@ -109,8 +131,15 @@ instances before clients are written that need it.
 deleted client loses its tokens (see below). An access token that a user obtained through a file client is
 therefore refused on an instance that does not hold that client in its own configuration. Instances that share
 Redis must carry the same file clients, which a rolling change of the client list already needs for every other
-endpoint. Service tokens of the `client_credentials` grant are outside the rule: only a file client can hold
-one.
+endpoint. Service tokens of the `client_credentials` grant follow the same rule: a service token names its
+client in `client_id`, and one of a managed client ends with it.
+
+**An instance without managed clients accepts no access token of a managed client.** Every access token of a
+managed client carries the claim `nauthilus_client_source: managed` (an opaque token keeps the mark in its
+session). An instance that has managed clients turned off, or that runs without the store, cannot ask whether
+such a client still lives, so it refuses the token. Turning the switch off therefore ends the access tokens of
+every managed client on that instance, those of deleted clients included. A claim mapping cannot set the
+claim.
 
 ## Client API
 
@@ -165,6 +194,7 @@ Two routes beside the collection move all managed clients of a tenant at once; s
 | `managed-clients-disabled` | 404 | Managed clients are off, the tenant is unknown or has OIDC off, or the instance has no store. |
 | `client-not-found` | 404 | No client with this identifier. |
 | `invalid-client` | 422 | The settings break a rule or a bound; see `errors`. |
+| `forbidden-client` | 403 | The client would carry a scope of Nauthilus the caller does not hold; `errors` names the place of each, never the scope. |
 | `client-owned` | 409 | The identifier belongs to a client of the configuration file. |
 | `client-exists` | 409 | A managed client with this identifier exists. |
 | `client-deleted` | 409 | The identifier was deleted and is not free before `free_at`. |
@@ -278,7 +308,7 @@ that delivers it in that time.
   `identity.oidc.clients[3].redirect_uris[0]`, and nothing is written. That covers a document without the
   client list (an empty list is a list), an identifier listed twice or held by a client of the file, and a
   `client_secret`. A document the reader cannot take answers `400`: a key of the file a managed client cannot
-  have, such as `skip_consent`, a value of the wrong type, or a key that is named twice. Every refused
+  have, such as `client_public_key_file`, a value of the wrong type, or a key that is named twice. Every refused
   document is counted and leaves the audit line of an import, except one that answers `400`.
 - **A digest is taken as it is.** The rules of a client apply to a document as they do to the single-client
   routes, with one exception: the minimum length of a secret cannot be checked on its digest. A digest has

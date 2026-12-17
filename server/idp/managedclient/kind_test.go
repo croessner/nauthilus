@@ -154,8 +154,8 @@ func TestKindDecodeJudgesStoreContent(t *testing.T) {
 		{name: "redirect outside the patterns", change: func(resource map[string]any) {
 			resource["redirect_uris"] = []string{"https://" + decodeMarker + ".example.test/cb"}
 		}, reason: "redirect_uris[0]"},
-		{name: "client credentials", change: func(resource map[string]any) {
-			resource["grant_types"] = []string{"authorization_code", "client_credentials"}
+		{name: "grant the provider does not serve", change: func(resource map[string]any) {
+			resource["grant_types"] = []string{"authorization_code", "password"}
 		}, reason: "grant_types[1]"},
 		{name: "unknown field of a later version", change: func(resource map[string]any) { resource["later_field"] = decodeMarker }},
 	}

@@ -185,6 +185,8 @@ type OIDCSession struct {
 	RequiredMFALevel     int       `json:"required_mfa_level,omitempty"`
 	MFACompleted         bool      `json:"mfa_completed,omitempty"`
 	ServiceToken         bool      `json:"service_token,omitempty"`
+	// ManagedClient marks the session of a managed client; see definitions.ClaimClientSource.
+	ManagedClient bool `json:"managed_client,omitempty"`
 }
 
 // RedisTokenStorage handles OIDC token/session persistence in Redis.

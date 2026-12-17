@@ -30,6 +30,13 @@ const (
 	// ClaimUserTokenEpoch binds an access token to the issuer's user-wide revocation state.
 	ClaimUserTokenEpoch = "nauthilus_user_epoch"
 
+	// ClaimClientSource marks an access token of a managed client with ClientSourceManaged. An instance without
+	// managed clients cannot ask the store whether such a client lives and refuses the token.
+	ClaimClientSource = "nauthilus_client_source"
+
+	// ClientSourceManaged is the value of ClaimClientSource.
+	ClientSourceManaged = "managed"
+
 	// TokenTypeAccessToken marks bearer tokens that may authorize protected APIs.
 	TokenTypeAccessToken = "access_token"
 
@@ -65,6 +72,7 @@ var reservedAccessTokenClaims = map[string]struct{}{
 	reservedClaimSubject:   {},
 	ClaimTokenType:         {},
 	ClaimUserTokenEpoch:    {},
+	ClaimClientSource:      {},
 }
 
 var reservedIDTokenClaims = map[string]struct{}{

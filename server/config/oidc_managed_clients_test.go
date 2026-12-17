@@ -146,14 +146,17 @@ func TestManagedClientSettingsValidation(t *testing.T) {
 	}{
 		"valid":                    {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects}},
 		"valid with every bound":   {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedScopes: []string{"openid", "mail"}, AllowedGrantTypes: []string{"authorization_code"}, AllowedBackchannelLogoutURIs: redirects, DeletionGracePeriod: time.Hour}},
-		"no redirect pattern":      {want: "allowed_redirect_uris' must list at least one pattern"},
+		"no redirect pattern":      {},
+		"short grace for devices":  {managed: OIDCManagedClientsConfig{DeletionGracePeriod: 11 * time.Minute}, change: func(f *FileSettings) { f.IDP.OIDC.DeviceCodeExpiry = time.Hour }, want: "the lifetime of a device code"},
+		"no device grant":          {managed: OIDCManagedClientsConfig{DeletionGracePeriod: 11 * time.Minute, AllowedGrantTypes: []string{"authorization_code"}}, change: func(f *FileSettings) { f.IDP.OIDC.DeviceCodeExpiry = time.Hour }},
 		"broken redirect pattern":  {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: []string{"https://*/callback"}}, want: "allowed_redirect_uris[0]"},
 		"broken logout pattern":    {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedPostLogoutRedirectURIs: []string{"nothing"}}, want: "allowed_post_logout_redirect_uris[0]"},
 		"broken backchannel":       {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedBackchannelLogoutURIs: []string{"nothing"}}, want: "allowed_backchannel_logout_uris[0]"},
-		"service grant":            {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedGrantTypes: []string{"client_credentials"}}, want: "must be authorization_code or refresh_token"},
-		"device grant":             {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedGrantTypes: []string{"urn:ietf:params:oauth:grant-type:device_code"}}, want: "must be authorization_code or refresh_token"},
+		"service grant":            {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedGrantTypes: []string{"client_credentials"}}},
+		"device grant":             {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedGrantTypes: []string{"urn:ietf:params:oauth:grant-type:device_code"}}},
+		"unknown grant":            {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedGrantTypes: []string{"password"}}, want: "allowed_grant_types[0]"},
 		"unknown scope":            {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedScopes: []string{"calendar"}}, want: "is not supported by the provider"},
-		"scope of Nauthilus":       {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedScopes: []string{definitions.ScopeAdmin}}, want: "must not be a scope of Nauthilus itself"},
+		"scope of Nauthilus":       {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, AllowedScopes: []string{definitions.ScopeAdmin}}},
 		"negative lifetime":        {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, MaximumAccessTokenLifetime: -time.Second}, want: "maximum_access_token_lifetime' must not be negative"},
 		"grace shorter than codes": {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects, DeletionGracePeriod: 10 * time.Minute}, want: "deletion_grace_period' must be at least 11m0s"},
 		"without the store":        {managed: OIDCManagedClientsConfig{AllowedRedirectURIs: redirects}, change: func(f *FileSettings) { f.Storage = nil }, want: "needs the managed resource store"},
@@ -177,16 +180,21 @@ func TestManagedClientSettingsValidation(t *testing.T) {
 	assertValidationOutcome(t, off.validateIDPOIDCManagedClients(), "")
 }
 
-// TestManagedClientScopesLeaveTheScopesOfNauthilusOut pins the scopes a managed client may ask for when the
-// file names none.
-func TestManagedClientScopesLeaveTheScopesOfNauthilusOut(t *testing.T) {
+// TestManagedClientScopesAreEveryScopeTheProviderKnows pins the scopes a managed client may ask for when the
+// file names none: the supported and custom scopes and every scope Nauthilus defines, its own included. Which of
+// its own scopes a caller may hand on, the rule against escalation decides when the client is written.
+func TestManagedClientScopesAreEveryScopeTheProviderKnows(t *testing.T) {
 	oidc := &OIDCConfig{
-		ScopesSupported: []string{"openid", "profile", definitions.ScopeAdmin},
-		CustomScopes:    []Oauth2CustomScope{{Name: "mail"}, {Name: definitions.ScopeConfigWrite}},
+		ScopesSupported: []string{"openid", "profile"},
+		CustomScopes:    []Oauth2CustomScope{{Name: "mail"}},
 	}
 
-	if got, want := oidc.ManagedClientScopes(), []string{"mail", "openid", "profile"}; !slices.Equal(got, want) {
-		t.Fatalf("scopes = %v, want %v", got, want)
+	got := oidc.ManagedClientScopes()
+
+	for _, want := range append([]string{"mail", "openid", "profile"}, definitions.BuiltinScopes()...) {
+		if !slices.Contains(got, want) {
+			t.Fatalf("scopes = %v, want %s among them", got, want)
+		}
 	}
 
 	oidc.ManagedClients.AllowedScopes = []string{"openid"}
@@ -220,6 +228,21 @@ func TestStateOlderThanAManagedClientIsNotItsOwn(t *testing.T) {
 	for name, test := range tests {
 		if got := test.client.OwnsStateFrom(test.issuedAt); got != test.want {
 			t.Errorf("%s: owns = %t, want %t", name, got, test.want)
+		}
+	}
+}
+
+// TestManagedClientsMayUseEveryGrantByDefault pins the grants a managed client may use when the file names
+// none: every grant the provider supports.
+func TestManagedClientsMayUseEveryGrantByDefault(t *testing.T) {
+	got := OIDCManagedClientsConfig{}.GetAllowedGrantTypes()
+
+	for _, want := range []string{
+		definitions.OIDCFlowAuthorizationCode, definitions.OIDCFlowRefreshToken,
+		definitions.OIDCFlowClientCredentials, definitions.OIDCGrantTypeDeviceCode,
+	} {
+		if !slices.Contains(got, want) {
+			t.Fatalf("grant types = %v, want %s among them", got, want)
 		}
 	}
 }

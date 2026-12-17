@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -28,7 +29,6 @@ import (
 
 const (
 	oidcReservedResourceScheme = "nauthilus"
-	oidcTokenIntrospectionPath = "identity.oidc.clients[%d].token_introspection"
 )
 
 var (
@@ -38,16 +38,16 @@ var (
 	errOIDCResourceFragment   = errors.New("must not contain a fragment")
 )
 
-// OIDCTokenIntrospection lets a confidential static client act as a protected resource that
+// OIDCTokenIntrospection lets a confidential client an operator set up act as a protected resource that
 // introspects user access tokens issued to other clients.
 //
 // Resources lists the RFC 8707 resource indicators this client owns. Clients, DynamicClientProfiles and
 // ManagedClients name the issuing clients whose plain user tokens the owner may introspect; the same
 // allowlist decides which clients may request the owner's resources.
 //
-// ManagedClients admits every managed client of the tenant. Managed clients come and go at run time, so the
-// file cannot name them one by one; the switch keeps the decision in the file all the same: who may create
-// clients cannot widen what a resource server accepts unless its operator turned this on.
+// ManagedClients admits every managed client of the tenant. Clients names clients of the file and managed
+// clients alike; a managed client under a listed identifier is meant by it, because an operator set it up as
+// well. A dynamically registered client is matched by its profile only.
 type OIDCTokenIntrospection struct {
 	Resources             []string `mapstructure:"resources"`
 	Clients               []string `mapstructure:"clients"`
@@ -66,8 +66,8 @@ func (t OIDCTokenIntrospection) hasAllowlist() bool {
 }
 
 // AllowsIssuingClient reports whether user tokens of the issuing client fall under this allowlist.
-// Dynamic clients match by their registration profile, managed clients by the switch for all of them, static
-// clients by their client id.
+// Dynamic clients match by their registration profile, managed clients by the switch for all of them or by
+// their client id, clients of the file by their client id.
 func (t OIDCTokenIntrospection) AllowsIssuingClient(issuing *OIDCClient) bool {
 	if issuing == nil {
 		return false
@@ -77,17 +77,17 @@ func (t OIDCTokenIntrospection) AllowsIssuingClient(issuing *OIDCClient) bool {
 		return issuing.DynamicProfile != "" && slices.Contains(t.DynamicClientProfiles, issuing.DynamicProfile)
 	}
 
-	if issuing.IsManaged() {
-		return t.ManagedClients
+	if issuing.IsManaged() && t.ManagedClients {
+		return true
 	}
 
-	// The clients list names file clients; a client of another owner under such an ID is not meant by it.
-	return issuing.IsFileOwned() && issuing.ClientID != "" && slices.Contains(t.Clients, issuing.ClientID)
+	return issuing.IsOperatorOwned() && issuing.ClientID != "" && slices.Contains(t.Clients, issuing.ClientID)
 }
 
-// AllowsTokenIntrospection reports whether a static confidential client holds token introspection authority.
+// AllowsTokenIntrospection reports whether a confidential client an operator set up holds token introspection
+// authority.
 func (c *OIDCClient) AllowsTokenIntrospection() bool {
-	return c != nil && c.TokenIntrospection.IsConfigured() && c.hasConfidentialStaticAuth()
+	return c != nil && c.TokenIntrospection.IsConfigured() && c.hasConfidentialOperatorAuth()
 }
 
 // ValidateOIDCResourceIndicator checks the RFC 8707 syntax of one resource indicator: an absolute URI
@@ -160,7 +160,7 @@ func (f *FileSettings) validateIDPOIDCTokenIntrospectionSettings() error {
 	validator := newOIDCTokenIntrospectionValidator(oidc)
 
 	for idx := range oidc.Clients {
-		if err := validator.validateClient(idx, &oidc.Clients[idx]); err != nil {
+		if err := validator.validateClient(idx, fileClientPath(idx), &oidc.Clients[idx]); err != nil {
 			return err
 		}
 	}
@@ -168,17 +168,18 @@ func (f *FileSettings) validateIDPOIDCTokenIntrospectionSettings() error {
 	return nil
 }
 
-// validateClient validates one client's token_introspection block.
-func (v *oidcTokenIntrospectionValidator) validateClient(idx int, client *OIDCClient) error {
+// validateClient validates one client's token_introspection block. owner is the position of a client of the file,
+// which a resource indicator it claims records; pathPrefix names the client in the error.
+func (v *oidcTokenIntrospectionValidator) validateClient(owner int, pathPrefix string, client *OIDCClient) error {
 	settings := client.TokenIntrospection
 	if !settings.IsConfigured() {
 		return nil
 	}
 
-	path := fmt.Sprintf(oidcTokenIntrospectionPath, idx)
+	path := pathPrefix + "token_introspection"
 
-	if !client.hasConfidentialStaticAuth() {
-		return NewValidationProblem(path, "token introspection requires a static client with confidential client authentication")
+	if !client.hasConfidentialOperatorAuth() {
+		return NewValidationProblem(path, "token introspection requires confidential client authentication")
 	}
 
 	if len(settings.Resources) > 0 && !settings.hasAllowlist() {
@@ -189,7 +190,7 @@ func (v *oidcTokenIntrospectionValidator) validateClient(idx int, client *OIDCCl
 		return NewValidationProblem(path+".managed_clients", "requires identity.oidc.managed_clients.enabled")
 	}
 
-	if err := v.validateResources(idx, path+".resources", settings.Resources); err != nil {
+	if err := v.validateResources(owner, path+".resources", settings.Resources); err != nil {
 		return err
 	}
 
@@ -227,7 +228,9 @@ func (v *oidcTokenIntrospectionValidator) validateResources(idx int, path string
 	return nil
 }
 
-// validateClients requires every allowlisted issuer to be another configured static client.
+// validateClients requires every allowlisted issuer to be another client an operator sets up: a client of the
+// file, or, while managed clients are on, an identifier a managed client may carry. A managed client comes and
+// goes at run time, so the file cannot know whether one exists.
 func (v *oidcTokenIntrospectionValidator) validateClients(path string, ownClientID string, clients []string) error {
 	for position, clientID := range clients {
 		elementPath := indexConfigPath(path, position)
@@ -236,12 +239,25 @@ func (v *oidcTokenIntrospectionValidator) validateClients(path string, ownClient
 			return NewValidationProblem(elementPath, "must not name the client itself")
 		}
 
-		if _, known := v.clientIDs[clientID]; !known {
-			return NewValidationProblem(elementPath, "must name a configured static client_id")
+		if !v.knowsOperatorClient(clientID) {
+			return NewValidationProblem(elementPath, "must name a client of the file, or a managed client while managed clients are on")
 		}
 	}
 
 	return nil
+}
+
+// managedClientIDPattern admits the identifiers a managed client can have.
+var managedClientIDPattern = regexp.MustCompile(definitions.ManagedIdentifierExpression)
+
+// knowsOperatorClient reports whether an identifier can name a client an operator sets up: a client of the file,
+// or a name a managed client can have while managed clients are on.
+func (v *oidcTokenIntrospectionValidator) knowsOperatorClient(clientID string) bool {
+	if _, known := v.clientIDs[clientID]; known {
+		return true
+	}
+
+	return v.managedEnabled && managedClientIDPattern.MatchString(clientID) && !strings.HasPrefix(clientID, oidcDCRClientIDPrefix)
 }
 
 // validateProfiles requires every allowlisted profile to be the enabled dynamic registration profile.

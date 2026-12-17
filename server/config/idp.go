@@ -83,23 +83,25 @@ func validateRequiredWithinSupported(required, supported []string) bool {
 	return true
 }
 
-func uniqueCustomScopeNames(scopes []Oauth2CustomScope) (map[string]struct{}, string, bool) {
+// uniqueCustomScopeNames returns the names of custom scopes, or the position of the first scope that repeats an
+// earlier name. The position is -1 when no name repeats.
+func uniqueCustomScopeNames(scopes []Oauth2CustomScope) (map[string]struct{}, int) {
 	seen := make(map[string]struct{}, len(scopes))
 
-	for _, scope := range scopes {
+	for index, scope := range scopes {
 		name := strings.TrimSpace(scope.Name)
 		if name == "" {
 			continue
 		}
 
 		if _, exists := seen[name]; exists {
-			return nil, name, false
+			return nil, index
 		}
 
 		seen[name] = struct{}{}
 	}
 
-	return seen, "", true
+	return seen, -1
 }
 
 // DefaultMFAPolicyLevels returns the built-in MFA assurance level mapping.
@@ -112,15 +114,16 @@ func DefaultMFAPolicyLevels() map[string]int {
 	}
 }
 
-// validateMFAPolicy ensures configured method levels use known method names and non-negative levels.
+// validateMFAPolicy ensures configured method levels use known method names and non-negative levels. The
+// problem names the levels and not the method: a method is a key a caller of the management API chose.
 func validateMFAPolicy(path string, policy MFAPolicy) error {
 	for method, level := range policy.Levels {
 		if !isKnownMFAPolicyMethod(method) {
-			return NewValidationProblem(fmt.Sprintf("%s.levels.%s", path, method), "is not supported")
+			return NewValidationProblem(path+".levels", "names an MFA method that is not supported")
 		}
 
 		if level < 0 {
-			return NewValidationProblem(fmt.Sprintf("%s.levels.%s", path, method), "must be >= 0")
+			return NewValidationProblem(path+".levels", "must not set a level below 0")
 		}
 	}
 
@@ -213,7 +216,7 @@ func (f *FileSettings) validateIDPMFASettings() error {
 
 	for index := range f.IDP.OIDC.Clients {
 		client := &f.IDP.OIDC.Clients[index]
-		if err := f.IDP.ValidateClientMFA(fmt.Sprintf("identity.oidc.clients[%s].", client.ClientID), client); err != nil {
+		if err := f.IDP.ValidateClientMFA(fileClientPath(client.ClientID), client); err != nil {
 			return err
 		}
 	}
@@ -237,16 +240,17 @@ func (f *FileSettings) validateIDPOIDCCustomScopes() error {
 
 	oidc := f.IDP.OIDC
 
-	globalNames, duplicate, ok := uniqueCustomScopeNames(oidc.CustomScopes)
-	if !ok {
-		return fmt.Errorf("identity.oidc.custom_scopes: duplicate scope name '%s'", duplicate)
+	globalNames, duplicate := uniqueCustomScopeNames(oidc.CustomScopes)
+	if duplicate >= 0 {
+		return fmt.Errorf("identity.oidc.custom_scopes: duplicate scope name '%s'", oidc.CustomScopes[duplicate].Name)
 	}
 
 	for idx, client := range oidc.Clients {
-		clientNames, duplicate, ok := uniqueCustomScopeNames(client.CustomScopes)
-		if !ok {
-			return fmt.Errorf("identity.oidc.clients[%d].custom_scopes: duplicate scope name '%s'", idx, duplicate)
+		if err := validateClientCustomScopes(fileClientPath(idx), &client); err != nil {
+			return err
 		}
+
+		clientNames, _ := uniqueCustomScopeNames(client.CustomScopes)
 
 		for name := range clientNames {
 			if _, exists := globalNames[name]; !exists {
@@ -271,35 +275,23 @@ func (f *FileSettings) validateIDPOIDCGrantAuthSettings() error {
 	}
 
 	for idx := range f.IDP.OIDC.Clients {
-		client := &f.IDP.OIDC.Clients[idx]
-		if !client.SupportsGrantType("client_credentials") {
-			continue
+		if err := validateClientGrantAuth(fileClientPath(idx), &f.IDP.OIDC.Clients[idx]); err != nil {
+			return err
 		}
-
-		if !client.IsPublicClient() {
-			continue
-		}
-
-		path := fmt.Sprintf("identity.oidc.clients[%d].grant_types", idx)
-
-		return NewValidationProblem(path, "client_credentials requires confidential client authentication")
 	}
 
 	return nil
 }
 
-// validateIDPOIDCIntrospectionSettings limits delegated introspection to authenticated static clients.
+// validateIDPOIDCIntrospectionSettings limits delegated introspection to confidential clients.
 func (f *FileSettings) validateIDPOIDCIntrospectionSettings() error {
 	if f == nil || f.IDP == nil {
 		return nil
 	}
 
 	for idx := range f.IDP.OIDC.Clients {
-		client := &f.IDP.OIDC.Clients[idx]
-
-		if client.AllowBackchannelIntrospection && !client.AllowsBackchannelIntrospection() {
-			return NewValidationProblem(fmt.Sprintf("identity.oidc.clients[%d].allow_backchannel_introspection", idx),
-				"backchannel introspection requires a static client with confidential client authentication")
+		if err := validateClientBackchannelIntrospection(fileClientPath(idx), &f.IDP.OIDC.Clients[idx]); err != nil {
+			return err
 		}
 	}
 
@@ -710,10 +702,15 @@ func (o *OIDCConfig) GetResponseTypesSupported() []string {
 
 // GetGrantTypesSupported returns the grant types supported by the token endpoint.
 func (o *OIDCConfig) GetGrantTypesSupported() []string {
+	return oidcGrantTypesSupported()
+}
+
+// oidcGrantTypesSupported returns every grant type the token endpoint serves.
+func oidcGrantTypesSupported() []string {
 	return []string{
 		definitions.OIDCFlowAuthorizationCode,
-		"refresh_token",
-		"client_credentials",
+		definitions.OIDCFlowRefreshToken,
+		definitions.OIDCFlowClientCredentials,
 		definitions.OIDCGrantTypeDeviceCode,
 	}
 }
@@ -1154,10 +1151,16 @@ func (c *OIDCClient) OwnsStateFrom(issuedAt time.Time) bool {
 	return !issuedAt.IsZero() && !issuedAt.Before(c.ManagedSince.Add(-definitions.ManagedClientClockTolerance))
 }
 
-// IsFileOwned reports whether the configuration file owns the client. Privileges only the file can grant,
-// such as service tokens, introspection authority, and admission to a hosted resource, depend on it.
+// IsFileOwned reports whether the configuration file owns the client.
 func (c *OIDCClient) IsFileOwned() bool {
 	return c != nil && c.GetSource() == OIDCClientSourceFile
+}
+
+// IsOperatorOwned reports whether an operator set the client up, in the configuration file or through the
+// management API. Privileges such as introspection authority and admission to a hosted resource depend on it: a
+// dynamically registered client describes itself and never holds them.
+func (c *OIDCClient) IsOperatorOwned() bool {
+	return c.IsFileOwned() || c.IsManaged()
 }
 
 // IsDynamic reports whether the client was created through dynamic client registration and so follows the
@@ -1245,13 +1248,13 @@ func (c *OIDCClient) AllowsBackchannelIntrospection() bool {
 		return false
 	}
 
-	return c.hasConfidentialStaticAuth()
+	return c.hasConfidentialOperatorAuth()
 }
 
-// hasConfidentialStaticAuth reports whether a file client authenticates with a secret or a registered key.
-// It backs introspection authority, which only the file grants, so a client of another owner never has it.
-func (c *OIDCClient) hasConfidentialStaticAuth() bool {
-	if !c.IsFileOwned() {
+// hasConfidentialOperatorAuth reports whether a client an operator set up authenticates with a secret or a
+// registered key. It backs introspection authority, so a dynamically registered client never has it.
+func (c *OIDCClient) hasConfidentialOperatorAuth() bool {
+	if !c.IsOperatorOwned() {
 		return false
 	}
 

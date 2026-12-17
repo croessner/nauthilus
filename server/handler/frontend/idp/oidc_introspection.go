@@ -42,8 +42,9 @@ func (h *OIDCHandler) introspectionPolicy() accessTokenIntrospectionPolicy {
 // allows binds tokens to their recipient, an explicitly authorized backchannel inspector, or a resource
 // server with delegated user-token introspection authority.
 func (p accessTokenIntrospectionPolicy) allows(ctx context.Context, caller *config.OIDCClient, claims jwt.MapClaims) bool {
-	// Introspection authority is a privilege of file clients only.
-	if !caller.IsFileOwned() {
+	// Introspection authority is a privilege of clients an operator set up; a dynamically registered client
+	// never holds it.
+	if !caller.IsOperatorOwned() {
 		return false
 	}
 

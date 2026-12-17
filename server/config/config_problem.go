@@ -18,6 +18,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -52,6 +53,33 @@ func NewValidationProblem(path string, message string) error {
 	})
 }
 
+// ProblemsError is a configuration error that keeps the problems it reports, so that a caller can tell the
+// setting of each problem from its rule instead of reading them out of the text.
+type ProblemsError struct {
+	problems []Problem `mapstructure:"-"`
+	text     string    `mapstructure:"-"`
+}
+
+// Error returns the problems as one text.
+func (e *ProblemsError) Error() string {
+	return e.text
+}
+
+// Problems returns the problems the error reports.
+func (e *ProblemsError) Problems() []Problem {
+	return slices.Clone(e.problems)
+}
+
+// ProblemsOf returns the problems a configuration error reports, or nil when err carries none.
+func ProblemsOf(err error) []Problem {
+	if problems, ok := errors.AsType[*ProblemsError](err); ok {
+		return problems.Problems()
+	}
+
+	return nil
+}
+
+// formatConfigProblems sorts the problems and returns them as one error that keeps them.
 func formatConfigProblems(problems []Problem) error {
 	if len(problems) == 0 {
 		return nil
@@ -80,11 +108,12 @@ func formatConfigProblems(problems []Problem) error {
 		parts = append(parts, fmt.Sprintf("field '%s' %s", problem.Path, problem.Message))
 	}
 
+	text := "configuration errors:\n- " + strings.Join(parts, "\n- ")
 	if len(parts) == 1 {
-		return fmt.Errorf("configuration errors: %s", parts[0])
+		text = "configuration errors: " + parts[0]
 	}
 
-	return fmt.Errorf("configuration errors:\n- %s", strings.Join(parts, "\n- "))
+	return &ProblemsError{problems: problems, text: text}
 }
 
 func formatDecodeErrors(err error) error {
@@ -113,9 +142,20 @@ func formatDecodeErrors(err error) error {
 // segment of every struct namespace, such as FileSettings.Runtime.Secrets.Vault for a validated vault section, so
 // that the problems name configuration paths; an empty root keeps the namespaces as they are.
 func formatValidationErrorsBelow(validationErrors validator.ValidationErrors, root string) error {
-	schemaIndex, err := getConfigSchemaIndex()
+	problems, err := validationProblemsBelow(validationErrors, root)
 	if err != nil {
 		return err
+	}
+
+	return formatConfigProblems(problems)
+}
+
+// validationProblemsBelow turns the errors of a validated part of the document into problems named by their
+// configuration path; root works as for formatValidationErrorsBelow.
+func validationProblemsBelow(validationErrors validator.ValidationErrors, root string) ([]Problem, error) {
+	schemaIndex, err := getConfigSchemaIndex()
+	if err != nil {
+		return nil, err
 	}
 
 	problems := make([]Problem, 0, len(validationErrors))
@@ -143,7 +183,7 @@ func formatValidationErrorsBelow(validationErrors validator.ValidationErrors, ro
 		})
 	}
 
-	return formatConfigProblems(problems)
+	return problems, nil
 }
 
 func decodeErrorMessage(err error) string {

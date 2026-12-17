@@ -57,7 +57,7 @@ func TestOIDCClientSourceNamesTheOwner(t *testing.T) {
 
 // TestOnlyFileClientsMatchAnIntrospectionClientsList pins that the clients list of a resource server names file
 // clients: a client of another owner under a listed ID is not admitted by it.
-func TestOnlyFileClientsMatchAnIntrospectionClientsList(t *testing.T) {
+func TestOperatorClientsMatchAnIntrospectionClientsList(t *testing.T) {
 	allowlist := OIDCTokenIntrospection{Clients: []string{"webmail"}, DynamicClientProfiles: []string{"mail-client-v1"}}
 
 	tests := []struct {
@@ -66,7 +66,7 @@ func TestOnlyFileClientsMatchAnIntrospectionClientsList(t *testing.T) {
 		want    bool
 	}{
 		{name: "file client", issuing: &OIDCClient{ClientID: "webmail"}, want: true},
-		{name: "managed client under a listed ID", issuing: &OIDCClient{ClientID: "webmail", Source: OIDCClientSourceManaged}},
+		{name: "managed client under a listed ID", issuing: &OIDCClient{ClientID: "webmail", Source: OIDCClientSourceManaged}, want: true},
 		{name: "dynamic client under a listed ID", issuing: &OIDCClient{ClientID: "webmail", Source: OIDCClientSourceDCR}},
 		{
 			name:    "dynamic client of a listed profile",
@@ -90,8 +90,8 @@ func TestOnlyFileClientsMatchAnIntrospectionClientsList(t *testing.T) {
 }
 
 // TestTheManagedClientsSwitchAdmitsManagedClientsOnly pins the switch of a resource server for managed clients:
-// it admits every managed client of the tenant and no client of another owner, and without it no managed client
-// is admitted.
+// it admits every managed client of the tenant and no client of another owner, and without it a managed client
+// is admitted only when the clients list names it.
 func TestTheManagedClientsSwitchAdmitsManagedClientsOnly(t *testing.T) {
 	managed := &OIDCClient{ClientID: "portal", Source: OIDCClientSourceManaged}
 	others := []*OIDCClient{
@@ -111,19 +111,20 @@ func TestTheManagedClientsSwitchAdmitsManagedClientsOnly(t *testing.T) {
 		}
 	}
 
-	without := OIDCTokenIntrospection{Clients: []string{"portal"}, DynamicClientProfiles: []string{"mail-client-v1"}}
+	without := OIDCTokenIntrospection{Clients: []string{"webmail"}, DynamicClientProfiles: []string{"mail-client-v1"}}
 	if without.AllowsIssuingClient(managed) {
-		t.Fatal("a managed client is admitted without the switch")
+		t.Fatal("a managed client the list does not name is admitted without the switch")
 	}
 }
 
-// TestOnlyFileClientsHoldIntrospectionAuthority pins that the authority to inspect tokens is one the file grants:
-// a client of another owner does not hold it, whatever credentials and switches it carries.
-func TestOnlyFileClientsHoldIntrospectionAuthority(t *testing.T) {
+// TestOperatorClientsHoldIntrospectionAuthority pins that the authority to inspect tokens follows the operator: a
+// confidential client of the file or of the management API may hold it, a dynamically registered client never
+// does, whatever credentials and switches it carries.
+func TestOperatorClientsHoldIntrospectionAuthority(t *testing.T) {
 	wants := map[OIDCClientSource]bool{
 		"":                      true,
 		OIDCClientSourceFile:    true,
-		OIDCClientSourceManaged: false,
+		OIDCClientSourceManaged: true,
 		OIDCClientSourceDCR:     false,
 	}
 

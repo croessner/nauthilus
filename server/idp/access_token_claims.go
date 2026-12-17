@@ -38,6 +38,10 @@ func copyClientIdentityClaims(dst jwt.MapClaims, session *OIDCSession) {
 		return
 	}
 
+	if session.ManagedClient {
+		dst[definitions.ClaimClientSource] = definitions.ClientSourceManaged
+	}
+
 	if !session.ServiceToken {
 		dst[definitions.ClaimAuthorizedParty] = session.ClientID
 

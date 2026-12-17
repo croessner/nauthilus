@@ -671,7 +671,7 @@ func TestValidateIDPMFAPolicyRejectsUnknownGlobalMethod(t *testing.T) {
 		},
 	}
 
-	assertInvalidIDPMFASettings(t, cfg, "identity.mfa_policy.levels.push")
+	assertInvalidIDPMFASettings(t, cfg, "identity.mfa_policy.levels")
 }
 
 func TestValidateIDPMFAPolicyRejectsNegativeClientLevel(t *testing.T) {
@@ -692,7 +692,7 @@ func TestValidateIDPMFAPolicyRejectsNegativeClientLevel(t *testing.T) {
 		},
 	}
 
-	assertInvalidIDPMFASettings(t, cfg, "identity.oidc.clients[client-1].mfa_policy.levels.totp")
+	assertInvalidIDPMFASettings(t, cfg, "identity.oidc.clients[client-1].mfa_policy.levels")
 }
 
 func TestValidateIDPMFAPolicyRejectsNegativeRequiredSAMLLevel(t *testing.T) {

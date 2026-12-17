@@ -79,9 +79,9 @@ func (r *Rules) checkURLs(resource *Resource, found *managedresource.Findings) {
 	}
 
 	for _, field := range []struct {
-		name     string
-		value    string
-		patterns []config.OIDCRedirectURIPattern
+		name  string
+		value string
+		bound managedresource.URIBound
 	}{
 		{fieldACSURL, resource.ACSURL, r.acs},
 		{"slo_url", resource.SLOURL, r.logout},
@@ -92,7 +92,7 @@ func (r *Rules) checkURLs(resource *Resource, found *managedresource.Findings) {
 			continue
 		}
 
-		if err := managedresource.CheckURI(field.value, field.patterns, managedresource.HTTPSForm); err != nil {
+		if err := managedresource.CheckURI(field.value, field.bound, managedresource.HTTPSForm); err != nil {
 			found.Add(field.name, err.Error())
 		}
 	}
@@ -163,6 +163,6 @@ func (r *Rules) checkMFA(resource *Resource, found *managedresource.Findings) {
 	}
 
 	if err := r.section.ValidateServiceProviderMFA("", probe); err != nil {
-		*found = append(*found, managedresource.MFAFinding(err))
+		*found = append(*found, managedresource.MFAFindings(err)...)
 	}
 }

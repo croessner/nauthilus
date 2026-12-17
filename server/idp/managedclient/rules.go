@@ -32,10 +32,11 @@ type Rules struct {
 	file        clientregistry.StaticClients
 	scopes      map[string]bool
 	tenant      string
-	redirects   []config.OIDCRedirectURIPattern
-	postLogout  []config.OIDCRedirectURIPattern
-	backchannel []config.OIDCRedirectURIPattern
+	redirects   managedresource.URIBound
+	postLogout  managedresource.URIBound
+	backchannel managedresource.URIBound
 	grantTypes  []string
+	scopesBound bool
 }
 
 // NewRules returns the rules of a tenant, or nil when managed clients are off for it.
@@ -52,10 +53,11 @@ func NewRules(tenant *config.Tenant) *Rules {
 		file:        clientregistry.NewStaticClients(section.OIDC.Clients),
 		scopes:      map[string]bool{},
 		tenant:      tenant.Name(),
-		redirects:   managedresource.ParsePatterns(managed.AllowedRedirectURIs),
-		postLogout:  managedresource.ParsePatterns(managed.GetPostLogoutRedirectPatterns()),
-		backchannel: managedresource.ParsePatterns(managed.AllowedBackchannelLogoutURIs),
+		redirects:   managedresource.NarrowingBound(managed.AllowedRedirectURIs),
+		postLogout:  managedresource.NarrowingBound(managed.GetPostLogoutRedirectPatterns()),
+		backchannel: managedresource.RequiredBound(managed.AllowedBackchannelLogoutURIs),
 		grantTypes:  slices.Clone(managed.GetAllowedGrantTypes()),
+		scopesBound: len(managed.AllowedScopes) > 0,
 	}
 
 	for _, scope := range section.OIDC.ManagedClientScopes() {
@@ -100,36 +102,25 @@ func (r *Rules) Build(clientID string, resource *Resource) *config.OIDCClient {
 	oidc := &r.section.OIDC
 	managed := oidc.ManagedClients
 
-	return &config.OIDCClient{
-		Name:                              resource.Name,
-		ClientID:                          clientID,
-		ClientSecretDigest:                config.OIDCClientSecretDigest(resource.ClientSecretDigest),
-		ClientPublicKey:                   resource.ClientPublicKey,
-		ClientPublicKeyAlgorithm:          resource.ClientPublicKeyAlgorithm,
-		RedirectURIs:                      slices.Clone(resource.RedirectURIs),
-		Scopes:                            slices.Clone(resource.Scopes),
-		GrantTypes:                        slices.Clone(resource.GrantTypes),
-		RequireMFA:                        slices.Clone(resource.RequireMFA),
-		SupportedMFA:                      slices.Clone(resource.SupportedMFA),
-		RequiredMFALevel:                  resource.RequiredMFALevel,
-		PostLogoutRedirectURIs:            slices.Clone(resource.PostLogoutRedirectURIs),
-		BackChannelLogoutURI:              resource.BackChannelLogoutURI,
-		FrontChannelLogoutURI:             resource.FrontChannelLogoutURI,
-		FrontChannelLogoutSessionRequired: resource.FrontChannelLogoutSessionRequired,
-		AccessTokenType:                   resource.AccessTokenType,
-		TokenEndpointAuthMethod:           resource.TokenEndpointAuthMethod,
-		IDTokenClaims:                     config.IDTokenClaims{Mappings: slices.Clone(managed.IDTokenClaims.Mappings)},
-		AccessTokenClaims:                 config.AccessTokenClaims{Mappings: slices.Clone(managed.AccessTokenClaims.Mappings)},
-		AccessTokenLifetime: boundedLifetime(
-			seconds(resource.AccessTokenLifetime), oidc.GetDefaultAccessTokenLifetime(), managed.GetMaximumAccessTokenLifetime(),
-		),
-		RefreshTokenLifetime: boundedLifetime(
-			seconds(resource.RefreshTokenLifetime), oidc.GetDefaultRefreshTokenLifetime(), managed.GetMaximumRefreshTokenLifetime(),
-		),
-		RequirePKCE:  resource.RequirePKCE,
-		Source:       config.OIDCClientSourceManaged,
-		ManagedSince: resource.CreatedAt,
+	client := resource.protocolClient()
+	client.ClientID = clientID
+	client.ClientSecretDigest = config.OIDCClientSecretDigest(resource.ClientSecretDigest)
+	client.IDTokenClaims = config.IDTokenClaims{Mappings: protocolMappings(resource.IDTokenClaims, managed.IDTokenClaims.Mappings)}
+	client.AccessTokenClaims = config.AccessTokenClaims{
+		Mappings: protocolMappings(resource.AccessTokenClaims, managed.AccessTokenClaims.Mappings),
 	}
+	client.AccessTokenLifetime = boundedLifetime(
+		seconds(resource.AccessTokenLifetime), oidc.GetDefaultAccessTokenLifetime(), managed.GetMaximumAccessTokenLifetime(),
+	)
+	client.RefreshTokenLifetime = boundedLifetime(
+		seconds(resource.RefreshTokenLifetime), oidc.GetDefaultRefreshTokenLifetime(), managed.GetMaximumRefreshTokenLifetime(),
+	)
+	client.ConsentTTL = seconds(resource.ConsentTTL)
+	client.RequirePKCE = resource.RequirePKCE
+	client.Source = config.OIDCClientSourceManaged
+	client.ManagedSince = resource.CreatedAt
+
+	return client
 }
 
 // boundedLifetime returns the lifetime of a client, or the default of the provider when the client names

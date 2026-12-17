@@ -465,7 +465,7 @@ func (credentials *oidcClientCredentials) applyBodyCredentials() {
 // logAcceptedCombinedClientAuth records refresh-token compatibility auth handling.
 func (h *OIDCHandler) logAcceptedCombinedClientAuth(ctx *gin.Context, clientID string) {
 	clientType := "confidential"
-	if candidate, ok := h.idp.FindClient(clientID); ok && candidate.IsPublicClient() {
+	if candidate, ok := h.idp.FindOperatorClient(clientID); ok && candidate.IsPublicClient() {
 		clientType = "public"
 	}
 
@@ -675,7 +675,7 @@ func (h *OIDCHandler) allowRefreshGrantCombinedClientAuth(
 		return false
 	}
 
-	client, ok := h.idp.FindClient(headerClientID)
+	client, ok := h.idp.FindOperatorClient(headerClientID)
 	if !ok || !client.AllowsRefreshTokenCombinedClientAuth() {
 		return false
 	}
@@ -1409,8 +1409,9 @@ func (h *OIDCHandler) authenticateIntrospectionClient(ctx *gin.Context) (*config
 		return nil, false
 	}
 
-	// A caller of introspection is a service client, and only the file grants that.
-	if !client.IsFileOwned() {
+	// A caller of introspection is a service client an operator set up, in the file or through the management
+	// API.
+	if !client.IsOperatorOwned() {
 		writeOIDCInvalidClientResponse(ctx)
 
 		return nil, false
@@ -1473,7 +1474,7 @@ func (h *OIDCHandler) calculateLogoutTarget(client *config.OIDCClient, sessionCl
 	}
 
 	if len(sessionClients) == 1 {
-		if c, ok := h.idp.FindClient(sessionClients[0]); ok && c.LogoutRedirectURI != "" {
+		if c, ok := h.idp.FindOperatorClient(sessionClients[0]); ok && c.LogoutRedirectURI != "" {
 			return c.LogoutRedirectURI
 		}
 	}

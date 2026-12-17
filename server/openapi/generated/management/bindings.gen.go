@@ -325,10 +325,30 @@ func (e OIDCClientClientPublicKeyAlgorithm) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientConsentMode.
+const (
+	OIDCClientConsentModeAllOrNothing     OIDCClientConsentMode = "all_or_nothing"
+	OIDCClientConsentModeGranularOptional OIDCClientConsentMode = "granular_optional"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientConsentMode enum.
+func (e OIDCClientConsentMode) Valid() bool {
+	switch e {
+	case OIDCClientConsentModeAllOrNothing:
+		return true
+	case OIDCClientConsentModeGranularOptional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientGrantTypes.
 const (
-	OIDCClientGrantTypesAuthorizationCode OIDCClientGrantTypes = "authorization_code"
-	OIDCClientGrantTypesRefreshToken      OIDCClientGrantTypes = "refresh_token"
+	OIDCClientGrantTypesAuthorizationCode                     OIDCClientGrantTypes = "authorization_code"
+	OIDCClientGrantTypesClientCredentials                     OIDCClientGrantTypes = "client_credentials"
+	OIDCClientGrantTypesRefreshToken                          OIDCClientGrantTypes = "refresh_token"
+	OIDCClientGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode OIDCClientGrantTypes = "urn:ietf:params:oauth:grant-type:device_code"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientGrantTypes enum.
@@ -336,7 +356,11 @@ func (e OIDCClientGrantTypes) Valid() bool {
 	switch e {
 	case OIDCClientGrantTypesAuthorizationCode:
 		return true
+	case OIDCClientGrantTypesClientCredentials:
+		return true
 	case OIDCClientGrantTypesRefreshToken:
+		return true
+	case OIDCClientGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode:
 		return true
 	default:
 		return false
@@ -385,6 +409,24 @@ func (e OIDCClientTokenEndpointAuthMethod) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientClaimMappingsMappingsFrom.
+const (
+	GroupDns OIDCClientClaimMappingsMappingsFrom = "group_dns"
+	Groups   OIDCClientClaimMappingsMappingsFrom = "groups"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientClaimMappingsMappingsFrom enum.
+func (e OIDCClientClaimMappingsMappingsFrom) Valid() bool {
+	switch e {
+	case GroupDns:
+		return true
+	case Groups:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientCommonSettingsAccessTokenType.
 const (
 	OIDCClientCommonSettingsAccessTokenTypeJwt    OIDCClientCommonSettingsAccessTokenType = "jwt"
@@ -421,10 +463,30 @@ func (e OIDCClientCommonSettingsClientPublicKeyAlgorithm) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientCommonSettingsConsentMode.
+const (
+	OIDCClientCommonSettingsConsentModeAllOrNothing     OIDCClientCommonSettingsConsentMode = "all_or_nothing"
+	OIDCClientCommonSettingsConsentModeGranularOptional OIDCClientCommonSettingsConsentMode = "granular_optional"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientCommonSettingsConsentMode enum.
+func (e OIDCClientCommonSettingsConsentMode) Valid() bool {
+	switch e {
+	case OIDCClientCommonSettingsConsentModeAllOrNothing:
+		return true
+	case OIDCClientCommonSettingsConsentModeGranularOptional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientCommonSettingsGrantTypes.
 const (
-	OIDCClientCommonSettingsGrantTypesAuthorizationCode OIDCClientCommonSettingsGrantTypes = "authorization_code"
-	OIDCClientCommonSettingsGrantTypesRefreshToken      OIDCClientCommonSettingsGrantTypes = "refresh_token"
+	OIDCClientCommonSettingsGrantTypesAuthorizationCode                     OIDCClientCommonSettingsGrantTypes = "authorization_code"
+	OIDCClientCommonSettingsGrantTypesClientCredentials                     OIDCClientCommonSettingsGrantTypes = "client_credentials"
+	OIDCClientCommonSettingsGrantTypesRefreshToken                          OIDCClientCommonSettingsGrantTypes = "refresh_token"
+	OIDCClientCommonSettingsGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode OIDCClientCommonSettingsGrantTypes = "urn:ietf:params:oauth:grant-type:device_code"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientCommonSettingsGrantTypes enum.
@@ -432,7 +494,11 @@ func (e OIDCClientCommonSettingsGrantTypes) Valid() bool {
 	switch e {
 	case OIDCClientCommonSettingsGrantTypesAuthorizationCode:
 		return true
+	case OIDCClientCommonSettingsGrantTypesClientCredentials:
+		return true
 	case OIDCClientCommonSettingsGrantTypesRefreshToken:
+		return true
+	case OIDCClientCommonSettingsGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode:
 		return true
 	default:
 		return false
@@ -499,10 +565,30 @@ func (e OIDCClientDocumentEntryClientPublicKeyAlgorithm) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientDocumentEntryConsentMode.
+const (
+	OIDCClientDocumentEntryConsentModeAllOrNothing     OIDCClientDocumentEntryConsentMode = "all_or_nothing"
+	OIDCClientDocumentEntryConsentModeGranularOptional OIDCClientDocumentEntryConsentMode = "granular_optional"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientDocumentEntryConsentMode enum.
+func (e OIDCClientDocumentEntryConsentMode) Valid() bool {
+	switch e {
+	case OIDCClientDocumentEntryConsentModeAllOrNothing:
+		return true
+	case OIDCClientDocumentEntryConsentModeGranularOptional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientDocumentEntryGrantTypes.
 const (
-	OIDCClientDocumentEntryGrantTypesAuthorizationCode OIDCClientDocumentEntryGrantTypes = "authorization_code"
-	OIDCClientDocumentEntryGrantTypesRefreshToken      OIDCClientDocumentEntryGrantTypes = "refresh_token"
+	OIDCClientDocumentEntryGrantTypesAuthorizationCode                     OIDCClientDocumentEntryGrantTypes = "authorization_code"
+	OIDCClientDocumentEntryGrantTypesClientCredentials                     OIDCClientDocumentEntryGrantTypes = "client_credentials"
+	OIDCClientDocumentEntryGrantTypesRefreshToken                          OIDCClientDocumentEntryGrantTypes = "refresh_token"
+	OIDCClientDocumentEntryGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode OIDCClientDocumentEntryGrantTypes = "urn:ietf:params:oauth:grant-type:device_code"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientDocumentEntryGrantTypes enum.
@@ -510,7 +596,11 @@ func (e OIDCClientDocumentEntryGrantTypes) Valid() bool {
 	switch e {
 	case OIDCClientDocumentEntryGrantTypesAuthorizationCode:
 		return true
+	case OIDCClientDocumentEntryGrantTypesClientCredentials:
+		return true
 	case OIDCClientDocumentEntryGrantTypesRefreshToken:
+		return true
+	case OIDCClientDocumentEntryGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode:
 		return true
 	default:
 		return false
@@ -637,10 +727,30 @@ func (e OIDCClientSettingsClientPublicKeyAlgorithm) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientSettingsConsentMode.
+const (
+	OIDCClientSettingsConsentModeAllOrNothing     OIDCClientSettingsConsentMode = "all_or_nothing"
+	OIDCClientSettingsConsentModeGranularOptional OIDCClientSettingsConsentMode = "granular_optional"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientSettingsConsentMode enum.
+func (e OIDCClientSettingsConsentMode) Valid() bool {
+	switch e {
+	case OIDCClientSettingsConsentModeAllOrNothing:
+		return true
+	case OIDCClientSettingsConsentModeGranularOptional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientSettingsGrantTypes.
 const (
-	OIDCClientSettingsGrantTypesAuthorizationCode OIDCClientSettingsGrantTypes = "authorization_code"
-	OIDCClientSettingsGrantTypesRefreshToken      OIDCClientSettingsGrantTypes = "refresh_token"
+	OIDCClientSettingsGrantTypesAuthorizationCode                     OIDCClientSettingsGrantTypes = "authorization_code"
+	OIDCClientSettingsGrantTypesClientCredentials                     OIDCClientSettingsGrantTypes = "client_credentials"
+	OIDCClientSettingsGrantTypesRefreshToken                          OIDCClientSettingsGrantTypes = "refresh_token"
+	OIDCClientSettingsGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode OIDCClientSettingsGrantTypes = "urn:ietf:params:oauth:grant-type:device_code"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientSettingsGrantTypes enum.
@@ -648,7 +758,11 @@ func (e OIDCClientSettingsGrantTypes) Valid() bool {
 	switch e {
 	case OIDCClientSettingsGrantTypesAuthorizationCode:
 		return true
+	case OIDCClientSettingsGrantTypesClientCredentials:
+		return true
 	case OIDCClientSettingsGrantTypesRefreshToken:
+		return true
+	case OIDCClientSettingsGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode:
 		return true
 	default:
 		return false
@@ -784,10 +898,30 @@ func (e OIDCClientVersionSettingsClientPublicKeyAlgorithm) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientVersionSettingsConsentMode.
+const (
+	OIDCClientVersionSettingsConsentModeAllOrNothing     OIDCClientVersionSettingsConsentMode = "all_or_nothing"
+	OIDCClientVersionSettingsConsentModeGranularOptional OIDCClientVersionSettingsConsentMode = "granular_optional"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientVersionSettingsConsentMode enum.
+func (e OIDCClientVersionSettingsConsentMode) Valid() bool {
+	switch e {
+	case OIDCClientVersionSettingsConsentModeAllOrNothing:
+		return true
+	case OIDCClientVersionSettingsConsentModeGranularOptional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientVersionSettingsGrantTypes.
 const (
-	OIDCClientVersionSettingsGrantTypesAuthorizationCode OIDCClientVersionSettingsGrantTypes = "authorization_code"
-	OIDCClientVersionSettingsGrantTypesRefreshToken      OIDCClientVersionSettingsGrantTypes = "refresh_token"
+	OIDCClientVersionSettingsGrantTypesAuthorizationCode                     OIDCClientVersionSettingsGrantTypes = "authorization_code"
+	OIDCClientVersionSettingsGrantTypesClientCredentials                     OIDCClientVersionSettingsGrantTypes = "client_credentials"
+	OIDCClientVersionSettingsGrantTypesRefreshToken                          OIDCClientVersionSettingsGrantTypes = "refresh_token"
+	OIDCClientVersionSettingsGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode OIDCClientVersionSettingsGrantTypes = "urn:ietf:params:oauth:grant-type:device_code"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientVersionSettingsGrantTypes enum.
@@ -795,7 +929,11 @@ func (e OIDCClientVersionSettingsGrantTypes) Valid() bool {
 	switch e {
 	case OIDCClientVersionSettingsGrantTypesAuthorizationCode:
 		return true
+	case OIDCClientVersionSettingsGrantTypesClientCredentials:
+		return true
 	case OIDCClientVersionSettingsGrantTypesRefreshToken:
+		return true
+	case OIDCClientVersionSettingsGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode:
 		return true
 	default:
 		return false
@@ -862,10 +1000,30 @@ func (e OIDCClientWriteClientPublicKeyAlgorithm) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientWriteConsentMode.
+const (
+	OIDCClientWriteConsentModeAllOrNothing     OIDCClientWriteConsentMode = "all_or_nothing"
+	OIDCClientWriteConsentModeGranularOptional OIDCClientWriteConsentMode = "granular_optional"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientWriteConsentMode enum.
+func (e OIDCClientWriteConsentMode) Valid() bool {
+	switch e {
+	case OIDCClientWriteConsentModeAllOrNothing:
+		return true
+	case OIDCClientWriteConsentModeGranularOptional:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OIDCClientWriteGrantTypes.
 const (
-	OIDCClientWriteGrantTypesAuthorizationCode OIDCClientWriteGrantTypes = "authorization_code"
-	OIDCClientWriteGrantTypesRefreshToken      OIDCClientWriteGrantTypes = "refresh_token"
+	OIDCClientWriteGrantTypesAuthorizationCode                     OIDCClientWriteGrantTypes = "authorization_code"
+	OIDCClientWriteGrantTypesClientCredentials                     OIDCClientWriteGrantTypes = "client_credentials"
+	OIDCClientWriteGrantTypesRefreshToken                          OIDCClientWriteGrantTypes = "refresh_token"
+	OIDCClientWriteGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode OIDCClientWriteGrantTypes = "urn:ietf:params:oauth:grant-type:device_code"
 )
 
 // Valid indicates whether the value is a known member of the OIDCClientWriteGrantTypes enum.
@@ -873,7 +1031,11 @@ func (e OIDCClientWriteGrantTypes) Valid() bool {
 	switch e {
 	case OIDCClientWriteGrantTypesAuthorizationCode:
 		return true
+	case OIDCClientWriteGrantTypesClientCredentials:
+		return true
 	case OIDCClientWriteGrantTypesRefreshToken:
+		return true
+	case OIDCClientWriteGrantTypesUrnIetfParamsOauthGrantTypeDeviceCode:
 		return true
 	default:
 		return false
@@ -3199,9 +3361,16 @@ type ManagedStoreStatus struct {
 
 // OIDCClient A client. A managed client carries its settings; a client of the configuration file carries client_id and source alone.
 type OIDCClient struct {
+	// AccessTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	AccessTokenClaims *OIDCClientClaimMappings `json:"access_token_claims,omitempty"`
+
 	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
 	AccessTokenLifetime *int64                     `json:"access_token_lifetime,omitempty"`
 	AccessTokenType     *OIDCClientAccessTokenType `json:"access_token_type,omitempty"`
+
+	// AllowBackchannelIntrospection Needs a client that signs in with a secret or a key.
+	AllowBackchannelIntrospection       *bool `json:"allow_backchannel_introspection,omitempty"`
+	AllowRefreshTokenCombinedClientAuth *bool `json:"allow_refresh_token_combined_client_auth,omitempty"`
 
 	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
@@ -3214,40 +3383,71 @@ type OIDCClient struct {
 	ClientPublicKeyAlgorithm *OIDCClientClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
 
 	// ClientSecret The secret the server generated for this write. It is returned this once.
-	ClientSecret *string    `json:"client_secret,omitempty"`
-	CreatedAt    *time.Time `json:"created_at,omitempty"`
+	ClientSecret *string                `json:"client_secret,omitempty"`
+	ConsentMode  *OIDCClientConsentMode `json:"consent_mode,omitempty"`
+
+	// ConsentTtl How long a consent of a user lasts, in seconds; 0 selects the default of the provider.
+	ConsentTtl      *int64                   `json:"consent_ttl,omitempty"`
+	CreatedAt       *time.Time               `json:"created_at,omitempty"`
+	CustomScopes    *[]OIDCClientCustomScope `json:"custom_scopes,omitempty"`
+	DelayedResponse *bool                    `json:"delayed_response,omitempty"`
 
 	// DryRun The write was checked and not stored.
 	DryRun                            *bool   `json:"dry_run,omitempty"`
 	FrontchannelLogoutSessionRequired *bool   `json:"frontchannel_logout_session_required,omitempty"`
 	FrontchannelLogoutUri             *string `json:"frontchannel_logout_uri,omitempty"`
 
-	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
 	GrantTypes *[]OIDCClientGrantTypes `json:"grant_types,omitempty"`
 
 	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
 	HasSecret *bool `json:"has_secret,omitempty"`
 
+	// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	IdTokenClaims *OIDCClientClaimMappings `json:"id_token_claims,omitempty"`
+
+	// ImpliedScopes Scopes the client gets without asking for them; each is one of scopes.
+	ImpliedScopes *[]string `json:"implied_scopes,omitempty"`
+
+	// LogoutRedirectUri Where the browser goes after a logout; within the post-logout redirect patterns, where the file names them.
+	LogoutRedirectUri *string `json:"logout_redirect_uri,omitempty"`
+	MfaPolicy         *struct {
+		Levels *map[string]int `json:"levels,omitempty"`
+	} `json:"mfa_policy,omitempty"`
+
 	// Name Display name of the application.
-	Name                   *string   `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+
+	// OptionalScopes Scopes a user may leave out of a granular consent; each is one of scopes, never openid.
+	OptionalScopes *[]string `json:"optional_scopes,omitempty"`
+
+	// PasswordlessLogin Absent follows the default of the provider.
+	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
 	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
 	RequireMfa           *[]string `json:"require_mfa,omitempty"`
 
-	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off while it uses the authorization_code grant, and to false otherwise.
 	RequirePkce      *bool `json:"require_pkce,omitempty"`
 	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// RequiredScopes Scopes a user cannot leave out of a consent; each is one of scopes.
+	RequiredScopes *[]string `json:"required_scopes,omitempty"`
 
 	// Revision The revision of the record of a managed client; also its ETag.
 	Revision *int64 `json:"revision,omitempty"`
 
-	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
-	Scopes *[]string `json:"scopes,omitempty"`
+	// RevokeRefreshToken Absent follows the default of the provider.
+	RevokeRefreshToken *bool `json:"revoke_refresh_token,omitempty"`
+
+	// Scopes Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic credential hand on all. The rule holds for every write that leaves a client with such a scope, also for a replace, a secret operation, an import and a rollback.
+	Scopes      *[]string `json:"scopes,omitempty"`
+	SkipConsent *bool     `json:"skip_consent,omitempty"`
 
 	// Source The owner of the client.
 	Source       OIDCClientSource `json:"source"`
@@ -3255,6 +3455,16 @@ type OIDCClient struct {
 
 	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 	TokenEndpointAuthMethod *OIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	TokenIntrospection *struct {
+		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
+		Clients               *[]string `json:"clients,omitempty"`
+		DynamicClientProfiles *[]string `json:"dynamic_client_profiles,omitempty"`
+
+		// ManagedClients Admits the user tokens of every managed client of the tenant.
+		ManagedClients *bool `json:"managed_clients,omitempty"`
+	} `json:"token_introspection,omitempty"`
 }
 
 // OIDCClientAccessTokenType defines model for OIDCClient.AccessTokenType.
@@ -3262,6 +3472,9 @@ type OIDCClientAccessTokenType string
 
 // OIDCClientClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
 type OIDCClientClientPublicKeyAlgorithm string
+
+// OIDCClientConsentMode defines model for OIDCClient.ConsentMode.
+type OIDCClientConsentMode string
 
 // OIDCClientGrantTypes defines model for OIDCClient.GrantTypes.
 type OIDCClientGrantTypes string
@@ -3272,9 +3485,31 @@ type OIDCClientSource string
 // OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 type OIDCClientTokenEndpointAuthMethod string
 
-// OIDCClientCommonSettings The settings of a managed client that read alike in the API and in a document: everything but the lifetimes, which the API counts in seconds and a document writes as the configuration file does.
+// OIDCClientClaimMappings The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+type OIDCClientClaimMappings struct {
+	Mappings *[]struct {
+		// Attribute The directory attribute of the value; not with from.
+		Attribute *string `json:"attribute,omitempty"`
+		Claim     string  `json:"claim"`
+
+		// From Takes the value from the groups of the user; not with attribute.
+		From *OIDCClientClaimMappingsMappingsFrom `json:"from,omitempty"`
+		Type *string                              `json:"type,omitempty"`
+	} `json:"mappings,omitempty"`
+}
+
+// OIDCClientClaimMappingsMappingsFrom Takes the value from the groups of the user; not with attribute.
+type OIDCClientClaimMappingsMappingsFrom string
+
+// OIDCClientCommonSettings The settings of a managed client that read alike in the API and in a document: everything but the durations, which the API counts in seconds and a document writes as the configuration file does. The keys are those of identity.oidc.clients in the configuration file, and the per-client rules of the file apply.
 type OIDCClientCommonSettings struct {
-	AccessTokenType *OIDCClientCommonSettingsAccessTokenType `json:"access_token_type,omitempty"`
+	// AccessTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	AccessTokenClaims *OIDCClientClaimMappings                 `json:"access_token_claims,omitempty"`
+	AccessTokenType   *OIDCClientCommonSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+	// AllowBackchannelIntrospection Needs a client that signs in with a secret or a key.
+	AllowBackchannelIntrospection       *bool `json:"allow_backchannel_introspection,omitempty"`
+	AllowRefreshTokenCombinedClientAuth *bool `json:"allow_refresh_token_combined_client_auth,omitempty"`
 
 	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
@@ -3284,30 +3519,68 @@ type OIDCClientCommonSettings struct {
 
 	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
 	ClientPublicKeyAlgorithm          *OIDCClientCommonSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+	ConsentMode                       *OIDCClientCommonSettingsConsentMode              `json:"consent_mode,omitempty"`
+	CustomScopes                      *[]OIDCClientCustomScope                          `json:"custom_scopes,omitempty"`
+	DelayedResponse                   *bool                                             `json:"delayed_response,omitempty"`
 	FrontchannelLogoutSessionRequired *bool                                             `json:"frontchannel_logout_session_required,omitempty"`
 	FrontchannelLogoutUri             *string                                           `json:"frontchannel_logout_uri,omitempty"`
 
-	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
 	GrantTypes *[]OIDCClientCommonSettingsGrantTypes `json:"grant_types,omitempty"`
 
+	// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	IdTokenClaims *OIDCClientClaimMappings `json:"id_token_claims,omitempty"`
+
+	// ImpliedScopes Scopes the client gets without asking for them; each is one of scopes.
+	ImpliedScopes *[]string `json:"implied_scopes,omitempty"`
+
+	// LogoutRedirectUri Where the browser goes after a logout; within the post-logout redirect patterns, where the file names them.
+	LogoutRedirectUri *string `json:"logout_redirect_uri,omitempty"`
+	MfaPolicy         *struct {
+		Levels *map[string]int `json:"levels,omitempty"`
+	} `json:"mfa_policy,omitempty"`
+
 	// Name Display name of the application.
-	Name                   *string   `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+
+	// OptionalScopes Scopes a user may leave out of a granular consent; each is one of scopes, never openid.
+	OptionalScopes *[]string `json:"optional_scopes,omitempty"`
+
+	// PasswordlessLogin Absent follows the default of the provider.
+	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 	RequireMfa   *[]string `json:"require_mfa,omitempty"`
 
-	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off while it uses the authorization_code grant, and to false otherwise.
 	RequirePkce      *bool `json:"require_pkce,omitempty"`
 	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
 
-	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	// RequiredScopes Scopes a user cannot leave out of a consent; each is one of scopes.
+	RequiredScopes *[]string `json:"required_scopes,omitempty"`
+
+	// RevokeRefreshToken Absent follows the default of the provider.
+	RevokeRefreshToken *bool `json:"revoke_refresh_token,omitempty"`
+
+	// Scopes Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic credential hand on all. The rule holds for every write that leaves a client with such a scope, also for a replace, a secret operation, an import and a rollback.
 	Scopes       *[]string `json:"scopes,omitempty"`
+	SkipConsent  *bool     `json:"skip_consent,omitempty"`
 	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
 	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 	TokenEndpointAuthMethod *OIDCClientCommonSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	TokenIntrospection *struct {
+		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
+		Clients               *[]string `json:"clients,omitempty"`
+		DynamicClientProfiles *[]string `json:"dynamic_client_profiles,omitempty"`
+
+		// ManagedClients Admits the user tokens of every managed client of the tenant.
+		ManagedClients *bool `json:"managed_clients,omitempty"`
+	} `json:"token_introspection,omitempty"`
 }
 
 // OIDCClientCommonSettingsAccessTokenType defines model for OIDCClientCommonSettings.AccessTokenType.
@@ -3316,11 +3589,25 @@ type OIDCClientCommonSettingsAccessTokenType string
 // OIDCClientCommonSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
 type OIDCClientCommonSettingsClientPublicKeyAlgorithm string
 
+// OIDCClientCommonSettingsConsentMode defines model for OIDCClientCommonSettings.ConsentMode.
+type OIDCClientCommonSettingsConsentMode string
+
 // OIDCClientCommonSettingsGrantTypes defines model for OIDCClientCommonSettings.GrantTypes.
 type OIDCClientCommonSettingsGrantTypes string
 
 // OIDCClientCommonSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 type OIDCClientCommonSettingsTokenEndpointAuthMethod string
+
+// OIDCClientCustomScope A scope of the client's own and the claims it releases. Descriptions in other languages sit beside the other keys as description_<language>, such as description_de, matching ^description_[a-z]{2,3}(_[a-z0-9]{2,8})?$, at most 16 of them; any other key, and a description that is null, is refused. A description has at most 512 bytes. The name is a scope token and never that of a scope of Nauthilus.
+type OIDCClientCustomScope struct {
+	Claims *[]struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+	} `json:"claims,omitempty"`
+	Description          string            `json:"description"`
+	Name                 string            `json:"name"`
+	AdditionalProperties map[string]string `json:"-"`
+}
 
 // OIDCClientDeleted defines model for OIDCClientDeleted.
 type OIDCClientDeleted struct {
@@ -3341,9 +3628,16 @@ type OIDCClientDocument struct {
 
 // OIDCClientDocumentEntry One client of a document, with the keys of identity.oidc.clients in the configuration file. An export writes every switch out and leaves out a lifetime of zero. An import gives a key the document leaves out the default of a create. A key the API does not know is refused.
 type OIDCClientDocumentEntry struct {
+	// AccessTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	AccessTokenClaims *OIDCClientClaimMappings `json:"access_token_claims,omitempty"`
+
 	// AccessTokenLifetime A duration of whole seconds as the configuration file writes it, such as 1h0m0s or 3600s. Absent selects the default of the provider. Bounded by maximum_access_token_lifetime.
 	AccessTokenLifetime *string                                 `json:"access_token_lifetime,omitempty"`
 	AccessTokenType     *OIDCClientDocumentEntryAccessTokenType `json:"access_token_type,omitempty"`
+
+	// AllowBackchannelIntrospection Needs a client that signs in with a secret or a key.
+	AllowBackchannelIntrospection       *bool `json:"allow_backchannel_introspection,omitempty"`
+	AllowRefreshTokenCombinedClientAuth *bool `json:"allow_refresh_token_combined_client_auth,omitempty"`
 
 	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
@@ -3356,34 +3650,75 @@ type OIDCClientDocumentEntry struct {
 	ClientPublicKeyAlgorithm *OIDCClientDocumentEntryClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
 
 	// ClientSecretDigest The digest of the secret of a client that signs in with one: sha256: and the SHA-256 of the secret in hexadecimal digits. An export writes them as they are stored: in lower case for a secret the API digested, as the document wrote them for a digest an import stored. An import takes either case, and a digest that differs only in case is the same digest. It is what a secret is checked against; treat a document like a secret store. A document never carries client_secret, with no value at all.
-	ClientSecretDigest                *string `json:"client_secret_digest,omitempty"`
-	FrontchannelLogoutSessionRequired *bool   `json:"frontchannel_logout_session_required,omitempty"`
-	FrontchannelLogoutUri             *string `json:"frontchannel_logout_uri,omitempty"`
+	ClientSecretDigest *string                             `json:"client_secret_digest,omitempty"`
+	ConsentMode        *OIDCClientDocumentEntryConsentMode `json:"consent_mode,omitempty"`
 
-	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	// ConsentTtl How long a consent lasts, as a duration of whole seconds as the configuration file writes it. Absent selects the default of the provider.
+	ConsentTtl                        *string                  `json:"consent_ttl,omitempty"`
+	CustomScopes                      *[]OIDCClientCustomScope `json:"custom_scopes,omitempty"`
+	DelayedResponse                   *bool                    `json:"delayed_response,omitempty"`
+	FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
 	GrantTypes *[]OIDCClientDocumentEntryGrantTypes `json:"grant_types,omitempty"`
 
+	// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	IdTokenClaims *OIDCClientClaimMappings `json:"id_token_claims,omitempty"`
+
+	// ImpliedScopes Scopes the client gets without asking for them; each is one of scopes.
+	ImpliedScopes *[]string `json:"implied_scopes,omitempty"`
+
+	// LogoutRedirectUri Where the browser goes after a logout; within the post-logout redirect patterns, where the file names them.
+	LogoutRedirectUri *string `json:"logout_redirect_uri,omitempty"`
+	MfaPolicy         *struct {
+		Levels *map[string]int `json:"levels,omitempty"`
+	} `json:"mfa_policy,omitempty"`
+
 	// Name Display name of the application.
-	Name                   *string   `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+
+	// OptionalScopes Scopes a user may leave out of a granular consent; each is one of scopes, never openid.
+	OptionalScopes *[]string `json:"optional_scopes,omitempty"`
+
+	// PasswordlessLogin Absent follows the default of the provider.
+	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime A duration of whole seconds as the configuration file writes it. Absent selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
 	RefreshTokenLifetime *string   `json:"refresh_token_lifetime,omitempty"`
 	RequireMfa           *[]string `json:"require_mfa,omitempty"`
 
-	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off while it uses the authorization_code grant, and to false otherwise.
 	RequirePkce      *bool `json:"require_pkce,omitempty"`
 	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
 
-	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+	// RequiredScopes Scopes a user cannot leave out of a consent; each is one of scopes.
+	RequiredScopes *[]string `json:"required_scopes,omitempty"`
+
+	// RevokeRefreshToken Absent follows the default of the provider.
+	RevokeRefreshToken *bool `json:"revoke_refresh_token,omitempty"`
+
+	// Scopes Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic credential hand on all. The rule holds for every write that leaves a client with such a scope, also for a replace, a secret operation, an import and a rollback.
 	Scopes       *[]string `json:"scopes,omitempty"`
+	SkipConsent  *bool     `json:"skip_consent,omitempty"`
 	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
 	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 	TokenEndpointAuthMethod *OIDCClientDocumentEntryTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	TokenIntrospection *struct {
+		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
+		Clients               *[]string `json:"clients,omitempty"`
+		DynamicClientProfiles *[]string `json:"dynamic_client_profiles,omitempty"`
+
+		// ManagedClients Admits the user tokens of every managed client of the tenant.
+		ManagedClients *bool `json:"managed_clients,omitempty"`
+	} `json:"token_introspection,omitempty"`
 }
 
 // OIDCClientDocumentEntryAccessTokenType defines model for OIDCClientDocumentEntry.AccessTokenType.
@@ -3391,6 +3726,9 @@ type OIDCClientDocumentEntryAccessTokenType string
 
 // OIDCClientDocumentEntryClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
 type OIDCClientDocumentEntryClientPublicKeyAlgorithm string
+
+// OIDCClientDocumentEntryConsentMode defines model for OIDCClientDocumentEntry.ConsentMode.
+type OIDCClientDocumentEntryConsentMode string
 
 // OIDCClientDocumentEntryGrantTypes defines model for OIDCClientDocumentEntry.GrantTypes.
 type OIDCClientDocumentEntryGrantTypes string
@@ -3488,10 +3826,13 @@ type OIDCClientImportReport struct {
 // OIDCClientImportReportClientsOutcome failed carries the reason in problem. skipped marks a client the import did not get to, because the store stopped answering or the time of the import was used up.
 type OIDCClientImportReportClientsOutcome string
 
-// OIDCClientLifetimes The lifetimes of the tokens of a managed client, in seconds.
+// OIDCClientLifetimes The durations of a managed client, in seconds.
 type OIDCClientLifetimes struct {
 	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
 	AccessTokenLifetime *int64 `json:"access_token_lifetime,omitempty"`
+
+	// ConsentTtl How long a consent of a user lasts, in seconds; 0 selects the default of the provider.
+	ConsentTtl *int64 `json:"consent_ttl,omitempty"`
 
 	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
 	RefreshTokenLifetime *int64 `json:"refresh_token_lifetime,omitempty"`
@@ -3519,9 +3860,16 @@ type OIDCClientSecret struct {
 
 // OIDCClientSettings The settings of a managed client and what a read adds to them. They are shared by what a caller writes and what the server returns.
 type OIDCClientSettings struct {
+	// AccessTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	AccessTokenClaims *OIDCClientClaimMappings `json:"access_token_claims,omitempty"`
+
 	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
 	AccessTokenLifetime *int64                             `json:"access_token_lifetime,omitempty"`
 	AccessTokenType     *OIDCClientSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+	// AllowBackchannelIntrospection Needs a client that signs in with a secret or a key.
+	AllowBackchannelIntrospection       *bool `json:"allow_backchannel_introspection,omitempty"`
+	AllowRefreshTokenCombinedClientAuth *bool `json:"allow_refresh_token_combined_client_auth,omitempty"`
 
 	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
@@ -3530,37 +3878,68 @@ type OIDCClientSettings struct {
 	ClientPublicKey *string `json:"client_public_key,omitempty"`
 
 	// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
-	ClientPublicKeyAlgorithm          *OIDCClientSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
-	CreatedAt                         *time.Time                                  `json:"created_at,omitempty"`
-	FrontchannelLogoutSessionRequired *bool                                       `json:"frontchannel_logout_session_required,omitempty"`
-	FrontchannelLogoutUri             *string                                     `json:"frontchannel_logout_uri,omitempty"`
+	ClientPublicKeyAlgorithm *OIDCClientSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+	ConsentMode              *OIDCClientSettingsConsentMode              `json:"consent_mode,omitempty"`
 
-	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	// ConsentTtl How long a consent of a user lasts, in seconds; 0 selects the default of the provider.
+	ConsentTtl                        *int64                   `json:"consent_ttl,omitempty"`
+	CreatedAt                         *time.Time               `json:"created_at,omitempty"`
+	CustomScopes                      *[]OIDCClientCustomScope `json:"custom_scopes,omitempty"`
+	DelayedResponse                   *bool                    `json:"delayed_response,omitempty"`
+	FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
 	GrantTypes *[]OIDCClientSettingsGrantTypes `json:"grant_types,omitempty"`
 
 	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
 	HasSecret *bool `json:"has_secret,omitempty"`
 
+	// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	IdTokenClaims *OIDCClientClaimMappings `json:"id_token_claims,omitempty"`
+
+	// ImpliedScopes Scopes the client gets without asking for them; each is one of scopes.
+	ImpliedScopes *[]string `json:"implied_scopes,omitempty"`
+
+	// LogoutRedirectUri Where the browser goes after a logout; within the post-logout redirect patterns, where the file names them.
+	LogoutRedirectUri *string `json:"logout_redirect_uri,omitempty"`
+	MfaPolicy         *struct {
+		Levels *map[string]int `json:"levels,omitempty"`
+	} `json:"mfa_policy,omitempty"`
+
 	// Name Display name of the application.
-	Name                   *string   `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+
+	// OptionalScopes Scopes a user may leave out of a granular consent; each is one of scopes, never openid.
+	OptionalScopes *[]string `json:"optional_scopes,omitempty"`
+
+	// PasswordlessLogin Absent follows the default of the provider.
+	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
 	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
 	RequireMfa           *[]string `json:"require_mfa,omitempty"`
 
-	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off while it uses the authorization_code grant, and to false otherwise.
 	RequirePkce      *bool `json:"require_pkce,omitempty"`
 	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// RequiredScopes Scopes a user cannot leave out of a consent; each is one of scopes.
+	RequiredScopes *[]string `json:"required_scopes,omitempty"`
 
 	// Revision The revision of the record of a managed client; also its ETag.
 	Revision *int64 `json:"revision,omitempty"`
 
-	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
-	Scopes *[]string `json:"scopes,omitempty"`
+	// RevokeRefreshToken Absent follows the default of the provider.
+	RevokeRefreshToken *bool `json:"revoke_refresh_token,omitempty"`
+
+	// Scopes Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic credential hand on all. The rule holds for every write that leaves a client with such a scope, also for a replace, a secret operation, an import and a rollback.
+	Scopes      *[]string `json:"scopes,omitempty"`
+	SkipConsent *bool     `json:"skip_consent,omitempty"`
 
 	// Source The owner of the client.
 	Source       *OIDCClientSettingsSource `json:"source,omitempty"`
@@ -3568,6 +3947,16 @@ type OIDCClientSettings struct {
 
 	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 	TokenEndpointAuthMethod *OIDCClientSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	TokenIntrospection *struct {
+		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
+		Clients               *[]string `json:"clients,omitempty"`
+		DynamicClientProfiles *[]string `json:"dynamic_client_profiles,omitempty"`
+
+		// ManagedClients Admits the user tokens of every managed client of the tenant.
+		ManagedClients *bool `json:"managed_clients,omitempty"`
+	} `json:"token_introspection,omitempty"`
 }
 
 // OIDCClientSettingsAccessTokenType defines model for OIDCClientSettings.AccessTokenType.
@@ -3575,6 +3964,9 @@ type OIDCClientSettingsAccessTokenType string
 
 // OIDCClientSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
 type OIDCClientSettingsClientPublicKeyAlgorithm string
+
+// OIDCClientSettingsConsentMode defines model for OIDCClientSettings.ConsentMode.
+type OIDCClientSettingsConsentMode string
 
 // OIDCClientSettingsGrantTypes defines model for OIDCClientSettings.GrantTypes.
 type OIDCClientSettingsGrantTypes string
@@ -3602,9 +3994,16 @@ type OIDCClientVersion struct {
 
 	// Settings The settings the version stored.
 	Settings *struct {
+		// AccessTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+		AccessTokenClaims *OIDCClientClaimMappings `json:"access_token_claims,omitempty"`
+
 		// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
 		AccessTokenLifetime *int64                                    `json:"access_token_lifetime,omitempty"`
 		AccessTokenType     *OIDCClientVersionSettingsAccessTokenType `json:"access_token_type,omitempty"`
+
+		// AllowBackchannelIntrospection Needs a client that signs in with a secret or a key.
+		AllowBackchannelIntrospection       *bool `json:"allow_backchannel_introspection,omitempty"`
+		AllowRefreshTokenCombinedClientAuth *bool `json:"allow_refresh_token_combined_client_auth,omitempty"`
 
 		// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
 		BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
@@ -3613,34 +4012,75 @@ type OIDCClientVersion struct {
 		ClientPublicKey *string `json:"client_public_key,omitempty"`
 
 		// ClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
-		ClientPublicKeyAlgorithm          *OIDCClientVersionSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
-		FrontchannelLogoutSessionRequired *bool                                              `json:"frontchannel_logout_session_required,omitempty"`
-		FrontchannelLogoutUri             *string                                            `json:"frontchannel_logout_uri,omitempty"`
+		ClientPublicKeyAlgorithm *OIDCClientVersionSettingsClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
+		ConsentMode              *OIDCClientVersionSettingsConsentMode              `json:"consent_mode,omitempty"`
 
-		// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+		// ConsentTtl How long a consent of a user lasts, in seconds; 0 selects the default of the provider.
+		ConsentTtl                        *int64                   `json:"consent_ttl,omitempty"`
+		CustomScopes                      *[]OIDCClientCustomScope `json:"custom_scopes,omitempty"`
+		DelayedResponse                   *bool                    `json:"delayed_response,omitempty"`
+		FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
+		FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
+
+		// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
 		GrantTypes *[]OIDCClientVersionSettingsGrantTypes `json:"grant_types,omitempty"`
 
+		// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+		IdTokenClaims *OIDCClientClaimMappings `json:"id_token_claims,omitempty"`
+
+		// ImpliedScopes Scopes the client gets without asking for them; each is one of scopes.
+		ImpliedScopes *[]string `json:"implied_scopes,omitempty"`
+
+		// LogoutRedirectUri Where the browser goes after a logout; within the post-logout redirect patterns, where the file names them.
+		LogoutRedirectUri *string `json:"logout_redirect_uri,omitempty"`
+		MfaPolicy         *struct {
+			Levels *map[string]int `json:"levels,omitempty"`
+		} `json:"mfa_policy,omitempty"`
+
 		// Name Display name of the application.
-		Name                   *string   `json:"name,omitempty"`
+		Name *string `json:"name,omitempty"`
+
+		// OptionalScopes Scopes a user may leave out of a granular consent; each is one of scopes, never openid.
+		OptionalScopes *[]string `json:"optional_scopes,omitempty"`
+
+		// PasswordlessLogin Absent follows the default of the provider.
+		PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 		PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-		// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+		// RedirectUris Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
 		RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 		// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
 		RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
 		RequireMfa           *[]string `json:"require_mfa,omitempty"`
 
-		// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+		// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off while it uses the authorization_code grant, and to false otherwise.
 		RequirePkce      *bool `json:"require_pkce,omitempty"`
 		RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
 
-		// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
+		// RequiredScopes Scopes a user cannot leave out of a consent; each is one of scopes.
+		RequiredScopes *[]string `json:"required_scopes,omitempty"`
+
+		// RevokeRefreshToken Absent follows the default of the provider.
+		RevokeRefreshToken *bool `json:"revoke_refresh_token,omitempty"`
+
+		// Scopes Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic credential hand on all. The rule holds for every write that leaves a client with such a scope, also for a replace, a secret operation, an import and a rollback.
 		Scopes       *[]string `json:"scopes,omitempty"`
+		SkipConsent  *bool     `json:"skip_consent,omitempty"`
 		SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
 		// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 		TokenEndpointAuthMethod *OIDCClientVersionSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+
+		// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+		TokenIntrospection *struct {
+			// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
+			Clients               *[]string `json:"clients,omitempty"`
+			DynamicClientProfiles *[]string `json:"dynamic_client_profiles,omitempty"`
+
+			// ManagedClients Admits the user tokens of every managed client of the tenant.
+			ManagedClients *bool `json:"managed_clients,omitempty"`
+		} `json:"token_introspection,omitempty"`
 	} `json:"settings,omitempty"`
 	Time time.Time `json:"time"`
 }
@@ -3657,6 +4097,9 @@ type OIDCClientVersionSettingsAccessTokenType string
 // OIDCClientVersionSettingsClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
 type OIDCClientVersionSettingsClientPublicKeyAlgorithm string
 
+// OIDCClientVersionSettingsConsentMode defines model for OIDCClientVersion.Settings.ConsentMode.
+type OIDCClientVersionSettingsConsentMode string
+
 // OIDCClientVersionSettingsGrantTypes defines model for OIDCClientVersion.Settings.GrantTypes.
 type OIDCClientVersionSettingsGrantTypes string
 
@@ -3665,9 +4108,16 @@ type OIDCClientVersionSettingsTokenEndpointAuthMethod string
 
 // OIDCClientWrite The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back what it read; client_id has to name the client of the path. A field the API does not know is refused.
 type OIDCClientWrite struct {
+	// AccessTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	AccessTokenClaims *OIDCClientClaimMappings `json:"access_token_claims,omitempty"`
+
 	// AccessTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_access_token_lifetime.
 	AccessTokenLifetime *int64                          `json:"access_token_lifetime,omitempty"`
 	AccessTokenType     *OIDCClientWriteAccessTokenType `json:"access_token_type,omitempty"`
+
+	// AllowBackchannelIntrospection Needs a client that signs in with a secret or a key.
+	AllowBackchannelIntrospection       *bool `json:"allow_backchannel_introspection,omitempty"`
+	AllowRefreshTokenCombinedClientAuth *bool `json:"allow_refresh_token_combined_client_auth,omitempty"`
 
 	// BackchannelLogoutUri Needs a pattern in identity.oidc.managed_clients.allowed_backchannel_logout_uris.
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
@@ -3682,37 +4132,68 @@ type OIDCClientWrite struct {
 	ClientPublicKeyAlgorithm *OIDCClientWriteClientPublicKeyAlgorithm `json:"client_public_key_algorithm,omitempty"`
 
 	// ClientSecret Optional secret of a client that signs in with one and has none yet. Without it the server generates one. An existing secret is changed through the secret operation only.
-	ClientSecret                      *string    `json:"client_secret,omitempty"`
-	CreatedAt                         *time.Time `json:"created_at,omitempty"`
-	FrontchannelLogoutSessionRequired *bool      `json:"frontchannel_logout_session_required,omitempty"`
-	FrontchannelLogoutUri             *string    `json:"frontchannel_logout_uri,omitempty"`
+	ClientSecret *string                     `json:"client_secret,omitempty"`
+	ConsentMode  *OIDCClientWriteConsentMode `json:"consent_mode,omitempty"`
 
-	// GrantTypes Defaults to authorization_code. The client credentials grant is never available.
+	// ConsentTtl How long a consent of a user lasts, in seconds; 0 selects the default of the provider.
+	ConsentTtl                        *int64                   `json:"consent_ttl,omitempty"`
+	CreatedAt                         *time.Time               `json:"created_at,omitempty"`
+	CustomScopes                      *[]OIDCClientCustomScope `json:"custom_scopes,omitempty"`
+	DelayedResponse                   *bool                    `json:"delayed_response,omitempty"`
+	FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
+	FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
+
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
 	GrantTypes *[]OIDCClientWriteGrantTypes `json:"grant_types,omitempty"`
 
 	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
 	HasSecret *bool `json:"has_secret,omitempty"`
 
+	// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
+	IdTokenClaims *OIDCClientClaimMappings `json:"id_token_claims,omitempty"`
+
+	// ImpliedScopes Scopes the client gets without asking for them; each is one of scopes.
+	ImpliedScopes *[]string `json:"implied_scopes,omitempty"`
+
+	// LogoutRedirectUri Where the browser goes after a logout; within the post-logout redirect patterns, where the file names them.
+	LogoutRedirectUri *string `json:"logout_redirect_uri,omitempty"`
+	MfaPolicy         *struct {
+		Levels *map[string]int `json:"levels,omitempty"`
+	} `json:"mfa_policy,omitempty"`
+
 	// Name Display name of the application.
-	Name                   *string   `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+
+	// OptionalScopes Scopes a user may leave out of a granular consent; each is one of scopes, never openid.
+	OptionalScopes *[]string `json:"optional_scopes,omitempty"`
+
+	// PasswordlessLogin Absent follows the default of the provider.
+	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris: https, http to a loopback host, or a private-use scheme of a native application.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
 	RefreshTokenLifetime *int64    `json:"refresh_token_lifetime,omitempty"`
 	RequireMfa           *[]string `json:"require_mfa,omitempty"`
 
-	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off, and to false otherwise.
+	// RequirePkce Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off while it uses the authorization_code grant, and to false otherwise.
 	RequirePkce      *bool `json:"require_pkce,omitempty"`
 	RequiredMfaLevel *int  `json:"required_mfa_level,omitempty"`
+
+	// RequiredScopes Scopes a user cannot leave out of a consent; each is one of scopes.
+	RequiredScopes *[]string `json:"required_scopes,omitempty"`
 
 	// Revision The revision of the record of a managed client; also its ETag.
 	Revision *int64 `json:"revision,omitempty"`
 
-	// Scopes Scopes the client may ask for, within the scopes allowed for managed clients.
-	Scopes *[]string `json:"scopes,omitempty"`
+	// RevokeRefreshToken Absent follows the default of the provider.
+	RevokeRefreshToken *bool `json:"revoke_refresh_token,omitempty"`
+
+	// Scopes Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic credential hand on all. The rule holds for every write that leaves a client with such a scope, also for a replace, a secret operation, an import and a rollback.
+	Scopes      *[]string `json:"scopes,omitempty"`
+	SkipConsent *bool     `json:"skip_consent,omitempty"`
 
 	// Source The owner of the client.
 	Source       *OIDCClientWriteSource `json:"source,omitempty"`
@@ -3720,6 +4201,16 @@ type OIDCClientWrite struct {
 
 	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
 	TokenEndpointAuthMethod *OIDCClientWriteTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
+
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	TokenIntrospection *struct {
+		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
+		Clients               *[]string `json:"clients,omitempty"`
+		DynamicClientProfiles *[]string `json:"dynamic_client_profiles,omitempty"`
+
+		// ManagedClients Admits the user tokens of every managed client of the tenant.
+		ManagedClients *bool `json:"managed_clients,omitempty"`
+	} `json:"token_introspection,omitempty"`
 }
 
 // OIDCClientWriteAccessTokenType defines model for OIDCClientWrite.AccessTokenType.
@@ -3727,6 +4218,9 @@ type OIDCClientWriteAccessTokenType string
 
 // OIDCClientWriteClientPublicKeyAlgorithm The algorithm of the assertions the client signs. Defaults to RS256.
 type OIDCClientWriteClientPublicKeyAlgorithm string
+
+// OIDCClientWriteConsentMode defines model for OIDCClientWrite.ConsentMode.
+type OIDCClientWriteConsentMode string
 
 // OIDCClientWriteGrantTypes defines model for OIDCClientWrite.GrantTypes.
 type OIDCClientWriteGrantTypes string
@@ -5313,6 +5807,12 @@ type ListProblem = Problem
 // NotFound defines model for NotFound.
 type NotFound = ErrorResponse
 
+// OIDCClientForbiddenApplicationJSON defines model for OIDCClientForbidden.
+type OIDCClientForbiddenApplicationJSON = ErrorResponse
+
+// OIDCClientForbiddenApplicationProblemPlusJSON An RFC 9457 problem with the extension members of this API.
+type OIDCClientForbiddenApplicationProblemPlusJSON = Problem
+
 // OIDCClientProblem An RFC 9457 problem with the extension members of this API.
 type OIDCClientProblem = Problem
 
@@ -5771,6 +6271,100 @@ type SearchAuthenticationAttemptsJSONRequestBody = SupportHistoryAttemptSearchRe
 
 // SearchBruteForceBansJSONRequestBody defines body for SearchBruteForceBans for application/json ContentType.
 type SearchBruteForceBansJSONRequestBody = SupportHistoryBanSearchRequest
+
+// Getter for additional properties for OIDCClientCustomScope. Returns the specified
+// element and whether it was found
+func (a OIDCClientCustomScope) Get(fieldName string) (value string, found bool) {
+	if a.AdditionalProperties != nil {
+		value, found = a.AdditionalProperties[fieldName]
+	}
+	return
+}
+
+// Setter for additional properties for OIDCClientCustomScope
+func (a *OIDCClientCustomScope) Set(fieldName string, value string) {
+	if a.AdditionalProperties == nil {
+		a.AdditionalProperties = make(map[string]string)
+	}
+	a.AdditionalProperties[fieldName] = value
+}
+
+// Override default JSON handling for OIDCClientCustomScope to handle AdditionalProperties
+func (a *OIDCClientCustomScope) UnmarshalJSON(b []byte) error {
+	object := make(map[string]json.RawMessage)
+	err := json.Unmarshal(b, &object)
+	if err != nil {
+		return err
+	}
+
+	if raw, found := object["claims"]; found {
+		err = json.Unmarshal(raw, &a.Claims)
+		if err != nil {
+			return fmt.Errorf("error reading 'claims': %w", err)
+		}
+		delete(object, "claims")
+	}
+
+	if raw, found := object["description"]; found {
+		err = json.Unmarshal(raw, &a.Description)
+		if err != nil {
+			return fmt.Errorf("error reading 'description': %w", err)
+		}
+		delete(object, "description")
+	}
+
+	if raw, found := object["name"]; found {
+		err = json.Unmarshal(raw, &a.Name)
+		if err != nil {
+			return fmt.Errorf("error reading 'name': %w", err)
+		}
+		delete(object, "name")
+	}
+
+	if len(object) != 0 {
+		a.AdditionalProperties = make(map[string]string)
+		for fieldName, fieldBuf := range object {
+			var fieldVal string
+			err := json.Unmarshal(fieldBuf, &fieldVal)
+			if err != nil {
+				return fmt.Errorf("error unmarshaling field %s: %w", fieldName, err)
+			}
+			a.AdditionalProperties[fieldName] = fieldVal
+		}
+	}
+	return nil
+}
+
+// Override default JSON handling for OIDCClientCustomScope to handle AdditionalProperties
+func (a OIDCClientCustomScope) MarshalJSON() ([]byte, error) {
+	var err error
+	object := make(map[string]json.RawMessage)
+
+	if a.Claims != nil {
+		object["claims"], err = json.Marshal(a.Claims)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'claims': %w", err)
+		}
+	}
+
+	object["description"], err = json.Marshal(a.Description)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'description': %w", err)
+	}
+
+	object["name"], err = json.Marshal(a.Name)
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling 'name': %w", err)
+	}
+
+	for fieldName, field := range a.AdditionalProperties {
+		object[fieldName], err = json.Marshal(field)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling '%s': %w", fieldName, err)
+		}
+	}
+	return json.Marshal(object)
+}
 
 // AsPolicyRecordFieldValue0 returns the union data inside the PolicyRecordFieldValue as a PolicyRecordFieldValue0
 func (t PolicyRecordFieldValue) AsPolicyRecordFieldValue0() (PolicyRecordFieldValue0, error) {
@@ -14050,7 +14644,9 @@ type CreateOIDCClientResponse struct {
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
 	// JSON403 the response for an HTTP 403 `application/json` response
-	JSON403 *Forbidden
+	JSON403 *OIDCClientForbiddenApplicationJSON
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *OIDCClientForbiddenApplicationProblemPlusJSON
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *OIDCClientProblem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -14094,8 +14690,13 @@ func (r CreateOIDCClientResponse) GetJSON401() *Unauthorized {
 }
 
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
-func (r CreateOIDCClientResponse) GetJSON403() *Forbidden {
+func (r CreateOIDCClientResponse) GetJSON403() *OIDCClientForbiddenApplicationJSON {
 	return r.JSON403
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateOIDCClientResponse) GetApplicationproblemJSON403() *OIDCClientForbiddenApplicationProblemPlusJSON {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -14279,7 +14880,9 @@ type ImportOIDCClientsResponse struct {
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
 	// JSON403 the response for an HTTP 403 `application/json` response
-	JSON403 *Forbidden
+	JSON403 *OIDCClientForbiddenApplicationJSON
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *OIDCClientForbiddenApplicationProblemPlusJSON
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *OIDCClientProblem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -14316,8 +14919,13 @@ func (r ImportOIDCClientsResponse) GetJSON401() *Unauthorized {
 }
 
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
-func (r ImportOIDCClientsResponse) GetJSON403() *Forbidden {
+func (r ImportOIDCClientsResponse) GetJSON403() *OIDCClientForbiddenApplicationJSON {
 	return r.JSON403
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ImportOIDCClientsResponse) GetApplicationproblemJSON403() *OIDCClientForbiddenApplicationProblemPlusJSON {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -14662,7 +15270,9 @@ type ReplaceOIDCClientResponse struct {
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
 	// JSON403 the response for an HTTP 403 `application/json` response
-	JSON403 *Forbidden
+	JSON403 *OIDCClientForbiddenApplicationJSON
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *OIDCClientForbiddenApplicationProblemPlusJSON
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *OIDCClientProblem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -14709,8 +15319,13 @@ func (r ReplaceOIDCClientResponse) GetJSON401() *Unauthorized {
 }
 
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
-func (r ReplaceOIDCClientResponse) GetJSON403() *Forbidden {
+func (r ReplaceOIDCClientResponse) GetJSON403() *OIDCClientForbiddenApplicationJSON {
 	return r.JSON403
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReplaceOIDCClientResponse) GetApplicationproblemJSON403() *OIDCClientForbiddenApplicationProblemPlusJSON {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -14919,7 +15534,9 @@ type RollbackOIDCClientResponse struct {
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
 	// JSON403 the response for an HTTP 403 `application/json` response
-	JSON403 *Forbidden
+	JSON403 *OIDCClientForbiddenApplicationJSON
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *OIDCClientForbiddenApplicationProblemPlusJSON
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *OIDCClientProblem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -14966,8 +15583,13 @@ func (r RollbackOIDCClientResponse) GetJSON401() *Unauthorized {
 }
 
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
-func (r RollbackOIDCClientResponse) GetJSON403() *Forbidden {
+func (r RollbackOIDCClientResponse) GetJSON403() *OIDCClientForbiddenApplicationJSON {
 	return r.JSON403
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RollbackOIDCClientResponse) GetApplicationproblemJSON403() *OIDCClientForbiddenApplicationProblemPlusJSON {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -15074,7 +15696,9 @@ type SetOIDCClientSecretResponse struct {
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Unauthorized
 	// JSON403 the response for an HTTP 403 `application/json` response
-	JSON403 *Forbidden
+	JSON403 *OIDCClientForbiddenApplicationJSON
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *OIDCClientForbiddenApplicationProblemPlusJSON
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *OIDCClientProblem
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -15117,8 +15741,13 @@ func (r SetOIDCClientSecretResponse) GetJSON401() *Unauthorized {
 }
 
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
-func (r SetOIDCClientSecretResponse) GetJSON403() *Forbidden {
+func (r SetOIDCClientSecretResponse) GetJSON403() *OIDCClientForbiddenApplicationJSON {
 	return r.JSON403
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SetOIDCClientSecretResponse) GetApplicationproblemJSON403() *OIDCClientForbiddenApplicationProblemPlusJSON {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20515,12 +21144,19 @@ func ParseCreateOIDCClientResponse(rsp *http.Response) (*CreateOIDCClientRespons
 		}
 		response.JSON401 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationJSON
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationProblemPlusJSON
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest OIDCClientProblem
@@ -20754,12 +21390,19 @@ func ParseImportOIDCClientsResponse(rsp *http.Response) (*ImportOIDCClientsRespo
 		}
 		response.JSON401 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationJSON
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationProblemPlusJSON
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest OIDCClientProblem
@@ -21131,12 +21774,19 @@ func ParseReplaceOIDCClientResponse(rsp *http.Response) (*ReplaceOIDCClientRespo
 		}
 		response.JSON401 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationJSON
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationProblemPlusJSON
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest OIDCClientProblem
@@ -21397,12 +22047,19 @@ func ParseRollbackOIDCClientResponse(rsp *http.Response) (*RollbackOIDCClientRes
 		}
 		response.JSON401 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationJSON
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationProblemPlusJSON
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest OIDCClientProblem
@@ -21569,12 +22226,19 @@ func ParseSetOIDCClientSecretResponse(rsp *http.Response) (*SetOIDCClientSecretR
 		}
 		response.JSON401 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
-		var dest Forbidden
+	case rsp.Header.Get("Content-Type") == "application/json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationJSON
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case rsp.Header.Get("Content-Type") == "application/problem+json" && rsp.StatusCode == 403:
+		var dest OIDCClientForbiddenApplicationProblemPlusJSON
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest OIDCClientProblem

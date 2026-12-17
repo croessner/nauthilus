@@ -41,7 +41,7 @@ func (h *OIDCHandler) deviceAuthorizationClient(ctx *gin.Context, clientID strin
 		return nil, false
 	}
 
-	client, ok := h.idp.FindClient(clientID)
+	client, ok := h.idp.FindOperatorClient(clientID)
 	if !ok {
 		ctx.JSON(http.StatusUnauthorized, gin.H{frontChannelLogoutTaskStatusError: oidcErrorInvalidClient})
 
@@ -432,15 +432,20 @@ func (h *OIDCHandler) ensureDeviceCodeRequestClaims(ctx *gin.Context, deviceCode
 	return true
 }
 
-// newDeviceCodeOIDCSession builds an OIDC session from an authorized device request.
+// newDeviceCodeOIDCSession builds an OIDC session from an authorized device request. The grant is taken as given
+// when the client redeems the device code: the client that redeems it is the one that started the authorization,
+// since a deleted identifier stays unusable for longer than a device code lives.
 func newDeviceCodeOIDCSession(request *idp.DeviceCodeRequest) *idp.OIDCSession {
+	now := time.Now()
+
 	return &idp.OIDCSession{
 		ClientID:             request.ClientID,
 		UserID:               request.UserID,
 		Username:             request.Username,
 		DisplayName:          request.DisplayName,
 		Scopes:               request.Scopes,
-		AuthTime:             time.Now(),
+		AuthTime:             now,
+		GrantedAt:            now.UTC(),
 		MFACompleted:         request.MFACompleted,
 		MFAMethod:            request.MFAMethod,
 		IDTokenClaims:        request.IDTokenClaims,
@@ -521,7 +526,7 @@ func (h *OIDCHandler) backfillDeviceRequestSnapshot(ctx *gin.Context, request *i
 		candidates = append(candidates, request.UserID)
 	}
 
-	client, ok := h.idp.FindClient(request.ClientID)
+	client, ok := h.idp.FindOperatorClient(request.ClientID)
 	if !ok {
 		return fmt.Errorf("oidc client is not configured")
 	}

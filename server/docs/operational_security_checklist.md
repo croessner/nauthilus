@@ -32,9 +32,12 @@ This checklist is intended for release readiness and recurring security operatio
       the reload signal with a result; it publishes whatever document is on disk. The unrestricted Basic credential
       passes this check like every other management scope check.
 - [ ] Where managed OIDC clients are on (`identity.oidc.managed_clients.enabled`), `nauthilus:config_write` also
-      creates, changes and deletes clients under `/api/v1/identity/oidc/clients`. The bounds in the configuration
-      file limit what such a caller can create: `allowed_redirect_uris` is as narrow as the applications allow,
-      `allowed_backchannel_logout_uris` is set only where needed, and `allowed_scopes` releases no scope a
+      creates, changes and deletes clients under `/api/v1/identity/oidc/clients`, service clients of the
+      `client_credentials` grant included. Such a caller hands on only the scopes of Nauthilus it holds itself;
+      `nauthilus:admin` hands on all of them, so grant it to automations only where they must create clients
+      with every right. The optional bounds in the configuration file narrow what a caller can create:
+      `allowed_redirect_uris` is as narrow as the applications allow, `allowed_backchannel_logout_uris` is set
+      only where needed, and `allowed_scopes` and `allowed_grant_types` release no scope or grant a
       self-service application must not get. `token_introspection.managed_clients` is on only for resource
       servers that are meant to accept the user tokens of every managed client, because such a caller can then
       create a client that resource server trusts. Alerts or reviews cover the audit line

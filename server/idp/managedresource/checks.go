@@ -48,12 +48,9 @@ const (
 	schemeHTTPS = "https"
 )
 
-// mfaFields are the MFA settings a managed resource carries, as the configuration check names them.
-var mfaFields = []string{FieldRequireMFA, "supported_mfa", "required_mfa_level"}
-
-// ParsePatterns returns the patterns of a list of texts and leaves out what does not parse. The patterns were
+// parsePatterns returns the patterns of a list of texts and leaves out what does not parse. The patterns were
 // validated when the configuration was loaded; one that does not parse here admits nothing.
-func ParsePatterns(texts []string) []config.OIDCRedirectURIPattern {
+func parsePatterns(texts []string) []config.OIDCRedirectURIPattern {
 	patterns := make([]config.OIDCRedirectURIPattern, 0, len(texts))
 
 	for _, text := range texts {
@@ -85,9 +82,33 @@ func CheckName(name string, found *Findings) {
 	}
 }
 
-// CheckURI reports why one URI is refused: its form, or no pattern of the file that admits it. form judges the
-// parsed URI beyond what every URI of a managed resource keeps.
-func CheckURI(uri string, patterns []config.OIDCRedirectURIPattern, form func(*url.URL) error) error {
+// URIBound is what the URIs of one setting of a managed resource have to lie within: the patterns the file names
+// for it. An open bound narrows nothing and admits every URI of a valid form.
+type URIBound struct {
+	patterns []config.OIDCRedirectURIPattern
+	open     bool
+}
+
+// NarrowingBound returns a bound that the file may leave out: without patterns it admits every URI of a valid
+// form.
+func NarrowingBound(texts []string) URIBound {
+	return URIBound{patterns: parsePatterns(texts), open: len(texts) == 0}
+}
+
+// RequiredBound returns a bound that admits only what its patterns admit: without patterns it admits nothing.
+// It guards the URIs the server sends requests to.
+func RequiredBound(texts []string) URIBound {
+	return URIBound{patterns: parsePatterns(texts)}
+}
+
+// admits reports whether the bound admits a URI of a valid form.
+func (b URIBound) admits(uri string) bool {
+	return b.open || slices.ContainsFunc(b.patterns, func(pattern config.OIDCRedirectURIPattern) bool { return pattern.Matches(uri) })
+}
+
+// CheckURI reports why one URI is refused: its form, or a bound that does not admit it. form judges the parsed
+// URI beyond what every URI of a managed resource keeps.
+func CheckURI(uri string, bound URIBound, form func(*url.URL) error) error {
 	if len(uri) > MaxURIBytes || strings.Contains(uri, "*") {
 		return fmt.Errorf("must be at most %d bytes and contain no wildcard", MaxURIBytes)
 	}
@@ -101,7 +122,7 @@ func CheckURI(uri string, patterns []config.OIDCRedirectURIPattern, form func(*u
 		return err
 	}
 
-	if !slices.ContainsFunc(patterns, func(pattern config.OIDCRedirectURIPattern) bool { return pattern.Matches(uri) }) {
+	if !bound.admits(uri) {
 		return errors.New("lies within no pattern the configuration allows")
 	}
 
@@ -117,15 +138,24 @@ func HTTPSForm(parsed *url.URL) error {
 	return nil
 }
 
-// MFAFinding turns the error of the MFA check of the configuration into the setting it names and the rule. The
-// rules of that check name no value. A text of another form keeps the field of the first MFA setting.
-func MFAFinding(err error) FieldError {
-	_, text, _ := strings.Cut(err.Error(), "field '")
+// ConfigFindings turns problems of a rule of the configuration file into findings: the setting each names and
+// its rule. The rules of a client or service provider name no value of it.
+func ConfigFindings(problems []config.Problem) []FieldError {
+	findings := make([]FieldError, 0, len(problems))
 
-	field, rule, ok := strings.Cut(text, "' ")
-	if !ok || !slices.Contains(mfaFields, field) {
-		return FieldError{Field: FieldRequireMFA, Detail: "the MFA settings break a rule"}
+	for _, problem := range problems {
+		findings = append(findings, FieldError{Field: problem.Path, Detail: problem.Message})
 	}
 
-	return FieldError{Field: field, Detail: rule}
+	return findings
+}
+
+// MFAFindings turns the error of the MFA check of the configuration into findings. An error that carries no
+// problem keeps the field of the first MFA setting.
+func MFAFindings(err error) []FieldError {
+	if findings := ConfigFindings(config.ProblemsOf(err)); len(findings) > 0 {
+		return findings
+	}
+
+	return []FieldError{{Field: FieldRequireMFA, Detail: "the MFA settings break a rule"}}
 }

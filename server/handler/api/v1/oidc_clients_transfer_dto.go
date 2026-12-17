@@ -26,6 +26,7 @@ import (
 const (
 	fieldAccessTokenLifetime  = "access_token_lifetime"
 	fieldRefreshTokenLifetime = "refresh_token_lifetime"
+	fieldConsentTTL           = "consent_ttl"
 )
 
 // oidcClientDocument is a document of managed clients in the syntax of the configuration file: the clients
@@ -46,14 +47,15 @@ type oidcClientDocumentOIDC struct {
 
 // oidcClientDocumentEntry is one client of a document, with the keys of the configuration file. The secret is
 // present as its digest; client_secret exists only so that an import can say that a document never carries
-// one, whatever its value, also an empty string or null, and its value is never read. Lifetimes are durations
-// as the file writes them, such as 1h0m0s.
+// one, whatever its value, also an empty string or null, and its value is never read. Durations are written as
+// the file writes them, such as 1h0m0s.
 type oidcClientDocumentEntry struct {
 	ClientSecret         json.RawMessage `json:"client_secret,omitempty"`
 	ClientID             string          `json:"client_id"`
 	ClientSecretDigest   string          `json:"client_secret_digest,omitempty"`
 	AccessTokenLifetime  string          `json:"access_token_lifetime,omitempty"`
 	RefreshTokenLifetime string          `json:"refresh_token_lifetime,omitempty"`
+	ConsentTTL           string          `json:"consent_ttl,omitempty"`
 	oidcClientCommonSettings
 }
 
@@ -69,6 +71,7 @@ func newOIDCClientDocument(clients []managedclient.ExportedClient) oidcClientDoc
 			ClientSecretDigest:       resource.ClientSecretDigest,
 			AccessTokenLifetime:      documentLifetime(resource.AccessTokenLifetime),
 			RefreshTokenLifetime:     documentLifetime(resource.RefreshTokenLifetime),
+			ConsentTTL:               documentLifetime(resource.ConsentTTL),
 			oidcClientCommonSettings: newOIDCClientCommonSettings(resource),
 		})
 	}
@@ -111,7 +114,7 @@ func (oidcClientListShape) missingDetail() string {
 }
 
 // document returns what the service imports, with what is wrong with the document as it was read: no list of
-// clients, more clients than an import takes, or a lifetime that is no duration of whole seconds. A document
+// clients, more clients than an import takes, or a duration that is not one of whole seconds. A document
 // without the list is refused instead of read as an empty one, because an empty one removes every client when
 // the import prunes. The service refuses a document with a finding, so that every refused import leaves the
 // same trace.
@@ -130,8 +133,8 @@ func (d *oidcClientImportDocument) document() managedclient.ImportDocument {
 	return document
 }
 
-// entry returns one client of a document as the service imports it, and adds a finding for each lifetime
-// that is no duration of whole seconds.
+// entry returns one client of a document as the service imports it, and adds a finding for each duration that
+// is not one of whole seconds.
 func (e *oidcClientDocumentEntry) entry(index int, found *[]managedclient.FieldError) managedclient.ImportEntry {
 	resource := e.resource()
 
@@ -142,6 +145,7 @@ func (e *oidcClientDocumentEntry) entry(index int, found *[]managedclient.FieldE
 	}{
 		{target: &resource.AccessTokenLifetime, field: fieldAccessTokenLifetime, text: e.AccessTokenLifetime},
 		{target: &resource.RefreshTokenLifetime, field: fieldRefreshTokenLifetime, text: e.RefreshTokenLifetime},
+		{target: &resource.ConsentTTL, field: fieldConsentTTL, text: e.ConsentTTL},
 	} {
 		seconds, ok := lifetimeOfDocument(lifetime.text)
 		if !ok {

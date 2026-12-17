@@ -148,6 +148,10 @@ func TestValidateIDPOIDCTokenIntrospectionSettings(t *testing.T) {
 		{name: "unknown profile", introspection: OIDCTokenIntrospection{DynamicClientProfiles: []string{"other-profile"}}, dynamicEnabled: true, wantPath: basePath + ".dynamic_client_profiles[0]"},
 		{name: "valid managed clients", introspection: OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}, ManagedClients: true}, managedEnabled: true},
 		{name: "managed clients only", introspection: OIDCTokenIntrospection{ManagedClients: true}, managedEnabled: true},
+		{name: "listed managed client", introspection: OIDCTokenIntrospection{Clients: []string{"app-one"}}, managedEnabled: true},
+		{name: "listed name no managed client can have", introspection: OIDCTokenIntrospection{Clients: []string{"app one"}}, managedEnabled: true, wantPath: basePath + ".clients[0]"},
+		{name: "listed dynamic client", introspection: OIDCTokenIntrospection{Clients: []string{"dcr_app"}}, managedEnabled: true, wantPath: basePath + ".clients[0]"},
+		{name: "listed managed client while they are off", introspection: OIDCTokenIntrospection{Clients: []string{"app-one"}}, wantPath: basePath + ".clients[0]"},
 		{name: "managed clients while they are off", introspection: OIDCTokenIntrospection{ManagedClients: true}, wantPath: basePath + ".managed_clients"},
 		{name: "managed clients on a public client", introspection: OIDCTokenIntrospection{ManagedClients: true}, managedEnabled: true, mutate: func(c *OIDCClient) { c.ClientSecret = secret.Value{} }, wantPath: basePath},
 	}

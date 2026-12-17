@@ -190,9 +190,10 @@ var boundCases = []boundCase{
 		r.RedirectURIs = append(r.RedirectURIs, r.RedirectURIs[0])
 	}, field: "redirect_uris[1]"},
 	{name: "no scope", change: func(r *managedclient.Resource) { r.Scopes = nil }, field: "scopes"},
+	// A scope of Nauthilus lies within the default bound; who may hand it on, CheckAuthority decides.
 	{name: "scope of Nauthilus", change: func(r *managedclient.Resource) {
 		r.Scopes = append(r.Scopes, definitions.ScopeNauthilusPrefix+"admin")
-	}, field: "scopes[2]"},
+	}},
 	{name: "scope the provider does not know", change: func(r *managedclient.Resource) {
 		r.Scopes = append(r.Scopes, "payroll")
 	}, field: "scopes[2]"},
@@ -204,14 +205,46 @@ var boundCases = []boundCase{
 		r.GrantTypes = []string{definitions.OIDCFlowAuthorizationCode}
 	}, field: "scopes[2]"},
 	{name: "client credentials grant", change: func(r *managedclient.Resource) {
-		r.GrantTypes = append(r.GrantTypes, "client_credentials")
+		r.GrantTypes = append(r.GrantTypes, definitions.OIDCFlowClientCredentials)
+	}},
+	{name: "unknown grant", change: func(r *managedclient.Resource) {
+		r.GrantTypes = append(r.GrantTypes, "password")
 	}, field: "grant_types[2]"},
+	{name: "no grant", change: func(r *managedclient.Resource) { r.GrantTypes = nil }, field: "grant_types"},
+	{name: "service client without a redirect URI", change: func(r *managedclient.Resource) {
+		r.GrantTypes = []string{definitions.OIDCFlowClientCredentials}
+		r.RedirectURIs = nil
+	}},
+	{name: "browser client without a redirect URI", change: func(r *managedclient.Resource) {
+		r.RedirectURIs = nil
+	}, field: "redirect_uris"},
+	{name: "device client without PKCE", change: func(r *managedclient.Resource) {
+		makePublic(r)
+		r.RequirePKCE = false
+		r.RedirectURIs = nil
+		r.GrantTypes = []string{definitions.OIDCGrantTypeDeviceCode, definitions.OIDCFlowRefreshToken}
+	}},
+	{name: "implied scope the client does not have", change: func(r *managedclient.Resource) {
+		r.ImpliedScopes = []string{definitions.ScopeEmail}
+	}, field: "implied_scopes[0]"},
+	{name: "custom scope named like a scope of Nauthilus", change: func(r *managedclient.Resource) {
+		r.CustomScopes = []managedclient.CustomScope{{Name: definitions.ScopeAdmin, Description: "Everything"}}
+	}, field: "custom_scopes[0].name"},
+	{name: "custom scope of the client's own", change: func(r *managedclient.Resource) {
+		r.CustomScopes = []managedclient.CustomScope{{Name: "calendar", Description: "Calendar"}}
+		r.Scopes = append(r.Scopes, "calendar")
+	}},
+	{name: "logout redirect outside the patterns", change: func(r *managedclient.Resource) {
+		r.LogoutRedirectURI = "https://evil.example.test/bye"
+	}, field: "logout_redirect_uri"},
+	{name: "negative consent lifetime", change: func(r *managedclient.Resource) { r.ConsentTTL = -1 }, field: "consent_ttl"},
 	{name: "a long list of grant types", change: func(r *managedclient.Resource) {
 		r.GrantTypes = slices.Repeat([]string{definitions.OIDCFlowAuthorizationCode}, 9)
 	}, field: "grant_types"},
-	{name: "no authorization code grant", change: func(r *managedclient.Resource) {
+	{name: "refresh grant without a grant that signs a user in", change: func(r *managedclient.Resource) {
 		r.GrantTypes = []string{definitions.OIDCFlowRefreshToken}
-	}, field: "grant_types"},
+		r.RedirectURIs = nil
+	}, field: "grant_types[0]"},
 	{name: "confidential client without a secret", change: func(r *managedclient.Resource) {
 		r.ClientSecretDigest = ""
 	}, field: "client_secret"},

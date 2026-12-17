@@ -398,6 +398,8 @@ func (n *NauthilusIDP) issueTokensForClient(
 	persistedRefreshToken string,
 	accessResources []string,
 ) (string, string, string, time.Duration, error) {
+	markClientSource(session, client)
+
 	idTokenString, accessTokenString, accessTokenLifetime, err := n.issueIDAndAccessTokens(ctx, client, session, accessResources)
 	if err != nil {
 		return "", "", "", 0, err
@@ -616,12 +618,13 @@ func (n *NauthilusIDP) IssueClientCredentialsToken(ctx context.Context, clientID
 	)
 	defer sp.End()
 
-	client, ok := n.FindClient(clientID)
+	// A service client is one an operator set up, in the file or through the management API.
+	client, ok := n.FindOperatorClient(clientID)
 	if !ok {
 		return "", 0, fmt.Errorf("client not found")
 	}
 
-	if !client.SupportsGrantType("client_credentials") {
+	if !client.SupportsGrantType(definitions.OIDCFlowClientCredentials) {
 		return "", 0, fmt.Errorf("client does not support client_credentials grant type")
 	}
 
@@ -660,6 +663,8 @@ func (n *NauthilusIDP) IssueClientCredentialsToken(ctx context.Context, clientID
 		AccessTokenClaims:   make(map[string]any),
 		ServiceToken:        true,
 	}
+
+	markClientSource(session, client)
 
 	epoch, err := n.storage.DynamicUserEpoch(ctx, session.UserID)
 	if err != nil {
@@ -1040,39 +1045,49 @@ func (n *NauthilusIDP) validateDynamicJWTAccessToken(ctx context.Context, claims
 	return nil
 }
 
-// validateManagedJWTAccessToken applies the validity rule of managed clients to a JWT access token of a user.
-// Such a token names its client as the authorized party. A token without that claim is a service token, whose
-// audience is a resource and no client, or was issued before the claim existed; neither can belong to a managed
-// client, which never holds a service token.
+// markClientSource marks the session of a managed client, so that its tokens carry their source.
+func markClientSource(session *OIDCSession, client *config.OIDCClient) {
+	session.ManagedClient = client.IsManaged()
+}
+
+// validateManagedJWTAccessToken applies the validity rule of managed clients to a JWT access token. A token of a
+// user names its client as the authorized party, a service token names it in client_id. A token with neither
+// claim was issued before the claims existed, when no managed client could hold a token.
 func (n *NauthilusIDP) validateManagedJWTAccessToken(ctx context.Context, claims jwt.MapClaims) error {
 	clientID, _ := claims[definitions.ClaimAuthorizedParty].(string)
+	if clientID == "" {
+		clientID, _ = claims[definitions.ClaimClientID].(string)
+	}
+
 	if clientID == "" {
 		return nil
 	}
 
 	issuedAt, _ := claims[oidcClaimIssuedAt].(float64)
+	source, _ := claims[definitions.ClaimClientSource].(string)
 
-	return n.validateManagedClientState(ctx, clientID, time.Unix(int64(issuedAt), 0))
+	return n.validateManagedClientState(ctx, clientID, time.Unix(int64(issuedAt), 0), source == definitions.ClientSourceManaged)
 }
 
 // validateManagedSessionState applies the validity rule of managed clients to the session behind an opaque
-// access token. A service token belongs to a client of the file, the only owner that can hold one, so the rule
-// does not concern it.
+// access token, a service token included: a managed client an operator gave the client credentials grant holds
+// service tokens, which end with the client as the tokens of its users do.
 func (n *NauthilusIDP) validateManagedSessionState(ctx context.Context, session *OIDCSession) error {
-	if session.ServiceToken {
-		return nil
-	}
-
-	return n.validateManagedClientState(ctx, session.ClientID, session.AccessTokenIssuedAt)
+	return n.validateManagedClientState(ctx, session.ClientID, session.AccessTokenIssuedAt, session.ManagedClient)
 }
 
 // validateManagedClientState ends what was issued to a managed client that is gone. Where managed clients
 // exist, an identifier outside the file and outside dynamic registration can only be a managed one: its
 // client has to resolve, and it has to be the client the state was issued to and not a later one under the
-// same identifier. That rule replaces a sweep through the runtime state when a client is deleted. Providers
-// without managed clients keep accepting what they issued, as before.
-func (n *NauthilusIDP) validateManagedClientState(ctx context.Context, clientID string, issuedAt time.Time) error {
+// same identifier. That rule replaces a sweep through the runtime state when a client is deleted. A provider
+// without managed clients cannot tell a live managed client from a deleted one: it refuses what carries the mark
+// of a managed client and keeps accepting the rest, as before.
+func (n *NauthilusIDP) validateManagedClientState(ctx context.Context, clientID string, issuedAt time.Time, managed bool) error {
 	if n.deps.ManagedClientSource() == nil {
+		if managed {
+			return fmt.Errorf("%w: managed clients are off", errStateOfFormerClient)
+		}
+
 		return nil
 	}
 

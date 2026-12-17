@@ -35,9 +35,9 @@ type Rules struct {
 	tenant      string
 	fileIDs     []string
 	attributes  []string
-	acs         []config.OIDCRedirectURIPattern
-	logout      []config.OIDCRedirectURIPattern
-	backchannel []config.OIDCRedirectURIPattern
+	acs         managedresource.URIBound
+	logout      managedresource.URIBound
+	backchannel managedresource.URIBound
 }
 
 var _ managedresource.Rules[Resource, *config.SAML2ServiceProvider] = (*Rules)(nil)
@@ -57,9 +57,9 @@ func NewRules(tenant *config.Tenant) *Rules {
 		allowed:       map[string]bool{},
 		tenant:        tenant.Name(),
 		attributes:    slices.Clone(managed.AllowedAttributes),
-		acs:           managedresource.ParsePatterns(managed.AllowedACSURLs),
-		logout:        managedresource.ParsePatterns(managed.GetLogoutURLPatterns()),
-		backchannel:   managedresource.ParsePatterns(managed.AllowedBackchannelLogoutURLs),
+		acs:           managedresource.RequiredBound(managed.AllowedACSURLs),
+		logout:        managedresource.RequiredBound(managed.GetLogoutURLPatterns()),
+		backchannel:   managedresource.RequiredBound(managed.AllowedBackchannelLogoutURLs),
 	}
 
 	for _, attribute := range rules.attributes {

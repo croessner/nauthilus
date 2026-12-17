@@ -39,4 +39,5 @@ const (
 	ProblemNotFound    = managedresource.ProblemNotFound
 	ProblemStale       = managedresource.ProblemStale
 	ProblemUnavailable = managedresource.ProblemUnavailable
+	ProblemForbidden   = managedresource.ProblemForbidden
 )

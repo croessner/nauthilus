@@ -1023,6 +1023,9 @@ const (
 	// OIDCFlowRefreshToken identifies the OAuth 2.0 refresh token grant.
 	OIDCFlowRefreshToken = "refresh_token"
 
+	// OIDCFlowClientCredentials identifies the OAuth 2.0 client credentials grant (RFC 6749, section 4.4).
+	OIDCFlowClientCredentials = "client_credentials"
+
 	// ProtoSAML corresponds to the "saml" protocol
 	ProtoSAML = "saml"
 

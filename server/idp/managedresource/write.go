@@ -69,6 +69,10 @@ func (s *Service[R, T]) CreateRecord(ctx context.Context, rules Rules[R, T], rep
 		return Result[R]{}, Invalid(found...)
 	}
 
+	if found := authorityFindings(rules, write.Authority, resource); len(found) > 0 {
+		return Result[R]{}, Forbidden(found...)
+	}
+
 	key := s.Key(rules.Tenant(), write.ID)
 
 	prepared, err := s.prepare(key, write, resource, resource, nil, true)
@@ -191,7 +195,7 @@ func (s *Service[R, T]) ChangeRecord(ctx context.Context, rules Rules[R, T], rep
 			return Result[R]{}, err
 		}
 
-		resource, generated, err := s.successor(rules, write.ID, stored, alter)
+		resource, generated, err := s.successor(rules, write, stored, alter)
 		if err != nil {
 			return Result[R]{}, err
 		}
@@ -218,9 +222,11 @@ func (s *Service[R, T]) ChangeRecord(ctx context.Context, rules Rules[R, T], rep
 	}
 }
 
-// successor lets alter build the successor of a stored record and checks it. The successor keeps the creation
-// time of the record and is never a tombstone; a kind without a credential returns no generated one.
-func (s *Service[R, T]) successor(rules Rules[R, T], id string, stored *R, alter Alter[R]) (R, string, error) {
+// successor lets alter build the successor of a stored record and checks it, the authority of the write
+// included: a caller hands on no right it does not hold, also when the record carried it before. The successor
+// keeps the creation time of the record and is never a tombstone; a kind without a credential returns no
+// generated one.
+func (s *Service[R, T]) successor(rules Rules[R, T], write Write, stored *R, alter Alter[R]) (R, string, error) {
 	resource, generated, err := alter(stored)
 	if err != nil {
 		return resource, "", err
@@ -232,8 +238,12 @@ func (s *Service[R, T]) successor(rules Rules[R, T], id string, stored *R, alter
 		generated = ""
 	}
 
-	if found := append(rules.Check(id, &resource), checkSuccessor(rules, stored, &resource)...); len(found) > 0 {
+	if found := append(rules.Check(write.ID, &resource), checkSuccessor(rules, stored, &resource)...); len(found) > 0 {
 		return resource, "", Invalid(found...)
+	}
+
+	if found := authorityFindings(rules, write.Authority, &resource); len(found) > 0 {
+		return resource, "", Forbidden(found...)
 	}
 
 	return resource, generated, nil

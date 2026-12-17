@@ -100,12 +100,20 @@ func Keyed(publicKeyPEM string) managedclient.Input {
 	return input
 }
 
-// Create creates a client and waits until the copy shows it.
+// administrator is the authority of an operator who may hand on every scope.
+type administrator struct{}
+
+// MayGrant reports that the operator may hand on the scope.
+func (administrator) MayGrant(string) bool {
+	return true
+}
+
+// Create creates a client as an operator who may hand on every scope, and waits until the copy shows it.
 func Create(t testing.TB, service *managedclient.Service, store *Store, tenant, clientID string, input managedclient.Input) managedclient.Result {
 	t.Helper()
 
 	result, err := service.Create(context.Background(), managedclient.Write{
-		Tenant: tenant, ID: clientID, Actor: "test", Revision: managedstore.AnyRevision,
+		Authority: administrator{}, Tenant: tenant, ID: clientID, Actor: "test", Revision: managedstore.AnyRevision,
 	}, input)
 	if err != nil {
 		t.Fatalf("create %s: %v", clientID, err)

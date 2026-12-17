@@ -67,7 +67,9 @@ func TestResourceRegistryOwnerAndRequest(t *testing.T) {
 		{name: "allowlisted profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR, DynamicProfile: "mail-client-v1"}, resource: registryTestMailResource, want: true},
 		{name: "dynamic without profile", issuing: &config.OIDCClient{ClientID: "dcr_native", Source: config.OIDCClientSourceDCR}, resource: registryTestMailResource},
 		{name: "dynamic id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Source: config.OIDCClientSourceDCR}, resource: registryTestMailResource},
-		{name: "managed id spoofing static", issuing: &config.OIDCClient{ClientID: "webmail", Source: config.OIDCClientSourceManaged}, resource: registryTestMailResource},
+		// The clients list names clients an operator set up, in the file or through the management API; a managed
+		// client never carries the identifier of a client of the file, which wins.
+		{name: "managed client under a listed identifier", issuing: &config.OIDCClient{ClientID: "webmail", Source: config.OIDCClientSourceManaged}, resource: registryTestMailResource, want: true},
 		{name: "not allowlisted", issuing: &clients[2], resource: registryTestMailResource},
 		{name: "owner itself", issuing: &clients[0], resource: registryTestMailResource},
 		{name: "unregistered", issuing: &clients[1], resource: "https://unknown.example.org"},

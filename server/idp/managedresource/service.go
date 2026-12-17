@@ -74,6 +74,10 @@ type Store interface {
 // Write names one change: who makes it, on which resource of which tenant, at which revision of its record
 // (managedstore.AnyRevision for none), and whether it is only checked.
 type Write struct {
+	// Authority is what the caller may hand on to the resource it writes. Without one it hands on nothing that
+	// needs authority.
+	Authority Authority
+
 	Tenant string
 	ID     string
 	Actor  string

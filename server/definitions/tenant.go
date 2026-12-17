@@ -18,3 +18,8 @@ package definitions
 // TenantNameExpression is the rule of tenant names as a regular expression. A tenant name becomes a segment of
 // Redis keys and of managed resource keys, so the configuration and the stores share this one rule.
 const TenantNameExpression = `^[a-z0-9][a-z0-9-]{0,62}$`
+
+// ManagedIdentifierExpression is the rule of the identifier of a managed resource as a regular expression: one to
+// 128 characters of letters, digits and "._~-" that start with a letter or a digit, so that an identifier is one
+// segment of the location of its record. The configuration uses it to tell which names a managed client can have.
+const ManagedIdentifierExpression = `^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$`
