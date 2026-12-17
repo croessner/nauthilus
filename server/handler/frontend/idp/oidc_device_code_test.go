@@ -25,6 +25,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/clientauth"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
 	"github.com/redis/go-redis/v9"
@@ -120,7 +121,7 @@ func newTestDeviceCodeOIDCHandler(t *testing.T) (*OIDCHandler, config.OIDCClient
 
 	cfg := &mockOIDCCfg{
 		issuer:     "https://auth.example.com",
-		signingKey: secret.New(generateTestKey()),
+		signingKey: secret.New(testpki.RSAPrivateKeyPEM()),
 		clients:    []config.OIDCClient{client},
 	}
 
@@ -150,7 +151,7 @@ func newDeviceAuthorizationHandler(t *testing.T, client config.OIDCClient) (*OID
 
 	cfg := &mockOIDCCfg{
 		issuer:     "https://auth.example.com",
-		signingKey: secret.New(generateTestKey()),
+		signingKey: secret.New(testpki.RSAPrivateKeyPEM()),
 		clients:    []config.OIDCClient{client},
 	}
 

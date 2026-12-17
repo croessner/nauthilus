@@ -16,14 +16,13 @@
 package idp
 
 import (
-	"crypto/x509"
-	"encoding/pem"
 	"testing"
 	"time"
 
 	"github.com/crewjam/saml"
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	dsig "github.com/russellhaering/goxmldsig"
 	"github.com/stretchr/testify/assert"
 )
@@ -84,13 +83,12 @@ func newSAMLClockTestHandler(t *testing.T) *SAMLHandler {
 	t.Helper()
 
 	key, _, certPEM := mustGenerateRSACertificate(t, "auth.example.com")
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
 
 	return NewSAMLHandler(&deps.Deps{
 		Cfg: &mockSAMLCfg{
 			entityID:    "https://auth.example.com/saml/metadata",
 			certificate: string(certPEM),
-			key:         string(keyPEM),
+			key:         testpki.EncodeRSAPrivateKeyPEM(key),
 		},
 	}, nil)
 }

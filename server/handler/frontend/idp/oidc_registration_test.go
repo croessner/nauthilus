@@ -33,6 +33,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
@@ -210,7 +211,7 @@ func newRegistrationTestRouterWithLogger(t *testing.T, service dynamicRegistrati
 
 	cfg := &mockOIDCCfg{
 		issuer:              "https://auth.example.com",
-		signingKey:          secret.New(generateTestKey()),
+		signingKey:          secret.New(testpki.RSAPrivateKeyPEM()),
 		dynamicRegistration: true,
 		dynamicPolicy: config.OIDCDynamicClientRegistrationConfig{
 			RequiredScopes: []string{"openid"},

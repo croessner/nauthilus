@@ -178,7 +178,7 @@ func mustIdentityAuthorityMaterial(t *testing.T) map[string][]byte {
 
 	return map[string][]byte{
 		"certificate": pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificateDER}),
-		"private":     pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey)}),
+		"private":     []byte(testpki.EncodeRSAPrivateKeyPEM(privateKey)),
 		"public":      []byte(testpki.PublicKeyPEM(&privateKey.PublicKey)),
 		"token":       []byte("opaque-static-token\n"),
 	}

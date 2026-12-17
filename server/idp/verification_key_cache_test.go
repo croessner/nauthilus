@@ -17,6 +17,8 @@ package idp
 
 import (
 	"testing"
+
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 )
 
 // TestValidateTokenReusesVerificationKeyButRechecksRevocation pins that repeated validation reads the signing key
@@ -27,7 +29,7 @@ func TestValidateTokenReusesVerificationKeyButRechecksRevocation(t *testing.T) {
 		validations = 3
 	)
 
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	idp, mock, _ := newTestIDPWithMock(t, classificationOIDCConfig())
 	token := signedTestAccessToken(t, kid, pemData)
 

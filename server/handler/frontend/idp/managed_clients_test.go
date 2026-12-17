@@ -45,6 +45,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/sessionstate"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/redis/go-redis/v9"
@@ -80,7 +81,7 @@ func newManagedReaderFixtureAt(t *testing.T, clock *managedclienttest.Clock, fil
 		}}},
 		IDP: managedclienttest.Identity(append([]config.OIDCClient{{ClientID: "portal", Name: "Portal"}}, fileClients...)...),
 	}
-	configured.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "default", Key: secret.New(generateTestKey()), Active: true}}
+	configured.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "default", Key: secret.New(testpki.RSAPrivateKeyPEM()), Active: true}}
 	service, store := managedclienttest.Start(t, configured, clock)
 
 	native := managedclienttest.Confidential()

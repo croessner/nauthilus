@@ -22,6 +22,7 @@ import (
 	domainidp "github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
 )
@@ -162,7 +163,7 @@ func newCanonicalOIDCLogoutTestHandler(t *testing.T) (*OIDCHandler, *miniredis.M
 	client := redis.NewClient(&redis.Options{Addr: tokenRedis.Addr()})
 	cfg := &mockOIDCCfg{
 		issuer:     "https://auth.example.com",
-		signingKey: secret.New(generateTestKey()),
+		signingKey: secret.New(testpki.RSAPrivateKeyPEM()),
 		clients: []config.OIDCClient{{
 			ClientID: "logout-client", LogoutRedirectURI: "https://logout.example.com",
 		}},

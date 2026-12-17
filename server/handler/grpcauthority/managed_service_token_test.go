@@ -46,7 +46,7 @@ func TestTheBackchannelAcceptsTheServiceTokenOfAManagedClient(t *testing.T) {
 		Server: &config.ServerSection{Redis: config.Redis{Prefix: prefix}},
 		IDP:    managedclienttest.Identity(),
 	}
-	configured.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "test", Key: secret.New(testpki.RSAPrivateKeyPEM(t)), Active: true}}
+	configured.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "test", Key: secret.New(testpki.RSAPrivateKeyPEM()), Active: true}}
 	service, store := managedclienttest.Start(t, configured, nil)
 	managedclienttest.Create(t, service, store, config.DefaultTenantName, clientID,
 		managedclienttest.ServiceClient(definitions.ScopeAuthenticate))

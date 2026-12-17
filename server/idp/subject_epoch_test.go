@@ -24,6 +24,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/go-redis/redismock/v9"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/redis/go-redis/v9"
@@ -82,7 +83,7 @@ func TestValidateTokenJWTRejectsTokensIssuedBeforeEpochFloor(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			idp, mock, _ := newTestIDPWithMock(t, config.OIDCConfig{Issuer: testIssuer})
 			kid := "epoch-floor-key"
-			pemData := generateTestKey()
+			pemData := testpki.RSAPrivateKeyPEM()
 			claims := jwt.MapClaims{
 				claimIssuer:                testIssuer,
 				claimSubject:               test.subject,

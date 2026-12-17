@@ -10,8 +10,6 @@ package policyfx
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
 	"os"
 	"path/filepath"
@@ -21,6 +19,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 )
 
 func TestProductionCoordinatorRetainsGenerationOnIdentityAuthorityArtifactMutation(t *testing.T) {
@@ -85,9 +84,7 @@ func sealedOIDCSigningCandidate(t *testing.T) (*config.FileSettings, string) {
 
 	keyPath := filepath.Join(t.TempDir(), "oidc-signing.pem")
 
-	keyPEM := pem.EncodeToMemory(&pem.Block{
-		Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(privateKey),
-	})
+	keyPEM := []byte(testpki.EncodeRSAPrivateKeyPEM(privateKey))
 	if err = os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
 		t.Fatalf("write OIDC signing key: %v", err)
 	}
