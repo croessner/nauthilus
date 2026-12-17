@@ -53,6 +53,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/policy/callerauth"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
 	"github.com/golang-jwt/jwt/v5"
@@ -2053,7 +2054,11 @@ func newClientCredentialsTestIDP() *NauthilusIDP {
 }
 
 // newClientCredentialsTokenTypeTestIDP builds an IDP with observable Redis persistence.
-func newClientCredentialsTokenTypeTestIDP(t *testing.T, tokenType string) (*NauthilusIDP, redismock.ClientMock, *redisSessionValueCapture) {
+func newClientCredentialsTokenTypeTestIDP(
+	t *testing.T,
+	tokenType string,
+	extra ...config.OIDCClient,
+) (*NauthilusIDP, redismock.ClientMock, *redisSessionValueCapture) {
 	t.Helper()
 
 	cfg := &mockIdpConfig{
@@ -2065,6 +2070,7 @@ func newClientCredentialsTokenTypeTestIDP(t *testing.T, tokenType string) (*Naut
 		oidc: clientCredentialsOIDCConfig(),
 	}
 	cfg.oidc.Clients[0].AccessTokenType = tokenType
+	cfg.oidc.Clients = append(cfg.oidc.Clients, extra...)
 
 	db, mock := redismock.NewClientMock()
 	capture := &redisSessionValueCapture{}
@@ -2300,4 +2306,27 @@ func TestResolveDynamicClientPreservesEnrollmentAndGlobalMFALevels(t *testing.T)
 	}
 
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// TestNauthilusIDP_ClientCredentialsForAKeyClient pins RFC 7523 client authentication for service tokens: a client
+// that signs in with private_key_jwt and holds no secret is confidential and receives a service token.
+func TestNauthilusIDP_ClientCredentialsForAKeyClient(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate client key: %v", err)
+	}
+
+	idpInst, mock, _ := newClientCredentialsTokenTypeTestIDP(t, "jwt", config.OIDCClient{
+		ClientID:                "key-service",
+		TokenEndpointAuthMethod: config.AuthorityPrivateKeyJWTAuth,
+		ClientPublicKey:         testpki.PublicKeyPEM(&key.PublicKey),
+		GrantTypes:              []string{definitions.OIDCFlowClientCredentials},
+		Scopes:                  []string{"api.read"},
+	})
+	expectUserTokenEpoch(mock, "key-service")
+
+	accessToken, _, err := idpInst.IssueClientCredentialsToken(t.Context(), "key-service", []string{"api.read"})
+	if err != nil || accessToken == "" {
+		t.Fatalf("a client that signs in with its key received no service token: %v", err)
+	}
 }

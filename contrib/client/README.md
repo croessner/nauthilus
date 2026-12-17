@@ -249,6 +249,9 @@ A service client of the `client_credentials` grant needs no redirect URI:
 }
 ```
 
+It signs in with the generated secret, or with its key alone: set
+`token_endpoint_auth_method` to `private_key_jwt` and pass `client_public_key`.
+
 A caller hands on only the scopes of Nauthilus it holds itself. A credential
 with `nauthilus:config_write` creates the client above only if it also holds
 `nauthilus:config_read`; `nauthilus:admin` and the unrestricted credential hand

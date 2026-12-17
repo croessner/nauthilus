@@ -1863,7 +1863,9 @@ methods. They are not specific to the Client Credentials Grant. The same authent
 `authorization_code`, `refresh_token`, `client_credentials`, and device-code token handling.
 
 The Client Credentials Grant (RFC 6749 §4.4) is one grant handled after successful client authentication. It allows
-machine-to-machine (M2M) authentication where the client itself is the resource owner. Unlike the Authorization Code
+machine-to-machine (M2M) authentication where the client itself is the resource owner. It needs a confidential
+client (`OIDCClient.HasConfidentialClientAuth`): one that signs in with its secret, or with a registered key through
+`private_key_jwt`; a public client (`none`) is refused at load, in the token handler and in the issuer. Unlike the Authorization Code
 Grant, no user interaction is involved and only an access token is returned (no ID token, no refresh token).
 
 ### 8.1 Architecture Overview

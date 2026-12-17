@@ -770,6 +770,7 @@ func managedClientSmokePlanScenarios() []string {
 		"managed-client-unlisted-grant-refused",
 		"managed-client-scope-authority",
 		"managed-client-service-token",
+		"managed-client-key-service-token",
 		"managed-client-service-token-ends-with-client",
 		"managed-client-device-authorization",
 		"managed-client-native-loopback-login",
@@ -1218,6 +1219,8 @@ func assertAuthorityLocalOnly(t *testing.T, cfg map[string]any) {
 	}
 }
 
+// assertAuthorityCallerTokenProfile verifies that the authority issues opaque caller tokens to the edge service
+// client, which signs in with its key alone and holds the scopes the edges need.
 func assertAuthorityCallerTokenProfile(t *testing.T, cfg map[string]any) {
 	t.Helper()
 
@@ -1240,8 +1243,10 @@ func assertAuthorityCallerTokenProfile(t *testing.T, cfg map[string]any) {
 		t.Fatalf("authority caller client auth method = %q, want %s", scalar(client, "token_endpoint_auth_method"), privateKeyJWT)
 	}
 
-	if scalar(client, "client_secret") == "" {
-		t.Fatal("authority caller client must stay confidential for client_credentials validation")
+	// The client signs in with its key alone (RFC 7523); a secret beside it would hide a refusal of key based
+	// service clients.
+	if scalar(client, "client_secret") != "" || scalar(client, "client_secret_digest") != "" {
+		t.Fatal("authority caller client must sign in with its key alone, without a secret")
 	}
 
 	if !containsAll(sequence(client, "scopes"), requiredAuthorityScopes) {

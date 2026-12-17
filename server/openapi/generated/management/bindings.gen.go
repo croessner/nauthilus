@@ -3397,7 +3397,7 @@ type OIDCClient struct {
 	FrontchannelLogoutSessionRequired *bool   `json:"frontchannel_logout_session_required,omitempty"`
 	FrontchannelLogoutUri             *string `json:"frontchannel_logout_uri,omitempty"`
 
-	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret or with its key (private_key_jwt), as for a client of the configuration file.
 	GrantTypes *[]OIDCClientGrantTypes `json:"grant_types,omitempty"`
 
 	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
@@ -3453,7 +3453,7 @@ type OIDCClient struct {
 	Source       OIDCClientSource `json:"source"`
 	SupportedMfa *[]string        `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3482,7 +3482,7 @@ type OIDCClientGrantTypes string
 // OIDCClientSource The owner of the client.
 type OIDCClientSource string
 
-// OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+// OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientTokenEndpointAuthMethod string
 
 // OIDCClientClaimMappings The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
@@ -3525,7 +3525,7 @@ type OIDCClientCommonSettings struct {
 	FrontchannelLogoutSessionRequired *bool                                             `json:"frontchannel_logout_session_required,omitempty"`
 	FrontchannelLogoutUri             *string                                           `json:"frontchannel_logout_uri,omitempty"`
 
-	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret or with its key (private_key_jwt), as for a client of the configuration file.
 	GrantTypes *[]OIDCClientCommonSettingsGrantTypes `json:"grant_types,omitempty"`
 
 	// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
@@ -3569,7 +3569,7 @@ type OIDCClientCommonSettings struct {
 	SkipConsent  *bool     `json:"skip_consent,omitempty"`
 	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientCommonSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3595,7 +3595,7 @@ type OIDCClientCommonSettingsConsentMode string
 // OIDCClientCommonSettingsGrantTypes defines model for OIDCClientCommonSettings.GrantTypes.
 type OIDCClientCommonSettingsGrantTypes string
 
-// OIDCClientCommonSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+// OIDCClientCommonSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientCommonSettingsTokenEndpointAuthMethod string
 
 // OIDCClientCustomScope A scope of the client's own and the claims it releases. Descriptions in other languages sit beside the other keys as description_<language>, such as description_de, matching ^description_[a-z]{2,3}(_[a-z0-9]{2,8})?$, at most 16 of them; any other key, and a description that is null, is refused. A description has at most 512 bytes. The name is a scope token and never that of a scope of Nauthilus.
@@ -3660,7 +3660,7 @@ type OIDCClientDocumentEntry struct {
 	FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
 	FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
 
-	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret or with its key (private_key_jwt), as for a client of the configuration file.
 	GrantTypes *[]OIDCClientDocumentEntryGrantTypes `json:"grant_types,omitempty"`
 
 	// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
@@ -3707,7 +3707,7 @@ type OIDCClientDocumentEntry struct {
 	SkipConsent  *bool     `json:"skip_consent,omitempty"`
 	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientDocumentEntryTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3733,7 +3733,7 @@ type OIDCClientDocumentEntryConsentMode string
 // OIDCClientDocumentEntryGrantTypes defines model for OIDCClientDocumentEntry.GrantTypes.
 type OIDCClientDocumentEntryGrantTypes string
 
-// OIDCClientDocumentEntryTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+// OIDCClientDocumentEntryTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientDocumentEntryTokenEndpointAuthMethod string
 
 // OIDCClientHistory defines model for OIDCClientHistory.
@@ -3889,7 +3889,7 @@ type OIDCClientSettings struct {
 	FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
 	FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
 
-	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret or with its key (private_key_jwt), as for a client of the configuration file.
 	GrantTypes *[]OIDCClientSettingsGrantTypes `json:"grant_types,omitempty"`
 
 	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
@@ -3945,7 +3945,7 @@ type OIDCClientSettings struct {
 	Source       *OIDCClientSettingsSource `json:"source,omitempty"`
 	SupportedMfa *[]string                 `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3974,7 +3974,7 @@ type OIDCClientSettingsGrantTypes string
 // OIDCClientSettingsSource The owner of the client.
 type OIDCClientSettingsSource string
 
-// OIDCClientSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+// OIDCClientSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientSettingsTokenEndpointAuthMethod string
 
 // OIDCClientVersion One version of a managed client: when it was stored, by whom and by which operation, what the write did to the secret, and the settings it stored. No version carries a secret or its digest. The version of a deletion carries no settings.
@@ -4022,7 +4022,7 @@ type OIDCClientVersion struct {
 		FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
 		FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
 
-		// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
+		// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret or with its key (private_key_jwt), as for a client of the configuration file.
 		GrantTypes *[]OIDCClientVersionSettingsGrantTypes `json:"grant_types,omitempty"`
 
 		// IdTokenClaims The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
@@ -4069,7 +4069,7 @@ type OIDCClientVersion struct {
 		SkipConsent  *bool     `json:"skip_consent,omitempty"`
 		SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
-		// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+		// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 		TokenEndpointAuthMethod *OIDCClientVersionSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 		// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -4103,7 +4103,7 @@ type OIDCClientVersionSettingsConsentMode string
 // OIDCClientVersionSettingsGrantTypes defines model for OIDCClientVersion.Settings.GrantTypes.
 type OIDCClientVersionSettingsGrantTypes string
 
-// OIDCClientVersionSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+// OIDCClientVersionSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientVersionSettingsTokenEndpointAuthMethod string
 
 // OIDCClientWrite The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back what it read; client_id has to name the client of the path. A field the API does not know is refused.
@@ -4143,7 +4143,7 @@ type OIDCClientWrite struct {
 	FrontchannelLogoutSessionRequired *bool                    `json:"frontchannel_logout_session_required,omitempty"`
 	FrontchannelLogoutUri             *string                  `json:"frontchannel_logout_uri,omitempty"`
 
-	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret, as for a client of the configuration file.
+	// GrantTypes Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token needs authorization_code or the device grant. client_credentials needs a client that signs in with a secret or with its key (private_key_jwt), as for a client of the configuration file.
 	GrantTypes *[]OIDCClientWriteGrantTypes `json:"grant_types,omitempty"`
 
 	// HasSecret Whether a managed client holds a secret. The secret and its digest are never returned.
@@ -4199,7 +4199,7 @@ type OIDCClientWrite struct {
 	Source       *OIDCClientWriteSource `json:"source,omitempty"`
 	SupportedMfa *[]string              `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientWriteTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -4228,7 +4228,7 @@ type OIDCClientWriteGrantTypes string
 // OIDCClientWriteSource The owner of the client.
 type OIDCClientWriteSource string
 
-// OIDCClientWriteTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE.
+// OIDCClientWriteTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientWriteTokenEndpointAuthMethod string
 
 // OIDCSessionSummary defines model for OIDCSessionSummary.

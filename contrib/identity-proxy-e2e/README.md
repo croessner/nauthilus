@@ -364,8 +364,8 @@ NAUTHILUS_E2E_SKIP_BUILD=1 contrib/identity-proxy-e2e/scripts/run.sh smoke
    (`contrib/client/nauthilus-admin.py oidc clients ...`) against edge-a: a dry run, a create with a secret read
    from a file, a replace at the revision the client reads itself, a rotation, a delete at a stale revision that
    is refused, and the delete. After every step both edges are asked at the token endpoint whether the secret
-   authenticates; a managed client is refused the client credentials grant there, which tells an accepted secret
-   (`unauthorized_client`) from a refused one (`invalid_client`). The step ends with a look into the authority
+   authenticates with a client credentials request; the client does not list that grant, so an accepted secret
+   answers `unauthorized_client` and a refused one `invalid_client`. The step ends with a look into the authority
    log: the login of the managed client in the browser part was decided there with the identifier of that client.
    `managed-store` reads the managed resource store of both edges and disturbs it on purpose, which is why it runs
    after the browser.
@@ -580,6 +580,7 @@ ok managed-client-secrets-authenticate
 ok managed-client-unlisted-grant-refused
 ok managed-client-scope-authority
 ok managed-client-service-token
+ok managed-client-key-service-token
 ok managed-client-service-token-ends-with-client
 ok managed-client-device-authorization
 ok managed-client-native-loopback-login
@@ -810,6 +811,7 @@ ok managed-client-import-prune-reconciles
 | `managed-client-unlisted-grant-refused` | Managed clients negative | A managed client without the client credentials grant authenticates and asks for it. | The token endpoint answers `unauthorized_client` and issues no token. |
 | `managed-client-scope-authority` | Managed clients negative | A writer that holds `nauthilus:config_write` alone creates a service client with `nauthilus:config_read`. | The API answers 403 `forbidden-client` with the place of the scope and repeats no value of the request. |
 | `managed-client-service-token` | Managed clients | A writer that holds both scopes creates the service client on edge-a; the client fetches a JWT service token from edge-b and lists the clients on both edges. | The token names the client in `client_id`; both edges accept it for the read scope. |
+| `managed-client-key-service-token` | Managed clients | The same writer creates a service client with `private_key_jwt` and an Ed25519 key and no secret on edge-a. | edge-b issues a service token for a signed assertion, and edge-a accepts it at the management API. |
 | `managed-client-service-token-ends-with-client` | Managed clients negative | The service client is deleted. | Both edges refuse its service token with 401 once they applied the delete. |
 | `managed-client-device-authorization` | Managed clients | A managed client of the device and refresh grants without a redirect URI starts a device authorization with `offline_access`; the user authorizes it in the browser. | The client polls an access, ID and refresh token issued to it, and edge-b redeems the refresh token. |
 | `managed-client-native-loopback-login` | Managed clients | A public client with a redirect to plain HTTP on `127.0.0.1` is created on edge-a and logs in through edge-b with PKCE. | The browser follows the redirect of the consent form to the loopback listener, and the code is exchanged without a secret. |

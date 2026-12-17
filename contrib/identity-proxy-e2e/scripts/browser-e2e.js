@@ -3684,6 +3684,7 @@ async function runManagedServiceClient(apiA, apiB, run) {
   }
 
   console.log('ok managed-client-service-token');
+  await runManagedKeyServiceClient(holderA, apiB, run);
 
   const revision = await holderA.remove(service.id);
 
@@ -3696,6 +3697,33 @@ async function runManagedServiceClient(apiA, apiB, run) {
   }
 
   console.log('ok managed-client-service-token-ends-with-client');
+}
+
+// runManagedKeyServiceClient proves a managed service client that signs in with its key alone (RFC 7523): holder
+// creates it on edge-a without a secret, and the client fetches a service token from edge-b with an assertion and
+// reads the management API with it.
+async function runManagedKeyServiceClient(holder, apiB, run) {
+  const clientID = `e2e-managed-key-service-${run}`;
+  const key = crypto.generateKeyPairSync('ed25519');
+  const created = await holder.create({
+    client_id: clientID, scopes: ['nauthilus:config_read'], grant_types: ['client_credentials'],
+    access_token_type: 'jwt', token_endpoint_auth_method: 'private_key_jwt',
+    client_public_key: key.publicKey.export({type: 'spki', format: 'pem'}), client_public_key_algorithm: 'EdDSA',
+  });
+
+  assert.equal(created.payload.has_secret, false, 'a key based service client holds no secret');
+  assert.equal((await apiB.send('GET', `/${clientID}?min_revision=${created.payload.revision}`)).status, 200);
+
+  const granted = await keyClientToken(edgeBAPI, clientID, clientAssertion(clientID, key.privateKey), {
+    grant_type: 'client_credentials', scope: 'nauthilus:config_read',
+  });
+
+  assert.equal(granted.status, 200, `a key based service client received no token: status ${granted.status}`);
+  assert.equal(decodeJWTClaims(granted.payload.access_token).client_id, clientID, 'the service token names its client');
+  assert.equal((await new ManagedClientAPI(edgeAAPI, granted.payload.access_token).send('GET', '')).status, 200,
+    'edge-a refused the service token of a key based managed client');
+  console.log('ok managed-client-key-service-token');
+  await holder.remove(clientID);
 }
 
 // runManagedDeviceClient proves a managed client of the device grant: it starts a device authorization without a

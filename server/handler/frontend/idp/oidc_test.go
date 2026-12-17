@@ -1425,8 +1425,9 @@ type privateKeyJWTReplayOIDCTest struct {
 	issuer    string
 }
 
-// newPrivateKeyJWTReplayOIDCTest builds an isolated OIDC handler with one private_key_jwt client.
-func newPrivateKeyJWTReplayOIDCTest(t testing.TB) *privateKeyJWTReplayOIDCTest {
+// newPrivateKeyJWTReplayOIDCTest builds an isolated OIDC handler with one private_key_jwt client; adjust changes
+// the client before the handler reads it.
+func newPrivateKeyJWTReplayOIDCTest(t testing.TB, adjust ...func(*config.OIDCClient)) *privateKeyJWTReplayOIDCTest {
 	t.Helper()
 
 	issuer := "https://auth.example.com"
@@ -1439,6 +1440,11 @@ func newPrivateKeyJWTReplayOIDCTest(t testing.TB) *privateKeyJWTReplayOIDCTest {
 		ClientPublicKey:          clientPublicKey,
 		ClientPublicKeyAlgorithm: signing.AlgorithmRS256,
 	}
+
+	for _, change := range adjust {
+		change(&client)
+	}
+
 	cfg := &mockOIDCCfg{
 		issuer:     issuer,
 		signingKey: signingKey,
@@ -1501,18 +1507,40 @@ func (f *privateKeyJWTReplayOIDCTest) issuePrivateKeyJWTAccessToken(t testing.TB
 func (f *privateKeyJWTReplayOIDCTest) postPrivateKeyJWTToken(t testing.TB, code string, assertion string) *httptest.ResponseRecorder {
 	t.Helper()
 
-	recorder := httptest.NewRecorder()
-	ctx, _ := gin.CreateTestContext(recorder)
 	form := url.Values{}
 	form.Add(oidcParamGrantType, definitions.OIDCFlowAuthorizationCode)
 	form.Add(oidcParamCode, code)
 	form.Add(oidcParamRedirectURI, "https://app.example.com/callback")
-	form.Add(oidcParamClientID, f.client.ClientID)
+
+	return f.postPrivateKeyJWTGrant(t, form, assertion)
+}
+
+// postPrivateKeyJWTGrant submits the grant of form to the token endpoint, authenticated by a client assertion.
+func (f *privateKeyJWTReplayOIDCTest) postPrivateKeyJWTGrant(t testing.TB, form url.Values, assertion string) *httptest.ResponseRecorder {
+	t.Helper()
+
 	form.Add(oidcParamClientAssertionType, clientauth.AssertionTypeJWTBearer)
 	form.Add(oidcParamClientAssertion, assertion)
 
+	return f.postGrant(t, form)
+}
+
+// postGrant submits the grant of form for the client of the fixture, with whatever credentials form and change
+// carry.
+func (f *privateKeyJWTReplayOIDCTest) postGrant(t testing.TB, form url.Values, change ...func(*http.Request)) *httptest.ResponseRecorder {
+	t.Helper()
+
+	form.Set(oidcParamClientID, f.client.ClientID)
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
 	req, _ := http.NewRequest(http.MethodPost, "/oidc/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	for _, apply := range change {
+		apply(req)
+	}
+
 	ctx.Request = req
 
 	f.handler.Token(ctx)
@@ -2439,4 +2467,103 @@ func TestOIDCHandler_ClientCredentialsMixedScopesRejected(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	newOIDCTokenTest(t).assertClientCredentialsMixedScopesRejected(t)
+}
+
+// TestOIDCHandler_PrivateKeyJWTClientCredentials pins RFC 7523 client authentication for service tokens: a client
+// that signs in with its key and holds no secret is a confidential client and receives a service token.
+func TestOIDCHandler_PrivateKeyJWTClientCredentials(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	fixture := newPrivateKeyJWTReplayOIDCTest(t, func(client *config.OIDCClient) {
+		client.RedirectURIs = nil
+		client.GrantTypes = []string{oidcGrantTypeClientCredentials}
+		client.Scopes = []string{"api.read"}
+	})
+	audience := fixture.issuer + oidcEndpointPathToken
+	jwtID := "client-credentials-jti"
+	assertion := signTestClientAssertionWithJWTID(t, fixture.clientKey, fixture.client.ClientID, audience, jwtID)
+
+	expectOIDCClientAssertionReplayReservation(t, fixture.mock,
+		expectedOIDCClientAssertionReplayKey(fixture.client.ClientID, audience, jwtID), true)
+	fixture.mock.ExpectGet(testUserTokenEpochKey(fixture.client.ClientID)).RedisNil()
+
+	form := url.Values{}
+	form.Add(oidcParamGrantType, oidcGrantTypeClientCredentials)
+	form.Add(oidcParamScope, "api.read")
+
+	assertTokenHasFields(t, fixture.postPrivateKeyJWTGrant(t, form, assertion), oidcJSONFieldAccessToken)
+	assert.NoError(t, fixture.mock.ExpectationsWereMet())
+}
+
+// keyServiceRefusal is a token request of a key based service client that must not authenticate.
+type keyServiceRefusal struct {
+	prepare func(t *testing.T, f *privateKeyJWTReplayOIDCTest, form url.Values) []func(*http.Request)
+	name    string
+}
+
+// keyServiceRefusals lists requests of a private_key_jwt service client that hold no valid assertion of its key:
+// the secret it also holds never stands in for the assertion.
+func keyServiceRefusals() []keyServiceRefusal {
+	const serviceSecret = "a-secret-the-key-client-also-holds"
+
+	assertion := func(t *testing.T, f *privateKeyJWTReplayOIDCTest, key *rsa.PrivateKey, audience string, form url.Values) {
+		form.Add(oidcParamClientAssertionType, clientauth.AssertionTypeJWTBearer)
+		form.Add(oidcParamClientAssertion, signTestClientAssertion(t, key, f.client.ClientID, audience))
+	}
+
+	return []keyServiceRefusal{
+		{name: "client id alone", prepare: func(*testing.T, *privateKeyJWTReplayOIDCTest, url.Values) []func(*http.Request) {
+			return nil
+		}},
+		{name: "its secret over Basic", prepare: func(_ *testing.T, f *privateKeyJWTReplayOIDCTest, _ url.Values) []func(*http.Request) {
+			return []func(*http.Request){withBasicTokenAuth(f.client.ClientID, serviceSecret)}
+		}},
+		{name: "its secret in the form", prepare: func(_ *testing.T, _ *privateKeyJWTReplayOIDCTest, form url.Values) []func(*http.Request) {
+			form.Add("client_secret", serviceSecret)
+
+			return nil
+		}},
+		{name: "assertion of another key", prepare: func(t *testing.T, f *privateKeyJWTReplayOIDCTest, form url.Values) []func(*http.Request) {
+			foreign, _ := generateTestClientKeyPair(t)
+			assertion(t, f, foreign, f.issuer+oidcEndpointPathToken, form)
+
+			return nil
+		}},
+		{name: "assertion for another audience", prepare: func(t *testing.T, f *privateKeyJWTReplayOIDCTest, form url.Values) []func(*http.Request) {
+			assertion(t, f, f.clientKey, f.issuer+oidcEndpointPathIntrospect, form)
+
+			return nil
+		}},
+		{name: "replayed assertion", prepare: func(t *testing.T, f *privateKeyJWTReplayOIDCTest, form url.Values) []func(*http.Request) {
+			audience := f.issuer + oidcEndpointPathToken
+			expectOIDCClientAssertionReplayReservation(t, f.mock,
+				expectedOIDCClientAssertionReplayKey(f.client.ClientID, audience, "test-client-assertion"), false)
+			assertion(t, f, f.clientKey, audience, form)
+
+			return nil
+		}},
+	}
+}
+
+// TestOIDCHandler_PrivateKeyJWTClientCredentialsNeedTheAssertion pins that a service client of private_key_jwt
+// receives a service token only for a valid assertion of its key, even when it also holds a secret.
+func TestOIDCHandler_PrivateKeyJWTClientCredentialsNeedTheAssertion(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for _, test := range keyServiceRefusals() {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newPrivateKeyJWTReplayOIDCTest(t, func(client *config.OIDCClient) {
+				client.RedirectURIs = nil
+				client.ClientSecret = secret.New("a-secret-the-key-client-also-holds")
+				client.GrantTypes = []string{oidcGrantTypeClientCredentials}
+				client.Scopes = []string{"api.read"}
+			})
+			form := url.Values{}
+			form.Add(oidcParamGrantType, oidcGrantTypeClientCredentials)
+			form.Add(oidcParamScope, "api.read")
+
+			assertInvalidClientResponse(t, fixture.postGrant(t, form, test.prepare(t, fixture, form)...))
+			assert.NoError(t, fixture.mock.ExpectationsWereMet())
+		})
+	}
 }

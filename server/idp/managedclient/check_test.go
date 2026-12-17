@@ -215,6 +215,10 @@ var boundCases = []boundCase{
 		r.GrantTypes = []string{definitions.OIDCFlowClientCredentials}
 		r.RedirectURIs = nil
 	}},
+	{name: "service client that signs in with its key", change: keyed(func(r *managedclient.Resource) {
+		r.GrantTypes = []string{definitions.OIDCFlowClientCredentials}
+		r.RedirectURIs = nil
+	})},
 	{name: "browser client without a redirect URI", change: func(r *managedclient.Resource) {
 		r.RedirectURIs = nil
 	}, field: "redirect_uris"},

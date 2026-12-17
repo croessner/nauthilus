@@ -855,6 +855,39 @@ func TestValidateIDPOIDCClientCredentialsGrant(t *testing.T) {
 
 		assert.NoError(t, cfg.validateIDPOIDCGrantAuthSettings())
 	})
+
+	t.Run("private_key_jwt client_credentials client is valid", func(t *testing.T) {
+		cfg := &FileSettings{IDP: &IDPSection{OIDC: OIDCConfig{Clients: []OIDCClient{{
+			ClientID:                "key-client",
+			TokenEndpointAuthMethod: AuthorityPrivateKeyJWTAuth,
+			ClientPublicKey:         "-----BEGIN PUBLIC KEY-----",
+			GrantTypes:              []string{"client_credentials"},
+		}}}}}
+
+		assert.NoError(t, cfg.validateIDPOIDCGrantAuthSettings())
+	})
+
+	t.Run("private_key_jwt client_credentials client with a key file is valid", func(t *testing.T) {
+		cfg := &FileSettings{IDP: &IDPSection{OIDC: OIDCConfig{Clients: []OIDCClient{{
+			ClientID:                "key-file-client",
+			TokenEndpointAuthMethod: AuthorityPrivateKeyJWTAuth,
+			ClientPublicKeyFile:     "/etc/nauthilus/keys/client.pub",
+			GrantTypes:              []string{"client_credentials"},
+		}}}}}
+
+		assert.NoError(t, cfg.validateIDPOIDCGrantAuthSettings())
+	})
+
+	t.Run("private_key_jwt client_credentials client without a key returns error", func(t *testing.T) {
+		cfg := &FileSettings{IDP: &IDPSection{OIDC: OIDCConfig{Clients: []OIDCClient{{
+			ClientID:                "key-client",
+			TokenEndpointAuthMethod: AuthorityPrivateKeyJWTAuth,
+			ClientSecret:            secret.New("not-the-way-it-signs-in"),
+			GrantTypes:              []string{"client_credentials"},
+		}}}}}
+
+		assert.ErrorContains(t, cfg.validateIDPOIDCGrantAuthSettings(), "client_credentials requires confidential client authentication")
+	})
 }
 
 func TestValidateIDPSAMLSigningSettings(t *testing.T) {

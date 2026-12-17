@@ -1221,10 +1221,10 @@ func mergeCustomScopes(baseScopes []Oauth2CustomScope, clientScopes []Oauth2Cust
 	return result
 }
 
-// IsPublicClient reports whether the client is a public client, i.e. it has no
-// client secret and uses the "none" token endpoint auth method. Public clients
-// cannot keep credentials confidential and MUST use PKCE for the authorization
-// code flow (RFC 9700).
+// IsPublicClient reports whether the client holds no client secret or uses the "none" token endpoint auth
+// method. It counts a client that signs in with its key alone as well: such a client and a public one MUST use
+// PKCE for the authorization code flow (RFC 9700). Whether a grant that asks for a confidential client may be
+// used is HasConfidentialClientAuth, not this method.
 func (c *OIDCClient) IsPublicClient() bool {
 	if c == nil {
 		return false
@@ -1254,7 +1254,14 @@ func (c *OIDCClient) AllowsBackchannelIntrospection() bool {
 // hasConfidentialOperatorAuth reports whether a client an operator set up authenticates with a secret or a
 // registered key. It backs introspection authority, so a dynamically registered client never has it.
 func (c *OIDCClient) hasConfidentialOperatorAuth() bool {
-	if !c.IsOperatorOwned() {
+	return c.IsOperatorOwned() && c.HasConfidentialClientAuth()
+}
+
+// HasConfidentialClientAuth reports whether the client authenticates in a way only it can: with its secret over a
+// secret method, or with a registered key over private_key_jwt (RFC 7523). It is the test for a confidential
+// client where the grant asks for one, such as client_credentials, and does not look at who wrote the client.
+func (c *OIDCClient) HasConfidentialClientAuth() bool {
+	if c == nil {
 		return false
 	}
 

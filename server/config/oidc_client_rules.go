@@ -81,7 +81,7 @@ func validateClientCustomScopes(pathPrefix string, client *OIDCClient) error {
 
 // validateClientGrantAuth refuses the client credentials grant to a client without confidential authentication.
 func validateClientGrantAuth(pathPrefix string, client *OIDCClient) error {
-	if client.SupportsGrantType(definitions.OIDCFlowClientCredentials) && client.IsPublicClient() {
+	if client.SupportsGrantType(definitions.OIDCFlowClientCredentials) && !client.HasConfidentialClientAuth() {
 		return NewValidationProblem(pathPrefix+"grant_types", "client_credentials requires confidential client authentication")
 	}
 
