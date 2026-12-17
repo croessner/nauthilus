@@ -27,8 +27,8 @@ a service that fetches its own tokens, or a resource server that introspects tok
   grant the client does not list with `unauthorized_client`. `refresh_token` needs `authorization_code` or the
   device grant, and the scope `offline_access` needs `refresh_token`. A client of `authorization_code` needs a
   redirect URI; a service client and a device client need none.
-- `client_credentials` needs a client that signs in with a secret, as a client of the file does; a
-  `private_key_jwt` client gets no service token either way. Such a client holds service tokens
+- `client_credentials` needs a confidential client, as a client of the file does: one that signs in with a
+  secret, or with its key through `private_key_jwt` (RFC 7523). Such a client holds service tokens
   for the management API, the backchannel or an authority, as far as its scopes reach. They end with the client
   like the tokens of its users (see below).
 - It may ask for the scopes of Nauthilus itself (`nauthilus:...`), but **a caller hands on only the scopes of

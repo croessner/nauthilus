@@ -35,7 +35,7 @@ func (h *OIDCHandler) handleClientCredentialsTokenExchange(ctx *gin.Context, cli
 		return
 	}
 
-	if client.IsPublicClient() {
+	if !client.HasConfidentialClientAuth() {
 		ctx.JSON(http.StatusBadRequest, gin.H{frontChannelLogoutTaskStatusError: oidcErrorUnauthorizedClient})
 
 		return

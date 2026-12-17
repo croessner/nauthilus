@@ -628,7 +628,7 @@ func (n *NauthilusIDP) IssueClientCredentialsToken(ctx context.Context, clientID
 		return "", 0, fmt.Errorf("client does not support client_credentials grant type")
 	}
 
-	if client.IsPublicClient() {
+	if !client.HasConfidentialClientAuth() {
 		return "", 0, fmt.Errorf("client_credentials requires confidential client authentication")
 	}
 
