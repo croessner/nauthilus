@@ -83,6 +83,7 @@ func (f *fixture) apply(t *testing.T, operation clientWrite, clientID string, in
 	t.Helper()
 
 	_, err := operation(context.Background(), adminWrite(clientID), input)
+
 	f.store.Await(t)
 
 	return problemKind(t, err)

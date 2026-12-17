@@ -194,6 +194,11 @@ func (s *Service[R, T]) claimLinks(
 	return write.links(ctx, write.names(next), write.names(previous))
 }
 
+// conflict returns the finding of a claimed name at a position of the record.
+func (w claimWrite[R, T]) conflict(position int) FieldError {
+	return FieldError{Field: w.spec.ClaimField(position), Detail: "is held by another owner"}
+}
+
 // names returns the names a record claims; nil and a tombstone claim none.
 func (w claimWrite[R, T]) names(resource *R) []string {
 	if resource == nil || w.service.spec.Lifecycle(resource).IsTombstone() {
@@ -217,7 +222,7 @@ func (w claimWrite[R, T]) links(ctx context.Context, wanted, held []string) ([]m
 		}
 
 		if !free {
-			conflicts = append(conflicts, FieldError{Field: w.spec.ClaimField(position), Detail: "is held by another owner"})
+			conflicts = append(conflicts, w.conflict(position))
 
 			continue
 		}
@@ -393,7 +398,7 @@ func (p *claimPreview[R, T]) check(ctx context.Context, id string, resource, pre
 		}
 
 		if !free {
-			conflicts = append(conflicts, FieldError{Field: write.spec.ClaimField(position), Detail: "is held by another owner"})
+			conflicts = append(conflicts, write.conflict(position))
 		}
 	}
 
