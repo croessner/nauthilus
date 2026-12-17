@@ -310,8 +310,8 @@ var brokenDocuments = []brokenDocument{
 
 		return entries
 	}},
-	{name: "grant a managed client never has", field: "identity.oidc.clients[0].grant_types[1]", change: func(entries []managedclient.ImportEntry) []managedclient.ImportEntry {
-		entries[0].Input.Resource.GrantTypes = []string{"authorization_code", "client_credentials"}
+	{name: "grant the provider does not serve", field: "identity.oidc.clients[0].grant_types[1]", change: func(entries []managedclient.ImportEntry) []managedclient.ImportEntry {
+		entries[0].Input.Resource.GrantTypes = []string{"authorization_code", "password"}
 
 		return entries
 	}},

@@ -114,6 +114,9 @@ type ImportDocument[R any] struct {
 // the document against the copy of this instance and does not ask the store, so it takes no time to speak of
 // and works while the store is away.
 type ImportOptions struct {
+	// Authority is what the caller may hand on to the resources the document writes; see Write.Authority.
+	Authority Authority
+
 	Tenant string
 	Actor  string
 	Prune  bool
@@ -206,7 +209,7 @@ func (s *Service[R, T]) Import(ctx context.Context, options ImportOptions, docum
 		return ImportReport{}, err
 	}
 
-	if err = s.checkDocument(rules, source, document); err != nil {
+	if err = s.checkDocument(rules, source, document, options.Authority); err != nil {
 		s.recordImport(options, &ImportReport{}, err)
 
 		return ImportReport{}, err
@@ -290,36 +293,81 @@ func (s *Service[R, T]) recordImport(options ImportOptions, report *ImportReport
 // checkDocument returns the problem that lists the rules a document breaks, or nil. A field is named by its
 // place in the document and never by a value. The successor rules are held against the copy of this instance;
 // the write of each resource holds them against the record it replaces.
-func (s *Service[R, T]) checkDocument(rules Rules[R, T], source *Source[R, T], document ImportDocument[R]) error {
+func (s *Service[R, T]) checkDocument(rules Rules[R, T], source *Source[R, T], document ImportDocument[R], authority Authority) error {
 	entries := document.Entries
-	found := Findings(slices.Clone(document.Findings))
+	found := documentFindings{found: Findings(slices.Clone(document.Findings)), list: s.names.DocumentList}
 	seen := make(map[string]bool, len(entries))
 
-	// The check stops at the first finding past the listed ones: that one is enough to refuse the document and
-	// to say that more rules are broken, so a large broken document is not checked to its end.
-	for index := 0; index < len(entries) && len(found) <= maxImportFindings; index++ {
+	for index := 0; index < len(entries) && !found.full(); index++ {
 		entry := &entries[index]
 
 		for _, finding := range s.checkImported(rules, source, entry, seen[entry.ID]) {
-			if len(found) > maxImportFindings {
-				break
-			}
-
-			found.Add(s.names.DocumentField(index, finding.Field), finding.Detail)
+			found.add(s.names.DocumentField(index, finding.Field), finding.Detail)
 		}
 
 		seen[entry.ID] = true
 	}
 
-	if len(found) > maxImportFindings {
-		found = append(found[:maxImportFindings], FieldError{Field: s.names.DocumentList, Detail: "breaks more rules than are listed"})
+	if listed := found.listed(); len(listed) > 0 {
+		return Invalid(listed...)
 	}
 
-	if len(found) > 0 {
-		return Invalid(found...)
+	return s.checkDocumentAuthority(rules, source, document.Entries, authority)
+}
+
+// checkDocumentAuthority returns the problem that lists the resources a document would hand rights the caller
+// does not hold, or nil. A resource the copy of this instance already holds as the document names it is not
+// written, so it needs no authority; the write of each resource holds the authority against the record it
+// replaces as well.
+func (s *Service[R, T]) checkDocumentAuthority(rules Rules[R, T], source *Source[R, T], entries []ImportEntry[R], authority Authority) error {
+	found := documentFindings{list: s.names.DocumentList}
+
+	for index := 0; index < len(entries) && !found.full(); index++ {
+		entry := &entries[index]
+
+		if stored, _, live := source.lookup(entry.ID); live && !stored.IsTombstone() && s.spec.Describes(&entry.Resource, &stored.Resource) {
+			continue
+		}
+
+		for _, finding := range authorityFindings(rules, authority, &entry.Resource) {
+			found.add(s.names.DocumentField(index, s.spec.DocumentField(finding.Field)), finding.Detail)
+		}
+	}
+
+	if listed := found.listed(); len(listed) > 0 {
+		return Forbidden(listed...)
 	}
 
 	return nil
+}
+
+// documentFindings collects the findings of a document up to the limit of one problem. It takes one finding past
+// the limit: that one is enough to refuse the document and to say that more rules are broken, so a large broken
+// document is not checked to its end.
+type documentFindings struct {
+	list  string
+	found Findings
+}
+
+// full reports whether the findings passed the limit.
+func (d *documentFindings) full() bool {
+	return len(d.found) > maxImportFindings
+}
+
+// add takes a finding while the limit is not passed.
+func (d *documentFindings) add(field, detail string) {
+	if !d.full() {
+		d.found.Add(field, detail)
+	}
+}
+
+// listed returns the findings a problem lists: those within the limit and, past it, a note on the list.
+func (d *documentFindings) listed() []FieldError {
+	if !d.full() {
+		return d.found
+	}
+
+	return append(d.found[:maxImportFindings:maxImportFindings], FieldError{Field: d.list, Detail: "breaks more rules than are listed"})
 }
 
 // checkImported applies the rules of a resource and those of a document to one entry: an identifier is listed
@@ -397,8 +445,8 @@ func (r *importRun[R, T]) isCurrent(id string, desired *R) bool {
 // of the resource names the import as the operation.
 func (r *importRun[R, T]) write(id string) Write {
 	return Write{
-		Tenant: r.options.Tenant, ID: id, Actor: r.options.Actor, Revision: managedstore.AnyRevision,
-		operation: OperationImport,
+		Authority: r.options.Authority, Tenant: r.options.Tenant, ID: id, Actor: r.options.Actor,
+		Revision: managedstore.AnyRevision, operation: OperationImport,
 	}
 }
 

@@ -41,7 +41,7 @@ func (h *OIDCHandler) deviceAuthorizationClient(ctx *gin.Context, clientID strin
 		return nil, false
 	}
 
-	client, ok := h.idp.FindClient(clientID)
+	client, ok := h.idp.FindOperatorClient(clientID)
 	if !ok {
 		ctx.JSON(http.StatusUnauthorized, gin.H{frontChannelLogoutTaskStatusError: oidcErrorInvalidClient})
 
@@ -178,8 +178,9 @@ func (h *OIDCHandler) resolveDeviceAuthorizationSecretCredentials(ctx *gin.Conte
 	return credentials, true
 }
 
-// logDeviceAuthorizationRequest records a created device authorization request.
-func (h *OIDCHandler) logDeviceAuthorizationRequest(ctx *gin.Context, clientID string, userCode string) {
+// logDeviceAuthorizationRequest records a created device authorization request. It names the client and leaves
+// the user code out: until the user enters it, the code authorizes whoever holds it.
+func (h *OIDCHandler) logDeviceAuthorizationRequest(ctx *gin.Context, clientID string) {
 	util.DebugModuleWithCfg(
 		ctx.Request.Context(),
 		h.deps.Cfg,
@@ -188,7 +189,6 @@ func (h *OIDCHandler) logDeviceAuthorizationRequest(ctx *gin.Context, clientID s
 		definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 		definitions.LogKeyMsg, "Device authorization request",
 		"client_id", clientID,
-		"user_code", userCode,
 	)
 }
 
@@ -246,7 +246,7 @@ func (h *OIDCHandler) DeviceAuthorization(ctx *gin.Context) {
 		return
 	}
 
-	h.logDeviceAuthorizationRequest(ctx, clientID, userCode)
+	h.logDeviceAuthorizationRequest(ctx, clientID)
 	ctx.JSON(http.StatusOK, deviceAuthorizationResponse(oidcCfg.Issuer, userCode, deviceCode, deviceRequest))
 }
 
@@ -388,7 +388,6 @@ func (h *OIDCHandler) handleDeviceCodePollStatus(ctx *gin.Context, deviceCode st
 			definitions.DbgIdp,
 			definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 			definitions.LogKeyMsg, "Device code token exchange: unexpected status",
-			"device_code", deviceCode,
 			"status", request.Status,
 		)
 
@@ -419,7 +418,6 @@ func (h *OIDCHandler) ensureDeviceCodeRequestClaims(ctx *gin.Context, deviceCode
 				definitions.DbgIdp,
 				definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 				definitions.LogKeyMsg, "Device code token: missing persisted claims",
-				"device_code", deviceCode,
 				"user_id", request.UserID,
 				"client_id", request.ClientID,
 				"error", err,
@@ -434,15 +432,20 @@ func (h *OIDCHandler) ensureDeviceCodeRequestClaims(ctx *gin.Context, deviceCode
 	return true
 }
 
-// newDeviceCodeOIDCSession builds an OIDC session from an authorized device request.
+// newDeviceCodeOIDCSession builds an OIDC session from an authorized device request. The grant is taken as given
+// when the client redeems the device code: the client that redeems it is the one that started the authorization,
+// since a deleted identifier stays unusable for longer than a device code lives.
 func newDeviceCodeOIDCSession(request *idp.DeviceCodeRequest) *idp.OIDCSession {
+	now := time.Now()
+
 	return &idp.OIDCSession{
 		ClientID:             request.ClientID,
 		UserID:               request.UserID,
 		Username:             request.Username,
 		DisplayName:          request.DisplayName,
 		Scopes:               request.Scopes,
-		AuthTime:             time.Now(),
+		AuthTime:             now,
+		GrantedAt:            now.UTC(),
 		MFACompleted:         request.MFACompleted,
 		MFAMethod:            request.MFAMethod,
 		IDTokenClaims:        request.IDTokenClaims,
@@ -476,7 +479,6 @@ func (h *OIDCHandler) issueDeviceCodeTokens(ctx *gin.Context, deviceCode string,
 			definitions.DbgIdp,
 			definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),
 			definitions.LogKeyMsg, "Device code token: IssueTokens failed",
-			"device_code", deviceCode,
 			"user_id", request.UserID,
 			"client_id", request.ClientID,
 			"error", err,
@@ -524,7 +526,7 @@ func (h *OIDCHandler) backfillDeviceRequestSnapshot(ctx *gin.Context, request *i
 		candidates = append(candidates, request.UserID)
 	}
 
-	client, ok := h.idp.FindClient(request.ClientID)
+	client, ok := h.idp.FindOperatorClient(request.ClientID)
 	if !ok {
 		return fmt.Errorf("oidc client is not configured")
 	}

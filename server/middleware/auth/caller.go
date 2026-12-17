@@ -106,6 +106,13 @@ func (c *Caller) Grants(scopes ...string) bool {
 	return c.Unrestricted() || c.HasAnyScope(scopes...)
 }
 
+// MayGrant reports whether the caller may hand a scope on to a resource it writes, such as a client of the
+// management API: the unrestricted Basic credential and a holder of nauthilus:admin may hand on every scope, every
+// other caller only the scopes it holds. A nil caller may hand on none.
+func (c *Caller) MayGrant(scope string) bool {
+	return c.Unrestricted() || c.HasScope(definitions.ScopeAdmin) || c.HasScope(scope)
+}
+
 // StoreCaller binds the authenticated caller to the request. Only the unrestricted Basic credential sets the
 // Basic marker, which downstream code reads as full management access.
 func StoreCaller(ctx *gin.Context, caller *Caller) {

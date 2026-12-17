@@ -229,11 +229,32 @@ The settings are a JSON object with the fields of the API, for example:
 }
 ```
 
-A managed client is restricted by the bounds of
-`identity.oidc.managed_clients`: redirect and logout URIs must match an allowed
-pattern, scopes must be allowed, and the `client_credentials` grant is never
-available. A request outside the bounds is refused with the fields it breaks;
-the message names fields and rules and repeats no value.
+A managed client carries the settings of a client of the configuration file,
+under the same keys: custom scopes and claims, consent settings, token
+introspection, the `client_credentials` and the device grant, and the scopes of
+Nauthilus. It is held to the per-client rules of the file and to the bounds of
+`identity.oidc.managed_clients`: patterns the file names narrow redirect and
+logout URIs, a back-channel logout URI always needs one, and a bound the file
+names for grants and scopes narrows them. A
+request that breaks a rule is refused with the fields it breaks; the message
+names fields and rules and repeats no value.
+
+A service client of the `client_credentials` grant needs no redirect URI:
+
+```json
+{
+  "client_id": "reporting",
+  "scopes": ["nauthilus:config_read"],
+  "grant_types": ["client_credentials"]
+}
+```
+
+A caller hands on only the scopes of Nauthilus it holds itself. A credential
+with `nauthilus:config_write` creates the client above only if it also holds
+`nauthilus:config_read`; `nauthilus:admin` and the unrestricted credential hand
+on every scope. A write that would hand on more is refused with HTTP 403 and
+the problem type `forbidden-client`; the rule holds for `replace`, the `secret`
+commands, `import` and `rollback` as well.
 
 Secrets:
 

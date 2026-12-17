@@ -64,7 +64,7 @@ var (
 	dotSegmentPattern = regexp.MustCompile(`/\.\.?(/|$)`)
 
 	// identifierPattern keeps identifiers readable as one path segment, so that no encoding is needed.
-	identifierPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._~-]{0,127}$`)
+	identifierPattern = regexp.MustCompile(definitions.ManagedIdentifierExpression)
 )
 
 // Key names one record: the tenant that owns it, the kind of resource and the identifier within both. Tenant is

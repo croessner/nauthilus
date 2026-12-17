@@ -181,10 +181,10 @@ func TestClientResolutionTreatsEveryOwnerFailureAsTheServersFault(t *testing.T) 
 	}
 }
 
-// TestIntrospectionRefusesCallersTheFileDoesNotOwn pins the gate in front of introspection: a caller is a
-// service client, and a client of another owner is refused as an invalid client even when its credentials are
-// right and it carries every switch a file client would need.
-func TestIntrospectionRefusesCallersTheFileDoesNotOwn(t *testing.T) {
+// TestIntrospectionRefusesCallersNoOperatorSetUp pins the gate in front of introspection: a caller is a service
+// client an operator set up, in the file or through the management API, and a dynamically registered client is
+// refused as an invalid client even when its credentials are right and it carries every switch it would need.
+func TestIntrospectionRefusesCallersNoOperatorSetUp(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	const callerSecret = "caller-secret"
@@ -196,7 +196,7 @@ func TestIntrospectionRefusesCallersTheFileDoesNotOwn(t *testing.T) {
 	}{
 		{name: "client loaded from the file", wantStatus: http.StatusOK},
 		{name: "explicit file client", source: config.OIDCClientSourceFile, wantStatus: http.StatusOK},
-		{name: "managed client", source: config.OIDCClientSourceManaged, wantStatus: http.StatusUnauthorized},
+		{name: "managed client", source: config.OIDCClientSourceManaged, wantStatus: http.StatusOK},
 		{name: "dynamically registered client", source: config.OIDCClientSourceDCR, wantStatus: http.StatusUnauthorized},
 	}
 

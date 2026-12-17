@@ -366,7 +366,7 @@ func TestOIDCClientsAPINamesFieldsAndNoValues(t *testing.T) {
 
 	outside := confidentialBody("app-two")
 	outside["redirect_uris"] = []string{"https://" + refusalMarker + ".example.test/cb"}
-	outside["grant_types"] = []string{"authorization_code", "client_credentials"}
+	outside["grant_types"] = []string{"authorization_code", "password"}
 
 	invalid := f.do(t, http.MethodPost, "", outside)
 	requireProblem(t, invalid, http.StatusUnprocessableEntity, "invalid-client")

@@ -85,8 +85,9 @@ func TestCanIntrospectAccessToken(t *testing.T) {
 		{name: "missing service identity", audience: definitions.AudienceBackchannelAPI, tokenType: definitions.TokenTypeAccessToken, allowed: true},
 		{name: "id token", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeIDToken, allowed: true},
 		{name: "dynamic denied", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeAccessToken, allowed: true, source: config.OIDCClientSourceDCR},
-		{name: "managed denied", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeAccessToken, allowed: true, source: config.OIDCClientSourceManaged},
-		{name: "managed denied for its own audience", audience: "inspector", source: config.OIDCClientSourceManaged},
+		{name: "managed grant", audience: definitions.AudienceBackchannelAPI, clientID: "caller", tokenType: definitions.TokenTypeAccessToken, allowed: true, source: config.OIDCClientSourceManaged, want: true},
+		{name: "managed own audience", audience: "inspector", source: config.OIDCClientSourceManaged, want: true},
+		{name: "dynamic denied for its own audience", audience: "inspector", source: config.OIDCClientSourceDCR},
 		{name: "own audience unchanged", audience: "inspector", want: true},
 		{name: "own audience array", audience: []string{"inspector"}, want: true},
 	}

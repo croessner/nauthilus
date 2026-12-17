@@ -762,10 +762,10 @@ service tokens. For a caller with a valid `token_introspection` block, a user ac
 2. The resource audiences are the audience entries other than the issuing client.
 3. With resource audiences, the caller must own at least one of them. The allowlist does not apply, so a resource
    token for another resource server stays inactive even if its issuer is allowlisted.
-4. Without resource audiences, the issuing static client must be listed in `clients`, the issuing dynamic client
-   (resolved authoritatively) must have a profile listed in `dynamic_client_profiles`, or the issuing client must
-   be a managed client while `managed_clients` is on. A managed client is never matched by `clients`. An issuing
-   client that cannot be resolved, such as a deleted managed client, denies the request.
+4. Without resource audiences, the issuing client of the file or managed client must be listed in `clients`, the
+   issuing dynamic client (resolved authoritatively) must have a profile listed in `dynamic_client_profiles`, or
+   the issuing client must be a managed client while `managed_clients` is on. A dynamic client is never matched
+   by `clients`. An issuing client that cannot be resolved, such as a deleted managed client, denies the request.
 
 Everything else answers `{"active": false}`. The response is unchanged apart from the new claims (`azp`, array `aud`).
 JWT access tokens of dynamic clients are revalidated against their client through `azp`, so an array audience
@@ -921,22 +921,28 @@ code:
   `CanonicalSession.RecordOIDCClient`) keeps the time a client was recorded and renews it only when it is
   older than the client that holds the identifier now. `oidcLogoutParticipants` resolves each client once and
   leaves a managed client out of the logout fan-out when its recording is older than the client. Service
-  tokens are
-  outside the rule (`validateManagedJWTAccessToken`, `validateManagedSessionState`): they name a resource as
-  audience and no client, and only a file client can hold one.
+  tokens follow the rule as well (`validateManagedJWTAccessToken`, `validateManagedSessionState`): a JWT names
+  its client in `client_id`, an opaque token in its session. `markClientSource` marks every session of a
+  managed client at issuance; its access tokens carry the reserved claim `nauthilus_client_source: managed`
+  (`definitions.ClaimClientSource`), and an instance without a managed client source refuses what carries it,
+  since it cannot tell a live managed client from a deleted one.
 - A managed client may sign in with `private_key_jwt`. Its record carries the public key inline
   (`Resource.ClientPublicKey`); `parsePrivateKeyJWTClientAuthRequest` looks the client up with
   `FindOperatorClient`, so file and managed clients share the assertion path and a dynamic client never reaches
   it. `signing.NewPublicKeyVerifier` is the one mapping from an algorithm name to a verifier: the configuration
-  check, the rules of managed clients and the token endpoint all use it. Introspection stays closed to such a
-  client, because `authenticateIntrospectionClient` admits file clients only.
-- A resource server of the file accepts user tokens of managed clients through
-  `token_introspection.managed_clients` (`OIDCTokenIntrospection.AllowsIssuingClient`), never through its
-  `clients` list. The decision stays in the file: the API has no field for it.
-- `dispatchOIDCTokenGrant` holds every client that is not file-owned to the grant types of its record. A
-  managed client never passes `client.SupportsGrantType` for `client_credentials`, so it cannot become a
-  caller of the management API or an authority, and `Rules.checkScopes` ties `offline_access` to the refresh
-  grant.
+  check, the rules of managed clients and the token endpoint all use it.
+- Privileges follow the operator, not the file: `OIDCClient.IsOperatorOwned` (file or managed) gates
+  introspection authority (`authenticateIntrospectionClient`, `accessTokenIntrospectionPolicy`,
+  `hasConfidentialOperatorAuth`), and the client credentials grant, the device endpoints, combined refresh
+  client authentication and the logout target look clients up with `FindOperatorClient`. A dynamically
+  registered client holds none of them.
+- A resource server accepts user tokens of managed clients through `token_introspection.managed_clients` or its
+  `clients` list (`OIDCTokenIntrospection.AllowsIssuingClient`); a managed client never carries the identifier
+  of a client of the file, which wins.
+- `dispatchOIDCTokenGrant` holds every client that is not file-owned to the grant types of its record. The
+  rules of managed clients (`managedclient.Rules.Check`) apply the per-client rules of the file through
+  `IDPSection.ManagedClientProblems`, and `Rules.CheckAuthority` lets a caller hand on only the scopes of
+  Nauthilus it holds (`managedresource.AuthorityRules`, answered as `ProblemForbidden`).
 
 ### 3.2b Managed SAML Service Providers
 
@@ -2198,9 +2204,9 @@ oidc:
 | `client_public_key`                           | `string`   | —                      | PEM-encoded public key (inline) for `private_key_jwt`                                        |
 | `client_public_key_file`                      | `string`   | —                      | Path to PEM file containing the public key                                                   |
 | `client_public_key_algorithm`                 | `string`   | `RS256`                | Algorithm for the client's public key (`RS256` or `EdDSA`)                                   |
-| `allow_backchannel_introspection`             | `bool`     | `false`                | Let this confidential static client introspect `nauthilus:backchannel` service tokens        |
+| `allow_backchannel_introspection`             | `bool`     | `false`                | Let this confidential client introspect `nauthilus:backchannel` service tokens               |
 | `token_introspection.resources`               | `[]string` | `[]`                   | RFC 8707 resource indicators this client owns; each has exactly one owner                    |
-| `token_introspection.clients`                 | `[]string` | `[]`                   | Static clients whose plain user tokens it may introspect and which may request its resources |
+| `token_introspection.clients`                 | `[]string` | `[]`                   | File or managed clients whose plain user tokens it may introspect and request its resources  |
 | `token_introspection.dynamic_client_profiles` | `[]string` | `[]`                   | Dynamic client registration profiles treated like `clients` (`mail-client-v1`)               |
 | `token_introspection.managed_clients`         | `bool`     | `false`                | Treat every managed client of the tenant like an entry of `clients`                          |
 

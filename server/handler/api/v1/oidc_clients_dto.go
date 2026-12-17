@@ -23,78 +23,32 @@ import (
 )
 
 // oidcClientCommonSettings are the fields of a managed client that read alike in the API and in a document:
-// everything a caller sets but the lifetimes, which the API counts in seconds and a document writes as the
+// everything a caller sets but the durations, which the API counts in seconds and a document writes as the
 // configuration file does.
 type oidcClientCommonSettings struct {
-	RequirePKCE                       *bool    `json:"require_pkce,omitempty"`
-	Name                              string   `json:"name,omitempty"`
-	TokenEndpointAuthMethod           string   `json:"token_endpoint_auth_method,omitempty"`
-	ClientPublicKey                   string   `json:"client_public_key,omitempty"`
-	ClientPublicKeyAlgorithm          string   `json:"client_public_key_algorithm,omitempty"`
-	FrontChannelLogoutURI             string   `json:"frontchannel_logout_uri,omitempty"`
-	BackChannelLogoutURI              string   `json:"backchannel_logout_uri,omitempty"`
-	AccessTokenType                   string   `json:"access_token_type,omitempty"`
-	RedirectURIs                      []string `json:"redirect_uris,omitempty"`
-	PostLogoutRedirectURIs            []string `json:"post_logout_redirect_uris,omitempty"`
-	Scopes                            []string `json:"scopes,omitempty"`
-	GrantTypes                        []string `json:"grant_types,omitempty"`
-	RequireMFA                        []string `json:"require_mfa,omitempty"`
-	SupportedMFA                      []string `json:"supported_mfa,omitempty"`
-	RequiredMFALevel                  int      `json:"required_mfa_level,omitempty"`
-	FrontChannelLogoutSessionRequired bool     `json:"frontchannel_logout_session_required,omitempty"`
+	RequirePKCE *bool `json:"require_pkce,omitempty"`
+	managedclient.Settings
 }
 
-// resource returns the settings as the resource of an input. The lifetimes are left to the caller.
+// resource returns the settings as the resource of an input. The durations are left to the caller.
 func (s *oidcClientCommonSettings) resource() managedclient.Resource {
-	return managedclient.Resource{
-		Name:                              s.Name,
-		TokenEndpointAuthMethod:           s.TokenEndpointAuthMethod,
-		ClientPublicKey:                   s.ClientPublicKey,
-		ClientPublicKeyAlgorithm:          s.ClientPublicKeyAlgorithm,
-		FrontChannelLogoutURI:             s.FrontChannelLogoutURI,
-		BackChannelLogoutURI:              s.BackChannelLogoutURI,
-		AccessTokenType:                   s.AccessTokenType,
-		RedirectURIs:                      s.RedirectURIs,
-		PostLogoutRedirectURIs:            s.PostLogoutRedirectURIs,
-		Scopes:                            s.Scopes,
-		GrantTypes:                        s.GrantTypes,
-		RequireMFA:                        s.RequireMFA,
-		SupportedMFA:                      s.SupportedMFA,
-		RequiredMFALevel:                  s.RequiredMFALevel,
-		FrontChannelLogoutSessionRequired: s.FrontChannelLogoutSessionRequired,
-	}
+	return managedclient.Resource{Settings: s.Settings}
 }
 
-// newOIDCClientCommonSettings returns the settings of a stored client, with every switch spelled out.
+// newOIDCClientCommonSettings returns the settings of a stored client, with the switch for PKCE spelled out.
 func newOIDCClientCommonSettings(resource *managedclient.Resource) oidcClientCommonSettings {
 	requirePKCE := resource.RequirePKCE
 
-	return oidcClientCommonSettings{
-		RequirePKCE:                       &requirePKCE,
-		Name:                              resource.Name,
-		TokenEndpointAuthMethod:           resource.TokenEndpointAuthMethod,
-		ClientPublicKey:                   resource.ClientPublicKey,
-		ClientPublicKeyAlgorithm:          resource.ClientPublicKeyAlgorithm,
-		FrontChannelLogoutURI:             resource.FrontChannelLogoutURI,
-		BackChannelLogoutURI:              resource.BackChannelLogoutURI,
-		AccessTokenType:                   resource.AccessTokenType,
-		RedirectURIs:                      resource.RedirectURIs,
-		PostLogoutRedirectURIs:            resource.PostLogoutRedirectURIs,
-		Scopes:                            resource.Scopes,
-		GrantTypes:                        resource.GrantTypes,
-		RequireMFA:                        resource.RequireMFA,
-		SupportedMFA:                      resource.SupportedMFA,
-		RequiredMFALevel:                  resource.RequiredMFALevel,
-		FrontChannelLogoutSessionRequired: resource.FrontChannelLogoutSessionRequired,
-	}
+	return oidcClientCommonSettings{RequirePKCE: &requirePKCE, Settings: resource.Settings}
 }
 
-// oidcClientSettings are the fields of a managed client a caller of the API sets. Lifetimes are whole seconds;
+// oidcClientSettings are the fields of a managed client a caller of the API sets. Durations are whole seconds;
 // zero selects the default of the provider.
 type oidcClientSettings struct {
 	oidcClientCommonSettings
 	AccessTokenLifetime  int64 `json:"access_token_lifetime,omitempty"`
 	RefreshTokenLifetime int64 `json:"refresh_token_lifetime,omitempty"`
+	ConsentTTL           int64 `json:"consent_ttl,omitempty"`
 }
 
 // oidcClientRequest is the body of a create or a replace. The fields a read returns besides the settings are
@@ -115,6 +69,7 @@ func (r *oidcClientRequest) input() managedclient.Input {
 	resource := r.resource()
 	resource.AccessTokenLifetime = r.AccessTokenLifetime
 	resource.RefreshTokenLifetime = r.RefreshTokenLifetime
+	resource.ConsentTTL = r.ConsentTTL
 
 	return managedclient.Input{RequirePKCE: r.RequirePKCE, ClientSecret: r.ClientSecret, Resource: resource}
 }
@@ -152,6 +107,7 @@ func newOIDCClientSettings(resource *managedclient.Resource) oidcClientSettings 
 		oidcClientCommonSettings: newOIDCClientCommonSettings(resource),
 		AccessTokenLifetime:      resource.AccessTokenLifetime,
 		RefreshTokenLifetime:     resource.RefreshTokenLifetime,
+		ConsentTTL:               resource.ConsentTTL,
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strings"
 
+	pluginapi "github.com/croessner/nauthilus/v4/pluginapi/v1"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
@@ -35,9 +36,19 @@ import (
 const (
 	maxURIs   = 32
 	maxScopes = 64
-	// maxGrantTypes bounds the grant types of a client far above the two a managed client may use, so that a
-	// check never compares a long list entry by entry.
+	// maxGrantTypes bounds the grant types of a client above the four the provider supports, so that a check
+	// never compares a long list entry by entry.
 	maxGrantTypes = 8
+
+	maxCustomScopes     = 32
+	maxCustomClaims     = 32
+	maxDescriptions     = 16
+	maxDescriptionBytes = 512
+	maxClaimMappings    = 64
+	maxIntrospected     = 64
+	// maxConsentTTL bounds how long a consent lasts far above any sensible value, so that the seconds never
+	// overflow a duration.
+	maxConsentTTL = int64(10 * 366 * 24 * 60 * 60)
 
 	maxPublicKeyBytes = 8192
 	minRSAKeyBits     = 2048
@@ -48,6 +59,10 @@ const (
 	fieldClientID       = "client_id"
 	fieldRedirectURIs   = "redirect_uris"
 	fieldScopes         = "scopes"
+	fieldImpliedScopes  = "implied_scopes"
+	fieldRequiredScopes = "required_scopes"
+	fieldOptionalScopes = "optional_scopes"
+	fieldCustomScopes   = "custom_scopes"
 	fieldGrantTypes     = "grant_types"
 	fieldAuthMethod     = "token_endpoint_auth_method"
 	fieldSecret         = "client_secret"
@@ -96,27 +111,38 @@ func (r *Rules) Check(clientID string, resource *Resource) []FieldError {
 
 	r.checkRedirectURIs(resource, &found)
 	r.checkScopes(resource, &found)
+	r.checkCustomScopes(resource, &found)
 	r.checkGrantTypes(resource, &found)
 	r.checkAuthentication(resource, &found)
 	r.checkLogout(resource, &found)
 	r.checkTokens(resource, &found)
-	r.checkMFA(resource, &found)
+	checkSizes(resource, &found)
+
+	if len(found) == 0 {
+		r.checkFileRules(clientID, resource, &found)
+	}
 
 	return found
 }
 
-// checkRedirectURIs requires at least one redirect URI, each a plain URI within a pattern of the file.
+// usesAuthorizationCode reports whether a client signs users in through the browser.
+func usesAuthorizationCode(resource *Resource) bool {
+	return slices.Contains(resource.GrantTypes, definitions.OIDCFlowAuthorizationCode)
+}
+
+// checkRedirectURIs requires at least one redirect URI of a client that uses the authorization code grant, and
+// holds each to a plain URI within the patterns of the file, where the file names them.
 func (r *Rules) checkRedirectURIs(resource *Resource, found *managedresource.Findings) {
-	if len(resource.RedirectURIs) == 0 {
-		found.Add(fieldRedirectURIs, "must list at least one URI")
+	if len(resource.RedirectURIs) == 0 && usesAuthorizationCode(resource) {
+		found.Add(fieldRedirectURIs, "must list at least one URI for the grant type authorization_code")
 	}
 
 	checkURIList(fieldRedirectURIs, resource.RedirectURIs, r.redirects, checkRedirectForm, found)
 }
 
-// checkURIList applies the form rule and the patterns to every URI of a list and refuses repeated ones.
+// checkURIList applies the form rule and the bound to every URI of a list and refuses repeated ones.
 func checkURIList(
-	field string, uris []string, patterns []config.OIDCRedirectURIPattern, form func(*url.URL) error, found *managedresource.Findings,
+	field string, uris []string, bound managedresource.URIBound, form func(*url.URL) error, found *managedresource.Findings,
 ) {
 	if len(uris) > maxURIs {
 		found.Add(field, fmt.Sprintf("must list at most %d URIs", maxURIs))
@@ -133,7 +159,7 @@ func checkURIList(
 			continue
 		}
 
-		if err := managedresource.CheckURI(uri, patterns, form); err != nil {
+		if err := managedresource.CheckURI(uri, bound, form); err != nil {
 			found.Add(path, err.Error())
 		}
 	}
@@ -154,9 +180,10 @@ func checkRedirectForm(parsed *url.URL) error {
 	return errors.New("must use https, http to a loopback host, or a private-use scheme with a dot and no host")
 }
 
-// checkScopes requires at least one scope, each allowed for managed clients. The scope offline_access stands for
-// a refresh token, so it needs the refresh grant: without this rule a client could hold refresh tokens although
-// the bound of the file leaves that grant out.
+// checkScopes requires at least one scope, each allowed for managed clients or a custom scope of the client's
+// own. The scope offline_access stands for a refresh token, so it needs the refresh grant: without this rule a
+// client could hold refresh tokens although the bound of the file leaves that grant out. The implied, required
+// and optional scopes are scopes of the client.
 func (r *Rules) checkScopes(resource *Resource, found *managedresource.Findings) {
 	if len(resource.Scopes) == 0 || len(resource.Scopes) > maxScopes {
 		found.Add(fieldScopes, fmt.Sprintf("must list 1 to %d scopes", maxScopes))
@@ -168,27 +195,112 @@ func (r *Rules) checkScopes(resource *Resource, found *managedresource.Findings)
 		path := fmt.Sprintf("%s[%d]", fieldScopes, index)
 
 		switch {
+		case pluginapi.ValidateScopeToken(scope) != nil:
+			found.Add(path, "must be a scope token of RFC 6749")
 		case slices.Contains(resource.Scopes[:index], scope):
 			found.Add(path, managedresource.DetailDuplicate)
-		case !r.scopes[scope]:
+		case !r.mayAskFor(resource, scope):
 			found.Add(path, "is no scope a managed client may ask for")
 		case scope == definitions.ScopeOfflineAccess && !slices.Contains(resource.GrantTypes, definitions.OIDCFlowRefreshToken):
 			found.Add(path, "needs the grant type refresh_token")
 		}
 	}
+
+	for _, list := range resource.narrowingScopeLists() {
+		checkScopeSubset(list.field, list.scopes, resource.Scopes, found)
+	}
 }
 
-// checkGrantTypes requires the authorization code grant and admits only the grants of the file's bound. The
-// client credentials grant is in no bound: a client the API can create must never become a service caller.
-func (r *Rules) checkGrantTypes(resource *Resource, found *managedresource.Findings) {
-	if len(resource.GrantTypes) > maxGrantTypes {
-		found.Add(fieldGrantTypes, fmt.Sprintf("must list at most %d grant types", maxGrantTypes))
+// scopeList is one list of scopes of a client together with its field.
+type scopeList struct {
+	field  string
+	scopes []string
+}
+
+// narrowingScopeLists returns the lists of a client that pick scopes out of its scopes.
+func (r *Resource) narrowingScopeLists() []scopeList {
+	return []scopeList{
+		{fieldImpliedScopes, r.ImpliedScopes},
+		{fieldRequiredScopes, r.RequiredScopes},
+		{fieldOptionalScopes, r.OptionalScopes},
+	}
+}
+
+// mayAskFor reports whether a client may ask for a scope: one of the bound, or a custom scope of its own while
+// the file names no bound of scopes. A bound the file names narrows the custom scopes of a client as well.
+func (r *Rules) mayAskFor(resource *Resource, scope string) bool {
+	if r.scopes[scope] {
+		return true
+	}
+
+	return !r.scopesBound && slices.ContainsFunc(resource.CustomScopes, func(custom CustomScope) bool { return custom.Name == scope })
+}
+
+// checkScopeSubset requires every scope of a list to be a scope of the client, and each only once. A list past
+// the bound is refused as a whole before its entries are compared with each other.
+func checkScopeSubset(field string, scopes, of []string, found *managedresource.Findings) {
+	if len(scopes) > maxScopes {
+		found.Add(field, fmt.Sprintf("must list at most %d scopes", maxScopes))
 
 		return
 	}
 
-	if !slices.Contains(resource.GrantTypes, definitions.OIDCFlowAuthorizationCode) {
-		found.Add(fieldGrantTypes, "must include authorization_code")
+	for index, scope := range scopes {
+		path := fmt.Sprintf("%s[%d]", field, index)
+
+		switch {
+		case slices.Contains(scopes[:index], scope):
+			found.Add(path, managedresource.DetailDuplicate)
+		case !slices.Contains(of, scope):
+			found.Add(path, "must be one of the scopes of the client")
+		}
+	}
+}
+
+// checkCustomScopes bounds the custom scopes of a client. A custom scope never takes the name of a scope of
+// Nauthilus: it would release claims under a name that stands for a right.
+func (r *Rules) checkCustomScopes(resource *Resource, found *managedresource.Findings) {
+	if len(resource.CustomScopes) > maxCustomScopes {
+		found.Add(fieldCustomScopes, fmt.Sprintf("must list at most %d scopes", maxCustomScopes))
+
+		return
+	}
+
+	for index := range resource.CustomScopes {
+		scope := &resource.CustomScopes[index]
+		path := fmt.Sprintf("%s[%d]", fieldCustomScopes, index)
+
+		if strings.HasPrefix(scope.Name, definitions.ScopeNauthilusPrefix) || slices.Contains(definitions.BuiltinScopes(), scope.Name) {
+			found.Add(path+".name", "must not be the name of a scope of Nauthilus")
+		}
+
+		if len(scope.Claims) > maxCustomClaims {
+			found.Add(path+".claims", fmt.Sprintf("must list at most %d claims", maxCustomClaims))
+		}
+
+		if len(scope.Descriptions) > maxDescriptions {
+			found.Add(path, fmt.Sprintf("must carry at most %d localized descriptions", maxDescriptions))
+		}
+
+		for key, description := range scope.Descriptions {
+			if len(description) > maxDescriptionBytes {
+				found.Add(path+"."+key, fmt.Sprintf("must be at most %d bytes", maxDescriptionBytes))
+			}
+		}
+
+		if len(scope.Description) > maxDescriptionBytes {
+			found.Add(path+".description", fmt.Sprintf("must be at most %d bytes", maxDescriptionBytes))
+		}
+	}
+}
+
+// checkGrantTypes requires at least one grant, each within the file's bound. A refresh token comes from a grant
+// that signs a user in, so the refresh grant needs the authorization code or the device grant.
+func (r *Rules) checkGrantTypes(resource *Resource, found *managedresource.Findings) {
+	if len(resource.GrantTypes) == 0 || len(resource.GrantTypes) > maxGrantTypes {
+		found.Add(fieldGrantTypes, fmt.Sprintf("must list 1 to %d grant types", maxGrantTypes))
+
+		return
 	}
 
 	for index, grantType := range resource.GrantTypes {
@@ -199,13 +311,17 @@ func (r *Rules) checkGrantTypes(resource *Resource, found *managedresource.Findi
 			found.Add(path, managedresource.DetailDuplicate)
 		case !slices.Contains(r.grantTypes, grantType):
 			found.Add(path, "is no grant type a managed client may use")
+		case grantType == definitions.OIDCFlowRefreshToken && !usesAuthorizationCode(resource) &&
+			!slices.Contains(resource.GrantTypes, definitions.OIDCGrantTypeDeviceCode):
+			found.Add(path, "needs the grant type authorization_code or the device grant")
 		}
 	}
 }
 
 // checkAuthentication ties the credentials to the authentication method: a client that signs in with a
-// secret holds a usable digest; a public client and a client that signs in with its key hold none and have to
-// use PKCE, as the protocol paths ask of every client without a secret.
+// secret holds a usable digest; a public client and a client that signs in with its key hold none and, when
+// they use the authorization code grant, have to use PKCE, as the protocol paths ask of every client without a
+// secret.
 func (r *Rules) checkAuthentication(resource *Resource, found *managedresource.Findings) {
 	digest := config.OIDCClientSecretDigest(resource.ClientSecretDigest)
 
@@ -215,7 +331,7 @@ func (r *Rules) checkAuthentication(resource *Resource, found *managedresource.F
 			found.Add(fieldSecret, detailNoSecret)
 		}
 
-		if !resource.RequirePKCE {
+		if !resource.RequirePKCE && usesAuthorizationCode(resource) {
 			found.Add("require_pkce", "a client without a secret has to use PKCE")
 		}
 	case config.AuthorityClientSecretBasicAuth, config.AuthorityClientSecretPostAuth:
@@ -314,9 +430,16 @@ func isAcceptedRSAKey(key *rsa.PublicKey) bool {
 }
 
 // checkLogout bounds the URIs a logout uses. A back-channel logout URI makes the server send a request, so it
-// needs a pattern of its own and is refused without one.
+// needs a pattern of its own and is refused without one; the URIs a browser is sent to are narrowed only where
+// the file names patterns.
 func (r *Rules) checkLogout(resource *Resource, found *managedresource.Findings) {
 	checkURIList(fieldPostLogoutURIs, resource.PostLogoutRedirectURIs, r.postLogout, checkRedirectForm, found)
+
+	if uri := resource.LogoutRedirectURI; uri != "" {
+		if err := managedresource.CheckURI(uri, r.postLogout, checkRedirectForm); err != nil {
+			found.Add("logout_redirect_uri", err.Error())
+		}
+	}
 
 	if uri := resource.FrontChannelLogoutURI; uri != "" {
 		if err := managedresource.CheckURI(uri, r.postLogout, managedresource.HTTPSForm); err != nil {
@@ -333,7 +456,7 @@ func (r *Rules) checkLogout(resource *Resource, found *managedresource.Findings)
 	}
 }
 
-// checkTokens bounds the token type and the lifetimes.
+// checkTokens bounds the token type, the lifetimes and how long a consent lasts.
 func (r *Rules) checkTokens(resource *Resource, found *managedresource.Findings) {
 	if !slices.Contains([]string{"", accessTokenTypeJWT, accessTokenTypeOpaque}, resource.AccessTokenType) {
 		found.Add("access_token_type", "must be jwt or opaque")
@@ -353,15 +476,57 @@ func (r *Rules) checkTokens(resource *Resource, found *managedresource.Findings)
 			found.Add(lifetime.field, fmt.Sprintf("must be 0 to %d seconds", lifetime.maximum))
 		}
 	}
-}
 
-// checkMFA applies the MFA rules of file clients.
-func (r *Rules) checkMFA(resource *Resource, found *managedresource.Findings) {
-	probe := &config.OIDCClient{
-		RequireMFA: resource.RequireMFA, SupportedMFA: resource.SupportedMFA, RequiredMFALevel: resource.RequiredMFALevel,
-	}
-
-	if err := r.section.ValidateClientMFA("", probe); err != nil {
-		*found = append(*found, managedresource.MFAFinding(err))
+	if resource.ConsentTTL < 0 || resource.ConsentTTL > maxConsentTTL {
+		found.Add("consent_ttl", fmt.Sprintf("must be 0 to %d seconds", maxConsentTTL))
 	}
 }
+
+// checkSizes bounds the lists of claims and of introspected clients, so that a check never walks a long list.
+func checkSizes(resource *Resource, found *managedresource.Findings) {
+	for _, list := range []struct {
+		mappings *ClaimMappings
+		field    string
+	}{
+		{resource.IDTokenClaims, "id_token_claims"},
+		{resource.AccessTokenClaims, "access_token_claims"},
+	} {
+		if list.mappings != nil && len(list.mappings.Mappings) > maxClaimMappings {
+			found.Add(list.field+".mappings", fmt.Sprintf("must list at most %d claims", maxClaimMappings))
+		}
+	}
+
+	if introspection := resource.TokenIntrospection; introspection != nil &&
+		len(introspection.Clients)+len(introspection.DynamicClientProfiles) > maxIntrospected {
+		found.Add("token_introspection", fmt.Sprintf("must name at most %d clients and profiles", maxIntrospected))
+	}
+}
+
+// checkFileRules applies the per-client rules of the configuration file to the client the protocol paths would
+// use: the validation tags, custom scopes, grants, introspection and MFA. It runs once the rules of the managed
+// client hold, so that it judges a client within the bounds.
+func (r *Rules) checkFileRules(clientID string, resource *Resource, found *managedresource.Findings) {
+	*found = append(*found, managedresource.ConfigFindings(r.section.ManagedClientProblems(r.Build(clientID, resource)))...)
+}
+
+// CheckAuthority reports every scope of Nauthilus a client would carry that the caller may not hand on. A scope
+// of Nauthilus is a right at the management API or at a backchannel of the server; a caller hands on only those
+// it holds. The finding names the place of the scope, not the scope. A scope is read trimmed, as the issuer
+// reads the scopes of a client.
+func (r *Rules) CheckAuthority(authority managedresource.Authority, resource *Resource) []FieldError {
+	var found managedresource.Findings
+
+	for _, list := range append([]scopeList{{fieldScopes, resource.Scopes}}, resource.narrowingScopeLists()...) {
+		for index, listed := range list.scopes {
+			scope := strings.TrimSpace(listed)
+
+			if strings.HasPrefix(scope, definitions.ScopeNauthilusPrefix) && !authority.MayGrant(scope) {
+				found.Add(fmt.Sprintf("%s[%d]", list.field, index), "is a scope of Nauthilus the caller does not hold")
+			}
+		}
+	}
+
+	return found
+}
+
+var _ managedresource.AuthorityRules[Resource] = (*Rules)(nil)

@@ -283,10 +283,11 @@ func (a *managedAPI[R]) export(ctx *gin.Context, document func(exported []manage
 	ctx.JSON(http.StatusOK, document(exported))
 }
 
-// importOptions reads what every import names besides its document: the tenant, the caller, and the dry-run
-// and prune switches.
+// importOptions reads what every import names besides its document: the tenant, the caller and what it may
+// hand on, and the dry-run and prune switches.
 func (a *managedAPI[R]) importOptions(ctx *gin.Context) (managedresource.ImportOptions, bool) {
-	options := managedresource.ImportOptions{Tenant: a.tenantOf(ctx), Actor: mdauth.CallerFromContext(ctx).Identity()}
+	caller := mdauth.CallerFromContext(ctx)
+	options := managedresource.ImportOptions{Tenant: a.tenantOf(ctx), Actor: caller.Identity(), Authority: caller}
 
 	var ok bool
 
@@ -314,15 +315,17 @@ func (a *managedAPI[R]) respondWrite(
 	ctx.JSON(http.StatusOK, respond(result, write.DryRun))
 }
 
-// writeOf reads what every write names besides its body: the tenant, the caller, the dry-run switch and the
-// revision of If-Match. needsRevision makes a request without If-Match fail, so that no caller overwrites or
+// writeOf reads what every write names besides its body: the tenant, the caller and what it may hand on, the
+// dry-run switch and the revision of If-Match. needsRevision makes a request without If-Match fail, so that no caller overwrites or
 // removes a resource it has not read.
 func (a *managedAPI[R]) writeOf(ctx *gin.Context, id string, needsRevision bool) (managedresource.Write, bool) {
+	caller := mdauth.CallerFromContext(ctx)
 	write := managedresource.Write{
-		Tenant:   a.tenantOf(ctx),
-		ID:       id,
-		Actor:    mdauth.CallerFromContext(ctx).Identity(),
-		Revision: managedstore.AnyRevision,
+		Authority: caller,
+		Tenant:    a.tenantOf(ctx),
+		ID:        id,
+		Actor:     caller.Identity(),
+		Revision:  managedstore.AnyRevision,
 	}
 
 	dryRun, ok := querySwitch(ctx, managedQueryDryRun)
@@ -580,18 +583,28 @@ func (a *managedAPI[R]) respondProblem(ctx *gin.Context, err error) {
 	a.kind.problem(failed).respond(ctx)
 }
 
+// newFieldProblem returns a problem that lists the fields of a resource it is about.
+func newFieldProblem(status int, name, title, detail string, fields []managedresource.FieldError) problemDetails {
+	problem := newProblem(status, name, title, detail)
+
+	for _, field := range fields {
+		problem.Errors = append(problem.Errors, problemField{Field: field.Field, Detail: field.Detail})
+	}
+
+	return problem
+}
+
 // problem maps a problem of the service to its HTTP form.
 func (k managedKind) problem(failed *managedresource.Problem) problemDetails {
 	switch failed.Kind {
 	case managedresource.ProblemDisabled:
 		return newProblem(http.StatusNotFound, k.disabled, k.disabledTitle, k.disabledDetail)
 	case managedresource.ProblemInvalid:
-		problem := newProblem(http.StatusUnprocessableEntity, "invalid-"+k.slug, "The "+k.item+" breaks a rule", "")
-		for _, field := range failed.Fields {
-			problem.Errors = append(problem.Errors, problemField{Field: field.Field, Detail: field.Detail})
-		}
-
-		return problem
+		return newFieldProblem(http.StatusUnprocessableEntity, "invalid-"+k.slug, "The "+k.item+" breaks a rule", "", failed.Fields)
+	case managedresource.ProblemForbidden:
+		return newFieldProblem(http.StatusForbidden, "forbidden-"+k.slug, "The "+k.item+" would carry rights the caller does not hold",
+			"A caller hands on only the scopes of Nauthilus it holds; nauthilus:admin and the unrestricted credential hand on all.",
+			failed.Fields)
 	case managedresource.ProblemOwned:
 		problem := newProblem(http.StatusConflict, k.slug+"-owned", "Another owner holds the "+k.item,
 			"Only its owner changes a "+k.item+". A "+k.item+" of the configuration file is changed there.")

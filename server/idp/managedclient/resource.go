@@ -16,7 +16,6 @@
 package managedclient
 
 import (
-	"slices"
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -39,34 +38,20 @@ const (
 )
 
 // Resource is the stored form of a managed client and, without the digest and the times, what the API accepts.
-// Lifetimes are whole seconds; zero selects the default of the provider. Additive fields do not raise the
+// Durations are whole seconds; zero selects the default of the provider. Additive fields do not raise the
 // schema version, so an instance passes over fields it does not know.
 type Resource struct {
 	// Lifecycle holds when the client was created and deleted. The creation time never changes afterwards;
 	// see config.OIDCClient.OwnsStateFrom.
 	managedresource.Lifecycle
 
-	Name                    string `json:"name,omitempty"`
-	TokenEndpointAuthMethod string `json:"token_endpoint_auth_method,omitempty"`
-	ClientSecretDigest      string `json:"client_secret_digest,omitempty"`
-	// ClientPublicKey is the PEM-encoded public key of a private_key_jwt client. It is stored inline: a
-	// managed client names no file of the server and no URL the server would fetch.
-	ClientPublicKey                   string   `json:"client_public_key,omitempty"`
-	ClientPublicKeyAlgorithm          string   `json:"client_public_key_algorithm,omitempty"`
-	FrontChannelLogoutURI             string   `json:"frontchannel_logout_uri,omitempty"`
-	BackChannelLogoutURI              string   `json:"backchannel_logout_uri,omitempty"`
-	AccessTokenType                   string   `json:"access_token_type,omitempty"`
-	RedirectURIs                      []string `json:"redirect_uris,omitempty"`
-	PostLogoutRedirectURIs            []string `json:"post_logout_redirect_uris,omitempty"`
-	Scopes                            []string `json:"scopes,omitempty"`
-	GrantTypes                        []string `json:"grant_types,omitempty"`
-	RequireMFA                        []string `json:"require_mfa,omitempty"`
-	SupportedMFA                      []string `json:"supported_mfa,omitempty"`
-	AccessTokenLifetime               int64    `json:"access_token_lifetime,omitempty"`
-	RefreshTokenLifetime              int64    `json:"refresh_token_lifetime,omitempty"`
-	RequiredMFALevel                  int      `json:"required_mfa_level,omitempty"`
-	RequirePKCE                       bool     `json:"require_pkce,omitempty"`
-	FrontChannelLogoutSessionRequired bool     `json:"frontchannel_logout_session_required,omitempty"`
+	Settings
+
+	ClientSecretDigest   string `json:"client_secret_digest,omitempty"`
+	AccessTokenLifetime  int64  `json:"access_token_lifetime,omitempty"`
+	RefreshTokenLifetime int64  `json:"refresh_token_lifetime,omitempty"`
+	ConsentTTL           int64  `json:"consent_ttl,omitempty"`
+	RequirePKCE          bool   `json:"require_pkce,omitempty"`
 }
 
 // NeedsSecret reports whether the client authenticates with a shared secret.
@@ -79,15 +64,10 @@ func (r *Resource) UsesKey() bool {
 	return r.TokenEndpointAuthMethod == config.AuthorityPrivateKeyJWTAuth
 }
 
-// clone returns a copy that shares no list with the receiver.
+// clone returns a copy that shares no list or map with the receiver.
 func (r *Resource) clone() Resource {
 	copied := *r
-	copied.RedirectURIs = slices.Clone(r.RedirectURIs)
-	copied.PostLogoutRedirectURIs = slices.Clone(r.PostLogoutRedirectURIs)
-	copied.Scopes = slices.Clone(r.Scopes)
-	copied.GrantTypes = slices.Clone(r.GrantTypes)
-	copied.RequireMFA = slices.Clone(r.RequireMFA)
-	copied.SupportedMFA = slices.Clone(r.SupportedMFA)
+	copied.Settings = r.Settings.clone()
 
 	return copied
 }

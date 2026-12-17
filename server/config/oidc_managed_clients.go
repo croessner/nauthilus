@@ -65,14 +65,14 @@ type OIDCManagedClientsConfig struct {
 	Enabled             bool          `mapstructure:"enabled"`
 }
 
-// GetAllowedGrantTypes returns the grant types a managed client may use: the configured ones, or the
-// authorization code and refresh token grants.
+// GetAllowedGrantTypes returns the grant types a managed client may use: the configured ones, or every grant
+// the provider supports.
 func (c OIDCManagedClientsConfig) GetAllowedGrantTypes() []string {
 	if len(c.AllowedGrantTypes) > 0 {
 		return c.AllowedGrantTypes
 	}
 
-	return []string{definitions.OIDCFlowAuthorizationCode, definitions.OIDCFlowRefreshToken}
+	return oidcGrantTypesSupported()
 }
 
 // GetMaximumAccessTokenLifetime returns the longest access token lifetime of a managed client.
@@ -100,7 +100,8 @@ func (c OIDCManagedClientsConfig) GetPostLogoutRedirectPatterns() []string {
 }
 
 // ManagedClientScopes returns the scopes a managed client of the section may ask for: the configured list, or
-// every scope the provider supports that is not a scope of Nauthilus itself.
+// every scope the provider knows, the scopes of Nauthilus itself included. Which of those a caller may hand on
+// to a client, the rule against escalation decides when the client is written.
 func (o *OIDCConfig) ManagedClientScopes() []string {
 	if o == nil {
 		return nil
@@ -110,17 +111,28 @@ func (o *OIDCConfig) ManagedClientScopes() []string {
 		return o.ManagedClients.AllowedScopes
 	}
 
-	scopes := make([]string, 0, len(o.GetScopesSupported())+len(o.CustomScopes))
+	known := o.managedKnownScopeSet()
+	scopes := make([]string, 0, len(known))
 
-	for scope := range o.supportedScopeSet() {
-		if !strings.HasPrefix(scope, definitions.ScopeNauthilusPrefix) {
-			scopes = append(scopes, scope)
-		}
+	for scope := range known {
+		scopes = append(scopes, scope)
 	}
 
 	slices.Sort(scopes)
 
 	return scopes
+}
+
+// managedKnownScopeSet returns the scopes a managed client can name: those the provider supports, the custom
+// scopes of the section, and every scope Nauthilus defines.
+func (o *OIDCConfig) managedKnownScopeSet() map[string]bool {
+	known := o.supportedScopeSet()
+
+	for _, scope := range definitions.BuiltinScopes() {
+		known[scope] = true
+	}
+
+	return known
 }
 
 // supportedScopeSet returns the scopes the provider of the section knows: the supported list and the custom
@@ -155,10 +167,6 @@ func (f *FileSettings) validateIDPOIDCManagedClients() error {
 		return NewValidationProblem(oidcManagedClientsPath+"enabled", "needs the managed resource store: set storage.etcd.endpoints")
 	}
 
-	if len(managed.AllowedRedirectURIs) == 0 {
-		return NewValidationProblem(oidcManagedClientsPath+oidcManagedKeyAllowedRedirectURIs, "must list at least one pattern")
-	}
-
 	for _, patterns := range []struct {
 		key   string
 		texts []string
@@ -180,7 +188,7 @@ func (f *FileSettings) validateIDPOIDCManagedClients() error {
 		return err
 	}
 
-	return validateOIDCManagedDurations(managed)
+	return validateOIDCManagedDurations(managed, oidc.GetDeviceCodeExpiry())
 }
 
 // validateOIDCRedirectPatterns reports the first pattern of a list that does not parse.
@@ -194,14 +202,15 @@ func validateOIDCRedirectPatterns(path string, texts []string) error {
 	return nil
 }
 
-// validateOIDCManagedGrantTypes admits the two grants of a user-facing client. The client credentials grant
-// stays with the clients of the file: a client the API can create must never become a service caller.
+// validateOIDCManagedGrantTypes admits the grants the provider supports.
 func validateOIDCManagedGrantTypes(grantTypes []string) error {
+	supported := oidcGrantTypesSupported()
+
 	for index, grantType := range grantTypes {
-		if grantType != definitions.OIDCFlowAuthorizationCode && grantType != definitions.OIDCFlowRefreshToken {
+		if !slices.Contains(supported, grantType) {
 			return NewValidationProblem(
 				fmt.Sprintf("%sallowed_grant_types[%d]", oidcManagedClientsPath, index),
-				"must be authorization_code or refresh_token",
+				"must be a grant type the provider supports: "+strings.Join(supported, ", "),
 			)
 		}
 	}
@@ -209,19 +218,14 @@ func validateOIDCManagedGrantTypes(grantTypes []string) error {
 	return nil
 }
 
-// validateOIDCManagedScopes requires every allowed scope to be known to the provider and keeps the scopes of
-// Nauthilus itself out.
+// validateOIDCManagedScopes requires every allowed scope to be known to the provider.
 func validateOIDCManagedScopes(oidc *OIDCConfig) error {
-	supported := oidc.supportedScopeSet()
+	known := oidc.managedKnownScopeSet()
 
 	for index, scope := range oidc.ManagedClients.AllowedScopes {
 		path := fmt.Sprintf("%sallowed_scopes[%d]", oidcManagedClientsPath, index)
 
-		if strings.HasPrefix(scope, definitions.ScopeNauthilusPrefix) {
-			return NewValidationProblem(path, "must not be a scope of Nauthilus itself")
-		}
-
-		if !supported[scope] {
+		if !known[scope] {
 			return NewValidationProblem(path, fmt.Sprintf("scope %q is not supported by the provider", scope))
 		}
 	}
@@ -230,8 +234,9 @@ func validateOIDCManagedScopes(oidc *OIDCConfig) error {
 }
 
 // validateOIDCManagedDurations refuses negative durations and a grace period shorter than the lifetime of an
-// authorization code, which the grace period has to outlast.
-func validateOIDCManagedDurations(managed OIDCManagedClientsConfig) error {
+// authorization code, which the grace period has to outlast. Where managed clients may use the device grant, the
+// grace period outlasts a device code as well: a device code of a deleted client must not serve a successor.
+func validateOIDCManagedDurations(managed OIDCManagedClientsConfig, deviceCodeExpiry time.Duration) error {
 	for key, value := range map[string]time.Duration{
 		oidcManagedKeyMaximumAccessTokenLifetime:  managed.MaximumAccessTokenLifetime,
 		oidcManagedKeyMaximumRefreshTokenLifetime: managed.MaximumRefreshTokenLifetime,
@@ -241,5 +246,15 @@ func validateOIDCManagedDurations(managed OIDCManagedClientsConfig) error {
 		}
 	}
 
-	return validateManagedDeletionGrace(oidcManagedClientsPath+oidcManagedKeyDeletionGracePeriod, managed.DeletionGracePeriod)
+	gracePath := oidcManagedClientsPath + oidcManagedKeyDeletionGracePeriod
+	if err := validateManagedDeletionGrace(gracePath, managed.DeletionGracePeriod); err != nil {
+		return err
+	}
+
+	minimum := deviceCodeExpiry + definitions.ManagedClientClockTolerance
+	if slices.Contains(managed.GetAllowedGrantTypes(), definitions.OIDCGrantTypeDeviceCode) && managed.GetDeletionGracePeriod() < minimum {
+		return NewValidationProblem(gracePath, fmt.Sprintf("must be at least %s, the lifetime of a device code and the clock tolerance", minimum))
+	}
+
+	return nil
 }

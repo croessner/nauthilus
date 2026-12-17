@@ -1088,14 +1088,14 @@ async function completeDeviceCodeLogin(browser, user, secret) {
   return {device, token};
 }
 
-// authorizeDevice starts a device authorization of client, enters its user code in a fresh browser context, signs in
-// as user and hands the page to finish, which completes whatever the client's policy asks after the password. It
-// returns the device authorization and the result of finish.
-async function authorizeDevice(browser, client, user, secret, finish) {
+// authorizeDevice starts a device authorization of client for scope, enters its user code in a fresh browser context,
+// signs in as user and hands the page to finish, which completes whatever the client's policy asks after the
+// password. It returns the device authorization and the result of finish.
+async function authorizeDevice(browser, client, user, secret, finish, scope = 'openid profile email') {
   const device = await postForm(`${edgeAAPI}/oidc/device`, {
     client_id: client.id,
     client_secret: client.secret,
-    scope: 'openid profile email',
+    scope,
   });
   assert.ok(device.device_code, 'device flow returned device_code');
   assert.ok(device.user_code, 'device flow returned user_code');
@@ -3242,10 +3242,10 @@ class ManagedClientAPI {
     this.token = token;
   }
 
-  // open returns the API of both edges with one token of the operator, which edge-a issues.
-  static async open() {
+  // open returns the API of both edges with one token of the operator, which edge-a issues for scope.
+  static async open(scope = 'nauthilus:config_write') {
     const granted = await postFormResponse(`${edgeAAPI}/oidc/token`, {
-      grant_type: 'client_credentials', scope: 'nauthilus:config_write',
+      grant_type: 'client_credentials', scope,
     }, {headers: {authorization: basicAuthorization(configOperator.id, configOperator.secret)}});
 
     assert.equal(granted.status, 200, `the config operator received no token: ${granted.text}`);
@@ -3305,8 +3305,8 @@ async function managedClientToken(base, client, fields) {
 }
 
 // clientAuthenticates reports whether an edge accepts a secret of a managed client. The request asks for the
-// client credentials grant, which no managed client has: a client that authenticated is told so, any other
-// secret is refused as invalid_client before the grant is looked at.
+// client credentials grant, which the clients it checks do not list: a client that authenticated is told so,
+// any other secret is refused as invalid_client before the grant is looked at.
 async function clientAuthenticates(base, clientID, secret) {
   const answer = await postFormResponse(`${base}/oidc/token`, {grant_type: 'client_credentials'}, {
     headers: {authorization: basicAuthorization(clientID, secret)},
@@ -3318,7 +3318,7 @@ async function clientAuthenticates(base, clientID, secret) {
 
   assert.equal(answer.status, 401, `unexpected answer to a client secret: ${answer.text}`);
   assert.equal(answer.payload.error, 'invalid_client', `unexpected answer to a client secret: ${answer.text}`);
-  assert.equal(answer.payload.access_token, undefined, 'a managed client must never receive a service token');
+  assert.equal(answer.payload.access_token, undefined, 'a managed client received a grant it does not list');
 
   return false;
 }
@@ -3346,6 +3346,8 @@ async function runManagedClientFlows(browser) {
   await runManagedClientIntrospection(token);
   await runManagedClientBounds(apiA, apiB, web, settings, created);
   await runManagedClientSecrets(apiA, apiB, run);
+  await runManagedServiceClient(apiA, apiB, run);
+  await runManagedDeviceClient(browser, apiA, apiB, run);
   await runManagedNativeClient(browser, apiA, apiB, run);
   await runManagedKeyClient(browser, apiA, apiB, run);
   await runManagedClientDeletion(apiA, apiB, web, settings, token);
@@ -3556,13 +3558,12 @@ async function runManagedClientBounds(apiA, apiB, web, settings, created) {
     ...settings,
     client_id: `${web.id}-outside`,
     redirect_uris: ['https://elsewhere.example.test/callback'],
-    scopes: ['openid', 'nauthilus:admin'],
-    grant_types: ['authorization_code', 'client_credentials'],
+    grant_types: ['authorization_code', 'refresh_token', 'password'],
   }});
 
   assert.equal(outside.status, 422, `a client outside the bounds was accepted: ${outside.text}`);
   assert.deepEqual(outside.payload.errors.map((entry) => entry.field).sort(),
-    ['grant_types[1]', 'redirect_uris[0]', 'scopes[1]'], `unexpected findings: ${outside.text}`);
+    ['grant_types[2]', 'redirect_uris[0]'], `unexpected findings: ${outside.text}`);
   assert.ok(!outside.text.includes('elsewhere.example.test'), 'a problem never repeats a value of the request');
 
   // offline_access stands for a refresh token, so it needs the refresh grant.
@@ -3594,7 +3595,7 @@ async function runManagedClientBounds(apiA, apiB, web, settings, created) {
 
 // runManagedClientSecrets follows the secret of a client through its three sources: supplied at creation,
 // generated by a rotation, and set by the operator. After each change only the newest secret authenticates, on
-// both edges; none of them yields a service token.
+// both edges; none of them yields a grant the client does not list.
 async function runManagedClientSecrets(apiA, apiB, run) {
   const clientID = `e2e-managed-secrets-${run}`;
   const supplied = crypto.randomBytes(24).toString('hex');
@@ -3635,9 +3636,103 @@ async function runManagedClientSecrets(apiA, apiB, run) {
   assert.equal(set.status, 200, `setting a secret failed: ${set.text}`);
   await expectOnly(set.payload.revision, chosen, [supplied, rotated.payload.client_secret]);
   console.log('ok managed-client-secrets-authenticate');
-  console.log('ok managed-client-no-client-credentials');
+  console.log('ok managed-client-unlisted-grant-refused');
 
   await apiA.remove(clientID);
+}
+
+// runManagedServiceClient proves a managed service client of the client credentials grant: a writer hands on
+// no scope of Nauthilus it does not hold itself, a writer that holds it creates the client on one edge, the
+// client fetches a JWT service token from the other and reads the management API with it on both, and the token
+// ends with the client.
+async function runManagedServiceClient(apiA, apiB, run) {
+  const service = {id: `e2e-managed-service-${run}`};
+  const settings = {
+    client_id: service.id,
+    scopes: ['nauthilus:config_read'],
+    grant_types: ['client_credentials'],
+    access_token_type: 'jwt',
+  };
+
+  const escalation = await apiA.send('POST', '', {body: settings});
+
+  // The message names the status and the problem type only: a create that went through answers with a secret.
+  assert.equal(escalation.status, 403, `a writer handed on a scope it does not hold: status ${escalation.status}, type ${escalation.payload.type}`);
+  assert.equal(escalation.payload.type, problemType('forbidden-client'));
+  assert.deepEqual(escalation.payload.errors.map((entry) => entry.field), ['scopes[0]']);
+  assert.ok(!escalation.text.includes('config_read'), 'a problem never repeats a value of the request');
+  console.log('ok managed-client-scope-authority');
+
+  const [holderA] = await ManagedClientAPI.open('nauthilus:config_write nauthilus:config_read');
+  const created = await holderA.create(settings);
+
+  service.secret = created.payload.client_secret;
+  assert.ok(service.secret, 'a service client created without a secret gets a generated one');
+  assert.equal((await apiB.send('GET', `/${service.id}?min_revision=${created.payload.revision}`)).status, 200);
+
+  const granted = await managedClientToken(edgeBAPI, service, {
+    grant_type: 'client_credentials', scope: 'nauthilus:config_read',
+  });
+
+  assert.equal(granted.status, 200, `the managed service client received no token: ${granted.text}`);
+  assert.equal(decodeJWTClaims(granted.payload.access_token).client_id, service.id, 'the service token names its client');
+
+  for (const base of [edgeAAPI, edgeBAPI]) {
+    const listed = await new ManagedClientAPI(base, granted.payload.access_token).send('GET', '');
+
+    assert.equal(listed.status, 200, `${base} refused the service token of a managed client: ${listed.text}`);
+  }
+
+  console.log('ok managed-client-service-token');
+
+  const revision = await holderA.remove(service.id);
+
+  assert.equal((await apiB.send('GET', `/${service.id}?min_revision=${revision}`)).status, 404);
+
+  for (const base of [edgeAAPI, edgeBAPI]) {
+    const listed = await new ManagedClientAPI(base, granted.payload.access_token).send('GET', '');
+
+    assert.equal(listed.status, 401, `${base} accepted the service token of a deleted client: ${listed.text}`);
+  }
+
+  console.log('ok managed-client-service-token-ends-with-client');
+}
+
+// runManagedDeviceClient proves a managed client of the device grant: it starts a device authorization without a
+// redirect URI, a user authorizes the device in the browser, the client polls its tokens and redeems the refresh
+// token on the other edge.
+async function runManagedDeviceClient(browser, apiA, apiB, run) {
+  const device = {id: `e2e-managed-device-${run}`};
+  const created = await apiA.create({
+    client_id: device.id,
+    name: 'Managed E2E device',
+    scopes: ['openid', 'profile', 'email', 'offline_access'],
+    grant_types: ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'],
+    token_endpoint_auth_method: 'client_secret_post',
+    skip_consent: true,
+  });
+
+  device.secret = created.payload.client_secret;
+  for (const api of [apiA, apiB]) {
+    assert.equal((await api.send('GET', `/${device.id}?min_revision=${created.payload.revision}`)).status, 200);
+  }
+
+  const {device: authorization} = await authorizeDevice(browser, device, username, password, expectDeviceAuthorized,
+    'openid profile email offline_access');
+  const token = await pollDeviceToken(edgeAAPI, device, authorization.device_code);
+
+  assert.ok(token.access_token && token.id_token && token.refresh_token, 'a managed device client receives its tokens');
+  assert.equal(decodeJWTClaims(token.id_token).aud, device.id, 'the ID token is issued to the managed device client');
+
+  const refreshed = await postFormResponse(`${edgeBAPI}/oidc/token`, {
+    grant_type: 'refresh_token', refresh_token: token.refresh_token, client_id: device.id, client_secret: device.secret,
+  });
+
+  assert.equal(refreshed.status, 200, `the refresh token of a managed device client was refused: status ${refreshed.status}`);
+  assert.ok(refreshed.payload.access_token, 'the refresh of a managed device client returns an access token');
+  console.log('ok managed-client-device-authorization');
+
+  await apiA.remove(device.id);
 }
 
 // formActionSources returns the form-action sources of the login page an edge answers an authorization request

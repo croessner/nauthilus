@@ -1280,7 +1280,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OIDCClientForbidden"
         "404":
           $ref: "#/components/responses/OIDCClientProblem"
         "503":
@@ -1369,7 +1369,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OIDCClientForbidden"
         "404":
           $ref: "#/components/responses/OIDCClientProblem"
         "503":
@@ -1461,7 +1461,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OIDCClientForbidden"
         "404":
           $ref: "#/components/responses/OIDCClientProblem"
         "503":
@@ -1550,7 +1550,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OIDCClientForbidden"
         "404":
           $ref: "#/components/responses/OIDCClientProblem"
         "503":
@@ -1661,7 +1661,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "#/components/responses/OIDCClientForbidden"
         "404":
           $ref: "#/components/responses/OIDCClientProblem"
         "503":
@@ -3365,6 +3365,19 @@ components:
             type: integer
           description: Seconds to wait before repeating the request; sent with 503, with client-deleted and with revision-not-applied.
       content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    OIDCClientForbidden:
+      description: >-
+        The caller may not make the write. Without the scope of the route the body is an error response. A
+        write that would give a client a scope of Nauthilus the caller does not hold answers with an RFC 9457
+        problem of the type forbidden-client; its errors name the place of each such scope and never the scope.
+        nauthilus:admin and the unrestricted Basic credential hand on every scope.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
@@ -6480,7 +6493,7 @@ components:
               format: date-time
     OIDCClientLifetimes:
       type: object
-      description: The lifetimes of the tokens of a managed client, in seconds.
+      description: The durations of a managed client, in seconds.
       properties:
         access_token_lifetime:
           type: integer
@@ -6492,6 +6505,12 @@ components:
           format: int64
           minimum: 0
           description: Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
+        consent_ttl:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 316224000
+          description: How long a consent of a user lasts, in seconds; 0 selects the default of the provider.
     OIDCClientHistory:
       type: object
       required: [client_id, versions]
@@ -6552,7 +6571,9 @@ components:
       type: object
       description: >-
         The settings of a managed client that read alike in the API and in a document: everything but the
-        lifetimes, which the API counts in seconds and a document writes as the configuration file does.
+        durations, which the API counts in seconds and a document writes as the configuration file does. The
+        keys are those of identity.oidc.clients in the configuration file, and the per-client rules of the file
+        apply.
       properties:
         name:
           type: string
@@ -6564,20 +6585,53 @@ components:
           items:
             type: string
           description: >-
-            Exact redirect URIs, each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris:
-            https, http to a loopback host, or a private-use scheme of a native application.
+            Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application,
+            each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names
+            patterns. A client of the authorization_code grant needs at least one.
         scopes:
           type: array
           maxItems: 64
           items:
             type: string
-          description: Scopes the client may ask for, within the scopes allowed for managed clients.
-        grant_types:
+          description: >-
+            Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope
+            the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller
+            hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic
+            credential hand on all. The rule holds for every write that leaves a client with such a scope, also
+            for a replace, a secret operation, an import and a rollback.
+        implied_scopes:
           type: array
+          maxItems: 64
           items:
             type: string
-            enum: [authorization_code, refresh_token]
-          description: Defaults to authorization_code. The client credentials grant is never available.
+          description: Scopes the client gets without asking for them; each is one of scopes.
+        required_scopes:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+          description: Scopes a user cannot leave out of a consent; each is one of scopes.
+        optional_scopes:
+          type: array
+          maxItems: 64
+          items:
+            type: string
+          description: Scopes a user may leave out of a granular consent; each is one of scopes, never openid.
+        custom_scopes:
+          type: array
+          maxItems: 32
+          items:
+            $ref: "#/components/schemas/OIDCClientCustomScope"
+        grant_types:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            enum: [authorization_code, refresh_token, client_credentials, "urn:ietf:params:oauth:grant-type:device_code"]
+          description: >-
+            Defaults to authorization_code; within identity.oidc.managed_clients.allowed_grant_types. refresh_token
+            needs authorization_code or the device grant. client_credentials needs a client that signs in with a
+            secret, as for a client of the configuration file.
         token_endpoint_auth_method:
           type: string
           enum: [none, client_secret_basic, client_secret_post, private_key_jwt]
@@ -6617,8 +6671,62 @@ components:
         require_pkce:
           type: boolean
           description: >-
-            Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off,
-            and to false otherwise.
+            Defaults to true for a client without a secret (none or private_key_jwt), which cannot turn it off
+            while it uses the authorization_code grant, and to false otherwise.
+        logout_redirect_uri:
+          type: string
+          description: Where the browser goes after a logout; within the post-logout redirect patterns, where the file names them.
+        consent_mode:
+          type: string
+          enum: [all_or_nothing, granular_optional]
+        skip_consent:
+          type: boolean
+        delayed_response:
+          type: boolean
+        passwordless_login:
+          type: boolean
+          description: Absent follows the default of the provider.
+        revoke_refresh_token:
+          type: boolean
+          description: Absent follows the default of the provider.
+        allow_backchannel_introspection:
+          type: boolean
+          description: Needs a client that signs in with a secret or a key.
+        allow_refresh_token_combined_client_auth:
+          type: boolean
+        token_introspection:
+          type: object
+          additionalProperties: false
+          description: >-
+            Makes the client a resource server that introspects user tokens of other clients; needs a client
+            that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries
+            together. The resource indicators a client of the file owns are no setting of a managed client.
+          properties:
+            clients:
+              type: array
+              items:
+                type: string
+              description: Clients of the file or managed clients whose user tokens the client may introspect; never itself.
+            dynamic_client_profiles:
+              type: array
+              items:
+                type: string
+            managed_clients:
+              type: boolean
+              description: Admits the user tokens of every managed client of the tenant.
+        mfa_policy:
+          type: object
+          additionalProperties: false
+          properties:
+            levels:
+              type: object
+              additionalProperties:
+                type: integer
+                minimum: 0
+        id_token_claims:
+          $ref: "#/components/schemas/OIDCClientClaimMappings"
+        access_token_claims:
+          $ref: "#/components/schemas/OIDCClientClaimMappings"
         require_mfa:
           type: array
           items:
@@ -6630,6 +6738,61 @@ components:
         required_mfa_level:
           type: integer
           minimum: 0
+    OIDCClientCustomScope:
+      type: object
+      required: [name, description]
+      description: >-
+        A scope of the client's own and the claims it releases. Descriptions in other languages sit beside the
+        other keys as description_<language>, such as description_de, matching
+        ^description_[a-z]{2,3}(_[a-z0-9]{2,8})?$, at most 16 of them; any other key, and a description that is
+        null, is refused. A description has at most 512 bytes. The name is a scope token and never that of a scope
+        of Nauthilus.
+      additionalProperties:
+        type: string
+        description: A description in another language, under a key description_<language>.
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        claims:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, type]
+            properties:
+              name:
+                type: string
+              type:
+                type: string
+    OIDCClientClaimMappings:
+      type: object
+      additionalProperties: false
+      description: >-
+        The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an
+        empty list adds none. Every mapping names exactly one of attribute and from.
+      properties:
+        mappings:
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [claim]
+            properties:
+              claim:
+                type: string
+              attribute:
+                type: string
+                description: The directory attribute of the value; not with from.
+              from:
+                type: string
+                enum: [groups, group_dns]
+                description: Takes the value from the groups of the user; not with attribute.
+              type:
+                type: string
     OIDCClientDocument:
       type: object
       description: >-
@@ -6682,6 +6845,11 @@ components:
               description: >-
                 A duration of whole seconds as the configuration file writes it. Absent selects the default
                 of the provider. Bounded by maximum_refresh_token_lifetime.
+            consent_ttl:
+              type: string
+              description: >-
+                How long a consent lasts, as a duration of whole seconds as the configuration file writes it.
+                Absent selects the default of the provider.
     OIDCClientImportReport:
       type: object
       description: What an import did, or with dry_run would do.

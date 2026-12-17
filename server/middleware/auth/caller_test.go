@@ -174,3 +174,21 @@ func TestAuthorizeScopedBasicCaller(t *testing.T) {
 		})
 	}
 }
+
+// TestCallerMayGrantOnlyWhatItHolds pins what a caller may hand on to a resource it writes through the management
+// API: the unrestricted credential and nauthilus:admin every scope, any other caller only the scopes it holds, and
+// a missing caller none.
+func TestCallerMayGrantOnlyWhatItHolds(t *testing.T) {
+	writer := NewScopedCaller(CallerMethodBearer, "writer", []string{definitions.ScopeConfigWrite})
+	admin := NewScopedCaller(CallerMethodBearer, "admin", []string{definitions.ScopeAdmin})
+	unrestricted := NewUnrestrictedBasicCaller("operator")
+
+	var missing *Caller
+
+	assert.True(t, writer.MayGrant(definitions.ScopeConfigWrite))
+	assert.False(t, writer.MayGrant(definitions.ScopeAdmin))
+	assert.False(t, writer.MayGrant(definitions.ScopeSecurity))
+	assert.True(t, admin.MayGrant(definitions.ScopeSecurity))
+	assert.True(t, unrestricted.MayGrant(definitions.ScopeAdmin))
+	assert.False(t, missing.MayGrant(definitions.ScopeConfigRead))
+}

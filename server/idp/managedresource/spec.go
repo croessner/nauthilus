@@ -178,6 +178,43 @@ func checkSuccessor[R, T any](rules Rules[R, T], stored, successor *R) []FieldEr
 	return nil
 }
 
+// Authority is what a caller may hand on to a resource it writes, such as the scopes of Nauthilus it holds
+// itself.
+type Authority interface {
+	// MayGrant reports whether the caller may give a resource the scope.
+	MayGrant(scope string) bool
+}
+
+// AuthorityRules is what the rules of a kind add when a resource can carry rights that only a caller who holds
+// them may hand on. Every write that leaves a record with such a right is held to it, a delete is not. The
+// detail of a finding repeats no value of the record.
+type AuthorityRules[R any] interface {
+	CheckAuthority(authority Authority, resource *R) []FieldError
+}
+
+// authorityFindings returns the rights of a resource the caller may not hand on. A nil authority holds none.
+// The rules of a kind without authority rules find nothing.
+func authorityFindings[R, T any](rules Rules[R, T], authority Authority, resource *R) []FieldError {
+	authorityRules, ok := rules.(AuthorityRules[R])
+	if !ok {
+		return nil
+	}
+
+	if authority == nil {
+		authority = noAuthority{}
+	}
+
+	return authorityRules.CheckAuthority(authority, resource)
+}
+
+// noAuthority is the authority of a caller that may hand on nothing.
+type noAuthority struct{}
+
+// MayGrant reports that the caller may hand on no scope.
+func (noAuthority) MayGrant(string) bool {
+	return false
+}
+
 // TenantRule is the rules type of one kind for one tenant, such as a pointer to the rules of managed clients.
 type TenantRule[R, T any] interface {
 	comparable
