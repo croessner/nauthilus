@@ -22,6 +22,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -332,10 +333,15 @@ func (r *Repository) historyRead(ctx context.Context, key managedstore.Key, opti
 // otherwise a write could keep more entries than the bound, or a fresh history an entry of the record before.
 // A write whose record condition held while only the history changed starts over a bounded number of times,
 // and then fails as unavailable.
+//
+// The linked records of the write join the transaction with their conditions. When the record was as expected
+// and a linked record was not, the write answers managedstore.ErrLinkedChanged: the caller read the linked
+// records, so only the caller can decide anew.
 func (r *Repository) writeRecord(
 	ctx context.Context, key managedstore.Key, value []byte, options managedstore.WriteOptions, write recordWrite, condition clientv3.Cmp,
 ) (*clientv3.TxnResponse, error) {
 	storeKey := r.storeKey(key)
+	linkedConditions, linkedWrites, linkedKeys := r.linkedOps(options.Linked)
 
 	for range historyAttempts {
 		history, guard, err := r.historyOps(ctx, key, options, write)
@@ -347,15 +353,75 @@ func (r *Repository) writeRecord(
 			r.beforeCommit()
 		}
 
-		response, err := r.commit(ctx, append([]clientv3.Cmp{condition}, guard...),
-			append([]clientv3.Op{clientv3.OpPut(storeKey, string(value))}, history...), storeKey)
-		if err != nil || response.Succeeded || len(guard) == 0 || !write.onlyHistoryChanged(response) {
+		conditions := slices.Concat([]clientv3.Cmp{condition}, linkedConditions, guard)
+		writes := slices.Concat([]clientv3.Op{clientv3.OpPut(storeKey, string(value))}, linkedWrites, history)
+
+		response, err := r.commit(ctx, conditions, writes, append([]string{storeKey}, linkedKeys...)...)
+		if err != nil || response.Succeeded || !write.onlyHistoryChanged(response) {
 			return response, err
+		}
+
+		if linkedChanged(response, options.Linked) {
+			return nil, managedstore.ErrLinkedChanged
+		}
+
+		if len(guard) == 0 {
+			return response, nil
 		}
 	}
 
 	// The record is as the write expected; telling the caller it changed would be wrong.
 	return nil, fmt.Errorf("%w: the history of the record kept changing", managedstore.ErrUnavailable)
+}
+
+// linkedOps returns the conditions and the operations of the linked records of a write, and their store keys.
+func (r *Repository) linkedOps(linked []managedstore.Linked) ([]clientv3.Cmp, []clientv3.Op, []string) {
+	conditions := make([]clientv3.Cmp, 0, len(linked))
+	writes := make([]clientv3.Op, 0, len(linked))
+	keys := make([]string, 0, len(linked))
+
+	for _, other := range linked {
+		storeKey := r.storeKey(other.Key)
+		keys = append(keys, storeKey)
+
+		if other.Revision == 0 {
+			conditions = append(conditions, clientv3.Compare(clientv3.CreateRevision(storeKey), "=", 0))
+		} else {
+			conditions = append(conditions, clientv3.Compare(clientv3.ModRevision(storeKey), "=", other.Revision))
+		}
+
+		switch other.Action {
+		case managedstore.LinkedPut:
+			writes = append(writes, clientv3.OpPut(storeKey, string(other.Value)))
+		case managedstore.LinkedRemove:
+			writes = append(writes, clientv3.OpDelete(storeKey))
+		case managedstore.LinkedHold:
+		}
+	}
+
+	return conditions, writes, keys
+}
+
+// linkedChanged reports whether a failed transaction met a linked record at another revision than the write
+// read. The transaction read the record key first and then every linked key in their order.
+func linkedChanged(response *clientv3.TxnResponse, linked []managedstore.Linked) bool {
+	for position, other := range linked {
+		if position+1 >= len(response.Responses) {
+			return false
+		}
+
+		ranged := response.Responses[position+1].GetResponseRange()
+		if ranged == nil {
+			continue
+		}
+
+		found := len(ranged.Kvs) > 0
+		if found != (other.Revision != 0) || (found && ranged.Kvs[0].ModRevision != other.Revision) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // recordWrite says what a write of a record expects: a create, which starts a fresh history, or a replace of
@@ -585,12 +651,18 @@ func (r *Repository) batch(response clientv3.WatchResponse, afterRevision int64)
 }
 
 // commit runs a transaction with the conditions and the writes of one record. When a condition fails, the
-// transaction reads the key instead, so that the caller can tell a missing record from a changed one.
-func (r *Repository) commit(ctx context.Context, conditions []clientv3.Cmp, writes []clientv3.Op, storeKey string) (*clientv3.TxnResponse, error) {
+// transaction reads the keys instead, the record key first, so that the caller can tell a missing record from a
+// changed one, and a changed linked record from a changed record.
+func (r *Repository) commit(ctx context.Context, conditions []clientv3.Cmp, writes []clientv3.Op, readBack ...string) (*clientv3.TxnResponse, error) {
 	bounded, cancel := r.bounded(ctx)
 	defer cancel()
 
-	response, err := r.client.Txn(bounded).If(conditions...).Then(writes...).Else(clientv3.OpGet(storeKey, clientv3.WithKeysOnly())).Commit()
+	reads := make([]clientv3.Op, 0, len(readBack))
+	for _, storeKey := range readBack {
+		reads = append(reads, clientv3.OpGet(storeKey, clientv3.WithKeysOnly()))
+	}
+
+	response, err := r.client.Txn(bounded).If(conditions...).Then(writes...).Else(reads...).Commit()
 	if err != nil {
 		return nil, unavailable(ctx, err)
 	}
@@ -623,14 +695,14 @@ func existing(storeKey string, revision int64) clientv3.Cmp {
 }
 
 // refusal explains why a transaction on an existing record did not write: the record is missing, or it has
-// another revision than the caller named.
+// another revision than the caller named. The record key is the first key the transaction read back.
 func refusal(response *clientv3.TxnResponse) error {
 	if response.Succeeded {
 		return nil
 	}
 
-	for _, answer := range response.Responses {
-		if ranged := answer.GetResponseRange(); ranged != nil && len(ranged.Kvs) > 0 {
+	if len(response.Responses) > 0 {
+		if ranged := response.Responses[0].GetResponseRange(); ranged != nil && len(ranged.Kvs) > 0 {
 			return managedstore.ErrRevisionMismatch
 		}
 	}

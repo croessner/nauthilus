@@ -91,6 +91,36 @@ func (r *Rules) FileOwned(clientID string) bool {
 	return owned
 }
 
+var _ managedresource.ClaimRules = (*Rules)(nil)
+
+// FileClaims reports whether the configuration file holds a resource indicator: a client of the file owns it,
+// or it is a hosted resource. The file wins.
+func (r *Rules) FileClaims(resource string) bool {
+	return r.section.OIDC.HoldsResource(resource)
+}
+
+var _ managedresource.WriteRules[Resource] = (*Rules)(nil)
+
+// CheckWrite holds a client that a hosted resource of the file lists as a static client to the rules of support
+// access. A stored client is not refused for them: the listing may come after it, and every request decides.
+func (r *Rules) CheckWrite(clientID string, resource *Resource) []FieldError {
+	var found []FieldError
+
+	hosted := r.section.OIDC.GetHostedResources()
+
+	for index := range hosted {
+		if !hosted[index].AdmitsClientID(clientID) {
+			continue
+		}
+
+		if defect := config.HostedResourceClientDefect(r.Build(clientID, resource), &hosted[index]); defect != "" {
+			found = append(found, FieldError{Field: fieldClientID, Detail: "is a static client of a hosted resource: " + defect})
+		}
+	}
+
+	return found
+}
+
 // FileIDs returns the identifiers of the clients of the configuration file.
 func (r *Rules) FileIDs() []string {
 	ids := make([]string, 0, len(r.section.OIDC.Clients))

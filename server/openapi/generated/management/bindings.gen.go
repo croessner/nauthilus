@@ -3456,7 +3456,7 @@ type OIDCClient struct {
 	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
-	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together.
 	TokenIntrospection *struct {
 		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
 		Clients               *[]string `json:"clients,omitempty"`
@@ -3464,6 +3464,9 @@ type OIDCClient struct {
 
 		// ManagedClients Admits the user tokens of every managed client of the tenant.
 		ManagedClients *bool `json:"managed_clients,omitempty"`
+
+		// Resources RFC 8707 resource indicators the client owns: only it introspects the tokens issued for them, and its allowlist decides which clients may request them. An indicator has one owner; one that a client of the configuration file or a hosted resource holds, or that another managed client owns, is refused with a problem of the type client-claimed whose errors name its place. Needs clients, dynamic_client_profiles or managed_clients.
+		Resources *[]string `json:"resources,omitempty"`
 	} `json:"token_introspection,omitempty"`
 }
 
@@ -3572,7 +3575,7 @@ type OIDCClientCommonSettings struct {
 	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientCommonSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
-	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together.
 	TokenIntrospection *struct {
 		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
 		Clients               *[]string `json:"clients,omitempty"`
@@ -3580,6 +3583,9 @@ type OIDCClientCommonSettings struct {
 
 		// ManagedClients Admits the user tokens of every managed client of the tenant.
 		ManagedClients *bool `json:"managed_clients,omitempty"`
+
+		// Resources RFC 8707 resource indicators the client owns: only it introspects the tokens issued for them, and its allowlist decides which clients may request them. An indicator has one owner; one that a client of the configuration file or a hosted resource holds, or that another managed client owns, is refused with a problem of the type client-claimed whose errors name its place. Needs clients, dynamic_client_profiles or managed_clients.
+		Resources *[]string `json:"resources,omitempty"`
 	} `json:"token_introspection,omitempty"`
 }
 
@@ -3710,7 +3716,7 @@ type OIDCClientDocumentEntry struct {
 	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientDocumentEntryTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
-	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together.
 	TokenIntrospection *struct {
 		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
 		Clients               *[]string `json:"clients,omitempty"`
@@ -3718,6 +3724,9 @@ type OIDCClientDocumentEntry struct {
 
 		// ManagedClients Admits the user tokens of every managed client of the tenant.
 		ManagedClients *bool `json:"managed_clients,omitempty"`
+
+		// Resources RFC 8707 resource indicators the client owns: only it introspects the tokens issued for them, and its allowlist decides which clients may request them. An indicator has one owner; one that a client of the configuration file or a hosted resource holds, or that another managed client owns, is refused with a problem of the type client-claimed whose errors name its place. Needs clients, dynamic_client_profiles or managed_clients.
+		Resources *[]string `json:"resources,omitempty"`
 	} `json:"token_introspection,omitempty"`
 }
 
@@ -3948,7 +3957,7 @@ type OIDCClientSettings struct {
 	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
-	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together.
 	TokenIntrospection *struct {
 		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
 		Clients               *[]string `json:"clients,omitempty"`
@@ -3956,6 +3965,9 @@ type OIDCClientSettings struct {
 
 		// ManagedClients Admits the user tokens of every managed client of the tenant.
 		ManagedClients *bool `json:"managed_clients,omitempty"`
+
+		// Resources RFC 8707 resource indicators the client owns: only it introspects the tokens issued for them, and its allowlist decides which clients may request them. An indicator has one owner; one that a client of the configuration file or a hosted resource holds, or that another managed client owns, is refused with a problem of the type client-claimed whose errors name its place. Needs clients, dynamic_client_profiles or managed_clients.
+		Resources *[]string `json:"resources,omitempty"`
 	} `json:"token_introspection,omitempty"`
 }
 
@@ -4072,7 +4084,7 @@ type OIDCClientVersion struct {
 		// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 		TokenEndpointAuthMethod *OIDCClientVersionSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
-		// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+		// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together.
 		TokenIntrospection *struct {
 			// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
 			Clients               *[]string `json:"clients,omitempty"`
@@ -4080,6 +4092,9 @@ type OIDCClientVersion struct {
 
 			// ManagedClients Admits the user tokens of every managed client of the tenant.
 			ManagedClients *bool `json:"managed_clients,omitempty"`
+
+			// Resources RFC 8707 resource indicators the client owns: only it introspects the tokens issued for them, and its allowlist decides which clients may request them. An indicator has one owner; one that a client of the configuration file or a hosted resource holds, or that another managed client owns, is refused with a problem of the type client-claimed whose errors name its place. Needs clients, dynamic_client_profiles or managed_clients.
+			Resources *[]string `json:"resources,omitempty"`
 		} `json:"token_introspection,omitempty"`
 	} `json:"settings,omitempty"`
 	Time time.Time `json:"time"`
@@ -4202,7 +4217,7 @@ type OIDCClientWrite struct {
 	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientWriteTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
-	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
+	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together.
 	TokenIntrospection *struct {
 		// Clients Clients of the file or managed clients whose user tokens the client may introspect; never itself.
 		Clients               *[]string `json:"clients,omitempty"`
@@ -4210,6 +4225,9 @@ type OIDCClientWrite struct {
 
 		// ManagedClients Admits the user tokens of every managed client of the tenant.
 		ManagedClients *bool `json:"managed_clients,omitempty"`
+
+		// Resources RFC 8707 resource indicators the client owns: only it introspects the tokens issued for them, and its allowlist decides which clients may request them. An indicator has one owner; one that a client of the configuration file or a hosted resource holds, or that another managed client owns, is refused with a problem of the type client-claimed whose errors name its place. Needs clients, dynamic_client_profiles or managed_clients.
+		Resources *[]string `json:"resources,omitempty"`
 	} `json:"token_introspection,omitempty"`
 }
 

@@ -30,12 +30,32 @@ type IntrospectedUserToken struct {
 	Resources []string
 }
 
-// ResourceRegistry maps RFC 8707 resource indicators to the static client that owns them and to the hosted
-// resources Nauthilus serves itself. Hosted resources have no owner client, so delegated introspection never
-// matches them.
+// ResourceRegistry maps RFC 8707 resource indicators to the client that owns them and to the hosted resources
+// Nauthilus serves itself. Hosted resources have no owner client, so delegated introspection never matches them.
+// The clients of the file come first; an indicator neither they nor a hosted resource hold may belong to a
+// managed client.
 type ResourceRegistry struct {
-	owners map[string]*config.OIDCClient
-	hosted map[string]HostedResource
+	owners  map[string]*config.OIDCClient
+	hosted  map[string]HostedResource
+	managed ManagedResourceOwners
+}
+
+// ManagedResourceOwners answers which managed client owns a resource indicator, from the copy of the store.
+type ManagedResourceOwners interface {
+	ResourceOwner(resource string) (*config.OIDCClient, bool)
+}
+
+// WithManaged returns the registry that also answers for the indicators of managed clients. The registry itself
+// is not changed, so a registry kept for a configuration serves every request alike.
+func (r *ResourceRegistry) WithManaged(managed ManagedResourceOwners) *ResourceRegistry {
+	if r == nil {
+		return nil
+	}
+
+	extended := *r
+	extended.managed = managed
+
+	return &extended
 }
 
 // NewResourceRegistry indexes the resources of every client with token introspection authority.
@@ -81,10 +101,21 @@ func NewResourceRegistryWithHosted(clients []config.OIDCClient, hosted []config.
 	return registry
 }
 
-// ResourceRegistry returns the resource registry of the configuration of this identity provider. Resource
-// owners and hosted resources are file-owned, so a provider over a bound configuration snapshot builds the
-// registry once and keeps it; any other provider builds it on every call and so follows its configuration.
+// ResourceRegistry returns the resource registry of this identity provider. The part of the configuration file
+// is built once over a bound configuration snapshot and on every call otherwise; the indicators of managed
+// clients come from the copy of the store at the time of the call.
 func (n *NauthilusIDP) ResourceRegistry() *ResourceRegistry {
+	registry := n.fileResourceRegistry()
+
+	if managed := n.deps.ManagedClientSource(); managed != nil {
+		return registry.WithManaged(managed)
+	}
+
+	return registry
+}
+
+// fileResourceRegistry returns the part of the resource registry the configuration file holds.
+func (n *NauthilusIDP) fileResourceRegistry() *ResourceRegistry {
 	if !n.keepResources {
 		return buildResourceRegistry(n.deps.Cfg)
 	}
@@ -117,15 +148,23 @@ func (r *ResourceRegistry) containsHosted(resources []string) bool {
 	return len(r.hostedResourcesOf(resources)) > 0
 }
 
-// ResourceOwner returns the client that owns a registered resource indicator.
+// ResourceOwner returns the client that owns a registered resource indicator. An indicator the file holds,
+// as a client resource or a hosted resource, never falls through to a managed client, also when the file claims
+// it twice and so names no owner.
 func (r *ResourceRegistry) ResourceOwner(resource string) (*config.OIDCClient, bool) {
 	if r == nil {
 		return nil, false
 	}
 
-	owner := r.owners[resource]
+	if owner, held := r.owners[resource]; held {
+		return owner, owner != nil
+	}
 
-	return owner, owner != nil
+	if _, hosted := r.hosted[resource]; hosted || r.managed == nil {
+		return nil, false
+	}
+
+	return r.managed.ResourceOwner(resource)
 }
 
 // MayRequest reports whether the issuing client may obtain tokens for a registered resource. A hosted resource

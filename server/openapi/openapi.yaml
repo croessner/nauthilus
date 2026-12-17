@@ -3354,8 +3354,8 @@ components:
     OIDCClientProblem:
       description: >-
         The request did not happen. The body is an RFC 9457 problem; its type tells the cases apart:
-        bad-request (400), managed-clients-disabled and client-not-found (404), client-owned, client-exists and
-        client-deleted (409), revision-mismatch and revision-not-applied (412), invalid-client (422),
+        bad-request (400), managed-clients-disabled and client-not-found (404), client-owned, client-exists,
+        client-claimed and client-deleted (409), revision-mismatch and revision-not-applied (412), invalid-client (422),
         revision-required (428), store-unavailable (503). After store-unavailable a write may or may not have
         happened. An import that did not finish answers with import-incomplete instead, see
         OIDCClientImportIncomplete.
@@ -6706,8 +6706,19 @@ components:
           description: >-
             Makes the client a resource server that introspects user tokens of other clients; needs a client
             that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries
-            together. The resource indicators a client of the file owns are no setting of a managed client.
+            together.
           properties:
+            resources:
+              type: array
+              maxItems: 16
+              items:
+                type: string
+              description: >-
+                RFC 8707 resource indicators the client owns: only it introspects the tokens issued for them, and
+                its allowlist decides which clients may request them. An indicator has one owner; one that a
+                client of the configuration file or a hosted resource holds, or that another managed client owns,
+                is refused with a problem of the type client-claimed whose errors name its place. Needs clients,
+                dynamic_client_profiles or managed_clients.
             clients:
               type: array
               items:

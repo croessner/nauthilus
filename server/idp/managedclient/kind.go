@@ -30,3 +30,9 @@ type Kind = managedresource.Kind[Resource, *config.OIDCClient]
 func NewKind(rules RuleSet) *Kind {
 	return managedresource.NewKind[Resource, *config.OIDCClient](clientSpec{}, rules.lifecycle())
 }
+
+// NewResourceClaimKind returns the store kind of the claim records of resource indicators. An instance registers
+// it beside the kind of the clients, so that its copy of the store knows who owns an indicator.
+func NewResourceClaimKind() managedresource.ClaimKind {
+	return managedresource.NewClaimKind(ResourceClaimsPath)
+}

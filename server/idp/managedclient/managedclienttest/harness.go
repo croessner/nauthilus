@@ -71,7 +71,7 @@ func Start(t testing.TB, configured config.File, clock *Clock) (*managedclient.S
 	t.Helper()
 
 	rules := managedclient.NewRuleSet(configured)
-	store := managedresourcetest.NewStore(t, managedclient.NewKind(rules))
+	store := managedresourcetest.NewStore(t, managedclient.NewKind(rules), managedclient.NewResourceClaimKind())
 
 	var options []managedclient.Option
 	if clock != nil {

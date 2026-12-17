@@ -192,6 +192,25 @@ type AuthorityRules[R any] interface {
 	CheckAuthority(authority Authority, resource *R) []FieldError
 }
 
+// WriteRules is what the rules of a kind add when a write has to keep a rule that a stored record is not refused
+// for: a rule that follows settings of the file which may change after the record was written. Such a record
+// stays served, and the request path decides on its own. The detail of a finding repeats no value of the record.
+type WriteRules[R any] interface {
+	CheckWrite(id string, resource *R) []FieldError
+}
+
+// writeFindings returns every rule a resource that a write stores breaks: those of the record and those of the
+// write.
+func writeFindings[R, T any](rules Rules[R, T], id string, resource *R) []FieldError {
+	found := rules.Check(id, resource)
+
+	if writeRules, ok := rules.(WriteRules[R]); ok {
+		found = append(found, writeRules.CheckWrite(id, resource)...)
+	}
+
+	return found
+}
+
 // authorityFindings returns the rights of a resource the caller may not hand on. A nil authority holds none.
 // The rules of a kind without authority rules find nothing.
 func authorityFindings[R, T any](rules Rules[R, T], authority Authority, resource *R) []FieldError {

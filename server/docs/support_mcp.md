@@ -53,6 +53,12 @@ audience.
   client must be public or set `require_pkce`, use `authorization_code` (optionally with `refresh_token`) only, and
   require MFA. Device flow and client credentials are never admitted, and the device endpoint never grants a hosted
   resource.
+- **Managed clients may be listed.** While `identity.oidc.managed_clients.enabled` is on, `static_clients` may also
+  name the identifier of a [managed client](managed_oidc_clients.md). The load of the file cannot check such a
+  client, so the same rules apply at two other places: a create, replace or import of a listed managed client that
+  breaks them is refused with `invalid-client` on `client_id`, and every authorization, token and MCP request admits
+  the managed client only while it keeps them. A managed client stored before it was listed is still served for its
+  other uses; it just is not admitted until a replace makes it fit.
 - **Dynamic client registration grants nothing.** A dynamically registered client is never admitted, whatever it
   declared. The support scopes are not part of the `mail-client-v1` profile, so such a registration is refused, and an
   authorization request that names the resource is answered with `invalid_target`. DCR is deliberately unsupported
@@ -261,8 +267,9 @@ observability:
 
 Validation at load rejects, among others: unknown keys (for example a `dynamic_clients` block), a hosted resource
 that is not HTTPS (plain HTTP only for loopback), owned by a client, or reserved; scopes outside the support scopes;
-a user right other than `groups`/`group_dns`; static clients that are missing, dynamic, confidential without PKCE,
-allowed other grants, or require no MFA; an HTTPS resource without trusted proxies; Loki and Prometheus URLs with
+a user right other than `groups`/`group_dns`; static clients that are missing (an identifier a managed client may
+carry counts as present while managed clients are on), dynamic, confidential without PKCE, allowed other grants, or
+require no MFA; an HTTPS resource without trusted proxies; Loki and Prometheus URLs with
 query or user info, selectors or tenants with unsafe characters, more than one credential per source, a query profile
 other than `nauthilus_diagnostics`, and limits above their ceilings.
 

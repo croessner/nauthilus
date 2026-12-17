@@ -100,10 +100,11 @@ type ClaimMapping struct {
 	Type      string `json:"type,omitempty"`
 }
 
-// TokenIntrospection names the clients whose user tokens a client may introspect as a resource server. The
-// resource indicators a client of the file owns are no setting of a managed client: an indicator has one owner
-// across all clients, and records are written one at a time.
+// TokenIntrospection makes a client a resource server: Resources are the RFC 8707 resource indicators it owns,
+// and the other fields name the clients whose user tokens it may introspect. An indicator has one owner among the
+// clients of the file and the managed clients of a tenant; a write claims it in the store with the record.
 type TokenIntrospection struct {
+	Resources             []string `json:"resources,omitempty"`
 	Clients               []string `json:"clients,omitempty"`
 	DynamicClientProfiles []string `json:"dynamic_client_profiles,omitempty"`
 	ManagedClients        bool     `json:"managed_clients,omitempty"`
@@ -353,6 +354,7 @@ func protocolTokenIntrospection(introspection *TokenIntrospection) config.OIDCTo
 	}
 
 	return config.OIDCTokenIntrospection{
+		Resources:             introspection.Resources,
 		Clients:               introspection.Clients,
 		DynamicClientProfiles: introspection.DynamicClientProfiles,
 		ManagedClients:        introspection.ManagedClients,

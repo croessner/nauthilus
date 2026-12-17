@@ -93,6 +93,15 @@ type preparedWrite struct {
 	value   []byte
 }
 
+// options returns the write options of a prepared write: its history entry and the linked records of its claims.
+func (p preparedWrite) options(links []managedstore.Linked) []managedstore.WriteOption {
+	if len(links) == 0 {
+		return []managedstore.WriteOption{p.history}
+	}
+
+	return []managedstore.WriteOption{p.history, managedstore.WithLinked(links...)}
+}
+
 // prepare encodes the record a write stores and the history entry it adds, with settings nil for a deletion,
 // and holds both against the bound of the store. previous is the record before the write, nil for a create. A
 // dry run prepares its write too, so that it refuses what the write would.

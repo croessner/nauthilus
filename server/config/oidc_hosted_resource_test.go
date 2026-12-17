@@ -73,13 +73,28 @@ func TestValidateIDPOIDCHostedResources(t *testing.T) {
 		"duplicate scope": {func(o *OIDCConfig) {
 			o.HostedResources[0].Scopes = []string{definitions.ScopeHistoryRead, definitions.ScopeHistoryRead}
 		}, "must not repeat"},
-		"attribute user right":      {func(o *OIDCConfig) { o.HostedResources[0].UserRight.From = "attribute" }, ".user_right.from"},
-		"no entitling group":        {func(o *OIDCConfig) { o.HostedResources[0].UserRight.AnyOf = nil }, ".user_right.any_of"},
-		"padded group":              {func(o *OIDCConfig) { o.HostedResources[0].UserRight.AnyOf = []string{" support"} }, ".user_right.any_of[0]"},
-		"login age too short":       {func(o *OIDCConfig) { o.HostedResources[0].MaxAuthenticationAge = time.Minute }, "max_authentication_age"},
-		"token lifetime too long":   {func(o *OIDCConfig) { o.HostedResources[0].MaxAccessTokenLifetime = 2 * time.Hour }, "max_access_token_lifetime"},
-		"no static clients":         {func(o *OIDCConfig) { o.HostedResources[0].StaticClients = nil }, ".static_clients"},
-		"unknown static client":     {func(o *OIDCConfig) { o.HostedResources[0].StaticClients = []string{"dcr_abc"} }, "configured static client"},
+		"attribute user right":    {func(o *OIDCConfig) { o.HostedResources[0].UserRight.From = "attribute" }, ".user_right.from"},
+		"no entitling group":      {func(o *OIDCConfig) { o.HostedResources[0].UserRight.AnyOf = nil }, ".user_right.any_of"},
+		"padded group":            {func(o *OIDCConfig) { o.HostedResources[0].UserRight.AnyOf = []string{" support"} }, ".user_right.any_of[0]"},
+		"login age too short":     {func(o *OIDCConfig) { o.HostedResources[0].MaxAuthenticationAge = time.Minute }, "max_authentication_age"},
+		"token lifetime too long": {func(o *OIDCConfig) { o.HostedResources[0].MaxAccessTokenLifetime = 2 * time.Hour }, "max_access_token_lifetime"},
+		"no static clients":       {func(o *OIDCConfig) { o.HostedResources[0].StaticClients = nil }, ".static_clients"},
+		"unknown static client":   {func(o *OIDCConfig) { o.HostedResources[0].StaticClients = []string{"dcr_abc"} }, "configured static client"},
+		"managed client while managed clients are off": {func(o *OIDCConfig) {
+			o.HostedResources[0].StaticClients = []string{"support-managed"}
+		}, "configured static client"},
+		"managed client while managed clients are on": {func(o *OIDCConfig) {
+			o.ManagedClients.Enabled = true
+			o.HostedResources[0].StaticClients = []string{"support-cli", "support-managed"}
+		}, ""},
+		"dynamic identifier while managed clients are on": {func(o *OIDCConfig) {
+			o.ManagedClients.Enabled = true
+			o.HostedResources[0].StaticClients = []string{"dcr_abc"}
+		}, "configured static client"},
+		"unfit file client while managed clients are on": {func(o *OIDCConfig) {
+			o.ManagedClients.Enabled = true
+			o.HostedResources[0].StaticClients = []string{"mail-rs"}
+		}, "require_pkce"},
 		"confidential without pkce": {func(o *OIDCConfig) { o.HostedResources[0].StaticClients = []string{"mail-rs"} }, "require_pkce"},
 		"device grant": {func(o *OIDCConfig) {
 			o.Clients[0].GrantTypes = append(o.Clients[0].GrantTypes, definitions.OIDCFlowDeviceCode)

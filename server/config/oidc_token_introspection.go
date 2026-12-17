@@ -90,6 +90,20 @@ func (c *OIDCClient) AllowsTokenIntrospection() bool {
 	return c != nil && c.TokenIntrospection.IsConfigured() && c.hasConfidentialOperatorAuth()
 }
 
+// HoldsResource reports whether the configuration holds a resource indicator: a client owns it, or it is a hosted
+// resource. A managed client cannot claim such an indicator, because the configuration wins.
+func (o *OIDCConfig) HoldsResource(resource string) bool {
+	for index := range o.Clients {
+		if slices.Contains(o.Clients[index].TokenIntrospection.Resources, resource) {
+			return true
+		}
+	}
+
+	return slices.ContainsFunc(o.GetHostedResources(), func(hosted OIDCHostedResource) bool {
+		return hosted.Resource == resource
+	})
+}
+
 // ValidateOIDCResourceIndicator checks the RFC 8707 syntax of one resource indicator: an absolute URI
 // without fragment. Whitespace is rejected so resource lists can be stored space-separated.
 func ValidateOIDCResourceIndicator(resource string) error {
@@ -219,13 +233,23 @@ func (v *oidcTokenIntrospectionValidator) validateResources(idx int, path string
 		}
 
 		if owner, taken := v.resourceOwners[resource]; taken {
-			return NewValidationProblem(elementPath, fmt.Sprintf("is already registered by identity.oidc.clients[%d]", owner))
+			return NewValidationProblem(elementPath, resourceTakenDetail(idx, owner))
 		}
 
 		v.resourceOwners[resource] = idx
 	}
 
 	return nil
+}
+
+// resourceTakenDetail says who registered a resource indicator first. A managed client, at position -1, can only
+// repeat an indicator of its own list: the claims in the store settle indicators between clients.
+func resourceTakenDetail(claimant, owner int) string {
+	if claimant < 0 {
+		return "repeats an earlier resource indicator"
+	}
+
+	return fmt.Sprintf("is already registered by identity.oidc.clients[%d]", owner)
 }
 
 // validateClients requires every allowlisted issuer to be another client an operator sets up: a client of the
@@ -257,7 +281,13 @@ func (v *oidcTokenIntrospectionValidator) knowsOperatorClient(clientID string) b
 		return true
 	}
 
-	return v.managedEnabled && managedClientIDPattern.MatchString(clientID) && !strings.HasPrefix(clientID, oidcDCRClientIDPrefix)
+	return managedClientCandidate(v.managedEnabled, clientID)
+}
+
+// managedClientCandidate reports whether, while managed clients are on, an identifier is one a managed client may
+// carry. The file cannot know whether such a client exists: it comes and goes at run time.
+func managedClientCandidate(managedEnabled bool, clientID string) bool {
+	return managedEnabled && managedClientIDPattern.MatchString(clientID) && !strings.HasPrefix(clientID, oidcDCRClientIDPrefix)
 }
 
 // validateProfiles requires every allowlisted profile to be the enabled dynamic registration profile.
