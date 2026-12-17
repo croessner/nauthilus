@@ -38,6 +38,10 @@ const (
 	authBypassLivenessPath = "/livez"
 	authBypassMetricsPath  = "/metrics"
 	authBypassPingPath     = "/ping"
+
+	// basicAuthEndpointPath is the route that signs in a user with the Basic header itself, so the Basic
+	// credential of a backchannel caller cannot be asked there.
+	basicAuthEndpointPath = definitions.APIV1PathPrefix + "/" + definitions.CatAuth + "/" + definitions.ServBasic
 )
 
 // secureCompare compares two strings in constant time by hashing them first.
@@ -151,12 +155,9 @@ func AuthorizeBasicAuthWithDeps(ctx *gin.Context, cfg config.File, logger *slog.
 	guid := ctx.GetString(definitions.CtxGUIDKey)
 	cat, svc := basicAuthRouteContext(ctx)
 
-	if !requireBasicAuthRouteContext(ctx, logger, guid, cat, svc) {
-		return false
-	}
-
-	// Note: Chicken-egg problem.
-	if cat == definitions.CatAuth && svc == definitions.ServBasic {
+	// Note: Chicken-egg problem. Only the exact route and method pass: a deeper path, another method or a context
+	// that merely names the category and service keeps the Basic check.
+	if ctx.Request.Method == http.MethodGet && ctx.FullPath() == basicAuthEndpointPath {
 		_ = level.Warn(logger).Log(
 			definitions.LogKeyGUID, guid,
 			definitions.LogKeyMsg, "Disabling HTTP basic Auth",
@@ -170,17 +171,15 @@ func AuthorizeBasicAuthWithDeps(ctx *gin.Context, cfg config.File, logger *slog.
 	return CheckAndRequireBasicAuthWithCfg(ctx, cfg)
 }
 
-// basicAuthRouteContext resolves category and service from context or route path.
+// basicAuthRouteContext resolves category and service from the context or the route path /api/v1/<cat>/<svc> and
+// stores what the path names. A route without a service segment, such as /api/v1/lists-import, keeps an empty
+// service: the pair only labels the request and never decides whether the Basic check applies.
 func basicAuthRouteContext(ctx *gin.Context) (string, string) {
 	cat := ctx.GetString(definitions.CtxCategoryKey)
 	svc := ctx.GetString(definitions.CtxServiceKey)
-
-	if cat != "" && svc != "" {
-		return cat, svc
-	}
-
 	parts := strings.Split(strings.Trim(ctx.FullPath(), "/"), "/")
-	if len(parts) < 4 || parts[0] != "api" || parts[1] != "v1" {
+
+	if len(parts) < 3 || parts[0] != "api" || parts[1] != "v1" {
 		return cat, svc
 	}
 
@@ -189,31 +188,12 @@ func basicAuthRouteContext(ctx *gin.Context) (string, string) {
 		ctx.Set(definitions.CtxCategoryKey, cat)
 	}
 
-	if svc == "" {
+	if svc == "" && len(parts) > 3 {
 		svc = parts[3]
 		ctx.Set(definitions.CtxServiceKey, svc)
 	}
 
 	return cat, svc
-}
-
-// requireBasicAuthRouteContext aborts the request when routing metadata is missing.
-func requireBasicAuthRouteContext(ctx *gin.Context, logger *slog.Logger, guid string, cat string, svc string) bool {
-	if cat != "" && svc != "" {
-		return true
-	}
-
-	_ = level.Error(logger).Log(
-		definitions.LogKeyGUID, guid,
-		definitions.LogKeyMsg, "missing routing context keys",
-		definitions.LogKeyError, "missing routing context keys",
-		"category", cat,
-		"service", svc,
-	)
-
-	ctx.AbortWithStatus(http.StatusInternalServerError)
-
-	return false
 }
 
 // requestClientIP resolves the request IP through the shared trusted proxy helper.

@@ -218,3 +218,36 @@ func TestBackchannelRejectsUnknownBasicCredential(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnauthorized, response.Code)
 }
+
+// TestBackchannelBasicCallerReachesRoutesWithoutAServiceSegment pins that a Basic caller reaches the routes whose
+// path names no service below its category, such as /api/v1/lists-import: the route context of the Basic check
+// must not refuse them as a routing error. Without the managed list service the handler answers that managed lists
+// are off, which tells it apart from a route that does not exist; a request without a credential is refused.
+func TestBackchannelBasicCallerReachesRoutesWithoutAServiceSegment(t *testing.T) {
+	router := newRouteScopeRouter(t)
+
+	tests := []struct {
+		method string
+		path   string
+	}{
+		{method: http.MethodGet, path: "/api/v1/lists"},
+		{method: http.MethodPost, path: "/api/v1/lists"},
+		{method: http.MethodPost, path: "/api/v1/lists-import?dry_run=true"},
+		{method: http.MethodGet, path: "/api/v1/lists-export"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
+			response := serveRouteScopeRequest(router, tt.method, tt.path, routeScopeUnrestrictedUser)
+
+			assert.Equal(t, http.StatusNotFound, response.Code, response.Body.String())
+			assert.Contains(t, response.Body.String(), "managed-lists-disabled")
+
+			anonymous := httptest.NewRequest(tt.method, tt.path, strings.NewReader("{}"))
+			refused := httptest.NewRecorder()
+			router.ServeHTTP(refused, anonymous)
+
+			assert.Equal(t, http.StatusUnauthorized, refused.Code, refused.Body.String())
+		})
+	}
+}

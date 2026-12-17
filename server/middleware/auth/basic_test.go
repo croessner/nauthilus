@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -116,4 +118,71 @@ func TestBasicAuthRejectionIsDelayed(t *testing.T) {
 // TestCallerRejectionDelayDefault pins the fixed production delay.
 func TestCallerRejectionDelayDefault(t *testing.T) {
 	assert.Equal(t, 300*time.Millisecond, callerRejectionDelay)
+}
+
+// TestAuthorizeBasicAuthResolvesTheRouteContextOfEveryPathShape pins that the route context of the Basic check
+// never turns into a routing error: a path without a service segment keeps the Basic check, and only the exact
+// GET of the auth route of the basic service passes without credentials, not another method, a deeper path nor a
+// context that names it.
+func TestAuthorizeBasicAuthResolvesTheRouteContextOfEveryPathShape(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Cleanup(SetCallerRejectionDelayForTest(time.Millisecond))
+
+	cfg := basicAuthTestConfig()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	endpoint := "/api/v1/" + definitions.CatAuth + "/" + definitions.ServBasic
+	labelAsEndpoint := func(c *gin.Context) {
+		c.Set(definitions.CtxCategoryKey, definitions.CatAuth)
+		c.Set(definitions.CtxServiceKey, definitions.ServBasic)
+	}
+
+	tests := []struct {
+		label    gin.HandlerFunc
+		name     string
+		method   string
+		path     string
+		password string
+		want     int
+	}{
+		{name: "category without service, right password", path: "/api/v1/lists-import", password: "password", want: http.StatusNoContent},
+		{name: "category without service, wrong password", path: "/api/v1/lists-import", password: "wrong", want: http.StatusUnauthorized},
+		{name: "category without service, no credential", path: "/api/v1/lists-import", want: http.StatusUnauthorized},
+		{name: "category and service, wrong password", path: "/api/v1/cache/flush", password: "wrong", want: http.StatusUnauthorized},
+		{name: "auth route of the basic service", path: endpoint, password: "wrong", want: http.StatusNoContent},
+		{name: "deeper path below the auth route", path: endpoint + "/admin", password: "wrong", want: http.StatusUnauthorized},
+		{name: "another method on the auth route", method: http.MethodPost, path: endpoint, password: "wrong", want: http.StatusUnauthorized},
+		{name: "context naming the auth route", label: labelAsEndpoint, path: "/api/v1/cache/flush", password: "wrong", want: http.StatusUnauthorized},
+		{name: "route outside the API keeps the check", path: "/other", password: "wrong", want: http.StatusUnauthorized},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			router := gin.New()
+			if tt.label != nil {
+				router.Use(tt.label)
+			}
+
+			method := tt.method
+			if method == "" {
+				method = http.MethodGet
+			}
+
+			router.Handle(method, tt.path, func(c *gin.Context) {
+				if AuthorizeBasicAuthWithDeps(c, cfg, logger) {
+					c.Status(http.StatusNoContent)
+				}
+			})
+
+			request := httptest.NewRequest(method, tt.path, nil)
+			if tt.password != "" {
+				request.SetBasicAuth("admin", tt.password)
+			}
+
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+
+			assert.Equal(t, tt.want, response.Code)
+		})
+	}
 }
