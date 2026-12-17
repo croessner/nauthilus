@@ -429,6 +429,22 @@ func (r *importRun[R, T]) skips(id string) bool {
 		r.stopped, r.report.OutOfTime = true, true
 	}
 
+	return r.skipStopped(id)
+}
+
+// previewSkips is skips for a dry run: a preview reads the store for the claims of a resource, so it stops when
+// the store stopped answering or the time of the run is used up. A dry run without a store previews from the
+// copy and never stops for that.
+func (r *importRun[R, T]) previewSkips(id string) bool {
+	if !r.stopped && r.repository != nil && !r.service.now().Before(r.deadline) {
+		r.stopped, r.report.OutOfTime = true, true
+	}
+
+	return r.skipStopped(id)
+}
+
+// skipStopped enters a resource as skipped once the run stopped, and reports whether it did.
+func (r *importRun[R, T]) skipStopped(id string) bool {
 	if r.stopped {
 		r.add(id, ImportSkipped, 0, nil)
 	}
@@ -504,7 +520,9 @@ func (r *importRun[R, T]) reconcile(ctx context.Context, id string, desired *R) 
 	}
 
 	if r.options.DryRun {
-		r.preview(ctx, id, desired)
+		if !r.previewSkips(id) {
+			r.preview(ctx, id, desired)
+		}
 
 		return
 	}

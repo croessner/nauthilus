@@ -246,7 +246,7 @@ func (w claimWrite[R, T]) links(ctx context.Context, wanted, held []string) ([]m
 }
 
 // acquire returns the linked records that give the record a name, and false when the file or another live
-// resource holds it, or when a claim of a newer schema does. A claim whose owner no longer claims the name, or no
+// resource holds it, or when a claim this instance cannot read does. A claim whose owner no longer claims the name, or no
 // longer exists, is taken over; the write then also holds that owner at the revision it read, so that the owner
 // cannot claim the name again meanwhile.
 func (w claimWrite[R, T]) acquire(ctx context.Context, name string) ([]managedstore.Linked, bool, error) {
@@ -272,25 +272,17 @@ func (w claimWrite[R, T]) acquire(ctx context.Context, name string) ([]managedst
 
 	claim, state := decodeClaim(key, stored.Value)
 
-	switch {
-	case state == stateNewer:
-		// A newer instance wrote the claim; this one cannot tell whether its owner still holds the name.
+	// A claim this instance cannot read, of a newer schema or damaged, holds its name: nothing proves that its
+	// owner gave the name up. The status of the store reports such a record, and removing it frees the name.
+	if state != stateRecord {
 		return nil, false, nil
-	case state == stateRecord && claim.Owner == w.id:
+	}
+
+	if claim.Owner == w.id {
 		return []managedstore.Linked{{Key: key, Revision: stored.Revision, Action: managedstore.LinkedHold}}, true, nil
 	}
 
 	taken := managedstore.Linked{Key: key, Value: value, Revision: stored.Revision, Action: managedstore.LinkedPut}
-
-	// A value that is no claim at all names no owner. It is taken over only while no other live resource of the
-	// copy claims the name, so that a damaged claim never hands the name of a live owner to another.
-	if state == stateUnreadable {
-		if w.claimedElsewhere(name) {
-			return nil, false, nil
-		}
-
-		return []managedstore.Linked{taken}, true, nil
-	}
 
 	owner, holds, err := w.ownerHolds(ctx, claim)
 	if err != nil || holds {
@@ -298,19 +290,6 @@ func (w claimWrite[R, T]) acquire(ctx context.Context, name string) ([]managedst
 	}
 
 	return []managedstore.Linked{taken, owner}, true, nil
-}
-
-// claimedElsewhere reports whether a live resource of the copy other than the writer claims a name.
-func (w claimWrite[R, T]) claimedElsewhere(name string) bool {
-	claimed := false
-
-	w.service.TenantSource(w.rules.Tenant()).Each(func(id string, _ int64, entry *Entry[R, T]) {
-		if id != w.id && !entry.IsTombstone() && slices.Contains(w.spec.Claims(&entry.Resource), name) {
-			claimed = true
-		}
-	})
-
-	return claimed
 }
 
 // ownerHolds reads the owner a claim names and reports whether it still claims the name. It also returns the

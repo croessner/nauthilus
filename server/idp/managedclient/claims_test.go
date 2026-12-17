@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
+	"github.com/croessner/nauthilus/v4/server/managedstore"
 	"github.com/croessner/nauthilus/v4/server/secret"
 )
 
@@ -242,9 +243,9 @@ func TestAClaimOfANewerSchemaHoldsItsName(t *testing.T) {
 	}
 }
 
-// TestADamagedClaimKeepsTheNameOfALiveOwner pins that a claim record that is no claim at all is taken over only
-// while no other live client claims its name.
-func TestADamagedClaimKeepsTheNameOfALiveOwner(t *testing.T) {
+// TestADamagedClaimHoldsItsName pins that a claim record this instance cannot read holds its name, also after its
+// owner left, until the record is removed from the store.
+func TestADamagedClaimHoldsItsName(t *testing.T) {
 	f := newFixture(t, claimConfig())
 	ctx := context.Background()
 	key := managedresource.ClaimKey(config.DefaultTenantName, managedclient.ResourceClaimsPath, claimedResource)
@@ -272,8 +273,16 @@ func TestADamagedClaimKeepsTheNameOfALiveOwner(t *testing.T) {
 		t.Fatalf("delete: %v", err)
 	}
 
+	if kind := f.create(t, "other-api", resourceServer(claimedResource)); kind != managedresource.ProblemClaimed {
+		t.Fatalf("take-over of a damaged claim after its owner left: %q", kind)
+	}
+
+	if _, err = f.store.Repository().Delete(ctx, key, managedstore.AnyRevision); err != nil {
+		t.Fatalf("remove the damaged claim: %v", err)
+	}
+
 	if kind := f.create(t, "other-api", resourceServer(claimedResource)); kind != "" {
-		t.Fatalf("take-over of a damaged claim nobody holds: %s", kind)
+		t.Fatalf("claim after the damaged claim was removed: %s", kind)
 	}
 }
 
@@ -335,6 +344,27 @@ func TestAnImportDryRunSeesClaims(t *testing.T) {
 				t.Fatalf("failed = %v, want %v", failed, tc.failed)
 			}
 		})
+	}
+}
+
+// TestAnImportDryRunStopsWhenTheStoreStops pins that the preview of an import, which reads the claims from the
+// store, stops at the first resource the store does not answer for and skips the rest, as the import would.
+func TestAnImportDryRunStopsWhenTheStoreStops(t *testing.T) {
+	f := newFixture(t, claimConfig())
+	f.store.Memory.SetUnavailable(true)
+
+	report, err := f.service.Import(context.Background(), managedclient.ImportOptions{
+		Authority: everyScope{}, Tenant: config.DefaultTenantName, Actor: "operator", DryRun: true,
+	}, managedclient.ImportDocument{Clients: []managedclient.ImportEntry{
+		importedServer("one-api", claimedResource), importedServer("two-api", "https://api.example.test/two"),
+	}})
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+
+	if len(report.Entries) != 2 || report.Entries[0].Outcome != managedclient.ImportFailed ||
+		report.Entries[1].Outcome != managedclient.ImportSkipped || !report.Unavailable {
+		t.Fatalf("report = %+v", report)
 	}
 }
 
