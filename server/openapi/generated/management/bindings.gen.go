@@ -3425,7 +3425,7 @@ type OIDCClient struct {
 	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client may list none, like a client of the configuration file, such as a resource server that only introspects; an authorization request of a client without a redirect URI is refused.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
@@ -3453,7 +3453,7 @@ type OIDCClient struct {
 	Source       OIDCClientSource `json:"source"`
 	SupportedMfa *[]string        `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3482,7 +3482,7 @@ type OIDCClientGrantTypes string
 // OIDCClientSource The owner of the client.
 type OIDCClientSource string
 
-// OIDCClientTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+// OIDCClientTokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientTokenEndpointAuthMethod string
 
 // OIDCClientClaimMappings The claims the client adds to a token. Absent takes the mappings of identity.oidc.managed_clients; an empty list adds none. Every mapping names exactly one of attribute and from.
@@ -3550,7 +3550,7 @@ type OIDCClientCommonSettings struct {
 	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client may list none, like a client of the configuration file, such as a resource server that only introspects; an authorization request of a client without a redirect URI is refused.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 	RequireMfa   *[]string `json:"require_mfa,omitempty"`
 
@@ -3569,7 +3569,7 @@ type OIDCClientCommonSettings struct {
 	SkipConsent  *bool     `json:"skip_consent,omitempty"`
 	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientCommonSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3595,7 +3595,7 @@ type OIDCClientCommonSettingsConsentMode string
 // OIDCClientCommonSettingsGrantTypes defines model for OIDCClientCommonSettings.GrantTypes.
 type OIDCClientCommonSettingsGrantTypes string
 
-// OIDCClientCommonSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+// OIDCClientCommonSettingsTokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientCommonSettingsTokenEndpointAuthMethod string
 
 // OIDCClientCustomScope A scope of the client's own and the claims it releases. Descriptions in other languages sit beside the other keys as description_<language>, such as description_de, matching ^description_[a-z]{2,3}(_[a-z0-9]{2,8})?$, at most 16 of them; any other key, and a description that is null, is refused. A description has at most 512 bytes. The name is a scope token and never that of a scope Nauthilus defines; a name of the nauthilus: namespace or the scope of a hook needs a caller that holds that scope, nauthilus:admin, or the unrestricted Basic credential.
@@ -3685,7 +3685,7 @@ type OIDCClientDocumentEntry struct {
 	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client may list none, like a client of the configuration file, such as a resource server that only introspects; an authorization request of a client without a redirect URI is refused.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime A duration of whole seconds as the configuration file writes it. Absent selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
@@ -3707,7 +3707,7 @@ type OIDCClientDocumentEntry struct {
 	SkipConsent  *bool     `json:"skip_consent,omitempty"`
 	SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientDocumentEntryTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3733,7 +3733,7 @@ type OIDCClientDocumentEntryConsentMode string
 // OIDCClientDocumentEntryGrantTypes defines model for OIDCClientDocumentEntry.GrantTypes.
 type OIDCClientDocumentEntryGrantTypes string
 
-// OIDCClientDocumentEntryTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+// OIDCClientDocumentEntryTokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientDocumentEntryTokenEndpointAuthMethod string
 
 // OIDCClientHistory defines model for OIDCClientHistory.
@@ -3917,7 +3917,7 @@ type OIDCClientSettings struct {
 	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client may list none, like a client of the configuration file, such as a resource server that only introspects; an authorization request of a client without a redirect URI is refused.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
@@ -3945,7 +3945,7 @@ type OIDCClientSettings struct {
 	Source       *OIDCClientSettingsSource `json:"source,omitempty"`
 	SupportedMfa *[]string                 `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -3974,7 +3974,7 @@ type OIDCClientSettingsGrantTypes string
 // OIDCClientSettingsSource The owner of the client.
 type OIDCClientSettingsSource string
 
-// OIDCClientSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+// OIDCClientSettingsTokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientSettingsTokenEndpointAuthMethod string
 
 // OIDCClientVersion One version of a managed client: when it was stored, by whom and by which operation, what the write did to the secret, and the settings it stored. No version carries a secret or its digest. The version of a deletion carries no settings.
@@ -4047,7 +4047,7 @@ type OIDCClientVersion struct {
 		PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 		PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-		// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
+		// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client may list none, like a client of the configuration file, such as a resource server that only introspects; an authorization request of a client without a redirect URI is refused.
 		RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 		// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
@@ -4069,7 +4069,7 @@ type OIDCClientVersion struct {
 		SkipConsent  *bool     `json:"skip_consent,omitempty"`
 		SupportedMfa *[]string `json:"supported_mfa,omitempty"`
 
-		// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+		// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 		TokenEndpointAuthMethod *OIDCClientVersionSettingsTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 		// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -4103,7 +4103,7 @@ type OIDCClientVersionSettingsConsentMode string
 // OIDCClientVersionSettingsGrantTypes defines model for OIDCClientVersion.Settings.GrantTypes.
 type OIDCClientVersionSettingsGrantTypes string
 
-// OIDCClientVersionSettingsTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+// OIDCClientVersionSettingsTokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientVersionSettingsTokenEndpointAuthMethod string
 
 // OIDCClientWrite The settings of a managed client. A create needs client_id. A replace accepts the fields a read returns (client_id, source, revision, has_secret, created_at) and ignores them, so that a caller can send back what it read; client_id has to name the client of the path. A field the API does not know is refused.
@@ -4171,7 +4171,7 @@ type OIDCClientWrite struct {
 	PasswordlessLogin      *bool     `json:"passwordless_login,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
-	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client of the authorization_code grant needs at least one.
+	// RedirectUris Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name with a host); a short list of schemes a browser handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names patterns. A client may list none, like a client of the configuration file, such as a resource server that only introspects; an authorization request of a client without a redirect URI is refused.
 	RedirectUris *[]string `json:"redirect_uris,omitempty"`
 
 	// RefreshTokenLifetime Seconds; 0 selects the default of the provider. Bounded by maximum_refresh_token_lifetime.
@@ -4199,7 +4199,7 @@ type OIDCClientWrite struct {
 	Source       *OIDCClientWriteSource `json:"source,omitempty"`
 	SupportedMfa *[]string              `json:"supported_mfa,omitempty"`
 
-	// TokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+	// TokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 	TokenEndpointAuthMethod *OIDCClientWriteTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 
 	// TokenIntrospection Makes the client a resource server that introspects user tokens of other clients; needs a client that signs in with a secret or a key. clients and dynamic_client_profiles name at most 64 entries together. The resource indicators a client of the file owns are no setting of a managed client.
@@ -4228,7 +4228,7 @@ type OIDCClientWriteGrantTypes string
 // OIDCClientWriteSource The owner of the client.
 type OIDCClientWriteSource string
 
-// OIDCClientWriteTokenEndpointAuthMethod Defaults to client_secret_basic. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
+// OIDCClientWriteTokenEndpointAuthMethod Without a method the client signs in with its secret over Basic or in the form, as a client of the configuration file without the key does; this holds for a create, a replace and an import. A write before this rule stored client_secret_basic for a missing method. client_secret_basic and client_secret_post hold it to one of them. none makes the client public. private_key_jwt makes it sign in with an assertion signed by its private key; it then holds client_public_key and no secret. A client without a secret has to use PKCE when it uses authorization_code.
 type OIDCClientWriteTokenEndpointAuthMethod string
 
 // OIDCSessionSummary defines model for OIDCSessionSummary.

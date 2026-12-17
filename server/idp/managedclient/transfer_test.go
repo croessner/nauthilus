@@ -351,7 +351,7 @@ func TestImportRefusesABrokenDocumentAsAWhole(t *testing.T) {
 func TestImportRefusesWhatTheReaderOfTheDocumentFound(t *testing.T) {
 	f, _ := newTransferFixture(t)
 	entries := entriesOf(f.exported(t))
-	entries[0].Input.Resource.RedirectURIs = nil
+	entries[0].Input.Resource.RedirectURIs = []string{"file:///etc/passwd"}
 	before := f.store.Memory.Revision()
 
 	_, err := f.service.Import(context.Background(), managedclient.ImportOptions{Tenant: config.DefaultTenantName, Actor: "operator"},
@@ -362,7 +362,7 @@ func TestImportRefusesWhatTheReaderOfTheDocumentFound(t *testing.T) {
 		t.Fatalf("import = %v, want a refused document with two findings", err)
 	}
 
-	if failed.Fields[0].Field != "somewhere" || failed.Fields[1].Field != managedclient.ImportField(0, "redirect_uris") {
+	if failed.Fields[0].Field != "somewhere" || failed.Fields[1].Field != managedclient.ImportField(0, "redirect_uris[0]") {
 		t.Fatalf("findings = %+v", failed.Fields)
 	}
 

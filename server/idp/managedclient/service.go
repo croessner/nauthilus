@@ -176,15 +176,12 @@ func (s *Service) SetSecret(ctx context.Context, write Write, supplied string) (
 }
 
 // resource returns the resource a caller asked for with the defaults filled in. What only the service sets,
-// the digest and the times, is dropped.
+// the digest and the times, is dropped. A client that names no authentication method keeps none: like a client
+// of the file it signs in with its secret over Basic or in the form.
 func (i Input) resource() Resource {
 	resource := i.Resource.clone()
 	resource.ClientSecretDigest = ""
 	resource.Lifecycle = managedresource.Lifecycle{}
-
-	if resource.TokenEndpointAuthMethod == "" {
-		resource.TokenEndpointAuthMethod = config.AuthorityClientSecretBasicAuth
-	}
 
 	if len(resource.GrantTypes) == 0 {
 		resource.GrantTypes = []string{definitions.OIDCFlowAuthorizationCode}

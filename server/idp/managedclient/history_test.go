@@ -555,3 +555,32 @@ func TestADryRunOfADeletionHoldsItsEntryToTheBound(t *testing.T) {
 		t.Fatalf("dry run of an import that prunes with an oversized entry = %+v, %v", outcomes(report), err)
 	}
 }
+
+// TestAReplaceWithoutAMethodWidensAPinnedClientUntilARollback pins what a write without an authentication method
+// does to a client created with client_secret_basic, as clients created before the rule were: a replace that names
+// none lets the client sign in over Basic or the form, and a rollback to the earlier version pins it again.
+func TestAReplaceWithoutAMethodWidensAPinnedClientUntilARollback(t *testing.T) {
+	f := newFixture(t, testConfig())
+	ctx := context.Background()
+
+	pinned := managedclienttest.Confidential()
+	pinned.Resource.TokenEndpointAuthMethod = config.AuthorityClientSecretBasicAuth
+	created := managedclienttest.Create(t, f.service, f.store, config.DefaultTenantName, testClientID, pinned)
+
+	if _, err := f.service.Replace(ctx, write(testClientID), managedclienttest.Confidential()); err != nil {
+		t.Fatal(err)
+	}
+
+	if client, err := f.resolve(t, testClientID); err != nil || client.TokenEndpointAuthMethod != "" {
+		t.Fatalf("a replace without a method kept the method: %v", err)
+	}
+
+	if _, err := f.service.Rollback(ctx, write(testClientID), created.StoreRevision); err != nil {
+		t.Fatal(err)
+	}
+
+	client, err := f.resolve(t, testClientID)
+	if err != nil || client.TokenEndpointAuthMethod != config.AuthorityClientSecretBasicAuth || !client.ClientSecretDigest.Matches(created.Generated) {
+		t.Fatalf("the rollback did not pin the method again: %v", err)
+	}
+}

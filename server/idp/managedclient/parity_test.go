@@ -563,3 +563,22 @@ func TestANativeApplicationSchemeTakesAnyForm(t *testing.T) {
 		}
 	}
 }
+
+// TestAResourceServerThatOnlyIntrospectsNeedsNoRedirect pins parity with clients of the file for a resource server
+// that only introspects the tokens of other clients: a client of the authorization code grant without a redirect
+// URI is valid. An authorization request of it fails, as for a client of the file, because it has no redirect URI
+// to answer at; the create without any grant is pinned by TestAResourceServerCreatedWithoutGrantsAndRedirectsIsValid.
+func TestAResourceServerThatOnlyIntrospectsNeedsNoRedirect(t *testing.T) {
+	rules := managedclient.NewRuleSet(testConfig())[config.DefaultTenantName]
+	resource := validResource()
+	resource.RedirectURIs = nil
+	resource.TokenIntrospection = &managedclient.TokenIntrospection{Clients: []string{"portal"}}
+
+	if found := rules.Check(testClientID, &resource); len(found) != 0 {
+		t.Fatalf("a resource server that only introspects was refused: %+v", found)
+	}
+
+	if client := rules.Build(testClientID, &resource); len(client.RedirectURIs) != 0 || !client.AllowsTokenIntrospection() {
+		t.Fatalf("built client = redirects %v, introspection %t", client.RedirectURIs, client.AllowsTokenIntrospection())
+	}
+}

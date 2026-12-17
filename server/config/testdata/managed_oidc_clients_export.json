@@ -45,7 +45,6 @@
           "refresh_token_lifetime": "24h0m0s",
           "require_pkce": false,
           "name": "Example application",
-          "token_endpoint_auth_method": "client_secret_basic",
           "redirect_uris": [
             "https://app.example.test/callback"
           ],

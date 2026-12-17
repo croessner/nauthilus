@@ -130,13 +130,10 @@ func usesAuthorizationCode(resource *Resource) bool {
 	return slices.Contains(resource.GrantTypes, definitions.OIDCFlowAuthorizationCode)
 }
 
-// checkRedirectURIs requires at least one redirect URI of a client that uses the authorization code grant, and
-// holds each to a plain URI within the patterns of the file, where the file names them.
+// checkRedirectURIs holds each redirect URI to a plain URI within the patterns of the file, where the file names
+// them. A client may list none, like a client of the file: a resource server that only introspects needs no
+// redirect URI, and an authorization request of a client without one fails at the redirect check.
 func (r *Rules) checkRedirectURIs(resource *Resource, found *managedresource.Findings) {
-	if len(resource.RedirectURIs) == 0 && usesAuthorizationCode(resource) {
-		found.Add(fieldRedirectURIs, "must list at least one URI for the grant type authorization_code")
-	}
-
 	checkURIList(fieldRedirectURIs, resource.RedirectURIs, r.redirects, checkRedirectForm, found)
 }
 
@@ -332,7 +329,7 @@ func (r *Rules) checkGrantTypes(resource *Resource, found *managedresource.Findi
 }
 
 // checkAuthentication ties the credentials to the authentication method: a client that signs in with a
-// secret holds a usable digest; a public client and a client that signs in with its key hold none and, when
+// secret, over a method it names or over Basic or the form when it names none, holds a usable digest; a public client and a client that signs in with its key hold none and, when
 // they use the authorization code grant, have to use PKCE, as the protocol paths ask of every client without a
 // secret.
 func (r *Rules) checkAuthentication(resource *Resource, found *managedresource.Findings) {
@@ -347,7 +344,7 @@ func (r *Rules) checkAuthentication(resource *Resource, found *managedresource.F
 		if !resource.RequirePKCE && usesAuthorizationCode(resource) {
 			found.Add("require_pkce", "a client without a secret has to use PKCE")
 		}
-	case config.AuthorityClientSecretBasicAuth, config.AuthorityClientSecretPostAuth:
+	case "", config.AuthorityClientSecretBasicAuth, config.AuthorityClientSecretPostAuth:
 		if digest.IsZero() {
 			found.Add(fieldSecret, "a client that signs in with a secret needs one")
 		} else if err := digest.Validate(); err != nil {

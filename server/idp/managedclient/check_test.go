@@ -159,6 +159,13 @@ func makePublic(resource *managedclient.Resource) {
 var boundCases = []boundCase{
 	{name: "valid confidential client"},
 	{name: "valid public client", change: makePublic},
+	{name: "confidential client that names no method", change: func(r *managedclient.Resource) {
+		r.TokenEndpointAuthMethod = ""
+	}},
+	{name: "client that names no method and holds no secret", change: func(r *managedclient.Resource) {
+		r.TokenEndpointAuthMethod = ""
+		r.ClientSecretDigest = ""
+	}, field: "client_secret"},
 	{name: "native client on the loopback host", change: func(r *managedclient.Resource) {
 		r.RedirectURIs = []string{"http://127.0.0.1:49152/callback"}
 	}},
@@ -173,7 +180,6 @@ var boundCases = []boundCase{
 	}, field: "redirect_uris[0]"},
 	{name: "identifier with a slash", clientID: "a/b", field: "client_id"},
 	{name: "identifier of a dynamic client", clientID: "dcr_abc", field: "client_id"},
-	{name: "no redirect URI", change: func(r *managedclient.Resource) { r.RedirectURIs = nil }, field: "redirect_uris"},
 	{name: "redirect outside the patterns", change: func(r *managedclient.Resource) {
 		r.RedirectURIs = []string{"https://evil.example.test/callback"}
 	}, field: "redirect_uris[0]"},
@@ -225,9 +231,6 @@ var boundCases = []boundCase{
 		r.GrantTypes = []string{definitions.OIDCFlowClientCredentials}
 		r.RedirectURIs = nil
 	})},
-	{name: "browser client without a redirect URI", change: func(r *managedclient.Resource) {
-		r.RedirectURIs = nil
-	}, field: "redirect_uris"},
 	{name: "device client without PKCE", change: func(r *managedclient.Resource) {
 		makePublic(r)
 		r.RequirePKCE = false
