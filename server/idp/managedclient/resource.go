@@ -27,6 +27,10 @@ const (
 	// KindPath is the kind segment of the record keys of managed OIDC clients.
 	KindPath = "oidc/clients"
 
+	// ResourceClaimsPath is the kind segment of the claim records that give a managed client a resource
+	// indicator: one owner per indicator among all managed clients of a tenant.
+	ResourceClaimsPath = "oidc/resource-claims"
+
 	// SchemaVersion is the newest schema version of the records this instance writes and understands.
 	SchemaVersion = 1
 

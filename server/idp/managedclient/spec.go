@@ -16,6 +16,7 @@
 package managedclient
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/croessner/nauthilus/v4/server/idp/managedresource"
@@ -138,6 +139,27 @@ func (clientSpec) DocumentField(field string) string {
 // Name returns "": the identifier of a client is its client ID, the name the API uses.
 func (clientSpec) Name(*Resource) string {
 	return ""
+}
+
+var _ managedresource.ClaimSpec[Resource] = clientSpec{}
+
+// ClaimKind returns the kind segment of the claim records of resource indicators.
+func (clientSpec) ClaimKind() string {
+	return ResourceClaimsPath
+}
+
+// Claims returns the resource indicators a client owns.
+func (clientSpec) Claims(resource *Resource) []string {
+	if resource.TokenIntrospection == nil {
+		return nil
+	}
+
+	return resource.TokenIntrospection.Resources
+}
+
+// ClaimField names the resource indicator at a position.
+func (clientSpec) ClaimField(position int) string {
+	return fmt.Sprintf("token_introspection.resources[%d]", position)
 }
 
 // sameDigest reports whether two digests are one: the hexadecimal digits may be written in either case.

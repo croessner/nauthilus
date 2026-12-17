@@ -46,12 +46,21 @@ a service that fetches its own tokens, or a resource server that introspects tok
   `logout_redirect_uri`, `mfa_policy` and claim mappings for the ID token and the access token. A client without
   mappings gets those of `identity.oidc.managed_clients`. A custom scope never takes the name of a scope of
   Nauthilus.
-- It may be a resource server: `allow_backchannel_introspection` and `token_introspection` with `clients`,
-  `dynamic_client_profiles` and `managed_clients` work as for a client of the file, and need a client that signs
-  in with a secret or a key. `token_introspection.clients` of any client names clients of the file and managed
-  clients alike. `token_introspection.resources` stays with the clients of the file: a resource indicator has
-  one owner across all clients, and the store writes records one at a time, so it could not keep two managed
-  clients from claiming the same indicator.
+- It may be a resource server: `allow_backchannel_introspection` and `token_introspection` with `resources`,
+  `clients`, `dynamic_client_profiles` and `managed_clients` work as for a client of the file, and need a client
+  that signs in with a secret or a key. `token_introspection.clients` of any client names clients of the file
+  and managed clients alike.
+- `token_introspection.resources` lists at most 16 RFC 8707 resource indicators the client owns. A resource
+  indicator has one owner: a client of the file, a hosted resource, or one managed client of the tenant. The
+  write of a client claims its indicators in the same store transaction as the record, under
+  `tenants/<tenant>/oidc/resource-claims/<SHA-256 of the indicator>`, so two writers never both get one; a
+  replace that drops an indicator and a delete give it up in that transaction too. An indicator that the file
+  holds, or that another managed client owns, is refused with `client-claimed`, whose `errors` name its place.
+  A claim whose client no longer lists the indicator, or no longer exists, is taken over by the next write
+  that asks for it. The file wins also here: a file client that later names the indicator of a managed client
+  owns it on every instance from its next start. The managed client keeps the indicator in its record but owns
+  nothing through it, and its next write has to leave the indicator out.
+  The claim records need no grant of their own: they live below `tenants/` like the clients.
 - It authenticates with a secret (`client_secret_basic` or `client_secret_post`), with an assertion it signs
   with its private key (`private_key_jwt`), or not at all (`none`) as a public client. A client without a
   secret, public or key based, must use PKCE.
@@ -75,8 +84,7 @@ a service that fetches its own tokens, or a resource server that introspects tok
   of the server and no JWKS URI. A replace with another key changes the key; the previous one stops working
   on every instance as soon as the change arrives there.
 - What a client of the file has and a managed client does not: `client_secret` (a managed client stores the
-  digest), `client_public_key_file` (the key is inline), the deprecated `remember_me_ttl`, and
-  `token_introspection.resources`.
+  digest), `client_public_key_file` (the key is inline), and the deprecated `remember_me_ttl`.
 - A client of the configuration file always wins. An identifier that the file holds cannot be created through the
   API, and a managed record that a later file client shadows is refused on every instance. Deleting such a
   record leaves a tombstone like every delete.
@@ -212,6 +220,7 @@ Two routes beside the collection move all managed clients of a tenant at once; s
 | `forbidden-client` | 403 | The client would carry or describe a scope of Nauthilus the caller does not hold; `errors` names the place of each, never the scope. |
 | `client-owned` | 409 | The identifier belongs to a client of the configuration file. |
 | `client-exists` | 409 | A managed client with this identifier exists. |
+| `client-claimed` | 409 | A resource indicator in `token_introspection.resources` belongs to the file, a hosted resource or another managed client; `errors` name its place. |
 | `client-deleted` | 409 | The identifier was deleted and is not free before `free_at`. |
 | `revision-required` | 428 | The write needs `If-Match`. |
 | `revision-mismatch` | 412 | The client changed since the revision of `If-Match`. |

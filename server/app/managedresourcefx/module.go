@@ -49,7 +49,10 @@ func Module() fx.Option {
 
 	return fx.Options(
 		fx.Provide(newClientRules, newServiceProviderRules, newListRules),
-		fx.Provide(fx.Annotate(newClientKind, kinds), fx.Annotate(newServiceProviderKind, kinds), fx.Annotate(newListKind, kinds)),
+		fx.Provide(
+			fx.Annotate(newClientKind, kinds), fx.Annotate(newResourceClaimKind, kinds),
+			fx.Annotate(newServiceProviderKind, kinds), fx.Annotate(newListKind, kinds),
+		),
 		fx.Provide(newClientService, newServiceProviderService, newListService),
 	)
 }
@@ -66,6 +69,12 @@ func newClientRules(provider configfx.Provider) managedclient.RuleSet {
 // newClientKind returns the resource kind of the managed OIDC clients for the store.
 func newClientKind(rules managedclient.RuleSet) managedstore.Kind {
 	return managedclient.NewKind(rules)
+}
+
+// newResourceClaimKind returns the store kind of the claim records that give managed clients resource
+// indicators.
+func newResourceClaimKind() managedstore.Kind {
+	return managedclient.NewResourceClaimKind()
 }
 
 // newClientService returns the service of the managed OIDC clients, tied to the application.

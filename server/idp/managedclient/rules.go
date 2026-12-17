@@ -91,6 +91,14 @@ func (r *Rules) FileOwned(clientID string) bool {
 	return owned
 }
 
+var _ managedresource.ClaimRules = (*Rules)(nil)
+
+// FileClaims reports whether the configuration file holds a resource indicator: a client of the file owns it,
+// or it is a hosted resource. The file wins.
+func (r *Rules) FileClaims(resource string) bool {
+	return r.section.OIDC.HoldsResource(resource)
+}
+
 // FileIDs returns the identifiers of the clients of the configuration file.
 func (r *Rules) FileIDs() []string {
 	ids := make([]string, 0, len(r.section.OIDC.Clients))
