@@ -90,6 +90,11 @@ func (k Key) Validate() error {
 	return nil
 }
 
+// ValidIdentifier reports whether an identifier fits a record key.
+func ValidIdentifier(id string) bool {
+	return identifierPattern.MatchString(id)
+}
+
 // Location returns where a store keeps the record, relative to the root of the store:
 // "tenants/<tenant>/<kind>/<identifier>". Every tenant prefix ends with a separator, so no tenant name reaches
 // into the records of a tenant whose name it begins.

@@ -26,7 +26,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/app/bootfx"
 	"github.com/croessner/nauthilus/v4/server/config"
 	corelanguage "github.com/croessner/nauthilus/v4/server/core/language"
-	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 )
 
@@ -96,7 +95,7 @@ func TestStartupCatalogRejectsSystemLocalizationDrift(t *testing.T) {
 			candidate := systemLocalizationCandidate(resourcePath, []string{"en"}, "en")
 			test.mutate(t, candidate, resourcePath)
 
-			if _, err := catalog.overlaysForCandidate(candidate); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+			if _, err := catalog.overlaysForCandidate(candidate); !isServerRestartRequired(err) {
 				t.Fatalf("overlaysForCandidate() error = %v, want restart required", err)
 			}
 		})
@@ -141,7 +140,7 @@ func TestStartupCatalogRejectsResourceDriftBetweenManagerLoadAndInitialCapture(t
 	if err = catalog.Capture(
 		configured,
 		bootfx.LuaInitCatalogPreparation{},
-	); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	); !isServerRestartRequired(err) {
 		t.Fatalf("Capture(drifted resource) error = %v, want restart required", err)
 	}
 

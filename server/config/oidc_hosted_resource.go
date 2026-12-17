@@ -171,6 +171,7 @@ type hostedResourceValidator struct {
 	clientResources map[string]struct{}    `mapstructure:"-"`
 	names           map[string]struct{}    `mapstructure:"-"`
 	resources       map[string]struct{}    `mapstructure:"-"`
+	managedEnabled  bool                   `mapstructure:"-"`
 }
 
 // newHostedResourceValidator indexes clients and client-owned resources once.
@@ -180,6 +181,7 @@ func newHostedResourceValidator(oidc *OIDCConfig) *hostedResourceValidator {
 		clientResources: make(map[string]struct{}),
 		names:           make(map[string]struct{}, len(oidc.HostedResources)),
 		resources:       make(map[string]struct{}, len(oidc.HostedResources)),
+		managedEnabled:  oidc.ManagedClients.Enabled,
 	}
 
 	for idx := range oidc.Clients {
@@ -366,7 +368,9 @@ func validateHostedResourceDurations(path string, resource *OIDCHostedResource) 
 	return nil
 }
 
-// validateStaticClients requires every listed client to exist and to be fit for interactive support access.
+// validateStaticClients requires every listed client of the file to be fit for interactive support access. While
+// managed clients are on, an entry may also name a managed client: the file cannot know it, so its write and
+// every request hold it to the same rules instead.
 func (v *hostedResourceValidator) validateStaticClients(path string, resource *OIDCHostedResource) error {
 	field := path + ".static_clients"
 
@@ -377,13 +381,18 @@ func (v *hostedResourceValidator) validateStaticClients(path string, resource *O
 	if err := validateUniqueMembers(field, resource.StaticClients, func(clientID string) bool {
 		_, ok := v.clients[clientID]
 
-		return ok
-	}, "must name a configured static client"); err != nil {
+		return ok || managedClientCandidate(v.managedEnabled, clientID)
+	}, "must name a configured static client or, while managed clients are on, a managed client"); err != nil {
 		return err
 	}
 
 	for idx, clientID := range resource.StaticClients {
-		if reason := hostedResourceClientDefect(v.clients[clientID], resource); reason != "" {
+		client, inFile := v.clients[clientID]
+		if !inFile {
+			continue
+		}
+
+		if reason := HostedResourceClientDefect(client, resource); reason != "" {
 			return NewValidationProblem(indexConfigPath(field, idx), reason)
 		}
 	}
@@ -391,8 +400,10 @@ func (v *hostedResourceValidator) validateStaticClients(path string, resource *O
 	return nil
 }
 
-// hostedResourceClientDefect returns why a static client may not be admitted, or "" when it may.
-func hostedResourceClientDefect(client *OIDCClient, resource *OIDCHostedResource) string {
+// HostedResourceClientDefect returns why a listed client may not be admitted to a hosted resource, or "" when it
+// may. The load of the file asks it of the clients of the file; the write of a managed client and every request
+// ask it of a managed client.
+func HostedResourceClientDefect(client *OIDCClient, resource *OIDCHostedResource) string {
 	switch {
 	case !client.RequiresPKCE():
 		return "client must be public or set require_pkce"

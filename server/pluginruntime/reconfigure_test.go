@@ -31,6 +31,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 	"github.com/croessner/nauthilus/v4/server/stats"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -303,8 +304,9 @@ func TestRunnerReconfigurePluginDeclaredRestartBoundKey(t *testing.T) {
 	runner := newReloadTestRunner(t, observer, plugin)
 
 	err := runner.Reconfigure(t.Context(), reloadCandidate([]string{reloadModuleA}, reloadModuleA))
-	if !errors.Is(err, ErrRestartRequired) || !errors.Is(err, pluginapi.ErrRestartRequired) {
-		t.Fatalf("Reconfigure() error = %v, want host and plugin restart sentinels", err)
+	if !errors.Is(err, ErrRestartRequired) || !errors.Is(err, pluginapi.ErrRestartRequired) ||
+		!errors.Is(err, reloadclass.ErrRestartRequired) {
+		t.Fatalf("Reconfigure() error = %v, want host, plugin, and neutral restart sentinels", err)
 	}
 
 	assertModuleValue(t, runner, reloadModuleA, testRuntimeOldValue)

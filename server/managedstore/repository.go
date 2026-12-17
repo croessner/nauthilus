@@ -68,6 +68,14 @@ var (
 	// ErrHistoryNeedsRevision refuses a replace that carries a history entry but names no revision: an entry is
 	// named by the revision its write replaced.
 	ErrHistoryNeedsRevision = errors.New("managed resource history entry needs the revision it replaces")
+
+	// ErrLinkedChanged reports a write whose record was as the caller expected while a linked record was not at
+	// the revision the caller read. The caller reads the linked records again and decides anew.
+	ErrLinkedChanged = errors.New("managed resource linked record changed")
+
+	// ErrInvalidLinked refuses a write whose linked records are no valid companions of its record: the record
+	// itself, a key named twice, or a removal of a record that has to be absent.
+	ErrInvalidLinked = errors.New("invalid linked managed resource")
 )
 
 // AnyRevision lets Replace and Delete act on a record whatever its revision is.
@@ -119,8 +127,53 @@ type WriteOptions struct {
 	// History is the entry the write adds to the history of the record, in the transaction of the record.
 	History []byte
 
+	// Linked are the other records the write changes or holds in the transaction of the record.
+	Linked []Linked
+
 	// NewHistory makes the entry the first one: the write drops every older entry.
 	NewHistory bool
+}
+
+// LinkedAction is what a write does to a linked record.
+type LinkedAction uint8
+
+const (
+	// LinkedPut stores the value of the linked record.
+	LinkedPut LinkedAction = iota
+
+	// LinkedRemove removes the linked record.
+	LinkedRemove
+
+	// LinkedHold leaves the linked record as it is; the write only requires it to be unchanged.
+	LinkedHold
+)
+
+// Linked is another record that a write changes, or only holds, in the transaction of its record. The write
+// succeeds only while the linked record is at Revision, the revision the writer read; Revision 0 requires it
+// to be absent. A write whose linked records changed answers ErrLinkedChanged and changes nothing. Linked
+// records serve records that belong to another one, such as a claim on a name that has to stay unique.
+type Linked struct {
+	Value    []byte
+	Key      Key
+	Revision int64
+	Action   LinkedAction
+}
+
+// Matches reports whether a linked record is as the writer read it: absent for Revision 0, at Revision
+// otherwise. found and revision describe the record as the store holds it now.
+func (l Linked) Matches(found bool, revision int64) bool {
+	if !found {
+		return l.Revision == 0
+	}
+
+	return l.Revision == revision
+}
+
+// WithLinked makes a write change or hold other records in the transaction of its record.
+func WithLinked(linked ...Linked) WriteOption {
+	return func(options *WriteOptions) {
+		options.Linked = append(options.Linked, linked...)
+	}
 }
 
 // WriteOption sets one of the WriteOptions.
@@ -219,6 +272,36 @@ func CheckWrite(key Key, value []byte, options WriteOptions, named bool) error {
 
 	if options.History != nil && !named {
 		return ErrHistoryNeedsRevision
+	}
+
+	return checkLinked(key, options.Linked)
+}
+
+// checkLinked reports whether the linked records of a write are valid companions of its record: valid keys
+// other than the record's own, each named once, within the value bound, and no removal of a record that has to
+// be absent.
+func checkLinked(key Key, linked []Linked) error {
+	seen := make(map[Key]struct{}, len(linked))
+
+	for _, other := range linked {
+		if err := other.Key.Validate(); err != nil {
+			return err
+		}
+
+		if _, twice := seen[other.Key]; twice || other.Key == key {
+			return fmt.Errorf("%w: %s", ErrInvalidLinked, other.Key)
+		}
+
+		seen[other.Key] = struct{}{}
+
+		switch {
+		case len(other.Value) > MaxValueBytes:
+			return ErrValueTooLarge
+		case other.Action == LinkedRemove && other.Revision == 0:
+			return fmt.Errorf("%w: removal of an absent record %s", ErrInvalidLinked, other.Key)
+		case other.Action > LinkedHold:
+			return fmt.Errorf("%w: unknown action for %s", ErrInvalidLinked, other.Key)
+		}
 	}
 
 	return nil

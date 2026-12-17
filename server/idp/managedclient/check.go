@@ -46,6 +46,11 @@ const (
 	maxDescriptionBytes = 512
 	maxClaimMappings    = 64
 	maxIntrospected     = 64
+
+	// maxResources bounds the resource indicators of one client: each is a claim record the write reads and
+	// changes in its transaction.
+	maxResources = 16
+
 	// maxConsentTTL bounds how long a consent lasts far above any sensible value, so that the seconds never
 	// overflow a duration.
 	maxConsentTTL = int64(10 * 366 * 24 * 60 * 60)
@@ -509,6 +514,10 @@ func checkSizes(resource *Resource, found *managedresource.Findings) {
 	if introspection := resource.TokenIntrospection; introspection != nil &&
 		len(introspection.Clients)+len(introspection.DynamicClientProfiles) > maxIntrospected {
 		found.Add("token_introspection", fmt.Sprintf("must name at most %d clients and profiles", maxIntrospected))
+	}
+
+	if introspection := resource.TokenIntrospection; introspection != nil && len(introspection.Resources) > maxResources {
+		found.Add("token_introspection.resources", fmt.Sprintf("must list at most %d resource indicators", maxResources))
 	}
 }
 

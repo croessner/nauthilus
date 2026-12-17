@@ -52,6 +52,10 @@ const (
 	// ProblemUnavailable reports that the store could not answer. A write may or may not have happened.
 	ProblemUnavailable ProblemKind = "unavailable"
 
+	// ProblemClaimed reports a resource that claims a name the configuration file or another resource holds;
+	// Fields lists the claims.
+	ProblemClaimed ProblemKind = "claimed"
+
 	// ProblemForbidden reports a resource that would carry a right the caller does not hold; Fields lists
 	// where.
 	ProblemForbidden ProblemKind = "forbidden"
@@ -141,7 +145,8 @@ func storeProblem(err error, tooLarge FieldError) error {
 		return NewProblem(ProblemNotFound)
 	case errors.Is(err, managedstore.ErrExists):
 		return NewProblem(ProblemExists)
-	case errors.Is(err, managedstore.ErrRevisionMismatch):
+	case errors.Is(err, managedstore.ErrRevisionMismatch), errors.Is(err, managedstore.ErrLinkedChanged):
+		// A linked record that kept changing over every attempt is a change in between like any other.
 		return NewProblem(ProblemStale)
 	case errors.Is(err, managedstore.ErrValueTooLarge):
 		return Invalid(tooLarge)

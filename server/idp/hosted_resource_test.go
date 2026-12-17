@@ -45,6 +45,16 @@ func registerHostedTestResource(fixture idpTokenTestFixture) {
 	fixture.cfg.oidc.HostedResources = append(fixture.cfg.oidc.HostedResources, hostedTestResource())
 }
 
+// fitManagedHostedClient returns a managed client that keeps the rules of support access: public with PKCE, the
+// authorization code grant only, MFA required, and a scope of the hosted test resource.
+func fitManagedHostedClient(clientID string) *config.OIDCClient {
+	return &config.OIDCClient{
+		ClientID: clientID, Source: config.OIDCClientSourceManaged, TokenEndpointAuthMethod: "none", RequirePKCE: true,
+		GrantTypes: []string{definitions.OIDCFlowAuthorizationCode}, RequireMFA: []string{"totp"},
+		Scopes: []string{definitions.ScopeHistoryRead},
+	}
+}
+
 // TestHostedResourceAdmission pins that only listed static clients may request a hosted resource, that a dynamic
 // client is refused even under a listed id, that a hosted grant never carries another resource, that the device flow
 // never grants it, and that delegated introspection never matches it.
@@ -60,11 +70,19 @@ func TestHostedResourceAdmission(t *testing.T) {
 		client *config.OIDCClient
 		want   bool
 	}{
-		"listed static client":         {listed, true},
-		"unlisted static client":       {&config.OIDCClient{ClientID: "other"}, false},
-		"dynamic client under that id": {&config.OIDCClient{ClientID: testClientID, Source: config.OIDCClientSourceDCR}, false},
-		"managed client under that id": {&config.OIDCClient{ClientID: testClientID, Source: config.OIDCClientSourceManaged}, false},
-		"missing client":               {nil, false},
+		"listed static client":                {listed, true},
+		"unlisted static client":              {&config.OIDCClient{ClientID: "other"}, false},
+		"dynamic client under that id":        {&config.OIDCClient{ClientID: testClientID, Source: config.OIDCClientSourceDCR}, false},
+		"unfit managed client under that id":  {&config.OIDCClient{ClientID: testClientID, Source: config.OIDCClientSourceManaged}, false},
+		"managed client that keeps the rules": {fitManagedHostedClient(testClientID), true},
+		"fit managed client not listed":       {fitManagedHostedClient("other"), false},
+		"managed client without mfa": {func() *config.OIDCClient {
+			client := fitManagedHostedClient(testClientID)
+			client.RequireMFA = nil
+
+			return client
+		}(), false},
+		"missing client": {nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, registry.MayRequest(tc.client, resourceTestMCP))

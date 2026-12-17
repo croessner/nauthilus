@@ -172,6 +172,8 @@ services:
       - authority-grpc
     ports:
       - "127.0.0.1:38082:38082"
+      # gRPC backchannel of this edge for the managed-client checks.
+      - "127.0.0.1:39446:39446"
 
   saml-sp:
     <<: *nauthilus-service

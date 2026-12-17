@@ -105,6 +105,8 @@ type options struct {
 	password               string
 	webauthnUsername       string
 	edgeURL                string
+	edgeBURL               string
+	edgeBGRPC              string
 	edgeClientID           string
 	edgeClientSecretFile   string
 	loadDuration           time.Duration
@@ -153,6 +155,8 @@ func parseOptions() options {
 	flag.StringVar(&opts.password, "password", "split-password", "smoke password")
 	flag.StringVar(&opts.webauthnUsername, "webauthn-username", "split-user@example.test.mfa", "username registered by the browser WebAuthn smoke")
 	flag.StringVar(&opts.edgeURL, "edge-url", "https://127.0.0.1:38080", "edge-a base URL reachable from the host (pgo-load)")
+	flag.StringVar(&opts.edgeBURL, "edge-b-url", "https://127.0.0.1:38082", "edge-b base URL reachable from the host")
+	flag.StringVar(&opts.edgeBGRPC, "edge-b-grpc", "localhost:39446", "edge-b gRPC endpoint reachable from the host")
 	flag.StringVar(&opts.edgeClientID, "edge-client-id", "", "edge backchannel client id with nauthilus:authenticate (pgo-load)")
 	flag.StringVar(&opts.edgeClientSecretFile, "edge-client-secret-file", "", "file holding the edge backchannel client secret (pgo-load)")
 	flag.DurationVar(&opts.loadDuration, "load-duration", 35*time.Second, "authentication workload duration (pgo-load)")
@@ -289,6 +293,10 @@ func (r *runner) runPreBrowser(parent context.Context) error {
 	}
 
 	ok(configScopeScenario)
+
+	if err = r.runManagedGRPCChecks(parent); err != nil {
+		return err
+	}
 
 	return r.runPreBrowserNegativeChecks(parent, token, lookupResp.GetBackendRef())
 }

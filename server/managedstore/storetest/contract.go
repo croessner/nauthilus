@@ -82,6 +82,10 @@ func RunContract(t *testing.T, open func(t *testing.T) Store) {
 		tests[name] = test
 	}
 
+	for name, test := range linkedTests() {
+		tests[name] = test
+	}
+
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) { test(t, open(t)) })
 	}

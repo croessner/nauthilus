@@ -861,7 +861,8 @@ authorization response, code or error, carries the RFC 9207 `iss` parameter
 (`authorization_response_iss_parameter_supported: true`).
 
 `identity.oidc.hosted_resources` declares protected resources that Nauthilus serves itself, such as the read-only MCP
-support endpoint. A hosted resource admits only its `static_clients` (never a dynamic client), requires the user right
+support endpoint. A hosted resource admits only its `static_clients`, clients of the file or managed clients (never
+a dynamic client), requires the user right
 from directory groups at authorization, forces a new login after `max_authentication_age`, caps access-token lifetime,
 is never combined with another resource in one grant, and is never granted through the device flow. See
 [support_mcp.md](support_mcp.md).

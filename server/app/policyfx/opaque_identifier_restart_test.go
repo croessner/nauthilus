@@ -1,13 +1,11 @@
 package policyfx
 
 import (
-	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
-	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 )
 
 // TestOpaqueIdentifierKeyChangesRequireProcessRestart rejects same-path secret replacement before commit.
@@ -32,7 +30,7 @@ func TestOpaqueIdentifierKeyChangesRequireProcessRestart(t *testing.T) {
 
 	writeRestartBaselineArtifact(t, keyPath, strings.Repeat("b", 32))
 
-	if err = validator.Validate(candidate); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if err = validator.Validate(candidate); !isServerRestartRequired(err) {
 		t.Fatalf("key replacement error=%v", err)
 	}
 }

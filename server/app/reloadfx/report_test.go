@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/app/opsfx"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 )
 
 // restartClassesTestError is a rejection that names restart-bound classes, like the production restart baseline.
@@ -41,7 +42,7 @@ func (e restartClassesTestError) Error() string {
 
 // Unwrap exposes the shared restart-required cause.
 func (restartClassesTestError) Unwrap() error {
-	return pluginruntime.ErrRestartRequired
+	return reloadclass.ErrRestartRequired
 }
 
 // RestartClasses returns the injected classes.
@@ -128,6 +129,12 @@ func TestReloadWithReportClassifiesEveryOutcome(t *testing.T) {
 			name:          "restart-bound change",
 			generationErr: errors.Join(errPluginRestart, restartClassesTestError{classes: classes}),
 			want:          OutcomeRestartRequired, wantClasses: classes, wantMessages: 2,
+		},
+		{
+			// Server-owned classes, such as the live OIDC token authority, are restart-bound without any plugin.
+			name:          "server-class restart-bound change",
+			generationErr: fmt.Errorf("%w: live OIDC token authority changed", reloadclass.ErrRestartRequired),
+			want:          OutcomeRestartRequired, wantMessages: 1,
 		},
 		{
 			// A restart cannot apply an invalid document, so the invalid part decides the outcome.

@@ -613,6 +613,10 @@ func (k managedKind) problem(failed *managedresource.Problem) problemDetails {
 		return problem
 	case managedresource.ProblemExists:
 		return newProblem(http.StatusConflict, k.slug+"-exists", "The "+k.item+" exists", "A managed "+k.item+" has this identifier.")
+	case managedresource.ProblemClaimed:
+		return newFieldProblem(http.StatusConflict, k.slug+"-claimed", "Another owner holds a name the "+k.item+" claims",
+			"A name such as a resource indicator has one owner: the configuration file or one managed "+k.item+". "+
+				"Its owner gives it up first.", failed.Fields)
 	case managedresource.ProblemDeleted:
 		problem := newProblem(http.StatusConflict, k.slug+"-deleted", "The identifier is not free yet",
 			"A "+k.item+" with this identifier was deleted. The identifier can be used again at the time in free_at.")

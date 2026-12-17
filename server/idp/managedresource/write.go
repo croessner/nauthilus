@@ -65,7 +65,7 @@ func (s *Service[R, T]) CreateRecord(ctx context.Context, rules Rules[R, T], rep
 	// record a tombstone.
 	*s.spec.Lifecycle(resource) = Lifecycle{CreatedAt: wholeSecond(s.now())}
 
-	if found := rules.Check(write.ID, resource); len(found) > 0 {
+	if found := writeFindings(rules, write.ID, resource); len(found) > 0 {
 		return Result[R]{}, Invalid(found...)
 	}
 
@@ -85,10 +85,14 @@ func (s *Service[R, T]) CreateRecord(ctx context.Context, rules Rules[R, T], rep
 			return Result[R]{}, err
 		}
 
+		if _, err = s.claimLinks(ctx, rules, repository, write.ID, resource, nil); err != nil {
+			return Result[R]{}, err
+		}
+
 		return Result[R]{View: s.view(write.ID, resource, 0)}, nil
 	}
 
-	record, err := s.storeNew(ctx, rules, repository, key, prepared)
+	record, err := s.storeNew(ctx, rules, repository, key, prepared, resource)
 	if err != nil {
 		return Result[R]{}, err
 	}
@@ -132,28 +136,48 @@ func (s *Service[R, T]) CheckGrace(rules Rules[R, T], deletedAt time.Time) error
 }
 
 // storeNew creates the record, or takes the place of a tombstone whose grace period is over. Another writer may
-// touch the record between two steps: the sweeper that removes the tombstone, or a second create. The create
-// then starts over, so that it answers as if it had come after that writer. The new resource starts a history
-// of its own.
+// touch the record between two steps: the sweeper that removes the tombstone, a second create, or a writer of a
+// name the resource claims. The create then starts over, so that it answers as if it had come after that writer.
+// The new resource starts a history of its own.
 func (s *Service[R, T]) storeNew(
-	ctx context.Context, rules Rules[R, T], repository managedstore.Repository, key managedstore.Key, prepared preparedWrite,
+	ctx context.Context, rules Rules[R, T], repository managedstore.Repository, key managedstore.Key, prepared preparedWrite, resource *R,
 ) (managedstore.Record, error) {
+	var last error
+
 	for range writeAttempts {
-		record, settled, err := s.tryStoreNew(ctx, rules, repository, key, prepared)
+		record, settled, err := s.tryStoreNew(ctx, rules, repository, key, prepared, resource)
 		if settled {
 			return record, err
 		}
+
+		last = err
+	}
+
+	// A claim that kept moving is a change in between; a record that kept moving holds the identifier.
+	if errors.Is(last, managedstore.ErrLinkedChanged) {
+		return managedstore.Record{}, s.storeProblem(last)
 	}
 
 	return managedstore.Record{}, NewProblem(ProblemExists)
 }
 
-// tryStoreNew makes one attempt to store a new record. It reports false when the record changed under it and
-// the attempt says nothing about the state it would meet now.
+// tryStoreNew makes one attempt to store a new record. It reports false when the record or a claim changed under
+// it and the attempt says nothing about the state it would meet now; err then is managedstore.ErrLinkedChanged
+// when a claim moved.
 func (s *Service[R, T]) tryStoreNew(
-	ctx context.Context, rules Rules[R, T], repository managedstore.Repository, key managedstore.Key, prepared preparedWrite,
+	ctx context.Context, rules Rules[R, T], repository managedstore.Repository, key managedstore.Key, prepared preparedWrite, resource *R,
 ) (record managedstore.Record, settled bool, err error) {
-	record, err = repository.Create(ctx, key, prepared.value, prepared.history)
+	// A tombstone claims nothing, so the claims of the new resource never replace those of a record before it.
+	links, err := s.claimLinks(ctx, rules, repository, key.ID, resource, nil)
+	if err != nil {
+		return managedstore.Record{}, true, err
+	}
+
+	record, err = repository.Create(ctx, key, prepared.value, prepared.options(links)...)
+	if errors.Is(err, managedstore.ErrLinkedChanged) {
+		return managedstore.Record{}, false, err
+	}
+
 	if !errors.Is(err, managedstore.ErrExists) {
 		return record, true, s.storeProblem(err)
 	}
@@ -171,7 +195,11 @@ func (s *Service[R, T]) tryStoreNew(
 		return managedstore.Record{}, true, err
 	}
 
-	record, err = repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.history)
+	record, err = repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.options(links)...)
+	if errors.Is(err, managedstore.ErrLinkedChanged) {
+		return managedstore.Record{}, false, err
+	}
+
 	if errors.Is(err, managedstore.ErrRevisionMismatch) || errors.Is(err, managedstore.ErrNotFound) {
 		return managedstore.Record{}, false, nil
 	}
@@ -205,12 +233,17 @@ func (s *Service[R, T]) ChangeRecord(ctx context.Context, rules Rules[R, T], rep
 			return Result[R]{}, err
 		}
 
+		links, err := s.claimLinks(ctx, rules, repository, write.ID, &resource, stored)
+		if err != nil {
+			return Result[R]{}, err
+		}
+
 		if write.DryRun {
 			return Result[R]{View: s.view(write.ID, &resource, existing.Revision)}, nil
 		}
 
-		record, err := repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.history)
-		if errors.Is(err, managedstore.ErrRevisionMismatch) && write.Revision == managedstore.AnyRevision && attempt < writeAttempts {
+		record, err := repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.options(links)...)
+		if retryChange(err, write.Revision) && attempt < writeAttempts {
 			continue
 		}
 
@@ -220,6 +253,13 @@ func (s *Service[R, T]) ChangeRecord(ctx context.Context, rules Rules[R, T], rep
 
 		return Result[R]{View: s.view(write.ID, &resource, record.Revision), StoreRevision: record.Revision, Generated: generated}, nil
 	}
+}
+
+// retryChange reports whether a change starts over after a refused write: when the record changed and the caller
+// named no revision, or when only a linked claim record changed, which the change reads again.
+func retryChange(err error, named int64) bool {
+	return (errors.Is(err, managedstore.ErrRevisionMismatch) && named == managedstore.AnyRevision) ||
+		errors.Is(err, managedstore.ErrLinkedChanged)
 }
 
 // successor lets alter build the successor of a stored record and checks it, the authority of the write
@@ -238,7 +278,7 @@ func (s *Service[R, T]) successor(rules Rules[R, T], write Write, stored *R, alt
 		generated = ""
 	}
 
-	if found := append(rules.Check(write.ID, &resource), checkSuccessor(rules, stored, &resource)...); len(found) > 0 {
+	if found := append(writeFindings(rules, write.ID, &resource), checkSuccessor(rules, stored, &resource)...); len(found) > 0 {
 		return resource, "", Invalid(found...)
 	}
 
@@ -284,6 +324,21 @@ func (s *Service[R, T]) readLive(
 // instance may have served the record meanwhile. Only a record that cannot be read is removed at once, because
 // it was a resource nowhere.
 func (s *Service[R, T]) RemoveRecord(ctx context.Context, rules Rules[R, T], repository managedstore.Repository, write Write) (Result[R], error) {
+	for attempt := 1; ; attempt++ {
+		result, err := s.removeOnce(ctx, rules, repository, write)
+		if !errors.Is(err, managedstore.ErrLinkedChanged) {
+			return result, err
+		}
+
+		if attempt >= writeAttempts {
+			return result, s.storeProblem(err)
+		}
+	}
+}
+
+// removeOnce makes one attempt of a delete. It answers managedstore.ErrLinkedChanged as it is when a claim the
+// record gives up changed in between, and every other error as the problem a caller acts on.
+func (s *Service[R, T]) removeOnce(ctx context.Context, rules Rules[R, T], repository managedstore.Repository, write Write) (Result[R], error) {
 	key := s.Key(rules.Tenant(), write.ID)
 
 	existing, err := repository.Get(ctx, key)
@@ -310,7 +365,15 @@ func (s *Service[R, T]) RemoveRecord(ctx context.Context, rules Rules[R, T], rep
 		return Result[R]{}, err
 	}
 
-	record, err := repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.history)
+	links, err := s.claimLinks(ctx, rules, repository, write.ID, nil, stored)
+	if err != nil {
+		return Result[R]{}, err
+	}
+
+	record, err := repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.options(links)...)
+	if errors.Is(err, managedstore.ErrLinkedChanged) {
+		return Result[R]{}, err
+	}
 
 	return Result[R]{StoreRevision: record.Revision}, s.storeProblem(err)
 }

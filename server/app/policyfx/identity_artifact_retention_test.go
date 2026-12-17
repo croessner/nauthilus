@@ -10,14 +10,12 @@ package policyfx
 import (
 	"crypto/rand"
 	"crypto/rsa"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/app/configfx"
 	"github.com/croessner/nauthilus/v4/server/config"
-	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 )
@@ -62,7 +60,7 @@ func TestProductionCoordinatorRetainsGenerationOnIdentityAuthorityArtifactMutati
 			}
 
 			err = coordinator.Apply(t.Context(), configfx.Snapshot{File: configured, Version: 2})
-			if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+			if !isServerRestartRequired(err) {
 				t.Fatalf("Apply(mutated G2) error = %v, want ErrRestartRequired", err)
 			}
 

@@ -18,6 +18,7 @@ package managedclient
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync/atomic"
 
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -48,6 +49,22 @@ var _ clientregistry.ClientResolver = (*Source)(nil)
 // newSource returns the client registry owner over the copy of the managed clients of one tenant.
 func newSource(records *managedresource.Source[Resource, *config.OIDCClient]) *Source {
 	return &Source{Source: records}
+}
+
+// ResourceOwner returns the managed client that owns a resource indicator. The claim record names the owner, and
+// the owner has to claim the indicator still: a claim another write is about to take over answers for nobody.
+func (s *Source) ResourceOwner(resource string) (*config.OIDCClient, bool) {
+	owner, found := managedresource.ClaimOwner(s.Index(), s.Tenant(), ResourceClaimsPath, resource)
+	if !found {
+		return nil, false
+	}
+
+	client, live := s.Live(owner)
+	if !live || !slices.Contains(client.TokenIntrospection.Resources, resource) {
+		return nil, false
+	}
+
+	return client, true
 }
 
 // Resolve returns the managed client with an identifier. A deleted client and an identifier nobody holds

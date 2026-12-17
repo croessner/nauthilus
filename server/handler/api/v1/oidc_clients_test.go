@@ -259,6 +259,32 @@ func TestOIDCClientsAPILifecycle(t *testing.T) {
 		again.freeAt().Equal(f.clock.Now().Add(15*time.Minute)), again.header.Get(headerRetryAfter) != "")
 }
 
+// resourceServerBody returns the body of a managed resource server that owns resource indicators.
+func resourceServerBody(clientID string, resources ...string) map[string]any {
+	return map[string]any{
+		"client_id":           clientID,
+		"name":                "Example API",
+		"scopes":              []string{definitions.ScopeAuthenticate},
+		"grant_types":         []string{"client_credentials"},
+		"token_introspection": map[string]any{"resources": resources, "managed_clients": true},
+	}
+}
+
+// TestOIDCClientsAPIRefusesAClaimedResource pins the problem of a resource indicator another managed client owns:
+// a conflict that names the place of the indicator and never its value.
+func TestOIDCClientsAPIRefusesAClaimedResource(t *testing.T) {
+	f := newOIDCClientsFixture(t, definitions.ScopeConfigWrite, definitions.ScopeAuthenticate)
+	resource := "https://api.example.test/" + refusalMarker
+
+	first := f.do(t, http.MethodPost, "", resourceServerBody("mail-api", resource))
+	first.expect(t, "create of the owner", first.status == http.StatusCreated)
+
+	second := f.do(t, http.MethodPost, "", resourceServerBody("other-api", resource))
+	requireProblem(t, second, http.StatusConflict, "client-claimed")
+	expectRefusalField(t, second, "token_introspection.resources[0]")
+	second.expect(t, "a problem without the indicator", !strings.Contains(second.body, refusalMarker))
+}
+
 // refusalMarker stands for a value of a request, which no problem may repeat.
 const refusalMarker = "MARKER-51d0"
 

@@ -285,7 +285,8 @@ identity:
           - nauthilus:operations_read
 
       # Synthetic operator of the managed store and managed client checks; client credentials only. It asks for
-      # the read or the write scope of the configuration state, one at a time. Both edges know it, so that either
+      # the read or the write scope of the configuration state, one at a time; the smoke runner also asks for the
+      # authenticate scope, which it hands on to managed service clients. Both edges know it, so that either
       # can issue its token. Unlike the other clients here it gets JWT access tokens: a service JWT names its client
       # in client_id, and the validity rule of managed clients has to let a client of the file pass.
       - name: "Split Config Operator"
@@ -299,6 +300,8 @@ identity:
         scopes:
           - nauthilus:config_read
           - nauthilus:config_write
+          # Handed on to the managed service clients of the gRPC backchannel checks.
+          - nauthilus:authenticate
 
       # Resource server that accepts the user tokens of every managed client, including those created later: the
       # clients list names single clients, file or managed, while the switch admits all managed clients at once.

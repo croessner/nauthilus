@@ -137,3 +137,44 @@ func TestResourceRegistryAmbiguousOwner(t *testing.T) {
 	_, ok := NewResourceRegistry(clients).ResourceOwner(registryTestMailResource)
 	assert.False(t, ok)
 }
+
+// managedOwners answers resource owners from a fixed map, as the copy of the store of managed clients does.
+type managedOwners map[string]*config.OIDCClient
+
+// ResourceOwner returns the managed owner of a resource indicator.
+func (m managedOwners) ResourceOwner(resource string) (*config.OIDCClient, bool) {
+	owner, ok := m[resource]
+
+	return owner, ok
+}
+
+// TestResourceRegistryAnswersForManagedOwners covers resource indicators of managed clients: the owner decides
+// who may request them and alone introspects their tokens, while an indicator of the file never falls through to
+// a managed claim, also when the file names no owner for it.
+func TestResourceRegistryAnswersForManagedOwners(t *testing.T) {
+	const managedResource = "https://managed.example.org/api"
+
+	clients := registryTestClients()
+	clients[2].TokenIntrospection.Resources = []string{registryTestMailResource, registryTestOtherResource}
+	webmail := &clients[1]
+	owner := &config.OIDCClient{
+		ClientID: "managed-rs", ClientSecret: secret.New("test-secret"), Source: config.OIDCClientSourceManaged,
+		TokenIntrospection: config.OIDCTokenIntrospection{Resources: []string{managedResource}, Clients: []string{"webmail"}},
+	}
+	intruder := &config.OIDCClient{ClientID: "intruder-rs", ClientSecret: secret.New("test-secret"), Source: config.OIDCClientSourceManaged,
+		TokenIntrospection: config.OIDCTokenIntrospection{Clients: []string{"webmail"}}}
+
+	file := NewResourceRegistry(clients)
+	registry := file.WithManaged(managedOwners{managedResource: owner, registryTestMailResource: intruder})
+
+	assert.True(t, registry.MayRequest(webmail, managedResource), "the managed owner admits the listed client")
+	assert.True(t, registry.MayIntrospect(owner, IntrospectedUserToken{IssuingClient: webmail, Resources: []string{managedResource}}))
+	assert.False(t, registry.MayIntrospect(&clients[0], IntrospectedUserToken{IssuingClient: webmail, Resources: []string{managedResource}}))
+
+	_, ok := registry.ResourceOwner(registryTestMailResource)
+	assert.False(t, ok, "an indicator the file claims twice names no owner, managed or not")
+	assert.False(t, registry.MayIntrospect(intruder, IntrospectedUserToken{IssuingClient: webmail, Resources: []string{registryTestMailResource}}))
+
+	_, ok = file.ResourceOwner(managedResource)
+	assert.False(t, ok, "WithManaged leaves the registry of the file as it was")
+}

@@ -111,9 +111,13 @@ func (r *MemoryRepository) Create(ctx context.Context, key Key, value []byte, op
 		return Record{}, ErrExists
 	}
 
+	if err := r.checkLinked(resolved.Linked); err != nil {
+		return Record{}, err
+	}
+
 	delete(r.history, HistoryPrefix(key))
 
-	return r.storeWithHistory(key, value, resolved, 0), nil
+	return r.storeWithLinked(key, value, resolved, 0), nil
 }
 
 // Replace stores a new value for an existing record.
@@ -131,7 +135,11 @@ func (r *MemoryRepository) Replace(ctx context.Context, key Key, value []byte, r
 		return Record{}, err
 	}
 
-	return r.storeWithHistory(key, value, resolved, revision), nil
+	if err := r.checkLinked(resolved.Linked); err != nil {
+		return Record{}, err
+	}
+
+	return r.storeWithLinked(key, value, resolved, revision), nil
 }
 
 // History returns the history entries of a record, oldest first.
@@ -155,6 +163,43 @@ func (r *MemoryRepository) History(ctx context.Context, key Key) ([]Version, err
 	}
 
 	return versions, nil
+}
+
+// checkLinked verifies that every linked record of a write is at the revision the writer read, or absent where
+// the writer read none. The caller holds the lock.
+func (r *MemoryRepository) checkLinked(linked []Linked) error {
+	for _, other := range linked {
+		record, found := r.records[other.Key.Location()]
+
+		if !other.Matches(found, record.Revision) {
+			return ErrLinkedChanged
+		}
+	}
+
+	return nil
+}
+
+// storeWithLinked writes a record, the history entry of the write and its linked records at one revision, as one
+// transaction of the real store does. The caller holds the lock.
+func (r *MemoryRepository) storeWithLinked(key Key, value []byte, options WriteOptions, replaces int64) Record {
+	record := r.storeWithHistory(key, value, options, replaces)
+
+	for _, other := range options.Linked {
+		location := other.Key.Location()
+
+		switch other.Action {
+		case LinkedPut:
+			stored := NewRecord(location, other.Value, record.Revision)
+			r.records[location] = stored
+			r.log = append(r.log, Event{Record: stored})
+		case LinkedRemove:
+			delete(r.records, location)
+			r.log = append(r.log, Event{Record: NewRecord(location, nil, record.Revision), Deleted: true})
+		case LinkedHold:
+		}
+	}
+
+	return record
 }
 
 // storeWithHistory writes a record and the history entry of the write at one revision. The caller holds the
