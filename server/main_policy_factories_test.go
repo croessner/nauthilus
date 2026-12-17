@@ -30,11 +30,11 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
-	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	"github.com/croessner/nauthilus/v4/server/policy"
 	"github.com/croessner/nauthilus/v4/server/policy/callerauth"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/testing/redisslot"
 	"github.com/croessner/nauthilus/v4/server/testing/testpki"
@@ -80,21 +80,21 @@ func TestProductionPolicyFactoriesBuildRealCandidateDependencies(t *testing.T) {
 	changedIssuer := policyFactoryTestConfig(fixture)
 
 	changedIssuer.IDP.OIDC.Issuer = "https://changed-issuer.example.test"
-	if _, err = tokenFactory(t.Context(), changedIssuer); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if _, err = tokenFactory(t.Context(), changedIssuer); !errors.Is(err, reloadclass.ErrRestartRequired) {
 		t.Fatalf("changed token issuer error = %v, want restart required", err)
 	}
 
 	changedSigningKey := policyFactoryTestConfig(fixture)
 
 	changedSigningKey.IDP.OIDC.SigningKeys[0].Key = secret.New("changed-signing-secret")
-	if _, err = tokenFactory(t.Context(), changedSigningKey); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if _, err = tokenFactory(t.Context(), changedSigningKey); !errors.Is(err, reloadclass.ErrRestartRequired) {
 		t.Fatalf("changed signing key error = %v, want restart required", err)
 	}
 
 	changedRedisSecret := policyFactoryTestConfig(fixture)
 
 	changedRedisSecret.Server.Redis.EncryptionSecret = secret.New("changed-redis-encryption-secret")
-	if _, err = tokenFactory(t.Context(), changedRedisSecret); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if _, err = tokenFactory(t.Context(), changedRedisSecret); !errors.Is(err, reloadclass.ErrRestartRequired) {
 		t.Fatalf("changed Redis secret error = %v, want restart required", err)
 	}
 }
@@ -202,7 +202,7 @@ func TestPolicyTransportFactoryRejectsUnsatisfiedAndChangedBootBaseline(t *testi
 			test.mutate(candidate)
 
 			_, candidateErr := factory(t.Context(), candidate)
-			if !errors.Is(candidateErr, pluginruntime.ErrRestartRequired) {
+			if !errors.Is(candidateErr, reloadclass.ErrRestartRequired) {
 				t.Fatalf("transport mutation error = %v, want restart required", candidateErr)
 			}
 		})
@@ -253,7 +253,7 @@ func TestProductionCoordinatorRetainsGenerationOnTransportBaselineMutation(t *te
 	candidate := policyFactoryTestConfig(fixture)
 	candidate.Server.TrustedProxies = []string{"192.0.2.0/24"}
 
-	if err = coordinator.Apply(t.Context(), configSnapshot(candidate, 2)); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if err = coordinator.Apply(t.Context(), configSnapshot(candidate, 2)); !errors.Is(err, reloadclass.ErrRestartRequired) {
 		t.Fatalf("apply transport-mutated candidate error = %v, want restart required", err)
 	}
 

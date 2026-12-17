@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 )
 
 // Outcome classifies how one reload or validation attempt ended.
@@ -181,7 +182,7 @@ func outcomeOf(success Outcome, published bool, err error) Outcome {
 
 // notRestartBound reports whether a failure reason is anything but a restart-bound configuration change.
 func notRestartBound(reason error) bool {
-	return !errors.Is(reason, pluginruntime.ErrRestartRequired)
+	return !errors.Is(reason, reloadclass.ErrRestartRequired)
 }
 
 // restartClassesOf returns the restart-bound classes an error names, or nil.

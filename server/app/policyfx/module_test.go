@@ -21,7 +21,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/core/localization"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
-	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policy "github.com/croessner/nauthilus/v4/server/policy"
 	"github.com/croessner/nauthilus/v4/server/policy/callerauth"
 	"github.com/croessner/nauthilus/v4/server/policy/configinput"
@@ -176,7 +175,7 @@ func assertPluginMutationRejected(
 		File:    pluginMutation,
 		Version: 2,
 	})
-	if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if !isServerRestartRequired(err) {
 		t.Fatalf("Apply(plugin mutation) error = %v, want restart-required rejection", err)
 	}
 
@@ -284,7 +283,7 @@ func TestProductionCoordinatorRejectsStartupScriptDriftWithoutReplacingGeneratio
 	}
 
 	err = coordinator.Apply(t.Context(), configfx.Snapshot{File: configured, Version: 2})
-	if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if !isServerRestartRequired(err) {
 		t.Fatalf("Apply(content drift) error = %v, want restart required", err)
 	}
 
@@ -298,7 +297,7 @@ func TestProductionCoordinatorRejectsStartupScriptDriftWithoutReplacingGeneratio
 	}
 
 	err = coordinator.Apply(t.Context(), configfx.Snapshot{File: startupScriptCandidate(replacementScript), Version: 2})
-	if !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if !isServerRestartRequired(err) {
 		t.Fatalf("Apply(path drift) error = %v, want restart required", err)
 	}
 
@@ -339,7 +338,7 @@ func TestProductionCoordinatorRejectsSystemLocalizationDriftWithoutReplacingGene
 
 	writeSystemLocalizationResource(t, resourcePath, "en", `{"candidate":"changed"}`)
 
-	if err = coordinator.Apply(t.Context(), configfx.Snapshot{File: configured, Version: 2}); !errors.Is(err, pluginruntime.ErrRestartRequired) {
+	if err = coordinator.Apply(t.Context(), configfx.Snapshot{File: configured, Version: 2}); !isServerRestartRequired(err) {
 		t.Fatalf("Apply(system resource drift) error = %v, want restart required", err)
 	}
 

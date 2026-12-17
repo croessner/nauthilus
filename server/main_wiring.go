@@ -65,6 +65,7 @@ import (
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/privilege"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 	"github.com/croessner/nauthilus/v4/server/supportapi"
 	"github.com/croessner/nauthilus/v4/server/util"
 
@@ -328,7 +329,7 @@ func (a *policyAccessTokenAuthority) validate(
 	}
 
 	if !a.baseline.equal(candidateBaseline) {
-		return nil, fmt.Errorf("%w: live OIDC token authority changed", pluginruntime.ErrRestartRequired)
+		return nil, fmt.Errorf("%w: live OIDC token authority changed", reloadclass.ErrRestartRequired)
 	}
 
 	a.once.Do(a.initialize)
@@ -417,7 +418,7 @@ func newPolicyTransportCapabilitiesFactory(
 		if !baseline.equal(candidateBaseline) {
 			return callerauth.TransportCapabilities{}, fmt.Errorf(
 				"%w: live Policy transport listener or trust evidence changed",
-				pluginruntime.ErrRestartRequired,
+				reloadclass.ErrRestartRequired,
 			)
 		}
 

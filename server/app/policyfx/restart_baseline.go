@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
+	"github.com/croessner/nauthilus/v4/server/reloadclass"
 	"github.com/croessner/nauthilus/v4/server/secret"
 
 	"go.uber.org/fx"
@@ -313,20 +314,20 @@ func (b *restartBaseline) Validate(candidate config.File) error {
 
 	artifacts, err := config.EnsureArtifactSnapshot(candidate)
 	if err != nil {
-		return fmt.Errorf("%w: seal restart-bound candidate: %v", pluginruntime.ErrRestartRequired, err)
+		return fmt.Errorf("%w: seal restart-bound candidate: %v", reloadclass.ErrRestartRequired, err)
 	}
 
 	if err = artifacts.ValidateLive(); err != nil {
-		return fmt.Errorf("%w: candidate artifact drift: %w", pluginruntime.ErrRestartRequired, err)
+		return fmt.Errorf("%w: candidate artifact drift: %w", reloadclass.ErrRestartRequired, err)
 	}
 
 	classes, err := fingerprintRestartClasses(candidate, artifacts, b.plugins)
 	if err != nil {
-		return fmt.Errorf("%w: inspect restart-bound candidate: %v", pluginruntime.ErrRestartRequired, err)
+		return fmt.Errorf("%w: inspect restart-bound candidate: %v", reloadclass.ErrRestartRequired, err)
 	}
 
 	if len(classes) != len(b.classes) {
-		return fmt.Errorf("%w: process-owned configuration classes changed", pluginruntime.ErrRestartRequired)
+		return fmt.Errorf("%w: process-owned configuration classes changed", reloadclass.ErrRestartRequired)
 	}
 
 	if changed := b.changedClasses(classes); len(changed) > 0 {
@@ -350,7 +351,7 @@ func (b *restartBaseline) changedClasses(candidate []restartClassFingerprint) []
 }
 
 // RestartRequiredError names every process-owned configuration class in which a candidate differs from the boot
-// baseline. It wraps pluginruntime.ErrRestartRequired.
+// baseline. It wraps the neutral reloadclass.ErrRestartRequired.
 type RestartRequiredError struct {
 	classes []string
 }
@@ -363,7 +364,7 @@ func (e *RestartRequiredError) Error() string {
 
 // Unwrap lets callers match the shared restart-required cause.
 func (e *RestartRequiredError) Unwrap() error {
-	return pluginruntime.ErrRestartRequired
+	return reloadclass.ErrRestartRequired
 }
 
 // RestartClasses returns the names of the differing classes in baseline order.
