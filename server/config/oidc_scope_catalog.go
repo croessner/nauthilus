@@ -58,17 +58,7 @@ func newOIDCScopeCatalog(f *FileSettings) *oidcScopeCatalog {
 		catalog.declare(catalog.oidc.CustomScopes[index].Name)
 	}
 
-	for _, hook := range f.GetLua().GetHooks() {
-		catalog.declare(hook.GetScopes()...)
-	}
-
-	if plugins := f.GetPlugins(); plugins != nil {
-		for moduleIndex := range plugins.Modules {
-			for _, hook := range plugins.Modules[moduleIndex].Hooks {
-				catalog.declare(hook.RequiredScopes...)
-			}
-		}
-	}
+	catalog.declare(HostScopes(f)...)
 
 	return catalog
 }

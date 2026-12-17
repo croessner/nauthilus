@@ -165,19 +165,29 @@ func checkURIList(
 	}
 }
 
-// checkRedirectForm admits https, plain http to a loopback host, and a private-use scheme of a native
-// application, which carries a dot and names no host (RFC 8252).
+// browserSchemes are schemes a browser handles itself, by running script, opening local or inline content, or
+// showing its own pages and extensions. The list is not exhaustive: it refuses the targets that are never the
+// callback of an application, while allowed_redirect_uris narrows the rest where an operator wants that.
+var browserSchemes = []string{
+	"about", "blob", "chrome", "chrome-extension", "data", "edge", "file", "filesystem", "javascript", "moz-extension",
+	"resource", "vbscript",
+}
+
+// checkRedirectForm admits https, plain http to a loopback host, and the scheme of a native application with a
+// host or a path. RFC 8252 asks private-use schemes for reverse domain notation; short names with a host are
+// admitted on purpose, because mobile applications ship them and clients of the file carry them.
 func checkRedirectForm(parsed *url.URL) error {
 	switch scheme := strings.ToLower(parsed.Scheme); {
 	case scheme == schemeHTTPS && parsed.Hostname() != "":
 		return nil
 	case scheme == schemeHTTP && slices.Contains(loopbackHosts, strings.ToLower(parsed.Hostname())):
 		return nil
-	case scheme != schemeHTTP && scheme != schemeHTTPS && strings.Contains(scheme, ".") && parsed.Host == "":
+	case scheme != schemeHTTP && scheme != schemeHTTPS && !slices.Contains(browserSchemes, scheme) &&
+		(parsed.Host != "" || parsed.Path != ""):
 		return nil
 	}
 
-	return errors.New("must use https, http to a loopback host, or a private-use scheme with a dot and no host")
+	return errors.New("must use https, http to a loopback host, or the scheme of a native application")
 }
 
 // checkScopes requires at least one scope, each allowed for managed clients or a custom scope of the client's
@@ -257,8 +267,9 @@ func checkScopeSubset(field string, scopes, of []string, found *managedresource.
 	}
 }
 
-// checkCustomScopes bounds the custom scopes of a client. A custom scope never takes the name of a scope of
-// Nauthilus: it would release claims under a name that stands for a right.
+// checkCustomScopes bounds the custom scopes of a client. A custom scope never takes the name of a scope Nauthilus
+// defines, whose meaning is fixed; who may describe another right, such as the scope of a hook, CheckAuthority
+// decides.
 func (r *Rules) checkCustomScopes(resource *Resource, found *managedresource.Findings) {
 	if len(resource.CustomScopes) > maxCustomScopes {
 		found.Add(fieldCustomScopes, fmt.Sprintf("must list at most %d scopes", maxCustomScopes))
@@ -270,8 +281,10 @@ func (r *Rules) checkCustomScopes(resource *Resource, found *managedresource.Fin
 		scope := &resource.CustomScopes[index]
 		path := fmt.Sprintf("%s[%d]", fieldCustomScopes, index)
 
-		if strings.HasPrefix(scope.Name, definitions.ScopeNauthilusPrefix) || slices.Contains(definitions.BuiltinScopes(), scope.Name) {
-			found.Add(path+".name", "must not be the name of a scope of Nauthilus")
+		// The scopes Nauthilus defines keep their meaning; a scope the operator names in its namespace, such as the
+		// scope of a hook, may be described, and the rule against escalation decides who may do so.
+		if slices.Contains(definitions.BuiltinScopes(), scope.Name) {
+			found.Add(path+".name", "must not be the name of a scope Nauthilus defines")
 		}
 
 		if len(scope.Claims) > maxCustomClaims {
@@ -509,21 +522,33 @@ func (r *Rules) checkFileRules(clientID string, resource *Resource, found *manag
 	*found = append(*found, managedresource.ConfigFindings(r.section.ManagedClientProblems(r.Build(clientID, resource)))...)
 }
 
-// CheckAuthority reports every scope of Nauthilus a client would carry that the caller may not hand on. A scope
-// of Nauthilus is a right at the management API or at a backchannel of the server; a caller hands on only those
-// it holds. The finding names the place of the scope, not the scope. A scope is read trimmed, as the issuer
-// reads the scopes of a client.
+// isRight reports whether a scope grants a right at the server: a scope in the namespace of Nauthilus or a scope
+// the configuration requires at a hook, which may carry any name.
+func (r *Rules) isRight(scope string) bool {
+	return strings.HasPrefix(scope, definitions.ScopeNauthilusPrefix) || r.hostScopes[scope]
+}
+
+// CheckAuthority reports every scope of Nauthilus a client would carry or describe that the caller may not hand
+// on. A scope of Nauthilus is a right at the management API or at a backchannel or hook of the server, whatever
+// the name the operator gave a hook scope; a caller hands on only those it holds. The finding names the place of the scope, not the scope. A scope is read
+// trimmed, as the issuer reads the scopes of a client.
 func (r *Rules) CheckAuthority(authority managedresource.Authority, resource *Resource) []FieldError {
 	var found managedresource.Findings
 
+	refuse := func(place, listed string) {
+		if scope := strings.TrimSpace(listed); r.isRight(scope) && !authority.MayGrant(scope) {
+			found.Add(place, "is a scope of Nauthilus the caller does not hold")
+		}
+	}
+
 	for _, list := range append([]scopeList{{fieldScopes, resource.Scopes}}, resource.narrowingScopeLists()...) {
 		for index, listed := range list.scopes {
-			scope := strings.TrimSpace(listed)
-
-			if strings.HasPrefix(scope, definitions.ScopeNauthilusPrefix) && !authority.MayGrant(scope) {
-				found.Add(fmt.Sprintf("%s[%d]", list.field, index), "is a scope of Nauthilus the caller does not hold")
-			}
+			refuse(fmt.Sprintf("%s[%d]", list.field, index), listed)
 		}
+	}
+
+	for index := range resource.CustomScopes {
+		refuse(fmt.Sprintf("%s[%d].name", fieldCustomScopes, index), resource.CustomScopes[index].Name)
 	}
 
 	return found

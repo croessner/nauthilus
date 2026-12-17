@@ -239,8 +239,8 @@ identity:
           - nauthilus:config_read
           - nauthilus:config_write
 
-      # Resource server that accepts the user tokens of every managed client: the switch is the only way a file
-      # client can do that, because its clients list names file clients only.
+      # Resource server that accepts the user tokens of every managed client, including those created later: the
+      # clients list names single clients, file or managed, while the switch admits all managed clients at once.
       - name: "Split Managed Clients Resource Server"
         client_id: "split-e2e-managed-rs"
         client_secret: "split-e2e-managed-rs-secret"

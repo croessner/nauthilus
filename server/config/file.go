@@ -33,6 +33,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	pluginapi "github.com/croessner/nauthilus/v4/pluginapi/v1"
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/config/secretref"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -2522,6 +2523,8 @@ func (f *FileSettings) validate() (err error) {
 		f.validateRemoteAuthorityClients,
 		f.validateRemoteBackends,
 		f.validatePlugins,
+		// Normalizes the scopes of Lua hooks before any check reads them through HostScopes.
+		f.validateLuaHooks,
 		f.validateGRPCAuthServer,
 		f.validateMetricsEndpointAuth,
 		f.validateBackchannelBasicAuth,
@@ -2557,7 +2560,6 @@ func (f *FileSettings) validate() (err error) {
 		f.validateMCPServer,
 		f.materializeTenants,
 		f.validateListenerAddressCollisions,
-		f.validateLuaHooks,
 		f.setDefaultTrustedProxies,
 		f.validateSecurityTxt,
 		f.validateFrontend,
@@ -3280,9 +3282,14 @@ func validateSecurityTxtURIs(field string, values []string) error {
 	return nil
 }
 
+// validateLuaHooks normalizes the scopes of every Lua hook and refuses alias locations that collide.
 func (f *FileSettings) validateLuaHooks() error {
 	if f == nil || !f.HaveLuaHooks() {
 		return nil
+	}
+
+	if err := f.normalizeLuaHookScopes(); err != nil {
+		return err
 	}
 
 	aliases := make(map[string]int)
@@ -3308,6 +3315,24 @@ func (f *FileSettings) validateLuaHooks() error {
 		}
 
 		aliases[aliasKey] = idx
+	}
+
+	return nil
+}
+
+// normalizeLuaHookScopes trims the scopes of every Lua hook and refuses one that is no scope token, with the
+// rule plugin hooks follow. The hook then compares the same token the issuer hands out and the managed client
+// rules know; an empty or malformed entry cannot leave a hook open by accident.
+func (f *FileSettings) normalizeLuaHookScopes() error {
+	hooks := f.GetLua().GetHooks()
+
+	for index := range hooks {
+		normalized, err := pluginapi.NormalizeHookRequiredScopes(hooks[index].Scopes)
+		if err != nil {
+			return fmt.Errorf("auth.controls.lua.hooks[%d].scopes: %w", index, err)
+		}
+
+		hooks[index].Scopes = normalized
 	}
 
 	return nil

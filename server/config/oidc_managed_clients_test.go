@@ -189,7 +189,7 @@ func TestManagedClientScopesAreEveryScopeTheProviderKnows(t *testing.T) {
 		CustomScopes:    []Oauth2CustomScope{{Name: "mail"}},
 	}
 
-	got := oidc.ManagedClientScopes()
+	got := oidc.ManagedClientScopes(nil)
 
 	for _, want := range append([]string{"mail", "openid", "profile"}, definitions.BuiltinScopes()...) {
 		if !slices.Contains(got, want) {
@@ -199,7 +199,7 @@ func TestManagedClientScopesAreEveryScopeTheProviderKnows(t *testing.T) {
 
 	oidc.ManagedClients.AllowedScopes = []string{"openid"}
 
-	if got := oidc.ManagedClientScopes(); !slices.Equal(got, []string{"openid"}) {
+	if got := oidc.ManagedClientScopes(nil); !slices.Equal(got, []string{"openid"}) {
 		t.Fatalf("scopes = %v, want the configured list", got)
 	}
 }
@@ -244,5 +244,72 @@ func TestManagedClientsMayUseEveryGrantByDefault(t *testing.T) {
 		if !slices.Contains(got, want) {
 			t.Fatalf("grant types = %v, want %s among them", got, want)
 		}
+	}
+}
+
+// TestHostScopesAreTheScopesOfHooks pins where the scopes of hooks come from: the scopes of Lua hooks and the
+// required scopes of plugin hooks, each once and sorted.
+func TestHostScopesAreTheScopesOfHooks(t *testing.T) {
+	configured := &FileSettings{
+		Lua: &LuaSection{Hooks: []LuaHooks{{Scopes: []string{"nauthilus:custom:mail-protocols"}}}},
+		Plugins: &PluginsSection{Modules: []PluginModule{{Hooks: []PluginHookAuthorization{{
+			RequiredScopes: []string{definitions.ScopeAdmin, "nauthilus:custom:postfix", "nauthilus:custom:mail-protocols"},
+		}}}}},
+	}
+
+	want := []string{definitions.ScopeAdmin, "nauthilus:custom:mail-protocols", "nauthilus:custom:postfix"}
+	if got := HostScopes(configured); !slices.Equal(got, want) {
+		t.Fatalf("host scopes = %v, want %v", got, want)
+	}
+}
+
+// TestAManagedBoundMayNameTheScopeOfAHook pins that allowed_scopes of managed clients may name a scope the
+// operator requires at a hook, while a scope nobody names stays refused.
+func TestAManagedBoundMayNameTheScopeOfAHook(t *testing.T) {
+	oidc := &OIDCConfig{ScopesSupported: []string{"openid"}}
+	oidc.ManagedClients.AllowedScopes = []string{"openid", "nauthilus:custom:postfix"}
+
+	if err := validateOIDCManagedScopes(oidc, []string{"nauthilus:custom:postfix"}); err != nil {
+		t.Fatalf("the scope of a hook was refused as a bound: %v", err)
+	}
+
+	if err := validateOIDCManagedScopes(oidc, nil); err == nil {
+		t.Fatal("a scope no hook names was accepted as a bound")
+	}
+}
+
+// TestLuaHookScopesAreScopeTokens pins that loading reads the scopes of a Lua hook as a plugin hook's: trimmed, so
+// the hook compares the token the issuer hands out, and refused when an entry is empty or no scope token.
+func TestLuaHookScopesAreScopeTokens(t *testing.T) {
+	configured := &FileSettings{Lua: &LuaSection{Hooks: []LuaHooks{{
+		Location: "/postfix", Method: "GET", Scopes: []string{" nauthilus:custom:postfix ", "nauthilus:custom:postfix"},
+	}}}}
+
+	if err := configured.validateLuaHooks(); err != nil {
+		t.Fatalf("validateLuaHooks() = %v", err)
+	}
+
+	if got := configured.Lua.Hooks[0].Scopes; !slices.Equal(got, []string{"nauthilus:custom:postfix"}) {
+		t.Fatalf("scopes = %q, want the trimmed token once", got)
+	}
+
+	for _, scopes := range [][]string{{""}, {"two words"}} {
+		configured.Lua.Hooks[0].Scopes = scopes
+
+		if err := configured.validateLuaHooks(); err == nil {
+			t.Fatalf("scopes %q were accepted", scopes)
+		}
+	}
+}
+
+// TestAManagedBoundMeetsTheNormalizedScopeOfALuaHook pins the order of loading: the scopes of Lua hooks are
+// normalized before the bounds of managed clients are held against them, so a bound may name the token of a hook
+// whose configuration pads it.
+func TestAManagedBoundMeetsTheNormalizedScopeOfALuaHook(t *testing.T) {
+	configured := managedClientSettings(OIDCManagedClientsConfig{AllowedScopes: []string{"postfix:policy"}})
+	configured.Lua = &LuaSection{Hooks: []LuaHooks{{Location: "/policy", Method: "POST", Scopes: []string{" postfix:policy "}}}}
+
+	if err := configured.validate(); err != nil {
+		t.Fatalf("validate() = %v", err)
 	}
 }

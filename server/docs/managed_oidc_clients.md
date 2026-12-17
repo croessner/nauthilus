@@ -31,8 +31,11 @@ a service that fetches its own tokens, or a resource server that introspects tok
   secret, or with its key through `private_key_jwt` (RFC 7523). Such a client holds service tokens
   for the management API, the backchannel or an authority, as far as its scopes reach. They end with the client
   like the tokens of its users (see below).
-- It may ask for the scopes of Nauthilus itself (`nauthilus:...`), but **a caller hands on only the scopes of
-  Nauthilus it holds**. A credential with `nauthilus:config_write` cannot give a client `nauthilus:admin` or
+- It may ask for the scopes of Nauthilus itself (`nauthilus:...`) and for the scopes the operator names at Lua
+  and plugin hooks (`scopes` of a Lua hook, `required_scopes` of a plugin hook, such as `nauthilus:custom:...`),
+  and may describe such a hook scope as a custom scope of its own; only the scopes Nauthilus defines cannot be
+  custom scopes. But **a caller hands on only the scopes of Nauthilus it holds**, listed or described. A scope a
+  hook requires counts as such a scope whatever its name, `postfix:policy` as much as `nauthilus:custom:postfix`. A credential with `nauthilus:config_write` cannot give a client `nauthilus:admin` or
   `nauthilus:security`; `nauthilus:admin` and the unrestricted Basic credential hand on every scope. The rule
   holds for every write that leaves a client with such a scope: create, replace, the secret route, import and
   rollback. A narrower caller therefore cannot take over the secret of a client with more rights either; it may
@@ -86,10 +89,10 @@ identity:
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `false` | Switches managed clients on. Needs `identity.oidc.enabled` and `storage.etcd.endpoints`. |
-| `allowed_redirect_uris` | none | Narrows the redirect URIs to patterns. Without it a redirect URI needs only its form: https, http to a loopback host, or a private-use scheme. |
+| `allowed_redirect_uris` | none | Narrows the redirect URIs to patterns. Without it a redirect URI needs only its form: https, http to a loopback host, or the scheme of a native application with a host or a path (reverse domain notation or a short name such as `oc://android.example.org`). A short list of schemes a browser handles itself, such as `file`, `data`, `javascript` or `chrome`, is refused; narrow the rest with patterns where needed. |
 | `allowed_post_logout_redirect_uris` | `allowed_redirect_uris` | Narrows post-logout redirect URIs, the logout redirect URI and front-channel logout URIs to patterns. |
 | `allowed_backchannel_logout_uris` | none | Patterns for back-channel logout URIs. Without it no managed client may carry one, because such a URI makes the server send requests. |
-| `allowed_scopes` | every scope the provider knows, `nauthilus:...` included, and the custom scopes of a client | Narrows the scopes a managed client may ask for, its own custom scopes included. Who may hand on a scope of Nauthilus, the caller's scopes decide. |
+| `allowed_scopes` | every scope the provider knows, `nauthilus:...` and the scopes of hooks included, and the custom scopes of a client | Narrows the scopes a managed client may ask for, its own custom scopes included. Who may hand on a scope of Nauthilus, the caller's scopes decide. |
 | `allowed_grant_types` | all four grants | Narrows the grants. Without `refresh_token` no managed client may ask for `offline_access`. |
 | `id_token_claims`, `access_token_claims` | none | Claim mappings of a managed client that names none of its own. |
 | `maximum_access_token_lifetime` | `1h` | Upper bound of the access token lifetime of a managed client. |
@@ -194,7 +197,7 @@ Two routes beside the collection move all managed clients of a tenant at once; s
 | `managed-clients-disabled` | 404 | Managed clients are off, the tenant is unknown or has OIDC off, or the instance has no store. |
 | `client-not-found` | 404 | No client with this identifier. |
 | `invalid-client` | 422 | The settings break a rule or a bound; see `errors`. |
-| `forbidden-client` | 403 | The client would carry a scope of Nauthilus the caller does not hold; `errors` names the place of each, never the scope. |
+| `forbidden-client` | 403 | The client would carry or describe a scope of Nauthilus the caller does not hold; `errors` names the place of each, never the scope. |
 | `client-owned` | 409 | The identifier belongs to a client of the configuration file. |
 | `client-exists` | 409 | A managed client with this identifier exists. |
 | `client-deleted` | 409 | The identifier was deleted and is not free before `free_at`. |

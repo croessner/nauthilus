@@ -6585,8 +6585,9 @@ components:
           items:
             type: string
           description: >-
-            Exact redirect URIs: https, http to a loopback host, or a private-use scheme of a native application,
-            each within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names
+            Exact redirect URIs: https, http to a loopback host, or the scheme of a native application with a host
+            or a path (reverse domain notation or a short name with a host); a short list of schemes a browser
+            handles itself, such as file, data, javascript or chrome, is refused. Each lies within a pattern of identity.oidc.managed_clients.allowed_redirect_uris where the file names
             patterns. A client of the authorization_code grant needs at least one.
         scopes:
           type: array
@@ -6595,8 +6596,9 @@ components:
             type: string
           description: >-
             Scope tokens the client may ask for, within identity.oidc.managed_clients.allowed_scopes, or else any scope
-            the provider knows, the scopes of Nauthilus and the client's own custom scopes included. A caller
-            hands on only the scopes of Nauthilus it holds itself; nauthilus:admin and the unrestricted Basic
+            the provider knows, the scopes of Nauthilus, the scopes Lua and plugin hooks require, and the client's
+            own custom scopes included. A caller hands on only the scopes of Nauthilus it holds itself, which
+            include every scope a hook requires, whatever its name; nauthilus:admin and the unrestricted Basic
             credential hand on all. The rule holds for every write that leaves a client with such a scope, also
             for a replace, a secret operation, an import and a rollback.
         implied_scopes:
@@ -6746,7 +6748,8 @@ components:
         other keys as description_<language>, such as description_de, matching
         ^description_[a-z]{2,3}(_[a-z0-9]{2,8})?$, at most 16 of them; any other key, and a description that is
         null, is refused. A description has at most 512 bytes. The name is a scope token and never that of a scope
-        of Nauthilus.
+        Nauthilus defines; a name of the nauthilus: namespace or the scope of a hook needs a caller that holds
+        that scope, nauthilus:admin, or the unrestricted Basic credential.
       additionalProperties:
         type: string
         description: A description in another language, under a key description_<language>.

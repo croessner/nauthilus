@@ -165,6 +165,12 @@ var boundCases = []boundCase{
 	{name: "native client with a private-use scheme", change: func(r *managedclient.Resource) {
 		r.RedirectURIs = []string{"com.example.app:/callback"}
 	}},
+	{name: "redirect to a local file", change: func(r *managedclient.Resource) {
+		r.RedirectURIs = []string{"file:///etc/passwd"}
+	}, field: "redirect_uris[0]"},
+	{name: "redirect to plain http on another host", change: func(r *managedclient.Resource) {
+		r.RedirectURIs = []string{"http://app.example.test/callback"}
+	}, field: "redirect_uris[0]"},
 	{name: "identifier with a slash", clientID: "a/b", field: "client_id"},
 	{name: "identifier of a dynamic client", clientID: "dcr_abc", field: "client_id"},
 	{name: "no redirect URI", change: func(r *managedclient.Resource) { r.RedirectURIs = nil }, field: "redirect_uris"},
