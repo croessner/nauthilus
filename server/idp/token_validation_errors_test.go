@@ -31,6 +31,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/dcr"
 	"github.com/croessner/nauthilus/v4/server/idp/oidckeys"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/go-redis/redismock/v9"
 	"github.com/redis/go-redis/v9"
 )
@@ -198,7 +199,7 @@ func TestValidateTokenOpaqueClassifiesTokenStateFailures(t *testing.T) {
 func TestValidateTokenJWTClassifiesTokenStateFailures(t *testing.T) {
 	const kid = "classification-key"
 
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	metadata := func(t *testing.T) string {
 		t.Helper()
 
@@ -256,8 +257,8 @@ func TestValidateTokenJWTClassifiesTokenStateFailures(t *testing.T) {
 func TestValidateTokenJWTRejectsForgedTokensWithoutTechnicalClassification(t *testing.T) {
 	const kid = "forged-key"
 
-	signingKey := generateTestKey()
-	otherKey := generateTestKey()
+	signingKey := testpki.RSAPrivateKeyPEM()
+	otherKey := testpki.RSAPrivateKeyPEM()
 
 	tests := []tokenValidationClassificationCase{
 		{
@@ -284,7 +285,7 @@ func TestValidateTokenJWTRejectsForgedTokensWithoutTechnicalClassification(t *te
 // without kid: an unreadable key store is technical, an absent active key rejects the token, and neither
 // path generates keys even when automatic rotation is enabled.
 func TestValidateTokenKidlessJWTClassifiesKeyStoreFailures(t *testing.T) {
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	activeKey := testRedisPrefix + oidckeys.RedisKeyOIDCActive
 
 	tests := []struct {
@@ -359,7 +360,7 @@ func TestValidateTokenKidlessJWTNeverGeneratesKeys(t *testing.T) {
 	}
 	idp := NewNauthilusIDP(&deps.Deps{Cfg: cfg, Redis: rediscli.NewTestClient(handle)})
 
-	if _, err := idp.ValidateToken(t.Context(), signedTestAccessToken(t, "", generateTestKey())); err == nil {
+	if _, err := idp.ValidateToken(t.Context(), signedTestAccessToken(t, "", testpki.RSAPrivateKeyPEM())); err == nil {
 		t.Fatal("ValidateToken() error = nil, want rejection without an active key")
 	}
 

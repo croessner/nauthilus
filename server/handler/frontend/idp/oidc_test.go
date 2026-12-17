@@ -184,7 +184,7 @@ func TestOIDCHandlerTokenSetsGrantTypeContext(t *testing.T) {
 
 	cfg := &mockOIDCCfg{
 		issuer:     "https://auth.example.com",
-		signingKey: secret.New(generateTestKey()),
+		signingKey: secret.New(testpki.RSAPrivateKeyPEM()),
 		clients: []config.OIDCClient{
 			{
 				ClientID:     "test-client",
@@ -281,13 +281,6 @@ func authorizeValuesWithDuplicate(duplicateKey string) url.Values {
 	values.Add(duplicateKey, "attacker-value")
 
 	return values
-}
-
-// generateTestKey returns a fresh PEM-encoded RSA signing key.
-func generateTestKey() string {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-
-	return string(encodeRSAPrivateKeyPEM(key))
 }
 
 const oidcTestJWTClaimSubject = "sub"
@@ -611,7 +604,7 @@ func mustGetOIDCDiscoveryResponse(t *testing.T, issuer string) map[string]any {
 func mustGetOIDCDiscoveryResponseWithDCR(t *testing.T, issuer string, enabled bool) map[string]any {
 	t.Helper()
 
-	cfg := &mockOIDCCfg{issuer: issuer, signingKey: secret.New(generateTestKey()), dynamicRegistration: enabled}
+	cfg := &mockOIDCCfg{issuer: issuer, signingKey: secret.New(testpki.RSAPrivateKeyPEM()), dynamicRegistration: enabled}
 
 	db, _ := redismock.NewClientMock()
 	rClient := rediscli.NewTestClient(db)
@@ -749,7 +742,7 @@ func TestOIDCHandler_Discovery_EmitsCORSHeaders(t *testing.T) {
 
 	cfg := &mockOIDCCfg{
 		issuer:     issuer,
-		signingKey: secret.New(generateTestKey()),
+		signingKey: secret.New(testpki.RSAPrivateKeyPEM()),
 		cors: config.CORS{
 			Enabled: &headersEnabled,
 			Policies: []config.CORSPolicy{
@@ -796,7 +789,7 @@ func TestOIDCHandler_Register_DeviceVerifyLanguageRoute(t *testing.T) {
 	util.SetDefaultEnvironment(config.NewTestEnvironmentConfig())
 
 	issuer := "https://auth.example.com"
-	cfg := &mockOIDCCfg{issuer: issuer, signingKey: secret.New(generateTestKey())}
+	cfg := &mockOIDCCfg{issuer: issuer, signingKey: secret.New(testpki.RSAPrivateKeyPEM())}
 
 	r := newOIDCTestRouter(t, cfg, false)
 
@@ -826,7 +819,7 @@ func TestOIDCHandlerRegisterMountsRegistrationEndpointOnlyWhenEnabled(t *testing
 		t.Run(test.name, func(t *testing.T) {
 			cfg := &mockOIDCCfg{
 				issuer:              "https://auth.example.com",
-				signingKey:          secret.New(generateTestKey()),
+				signingKey:          secret.New(testpki.RSAPrivateKeyPEM()),
 				dynamicRegistration: test.enabled,
 			}
 			router := newOIDCTestRouter(t, cfg, false)
@@ -845,7 +838,7 @@ func TestOIDCHandler_Register_TokenGETRouteConfigurable(t *testing.T) {
 	newHandler := func(allowGET bool) *gin.Engine {
 		cfg := &mockOIDCCfg{
 			issuer:                "https://auth.example.com",
-			signingKey:            secret.New(generateTestKey()),
+			signingKey:            secret.New(testpki.RSAPrivateKeyPEM()),
 			tokenEndpointAllowGET: allowGET,
 		}
 		db, _ := redismock.NewClientMock()
@@ -904,7 +897,7 @@ func TestOIDCHandler_JWKS(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := &mockOIDCCfg{issuer: "https://auth.example.com", signingKey: secret.New(generateTestKey()), signingKeyID: tt.signingKID}
+			cfg := &mockOIDCCfg{issuer: "https://auth.example.com", signingKey: secret.New(testpki.RSAPrivateKeyPEM()), signingKeyID: tt.signingKID}
 			db, _ := redismock.NewClientMock()
 			rClient := rediscli.NewTestClient(db)
 			d := &deps.Deps{Cfg: cfg, Redis: rClient}
@@ -1012,7 +1005,7 @@ func newOIDCLogoutTest(t *testing.T) *oidcLogoutTest {
 	t.Helper()
 
 	issuer := "https://auth.example.com"
-	signingKey := secret.New(generateTestKey())
+	signingKey := secret.New(testpki.RSAPrivateKeyPEM())
 	client := config.OIDCClient{
 		ClientID:               "test-client",
 		PostLogoutRedirectURIs: []string{"https://app.com/post-logout"},
@@ -1125,7 +1118,7 @@ func newOIDCIntrospectionTest(t *testing.T) *oidcIntrospectionTest {
 	t.Helper()
 
 	issuer := "https://auth.example.com"
-	signingKey := secret.New(generateTestKey())
+	signingKey := secret.New(testpki.RSAPrivateKeyPEM())
 	clientAssertionKey, clientPublicKey := generateTestClientKeyPair(t)
 	client := config.OIDCClient{
 		ClientID:     "test-client",
@@ -1431,7 +1424,7 @@ func newPrivateKeyJWTReplayOIDCTest(t testing.TB, adjust ...func(*config.OIDCCli
 	t.Helper()
 
 	issuer := "https://auth.example.com"
-	signingKey := secret.New(generateTestKey())
+	signingKey := secret.New(testpki.RSAPrivateKeyPEM())
 	clientKey, clientPublicKey := generateTestClientKeyPair(t)
 	client := config.OIDCClient{
 		ClientID:                 "jwt-client",
@@ -1604,7 +1597,7 @@ func newOIDCTokenTest(t *testing.T) *oidcTokenTest {
 	}
 	cfg := &mockOIDCCfg{
 		issuer:     "https://auth.example.com",
-		signingKey: secret.New(generateTestKey()),
+		signingKey: secret.New(testpki.RSAPrivateKeyPEM()),
 		clients:    []config.OIDCClient{client},
 	}
 

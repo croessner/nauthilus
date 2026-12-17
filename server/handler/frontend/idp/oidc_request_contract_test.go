@@ -32,6 +32,7 @@ import (
 	flowdomain "github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/openapi/requesttest"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 )
 
@@ -140,7 +141,7 @@ func TestOIDCDiscoveryAndJWKSResponsesMatchOpenAPIContract(t *testing.T) {
 	validator := requesttest.NewIDPValidator(t)
 	cfg := &mockOIDCCfg{
 		issuer:       oidcContractIssuer,
-		signingKey:   secret.New(generateTestKey()),
+		signingKey:   secret.New(testpki.RSAPrivateKeyPEM()),
 		signingKeyID: "contract-kid",
 	}
 	router := newOIDCTestRouter(t, cfg, false)

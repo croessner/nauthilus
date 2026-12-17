@@ -16,10 +16,6 @@
 package config_test
 
 import (
-	"crypto/rand"
-	"crypto/rsa"
-	"crypto/x509"
-	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +23,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 )
 
 const supportMCPExamplePath = "server/docs/examples/support_mcp.yml"
@@ -35,12 +32,7 @@ const supportMCPExamplePath = "server/docs/examples/support_mcp.yml"
 func setSupportMCPExampleSecrets(t *testing.T) {
 	t.Helper()
 
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Setenv("OIDC_SIGNING_KEY", string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})))
+	t.Setenv("OIDC_SIGNING_KEY", testpki.RSAPrivateKeyPEM())
 	t.Setenv("LOKI_READ_TOKEN", "example-loki-token")
 	t.Setenv("PROMETHEUS_READ_TOKEN", "example-prometheus-token")
 	t.Setenv("REDIS_ENCRYPTION_SECRET", "example-redis-encryption-secret-2026")

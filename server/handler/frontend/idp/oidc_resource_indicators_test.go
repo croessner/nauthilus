@@ -36,6 +36,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp/flow"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/redis/go-redis/v9"
@@ -83,7 +84,7 @@ func newMiniredisOIDCHandler(t *testing.T, clients []config.OIDCClient) *OIDCHan
 	t.Helper()
 
 	tokenRedis := miniredis.RunT(t)
-	cfg := &mockOIDCCfg{issuer: "https://auth.example.com", signingKey: secret.New(generateTestKey()), clients: clients}
+	cfg := &mockOIDCCfg{issuer: "https://auth.example.com", signingKey: secret.New(testpki.RSAPrivateKeyPEM()), clients: clients}
 	handlerDeps := &deps.Deps{
 		Cfg: cfg, Env: config.NewTestEnvironmentConfig(),
 		Redis:       rediscli.NewTestClient(redis.NewClient(&redis.Options{Addr: tokenRedis.Addr()})),

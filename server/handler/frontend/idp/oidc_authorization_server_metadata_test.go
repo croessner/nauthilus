@@ -23,6 +23,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -49,7 +50,7 @@ func TestAuthorizationServerMetadataLocations(t *testing.T) {
 		"path issuer, appended root form":    {"https://auth.example.com/idp", authorizationServerMetadataPath, http.StatusOK},
 	} {
 		t.Run(name, func(t *testing.T) {
-			router := newOIDCTestRouter(t, &mockOIDCCfg{issuer: tc.issuer, signingKey: secret.New(generateTestKey())}, false)
+			router := newOIDCTestRouter(t, &mockOIDCCfg{issuer: tc.issuer, signingKey: secret.New(testpki.RSAPrivateKeyPEM())}, false)
 			recorder := httptest.NewRecorder()
 
 			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, tc.path, nil))

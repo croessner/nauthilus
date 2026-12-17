@@ -20,10 +20,8 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"maps"
@@ -374,16 +372,6 @@ const (
 )
 
 var errUnexpectedRedisActivity = errors.New("unexpected Redis activity")
-
-func generateTestKey() string {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	pemData := pem.EncodeToMemory(&pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(key),
-	})
-
-	return string(pemData)
-}
 
 type mockIdpConfig struct {
 	*config.FileSettings
@@ -845,7 +833,7 @@ func idpTokenTestConfig() *mockIdpConfig {
 func idpTokenOIDCConfig() config.OIDCConfig {
 	return config.OIDCConfig{
 		Issuer:       testIssuer,
-		SigningKeys:  []config.OIDCKey{{ID: "default", Key: secret.New(generateTestKey()), Active: true}},
+		SigningKeys:  []config.OIDCKey{{ID: "default", Key: secret.New(testpki.RSAPrivateKeyPEM()), Active: true}},
 		CustomScopes: idpTokenCustomScopes(),
 		Clients: []config.OIDCClient{
 			{
@@ -1556,7 +1544,7 @@ func assertDynamicJWTValidationWithIdentity(
 	mock.MatchExpectationsInOrder(false)
 
 	kid := "dynamic-jwt-key"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	claims := jwt.MapClaims{
 		claimIssuer:                     testIssuer,
 		claimSubject:                    testUserID,
@@ -1696,7 +1684,7 @@ func TestValidateTokenJWTResolvesRedisKeyByKID(t *testing.T) {
 	mock.MatchExpectationsInOrder(false)
 
 	kid := "redis-key-1"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	tokenString := signedTestAccessToken(t, kid, pemData)
 
 	mock.ExpectHGet(testOIDCKeysHashKey(), kid).SetVal(redisKeyMetadataJSON(t, kid, pemData))
@@ -1716,7 +1704,7 @@ func TestValidateTokenJWTRejectsDeniedTokenAfterSignatureValidation(t *testing.T
 	mock.MatchExpectationsInOrder(false)
 
 	kid := "denied-key-1"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	tokenString := signedTestAccessToken(t, kid, pemData)
 
 	mock.ExpectHGet(testOIDCKeysHashKey(), kid).SetVal(redisKeyMetadataJSON(t, kid, pemData))
@@ -1737,7 +1725,7 @@ func TestValidateTokenJWTRejectsDenylistBackendFailure(t *testing.T) {
 	mock.MatchExpectationsInOrder(false)
 
 	kid := "denylist-error-key"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	tokenString := signedTestAccessToken(t, kid, pemData)
 
 	mock.ExpectHGet(testOIDCKeysHashKey(), kid).SetVal(redisKeyMetadataJSON(t, kid, pemData))
@@ -1809,7 +1797,7 @@ func TestValidateTokenForUserInfoRequiresOpenIDScope(t *testing.T) {
 	mock.MatchExpectationsInOrder(false)
 
 	kid := "userinfo-no-openid"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	tokenString := signedTestTokenWithClaims(t, kid, pemData, jwt.MapClaims{
 		claimIssuer:                     testIssuer,
 		claimSubject:                    testUserID,
@@ -1838,7 +1826,7 @@ func TestValidateTokenForUserInfoAcceptsOpenIDScope(t *testing.T) {
 	mock.MatchExpectationsInOrder(false)
 
 	kid := "userinfo-openid"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	tokenString := signedTestAccessToken(t, kid, pemData)
 
 	mock.ExpectHGet(testOIDCKeysHashKey(), kid).SetVal(redisKeyMetadataJSON(t, kid, pemData))
@@ -1867,7 +1855,7 @@ func TestValidateTokenEmitsDiagnosticChildSpans(t *testing.T) {
 	mock.MatchExpectationsInOrder(false)
 
 	kid := "trace-key-1"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 	tokenString := signedTestAccessToken(t, kid, pemData)
 
 	mock.ExpectHGet(testOIDCKeysHashKey(), kid).SetVal(redisKeyMetadataJSON(t, kid, pemData))
@@ -2086,7 +2074,7 @@ func newClientCredentialsTokenTypeTestIDP(
 func clientCredentialsOIDCConfig() config.OIDCConfig {
 	return config.OIDCConfig{
 		Issuer:      testIssuer,
-		SigningKeys: []config.OIDCKey{{ID: "default", Key: secret.New(generateTestKey()), Active: true}},
+		SigningKeys: []config.OIDCKey{{ID: "default", Key: secret.New(testpki.RSAPrivateKeyPEM()), Active: true}},
 		Clients: []config.OIDCClient{
 			{
 				ClientID:     "cc-client",

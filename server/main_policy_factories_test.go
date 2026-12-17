@@ -411,7 +411,7 @@ func TestPolicyAccessTokensOfManagedClientsAreValid(t *testing.T) {
 
 	cfg := policyFactoryTestConfig(newPolicyFactoryTestFixture(t))
 	cfg.IDP.OIDC.ManagedClients = managedclienttest.Settings()
-	cfg.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "policy", Key: secret.New(testpki.RSAPrivateKeyPEM(t)), Active: true}}
+	cfg.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "policy", Key: secret.New(testpki.RSAPrivateKeyPEM()), Active: true}}
 	cfg.Server.Redis.Prefix = "test:"
 
 	service, store := managedclienttest.Start(t, cfg, nil)

@@ -31,6 +31,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -54,7 +55,7 @@ func (f tenantIdentityFixture) identitySection(t *testing.T) *config.IDPSection 
 		OIDC: config.OIDCConfig{
 			Enabled:     true,
 			Issuer:      f.issuer,
-			SigningKeys: []config.OIDCKey{{ID: f.keyID, Key: secret.New(generateTestKey()), Active: true}},
+			SigningKeys: []config.OIDCKey{{ID: f.keyID, Key: secret.New(testpki.RSAPrivateKeyPEM()), Active: true}},
 		},
 		SAML2: config.SAML2Config{
 			Enabled:  true,

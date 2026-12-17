@@ -28,6 +28,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/handler/deps"
 	nauthilusidp "github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 )
@@ -44,7 +45,7 @@ func TestValidateOIDCAuthorizeRequest_ConfidentialClientRequiresConfiguredPKCE(t
 	}
 	cfg := &mockOIDCCfg{
 		issuer:     "https://auth.example.test",
-		signingKey: secret.New(generateTestKey()),
+		signingKey: secret.New(testpki.RSAPrivateKeyPEM()),
 		clients:    []config.OIDCClient{client},
 	}
 	handlerDeps := &deps.Deps{

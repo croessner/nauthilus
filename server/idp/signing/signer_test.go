@@ -52,13 +52,6 @@ func generateEd25519Key(t *testing.T) ed25519.PrivateKey {
 	return priv
 }
 
-func rsaKeyToPEM(key *rsa.PrivateKey) string {
-	return string(pem.EncodeToMemory(&pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(key),
-	}))
-}
-
 func ed25519KeyToPEM(key ed25519.PrivateKey) string {
 	der, _ := x509.MarshalPKCS8PrivateKey(key)
 
@@ -166,7 +159,7 @@ func TestEdDSASigner_SignAndVerify(t *testing.T) {
 
 func TestRS256SignerFromPEM(t *testing.T) {
 	key := generateRSAKey(t)
-	pemData := rsaKeyToPEM(key)
+	pemData := testpki.EncodeRSAPrivateKeyPEM(key)
 
 	signer, err := NewRS256SignerFromPEM(pemData, "pem-kid")
 
@@ -306,7 +299,7 @@ func TestParsePEM_WrongKeyType(t *testing.T) {
 
 	// Generate an RSA key and try to parse as Ed25519 -> should fail
 	rsaKey := generateRSAKey(t)
-	rsaPEM := rsaKeyToPEM(rsaKey)
+	rsaPEM := testpki.EncodeRSAPrivateKeyPEM(rsaKey)
 
 	_, err = NewEdDSASignerFromPEM(rsaPEM, "wrong")
 	assert.Error(t, err)

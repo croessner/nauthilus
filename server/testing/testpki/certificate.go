@@ -75,15 +75,19 @@ func NewSelfSigned(t testing.TB) Material {
 	}
 }
 
-// RSAPrivateKeyPEM returns a new 2048-bit RSA private key as one PKCS#1 PEM block, the form a signing key of the
-// identity provider is configured in.
-func RSAPrivateKeyPEM(t testing.TB) string {
-	t.Helper()
+// EncodeRSAPrivateKeyPEM encodes key as one PKCS#1 PEM block, the form a signing key of the identity provider is
+// configured in.
+func EncodeRSAPrivateKeyPEM(key *rsa.PrivateKey) string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
+}
 
+// RSAPrivateKeyPEM returns a new 2048-bit RSA private key as one PKCS#1 PEM block. A key that cannot be generated is
+// a fault of the test environment and panics.
+func RSAPrivateKeyPEM() string {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
-		t.Fatalf("generate RSA key: %v", err)
+		panic(err)
 	}
 
-	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
+	return EncodeRSAPrivateKeyPEM(key)
 }

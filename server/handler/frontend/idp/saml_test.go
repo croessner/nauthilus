@@ -52,6 +52,7 @@ import (
 	slodomain "github.com/croessner/nauthilus/v4/server/idp/slo"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
@@ -621,15 +622,7 @@ func mustEncodeRSAPrivateKeyPEM(t *testing.T, key *rsa.PrivateKey) []byte {
 		t.Fatal("private key is nil")
 	}
 
-	return encodeRSAPrivateKeyPEM(key)
-}
-
-// encodeRSAPrivateKeyPEM encodes key as a PKCS#1 PEM block, the format of the configured IdP signing keys.
-func encodeRSAPrivateKeyPEM(key *rsa.PrivateKey) []byte {
-	return pem.EncodeToMemory(&pem.Block{
-		Type:  "RSA PRIVATE KEY",
-		Bytes: x509.MarshalPKCS1PrivateKey(key),
-	})
+	return []byte(testpki.EncodeRSAPrivateKeyPEM(key))
 }
 
 func mustBuildSAMLAuthnRedirectTarget(t *testing.T, spEntityID, spACSURL, idpSSOURL string) string {

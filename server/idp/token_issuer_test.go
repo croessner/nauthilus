@@ -22,6 +22,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -31,7 +32,7 @@ import (
 func TestValidateTokenRejectsForeignIssuer(t *testing.T) {
 	idp, mock, _ := newTestIDPWithMock(t, config.OIDCConfig{Issuer: testIssuer})
 	kid := "shared-tenant-key"
-	pemData := generateTestKey()
+	pemData := testpki.RSAPrivateKeyPEM()
 
 	tokenString := signedTestTokenWithClaims(t, kid, pemData, jwt.MapClaims{
 		claimIssuer:                     "https://login.other-tenant.test",
