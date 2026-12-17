@@ -44,6 +44,7 @@ import (
 	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
 	"github.com/croessner/nauthilus/v4/server/handler/policygrpc"
 	"github.com/croessner/nauthilus/v4/server/idp"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	mdlimit "github.com/croessner/nauthilus/v4/server/middleware/limit"
@@ -94,8 +95,10 @@ type ServerDeps struct {
 	Tolerate             tolerate.Tolerate
 	MessageResolver      localization.MessageResolver
 	OIDCValidator        oidcbearer.TokenValidator
-	Listener             net.Listener
-	RouteArtifacts       *core.RouteArtifacts
+	// ManagedClients lets the bearer validator accept the tokens of managed clients; nil where they are off.
+	ManagedClients *managedclient.Service
+	Listener       net.Listener
+	RouteArtifacts *core.RouteArtifacts
 	// RequestLimit is the concurrency budget shared with the HTTP API; nil leaves the authority unlimited.
 	RequestLimit *mdlimit.Counter
 }
@@ -396,16 +399,15 @@ func (d ServerDeps) effectiveOIDCValidator() oidcbearer.TokenValidator {
 		return nil
 	}
 
-	deps := &handlerdeps.Deps{
-		Cfg:          d.Cfg,
-		Env:          d.Env,
-		Logger:       d.effectiveLogger(),
-		Redis:        d.Redis,
-		AccountCache: d.AccountCache,
-		Channel:      d.Channel,
-	}
-
-	return idp.NewNauthilusIDP(deps)
+	return idp.NewNauthilusIDP(handlerdeps.TokenValidation{
+		Cfg:            d.Cfg,
+		Env:            d.Env,
+		Logger:         d.effectiveLogger(),
+		Redis:          d.Redis,
+		AccountCache:   d.AccountCache,
+		Channel:        d.Channel,
+		ManagedClients: d.ManagedClients,
+	}.Deps())
 }
 
 // buildServerTLSConfig applies listener settings to the pre-parsed sealed identity and trust material.

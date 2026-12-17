@@ -170,10 +170,12 @@ type policyAccessTokenAuthority struct {
 	redisClient  redifx.Client
 	accountCache *accountcache.Manager
 	channel      backend.Channel
-	validator    callerauth.AccessTokenValidator
-	validatorErr error
-	once         sync.Once
-	baseline     policyTokenAuthorityBaseline
+	// managedClients lets the validator accept the tokens of managed clients; nil where they are off.
+	managedClients *managedclient.Service
+	validator      callerauth.AccessTokenValidator
+	validatorErr   error
+	once           sync.Once
+	baseline       policyTokenAuthorityBaseline
 }
 
 // newPolicyGenerationStore constructs the sole process-wide generation authority for Fx.
@@ -287,6 +289,7 @@ func newPolicyAccessTokenValidatorFactory(
 	redisClient redifx.Client,
 	accountCache *accountcache.Manager,
 	channel backend.Channel,
+	managedClients *managedclient.Service,
 ) (policyfx.AccessTokenValidatorFactory, error) {
 	if bootstrap == nil || bootstrap.file == nil {
 		return nil, fmt.Errorf("policy access-token bootstrap config is nil")
@@ -300,7 +303,7 @@ func newPolicyAccessTokenValidatorFactory(
 	authority := &policyAccessTokenAuthority{
 		bootstrap: bootstrap.file, environment: environment, logger: logger,
 		redisClient: redisClient, accountCache: accountCache, channel: channel,
-		baseline: baseline,
+		managedClients: managedClients, baseline: baseline,
 	}
 
 	return authority.validate, nil
@@ -349,15 +352,21 @@ func (a *policyAccessTokenAuthority) initialize() {
 		return
 	}
 
-	liveIDP := idp.NewNauthilusIDP(&handlerdeps.Deps{
-		Cfg:          a.bootstrap,
-		Env:          a.environment,
-		Logger:       a.logger,
-		Redis:        a.redisClient,
-		AccountCache: a.accountCache,
-		Channel:      a.channel,
-	})
+	liveIDP := idp.NewNauthilusIDP(a.tokenValidation().Deps())
 	a.validator, a.validatorErr = callerauth.NewClaimsAccessTokenValidator(liveIDP, oidc.Issuer)
+}
+
+// tokenValidation names the dependencies the live identity provider validates policy access tokens with.
+func (a *policyAccessTokenAuthority) tokenValidation() handlerdeps.TokenValidation {
+	return handlerdeps.TokenValidation{
+		Cfg:            a.bootstrap,
+		Env:            a.environment,
+		Logger:         a.logger,
+		Redis:          a.redisClient,
+		AccountCache:   a.accountCache,
+		Channel:        a.channel,
+		ManagedClients: a.managedClients,
+	}
 }
 
 // capturePolicyTokenAuthorityBaseline captures immutable boot token state without serializing secrets.

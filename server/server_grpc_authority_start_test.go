@@ -25,6 +25,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/core"
 	coreauth "github.com/croessner/nauthilus/v4/server/core/auth"
 	handlerauthority "github.com/croessner/nauthilus/v4/server/handler/grpcauthority"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
@@ -86,8 +87,9 @@ func TestStartGRPCAuthorityForHTTPInjectsSharedRuntimeAuthorities(t *testing.T) 
 	}
 
 	routeArtifacts := &core.RouteArtifacts{}
+	managedClients, _ := managedclienttest.Start(t, &config.FileSettings{IDP: managedclienttest.Identity()}, nil)
 	runtime := httpServerRuntime{
-		store: &contextStore{pluginRunner: &pluginruntime.Runner{}}, logger: slog.Default(),
+		store: &contextStore{pluginRunner: &pluginruntime.Runner{}, managedClients: managedClients}, logger: slog.Default(),
 		policyDecision: policyDecision, authApplication: authApplication, routeArtifacts: routeArtifacts,
 	}
 
@@ -114,6 +116,11 @@ func TestStartGRPCAuthorityForHTTPInjectsSharedRuntimeAuthorities(t *testing.T) 
 
 	if captured.RouteArtifacts != routeArtifacts {
 		t.Fatal("gRPC authority did not receive the pre-commit route artifacts")
+	}
+
+	// The bearer validator accepts the tokens of managed clients only with them.
+	if captured.ManagedClients != managedClients {
+		t.Fatal("gRPC authority did not receive the managed clients")
 	}
 }
 

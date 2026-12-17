@@ -24,6 +24,11 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/core/localization"
+	"github.com/croessner/nauthilus/v4/server/definitions"
+	handlerdeps "github.com/croessner/nauthilus/v4/server/handler/deps"
+	"github.com/croessner/nauthilus/v4/server/idp"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient"
+	"github.com/croessner/nauthilus/v4/server/idp/managedclient/managedclienttest"
 	"github.com/croessner/nauthilus/v4/server/pluginloader"
 	"github.com/croessner/nauthilus/v4/server/pluginruntime"
 	"github.com/croessner/nauthilus/v4/server/policy"
@@ -31,6 +36,8 @@ import (
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/redisslot"
+	"github.com/croessner/nauthilus/v4/server/testing/testpki"
 
 	redismock "github.com/go-redis/redismock/v9"
 )
@@ -59,6 +66,7 @@ func TestProductionPolicyFactoriesBuildRealCandidateDependencies(t *testing.T) {
 		redisClient,
 		accountcache.NewManager(cfg),
 		backend.NewChannel(cfg),
+		nil,
 	)
 	if err != nil {
 		t.Fatalf("newPolicyAccessTokenValidatorFactory() error = %v", err)
@@ -392,5 +400,57 @@ func policyFactoryTestConfig(fixture policyFactoryTestFixture) *config.FileSetti
 			HTTP:    policyconfig.HTTPConfig{Enabled: true},
 			GRPC:    policyconfig.GRPCConfig{Enabled: true, RequireMTLS: true},
 		}},
+	}
+}
+
+// TestPolicyAccessTokensOfManagedClientsAreValid pins on the production factory that the policy Bearer validator
+// accepts the service token of a managed client, and that a factory without the managed clients refuses it: a token
+// of a managed client is valid only where the managed clients are known.
+func TestPolicyAccessTokensOfManagedClientsAreValid(t *testing.T) {
+	const clientID = "policy-service"
+
+	cfg := policyFactoryTestConfig(newPolicyFactoryTestFixture(t))
+	cfg.IDP.OIDC.ManagedClients = managedclienttest.Settings()
+	cfg.IDP.OIDC.SigningKeys = []config.OIDCKey{{ID: "policy", Key: secret.New(testpki.RSAPrivateKeyPEM(t)), Active: true}}
+	cfg.Server.Redis.Prefix = "test:"
+
+	service, store := managedclienttest.Start(t, cfg, nil)
+	managedclienttest.Create(t, service, store, config.DefaultTenantName, clientID,
+		managedclienttest.ServiceClient(definitions.ScopeAuthenticate))
+
+	_, handle, _ := redisslot.NewGuardedMiniredis(t, "test:")
+	redisClient := rediscli.NewTestClient(handle)
+
+	token, _, err := idp.NewNauthilusIDP(&handlerdeps.Deps{Cfg: cfg, Redis: redisClient, ManagedClients: service}).
+		IssueClientCredentialsToken(t.Context(), clientID, []string{definitions.ScopeAuthenticate})
+	if err != nil {
+		t.Fatalf("issue service token: %v", err)
+	}
+
+	validate := func(managedClients *managedclient.Service) error {
+		factory, factoryErr := newPolicyAccessTokenValidatorFactory(
+			&bootstrapped{file: cfg}, &config.EnvironmentSettings{}, slog.New(slog.DiscardHandler), redisClient,
+			accountcache.NewManager(cfg), backend.NewChannel(cfg), managedClients,
+		)
+		if factoryErr != nil {
+			t.Fatalf("newPolicyAccessTokenValidatorFactory() error = %v", factoryErr)
+		}
+
+		validator, factoryErr := factory(t.Context(), cfg)
+		if factoryErr != nil {
+			t.Fatalf("access-token factory: %v", factoryErr)
+		}
+
+		_, validateErr := validator.ValidateAccessToken(t.Context(), []byte(token))
+
+		return validateErr
+	}
+
+	if err = validate(nil); err == nil {
+		t.Fatal("a validator without the managed clients accepted the token of a managed client")
+	}
+
+	if err = validate(service); err != nil {
+		t.Fatalf("service token of a managed client refused: %v", err)
 	}
 }

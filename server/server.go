@@ -798,6 +798,7 @@ func startGRPCAuthorityForHTTP(
 		Redis:                runtime.store.redisClient,
 		AccountCache:         runtime.store.accountCache,
 		Channel:              runtime.store.channel,
+		ManagedClients:       runtime.store.managedClients,
 		AuthService:          runtime.authApplication,
 		PolicyService:        runtime.policyDecision,
 		PluginBackendFactory: pluginruntime.NewBackendManagerFactory(runtime.store.pluginRunner),
