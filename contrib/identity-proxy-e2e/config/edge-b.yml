@@ -21,6 +21,19 @@ runtime:
         limit: false
         rate: false
 
+    # This edge also serves the gRPC backchannel itself, as a single-tier installation does: the managed-client
+    # checks of the smoke runner authenticate over it with the service tokens of managed clients.
+    grpc:
+      authority:
+        enabled: true
+        address: "0.0.0.0:39446"
+        tls:
+          enabled: true
+          cert: "/etc/nauthilus/e2e/certs/edge-http.crt"
+          key: "/etc/nauthilus/e2e/certs/edge-http.key"
+          client_ca: "/etc/nauthilus/e2e/certs/e2e-ca.crt"
+          require_client_cert: true
+
   clients:
     grpc:
       nauthilus_authorities:
@@ -238,6 +251,8 @@ identity:
         scopes:
           - nauthilus:config_read
           - nauthilus:config_write
+          # Handed on to the managed service clients of the gRPC backchannel checks.
+          - nauthilus:authenticate
 
       # Resource server that accepts the user tokens of every managed client, including those created later: the
       # clients list names single clients, file or managed, while the switch admits all managed clients at once.
