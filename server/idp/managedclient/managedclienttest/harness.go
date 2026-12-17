@@ -100,6 +100,17 @@ func Keyed(publicKeyPEM string) managedclient.Input {
 	return input
 }
 
+// ServiceClient returns the input of a confidential service client of the client credentials grant with the given
+// scopes and opaque access tokens, which a test validates without signing keys.
+func ServiceClient(scopes ...string) managedclient.Input {
+	return managedclient.Input{Resource: managedclient.Resource{
+		Name:            "Example service",
+		Scopes:          scopes,
+		GrantTypes:      []string{definitions.OIDCFlowClientCredentials},
+		AccessTokenType: "opaque",
+	}}
+}
+
 // administrator is the authority of an operator who may hand on every scope.
 type administrator struct{}
 
