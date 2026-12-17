@@ -73,16 +73,24 @@ func encodeClaim(claim Claim) ([]byte, error) {
 	return json.Marshal(managedstore.Envelope{SchemaVersion: claimSchemaVersion, Resource: raw})
 }
 
-// decodeClaim reads a stored claim the way the index does; ok is false for a value that is no claim.
-func decodeClaim(key managedstore.Key, value []byte) (Claim, bool) {
+// decodeClaim reads a stored claim the way the index does, and says what the value is to this instance: a claim,
+// a claim of a newer schema, or no claim at all.
+func decodeClaim(key managedstore.Key, value []byte) (Claim, storedState) {
 	envelope, err := managedstore.OpenEnvelope(value, claimSchemaVersion)
+	if errors.Is(err, managedstore.ErrNewerSchema) {
+		return Claim{}, stateNewer
+	}
+
 	if err != nil {
-		return Claim{}, false
+		return Claim{}, stateUnreadable
 	}
 
 	claim, err := ClaimKind{path: key.Kind}.decode(key, envelope.Resource)
+	if err != nil {
+		return Claim{}, stateUnreadable
+	}
 
-	return claim, err == nil
+	return claim, stateRecord
 }
 
 // ClaimKind is the store kind of the claim records of one resource kind. An instance registers it beside the
@@ -238,8 +246,9 @@ func (w claimWrite[R, T]) links(ctx context.Context, wanted, held []string) ([]m
 }
 
 // acquire returns the linked records that give the record a name, and false when the file or another live
-// resource holds it. A claim whose owner no longer claims the name, or no longer exists, is taken over; the write
-// then also holds that owner at the revision it read, so that the owner cannot claim the name again meanwhile.
+// resource holds it, or when a claim of a newer schema does. A claim whose owner no longer claims the name, or no
+// longer exists, is taken over; the write then also holds that owner at the revision it read, so that the owner
+// cannot claim the name again meanwhile.
 func (w claimWrite[R, T]) acquire(ctx context.Context, name string) ([]managedstore.Linked, bool, error) {
 	if claimRules, ok := w.rules.(ClaimRules); ok && claimRules.FileClaims(name) {
 		return nil, false, nil
@@ -261,13 +270,20 @@ func (w claimWrite[R, T]) acquire(ctx context.Context, name string) ([]managedst
 		return nil, false, w.service.storeProblem(err)
 	}
 
-	claim, readable := decodeClaim(key, stored.Value)
-	if readable && claim.Owner == w.id {
+	claim, state := decodeClaim(key, stored.Value)
+
+	switch {
+	case state == stateNewer:
+		// A newer instance wrote the claim; this one cannot tell whether its owner still holds the name.
+		return nil, false, nil
+	case state == stateRecord && claim.Owner == w.id:
 		return []managedstore.Linked{{Key: key, Revision: stored.Revision, Action: managedstore.LinkedHold}}, true, nil
 	}
 
 	taken := managedstore.Linked{Key: key, Value: value, Revision: stored.Revision, Action: managedstore.LinkedPut}
-	if !readable {
+
+	// A value that is no claim at all was a claim nowhere: no index holds it, so no owner answers for it.
+	if state == stateUnreadable {
 		return []managedstore.Linked{taken}, true, nil
 	}
 
@@ -317,7 +333,7 @@ func (w claimWrite[R, T]) release(ctx context.Context, name string) ([]managedst
 		return nil, w.service.storeProblem(err)
 	}
 
-	if claim, readable := decodeClaim(key, stored.Value); !readable || claim.Owner != w.id {
+	if claim, state := decodeClaim(key, stored.Value); state != stateRecord || claim.Owner != w.id {
 		return nil, nil
 	}
 
@@ -334,3 +350,88 @@ func appendLinks(links []managedstore.Linked, more ...managedstore.Linked) []man
 
 	return links
 }
+
+// claimPreview answers for a dry run of an import who holds the names its resources claim. It reads the copy of
+// this instance and needs no store, and it follows the names the resources before in the document claimed or
+// gave up, in the order the run would write them.
+type claimPreview[R, T any] struct {
+	service *Service[R, T]
+	spec    ClaimSpec[R]
+	rules   Rules[R, T]
+	source  *Source[R, T]
+	// planned holds the names the run claimed, by name; an empty owner is a name the run gave up.
+	planned map[string]string
+}
+
+// newClaimPreview returns the preview of the claims of an import run, or nil for a kind without claims.
+func newClaimPreview[R, T any](service *Service[R, T], rules Rules[R, T], source *Source[R, T]) *claimPreview[R, T] {
+	spec, ok := service.spec.(ClaimSpec[R])
+	if !ok {
+		return nil
+	}
+
+	return &claimPreview[R, T]{service: service, spec: spec, rules: rules, source: source, planned: map[string]string{}}
+}
+
+// check reports the names of a resource that the file or another resource holds, as a claimed problem, or plans
+// the claims of the resource when it may have them. previous is the live resource the write replaces, if any.
+func (p *claimPreview[R, T]) check(id string, resource, previous *R) error {
+	if p == nil {
+		return nil
+	}
+
+	wanted := p.spec.Claims(resource)
+
+	var conflicts []FieldError
+
+	for position, name := range wanted {
+		if owner := p.owner(name); owner != "" && owner != id {
+			conflicts = append(conflicts, FieldError{Field: p.spec.ClaimField(position), Detail: "is held by another owner"})
+		}
+	}
+
+	if len(conflicts) > 0 {
+		return &Problem{Kind: ProblemClaimed, Fields: conflicts}
+	}
+
+	if previous != nil {
+		for _, name := range p.spec.Claims(previous) {
+			if !slices.Contains(wanted, name) {
+				p.planned[name] = ""
+			}
+		}
+	}
+
+	for _, name := range wanted {
+		p.planned[name] = id
+	}
+
+	return nil
+}
+
+// owner returns who holds a name: the file, as a placeholder that no managed identifier can carry, a resource the
+// run claimed it for, or the live resource of the copy whose claim names it and that still claims it.
+func (p *claimPreview[R, T]) owner(name string) string {
+	if claimRules, ok := p.rules.(ClaimRules); ok && claimRules.FileClaims(name) {
+		return fileClaimOwner
+	}
+
+	if owner, planned := p.planned[name]; planned {
+		return owner
+	}
+
+	owner, found := ClaimOwner(p.source.Index(), p.rules.Tenant(), p.spec.ClaimKind(), name)
+	if !found {
+		return ""
+	}
+
+	entry, live := p.source.Lookup(owner)
+	if !live || entry.IsTombstone() || !slices.Contains(p.spec.Claims(&entry.Resource), name) {
+		return ""
+	}
+
+	return owner
+}
+
+// fileClaimOwner stands for the configuration file as the holder of a name. It is no managed identifier.
+const fileClaimOwner = ":file"

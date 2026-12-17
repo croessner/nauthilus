@@ -18,6 +18,8 @@ package managedclient_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/croessner/nauthilus/v4/server/config"
@@ -68,24 +70,32 @@ func (f *fixture) claimant(t *testing.T, resource string) string {
 	return client.ClientID
 }
 
-// create writes a client as an operator and returns the kind of the problem it ended with.
-func (f *fixture) create(t *testing.T, clientID string, input managedclient.Input) managedclient.ProblemKind {
+// clientWrite is a write of the service that takes the settings of a client: a create or a replace.
+type clientWrite func(context.Context, managedclient.Write, managedclient.Input) (managedclient.Result, error)
+
+// apply makes a write as an operator, waits until the copy shows it, and returns the kind of the problem it
+// ended with.
+func (f *fixture) apply(t *testing.T, operation clientWrite, clientID string, input managedclient.Input) managedclient.ProblemKind {
 	t.Helper()
 
-	_, err := f.service.Create(context.Background(), adminWrite(clientID), input)
+	_, err := operation(context.Background(), adminWrite(clientID), input)
 	f.store.Await(t)
 
 	return problemKind(t, err)
+}
+
+// create creates a client as an operator and returns the kind of the problem it ended with.
+func (f *fixture) create(t *testing.T, clientID string, input managedclient.Input) managedclient.ProblemKind {
+	t.Helper()
+
+	return f.apply(t, f.service.Create, clientID, input)
 }
 
 // replace replaces a client as an operator and returns the kind of the problem it ended with.
 func (f *fixture) replace(t *testing.T, clientID string, input managedclient.Input) managedclient.ProblemKind {
 	t.Helper()
 
-	_, err := f.service.Replace(context.Background(), adminWrite(clientID), input)
-	f.store.Await(t)
-
-	return problemKind(t, err)
+	return f.apply(t, f.service.Replace, clientID, input)
 }
 
 // adminWrite returns a write of the default tenant at any revision by an operator who hands on every scope.
@@ -211,6 +221,80 @@ func TestAStaleClaimIsTakenOver(t *testing.T) {
 	if owner := f.claimant(t, claimedResource); owner != "mail-api" {
 		t.Fatalf("owner after the take-over = %q", owner)
 	}
+}
+
+// TestAClaimOfANewerSchemaHoldsItsName pins that a claim this instance cannot read for its schema keeps its name:
+// the instance cannot tell whether its owner still claims it.
+func TestAClaimOfANewerSchemaHoldsItsName(t *testing.T) {
+	f := newFixture(t, claimConfig())
+	key := managedresource.ClaimKey(config.DefaultTenantName, managedclient.ResourceClaimsPath, claimedResource)
+
+	newer := []byte(`{"schema_version":2,"resource":{"name":"` + claimedResource + `","owner":"gone-api"}}`)
+	if _, err := f.store.Repository().Create(context.Background(), key, newer); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	if kind := f.create(t, "mail-api", resourceServer(claimedResource)); kind != managedresource.ProblemClaimed {
+		t.Fatalf("claim over a newer claim: %q", kind)
+	}
+}
+
+// TestAnImportDryRunSeesClaims pins that the preview of an import answers as the import would: a name another
+// client holds fails, a name the document claims twice fails the second time, and a name an earlier entry of the
+// document gives up is free for a later one.
+func TestAnImportDryRunSeesClaims(t *testing.T) {
+	f := newFixture(t, claimConfig())
+	other := "https://api.example.test/other"
+
+	if kind := f.create(t, "mail-api", resourceServer(claimedResource)); kind != "" {
+		t.Fatalf("create: %s", kind)
+	}
+
+	for name, tc := range map[string]struct {
+		entries []managedclient.ImportEntry
+		failed  []string
+	}{
+		"held by another client": {entries: []managedclient.ImportEntry{importedServer("other-api", claimedResource)}, failed: []string{"other-api"}},
+		"named twice": {entries: []managedclient.ImportEntry{
+			importedServer("one-api", other), importedServer("two-api", other),
+		}, failed: []string{"two-api"}},
+		"given up first": {entries: []managedclient.ImportEntry{
+			importedServer("mail-api", other), importedServer("other-api", claimedResource),
+		}},
+		"given up later": {entries: []managedclient.ImportEntry{
+			importedServer("other-api", claimedResource), importedServer("mail-api", other),
+		}, failed: []string{"other-api"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			report, err := f.service.Import(context.Background(), managedclient.ImportOptions{
+				Authority: everyScope{}, Tenant: config.DefaultTenantName, Actor: "operator", DryRun: true,
+			}, managedclient.ImportDocument{Clients: tc.entries})
+			if err != nil {
+				t.Fatalf("import: %v", err)
+			}
+
+			var failed []string
+
+			for _, entry := range report.Entries {
+				if entry.Outcome == managedclient.ImportFailed {
+					if entry.Problem == nil || entry.Problem.Kind != managedresource.ProblemClaimed {
+						t.Fatalf("%s failed for another reason: %+v", entry.ID, entry.Problem)
+					}
+
+					failed = append(failed, entry.ID)
+				}
+			}
+
+			if !slices.Equal(failed, tc.failed) {
+				t.Fatalf("failed = %v, want %v", failed, tc.failed)
+			}
+		})
+	}
+}
+
+// importedServer returns the import entry of a resource server that owns one resource indicator.
+func importedServer(clientID, resource string) managedclient.ImportEntry {
+	return managedclient.ImportEntry{ClientID: clientID, SecretDigest: "sha256:" + strings.Repeat("ab", 32), Input: resourceServer(resource)}
 }
 
 // TestClientsWithoutResourcesClaimNothing pins that the clients that are in the store already, which own no

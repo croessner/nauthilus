@@ -171,7 +171,7 @@ func (r *MemoryRepository) checkLinked(linked []Linked) error {
 	for _, other := range linked {
 		record, found := r.records[other.Key.Location()]
 
-		if found != (other.Revision != 0) || (found && record.Revision != other.Revision) {
+		if !other.Matches(found, record.Revision) {
 			return ErrLinkedChanged
 		}
 	}

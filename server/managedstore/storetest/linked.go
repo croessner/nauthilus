@@ -37,6 +37,7 @@ func linkedTests() map[string]func(t *testing.T, store Store) {
 		"a held linked record has to stay unchanged":    testLinkedHeld,
 		"a record that exists wins over linked records": testLinkedExistsFirst,
 		"linked records are validated":                  testLinkedValidation,
+		"a replace of any revision names a moved link":  testLinkedChangedAtAnyRevision,
 	}
 }
 
@@ -102,6 +103,23 @@ func testLinkedMoved(t *testing.T, store Store) {
 
 	if claim := mustGet(t, store, claimKey(identifierClaimTwo)); claim.Revision != replaced.Revision {
 		t.Fatalf("stored linked record = %+v, want revision %d", claim, replaced.Revision)
+	}
+}
+
+// testLinkedChangedAtAnyRevision verifies that a replace that names no revision answers ErrLinkedChanged, not
+// a revision mismatch, when only its linked record moved.
+func testLinkedChangedAtAnyRevision(t *testing.T, store Store) {
+	mustCreate(t, store, Key(identifierOne), valueFirst)
+	mustCreate(t, store, claimKey(identifierClaimOne), valueClaim)
+
+	_, err := store.Repository.Replace(t.Context(), Key(identifierOne), []byte(valueSecond), managedstore.AnyRevision,
+		managedstore.WithLinked(managedstore.Linked{Key: claimKey(identifierClaimOne), Value: []byte("other")}))
+	if !errors.Is(err, managedstore.ErrLinkedChanged) {
+		t.Fatalf("Replace() error = %v, want ErrLinkedChanged", err)
+	}
+
+	if record := mustGet(t, store, Key(identifierOne)); string(record.Value) != valueFirst {
+		t.Fatalf("record = %q, want it unchanged", record.Value)
 	}
 }
 

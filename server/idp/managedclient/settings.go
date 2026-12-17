@@ -242,6 +242,7 @@ func (s *Settings) clone() Settings {
 
 	if s.TokenIntrospection != nil {
 		introspection := *s.TokenIntrospection
+		introspection.Resources = slices.Clone(introspection.Resources)
 		introspection.Clients = slices.Clone(introspection.Clients)
 		introspection.DynamicClientProfiles = slices.Clone(introspection.DynamicClientProfiles)
 		copied.TokenIntrospection = &introspection

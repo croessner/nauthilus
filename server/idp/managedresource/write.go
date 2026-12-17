@@ -142,18 +142,28 @@ func (s *Service[R, T]) CheckGrace(rules Rules[R, T], deletedAt time.Time) error
 func (s *Service[R, T]) storeNew(
 	ctx context.Context, rules Rules[R, T], repository managedstore.Repository, key managedstore.Key, prepared preparedWrite, resource *R,
 ) (managedstore.Record, error) {
+	var last error
+
 	for range writeAttempts {
 		record, settled, err := s.tryStoreNew(ctx, rules, repository, key, prepared, resource)
 		if settled {
 			return record, err
 		}
+
+		last = err
+	}
+
+	// A claim that kept moving is a change in between; a record that kept moving holds the identifier.
+	if errors.Is(last, managedstore.ErrLinkedChanged) {
+		return managedstore.Record{}, s.storeProblem(last)
 	}
 
 	return managedstore.Record{}, NewProblem(ProblemExists)
 }
 
-// tryStoreNew makes one attempt to store a new record. It reports false when the record changed under it and
-// the attempt says nothing about the state it would meet now.
+// tryStoreNew makes one attempt to store a new record. It reports false when the record or a claim changed under
+// it and the attempt says nothing about the state it would meet now; err then is managedstore.ErrLinkedChanged
+// when a claim moved.
 func (s *Service[R, T]) tryStoreNew(
 	ctx context.Context, rules Rules[R, T], repository managedstore.Repository, key managedstore.Key, prepared preparedWrite, resource *R,
 ) (record managedstore.Record, settled bool, err error) {
@@ -165,7 +175,7 @@ func (s *Service[R, T]) tryStoreNew(
 
 	record, err = repository.Create(ctx, key, prepared.value, prepared.options(links)...)
 	if errors.Is(err, managedstore.ErrLinkedChanged) {
-		return managedstore.Record{}, false, nil
+		return managedstore.Record{}, false, err
 	}
 
 	if !errors.Is(err, managedstore.ErrExists) {
@@ -186,7 +196,11 @@ func (s *Service[R, T]) tryStoreNew(
 	}
 
 	record, err = repository.Replace(ctx, key, prepared.value, existing.Revision, prepared.options(links)...)
-	if errors.Is(err, managedstore.ErrRevisionMismatch) || errors.Is(err, managedstore.ErrNotFound) || errors.Is(err, managedstore.ErrLinkedChanged) {
+	if errors.Is(err, managedstore.ErrLinkedChanged) {
+		return managedstore.Record{}, false, err
+	}
+
+	if errors.Is(err, managedstore.ErrRevisionMismatch) || errors.Is(err, managedstore.ErrNotFound) {
 		return managedstore.Record{}, false, nil
 	}
 
