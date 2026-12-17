@@ -415,8 +415,12 @@ func linkedChanged(response *clientv3.TxnResponse, linked []managedstore.Linked)
 			continue
 		}
 
-		found := len(ranged.Kvs) > 0
-		if found != (other.Revision != 0) || (found && ranged.Kvs[0].ModRevision != other.Revision) {
+		var revision int64
+		if len(ranged.Kvs) > 0 {
+			revision = ranged.Kvs[0].ModRevision
+		}
+
+		if !other.Matches(len(ranged.Kvs) > 0, revision) {
 			return true
 		}
 	}
@@ -432,7 +436,8 @@ type recordWrite struct {
 }
 
 // onlyHistoryChanged reports whether a transaction failed although its record was still as the write expected:
-// absent for a create, at the replaced revision otherwise. The transaction read the record key when it failed.
+// absent for a create, present for a replace of any revision, and at the replaced revision otherwise. The
+// transaction read the record key when it failed.
 func (w recordWrite) onlyHistoryChanged(response *clientv3.TxnResponse) bool {
 	for _, answer := range response.Responses {
 		if ranged := answer.GetResponseRange(); ranged != nil {
@@ -440,7 +445,7 @@ func (w recordWrite) onlyHistoryChanged(response *clientv3.TxnResponse) bool {
 				return w.fresh
 			}
 
-			return !w.fresh && ranged.Kvs[0].ModRevision == w.replaces
+			return !w.fresh && (w.replaces == managedstore.AnyRevision || ranged.Kvs[0].ModRevision == w.replaces)
 		}
 	}
 

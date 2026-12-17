@@ -159,6 +159,16 @@ type Linked struct {
 	Action   LinkedAction
 }
 
+// Matches reports whether a linked record is as the writer read it: absent for Revision 0, at Revision
+// otherwise. found and revision describe the record as the store holds it now.
+func (l Linked) Matches(found bool, revision int64) bool {
+	if !found {
+		return l.Revision == 0
+	}
+
+	return l.Revision == revision
+}
+
 // WithLinked makes a write change or hold other records in the transaction of its record.
 func WithLinked(linked ...Linked) WriteOption {
 	return func(options *WriteOptions) {

@@ -57,7 +57,10 @@ a service that fetches its own tokens, or a resource server that introspects tok
   replace that drops an indicator and a delete give it up in that transaction too. An indicator that the file
   holds, or that another managed client owns, is refused with `client-claimed`, whose `errors` name its place.
   A claim whose client no longer lists the indicator, or no longer exists, is taken over by the next write
-  that asks for it. The file wins also here: a file client that later names the indicator of a managed client
+  that asks for it. A claim record an instance cannot read, written by a newer release or damaged, holds its
+  indicator: the store status reports it as skipped, and only removing the record in the store frees the
+  indicator. A dry run of an import reports claimed indicators as the import would, in the order of the
+  document. The file wins also here: a file client that later names the indicator of a managed client
   owns it on every instance from its next start. The managed client keeps the indicator in its record but owns
   nothing through it, and its next write has to leave the indicator out.
   The claim records need no grant of their own: they live below `tenants/` like the clients.

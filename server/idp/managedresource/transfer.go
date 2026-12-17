@@ -218,6 +218,7 @@ func (s *Service[R, T]) Import(ctx context.Context, options ImportOptions, docum
 	run := &importRun[R, T]{
 		service: s, rules: rules, source: source, repository: repository, options: options,
 		deadline: s.now().Add(s.importBudget), report: ImportReport{Complete: true}, names: map[string]string{},
+		claims: newClaimPreview(s, rules, repository, source),
 	}
 
 	for index := range document.Entries {
@@ -407,6 +408,8 @@ type importRun[R, T any] struct {
 	rules      Rules[R, T]
 	source     *Source[R, T]
 	repository managedstore.Repository
+	// claims previews the claims of the resources of a dry run; nil for a kind without claims.
+	claims *claimPreview[R, T]
 	// names holds the name of the spec of every resource the run worked on, by identifier.
 	names   map[string]string
 	options ImportOptions
@@ -426,6 +429,22 @@ func (r *importRun[R, T]) skips(id string) bool {
 		r.stopped, r.report.OutOfTime = true, true
 	}
 
+	return r.skipStopped(id)
+}
+
+// previewSkips is skips for a dry run: a preview reads the store for the claims of a resource, so it stops when
+// the store stopped answering or the time of the run is used up. A dry run without a store previews from the
+// copy and never stops for that.
+func (r *importRun[R, T]) previewSkips(id string) bool {
+	if !r.stopped && r.repository != nil && !r.service.now().Before(r.deadline) {
+		r.stopped, r.report.OutOfTime = true, true
+	}
+
+	return r.skipStopped(id)
+}
+
+// skipStopped enters a resource as skipped once the run stopped, and reports whether it did.
+func (r *importRun[R, T]) skipStopped(id string) bool {
 	if r.stopped {
 		r.add(id, ImportSkipped, 0, nil)
 	}
@@ -452,9 +471,9 @@ func (r *importRun[R, T]) write(id string) Write {
 
 // preview enters what the run would do with a resource that is not stored as the document names it, as the
 // copy of this instance shows it: replace a live resource, or create one, unless a deleted resource still holds
-// the identifier. It prepares the write as the run would make it, so that it also refuses a resource the store
+// the identifier or another owner a name the resource claims. It prepares the write as the run would make it, so that it also refuses a resource the store
 // cannot take.
-func (r *importRun[R, T]) preview(id string, desired *R) {
+func (r *importRun[R, T]) preview(ctx context.Context, id string, desired *R) {
 	service := r.service
 	entry, _, found := r.source.lookup(id)
 	resource := service.spec.Clone(desired)
@@ -464,7 +483,12 @@ func (r *importRun[R, T]) preview(id string, desired *R) {
 
 	if found && !entry.IsTombstone() {
 		*life = Lifecycle{CreatedAt: service.spec.Lifecycle(&entry.Resource).CreatedAt}
+
 		_, err := service.prepare(key, write, &resource, &resource, &entry.Resource, false)
+		if err == nil {
+			err = r.claims.check(ctx, id, &resource, &entry.Resource)
+		}
+
 		r.add(id, ImportReplaced, 0, err)
 
 		return
@@ -475,6 +499,10 @@ func (r *importRun[R, T]) preview(id string, desired *R) {
 	_, err := service.prepare(key, write, &resource, &resource, nil, true)
 	if err == nil && found {
 		err = service.CheckGrace(r.rules, service.spec.Lifecycle(&entry.Resource).DeletedAt)
+	}
+
+	if err == nil {
+		err = r.claims.check(ctx, id, &resource, nil)
 	}
 
 	r.add(id, ImportCreated, 0, err)
@@ -492,7 +520,9 @@ func (r *importRun[R, T]) reconcile(ctx context.Context, id string, desired *R) 
 	}
 
 	if r.options.DryRun {
-		r.preview(id, desired)
+		if !r.previewSkips(id) {
+			r.preview(ctx, id, desired)
+		}
 
 		return
 	}
