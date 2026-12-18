@@ -1441,7 +1441,19 @@ keyspaces.
 
 - `idp_logins_total`: Track success/failure of logins.
 - `idp_tokens_issued_total`: Monitor how many tokens are issued per client.
+- `idp_token_introspections_total{client_id, outcome}`: Count token introspections by calling client and outcome:
+  `active`, `missing_token`, `invalid_token`, `not_access_token`, `not_permitted`, `unavailable` or
+  `invalid_client`. Like the token metric, all managed clients share the client label `managed`, and a caller
+  that fails to authenticate is counted as `N/A`.
 - `idp_mfa_operations_total`: Track registration and deactivation of TOTP/WebAuthn.
+
+### Logs
+
+Every token introspection ends in one notice with `idp_flow=introspect`, the calling client in `oidc_cid` and the
+outcome in `introspection_outcome`, with the same values as the metric. For a refused caller the notice names the client
+identifier it presented in `client_id` or Basic authentication, so that a misconfigured resource server can be
+found; a refused `private_key_jwt` caller without `client_id` shows as `N/A`. It never carries the token or its
+claims.
 
 ### Tracing (OpenTelemetry)
 

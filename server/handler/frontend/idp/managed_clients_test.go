@@ -791,7 +791,9 @@ func TestIntrospectionRefusesTokensOfAFormerManagedClient(t *testing.T) {
 	introspected := func() (jwt.MapClaims, bool) {
 		ctx, _ := tokenRequest(url.Values{})
 
-		return handler.activeIntrospectionClaims(ctx, resourceServer, accessToken)
+		claims, outcome := handler.activeIntrospectionClaims(ctx, resourceServer, accessToken)
+
+		return claims, outcome == introspectionActive
 	}
 
 	claims, active := introspected()

@@ -44,12 +44,14 @@ func (h *SAMLHandler) logIncomingSAMLFlowRequest(ctx *gin.Context, flow string, 
 	logIncomingIDPFlowRequest(ctx, h.deps.Cfg, h.deps.Logger, "saml", flow, "", entityID, "")
 }
 
-func (h *OIDCHandler) logCompletedOIDCFlowRequest(ctx *gin.Context, flow string, grantType string, clientID string) {
+// logCompletedOIDCFlowRequest emits the completion notice of an OIDC flow; extra holds further key-value pairs
+// of the flow.
+func (h *OIDCHandler) logCompletedOIDCFlowRequest(ctx *gin.Context, flow string, grantType string, clientID string, extra ...any) {
 	if h == nil || h.deps == nil {
 		return
 	}
 
-	logCompletedIDPFlowRequest(ctx, h.deps.Cfg, h.deps.Logger, "oidc", flow, clientID, "", grantType)
+	logCompletedIDPFlowRequest(ctx, h.deps.Cfg, h.deps.Logger, "oidc", flow, clientID, "", grantType, extra...)
 }
 
 func (h *SAMLHandler) logCompletedSAMLFlowRequest(ctx *gin.Context, flow string, entityID string) {
@@ -81,7 +83,8 @@ func logIncomingIDPFlowRequest(
 	_ = level.Notice(logger).WithContext(ctx).Log(keyvals...)
 }
 
-// logCompletedIDPFlowRequest emits the completion notice for an IDP protocol flow.
+// logCompletedIDPFlowRequest emits the completion notice for an IDP protocol flow; extra holds further
+// key-value pairs of the flow.
 func logCompletedIDPFlowRequest(
 	ctx *gin.Context,
 	cfg config.File,
@@ -91,6 +94,7 @@ func logCompletedIDPFlowRequest(
 	clientID string,
 	samlEntityID string,
 	grantType string,
+	extra ...any,
 ) {
 	if ctx == nil || ctx.Request == nil {
 		return
@@ -110,6 +114,8 @@ func logCompletedIDPFlowRequest(
 	if failureReason != "" {
 		keyvals = append(keyvals, definitions.LogKeyFailureReason, failureReason)
 	}
+
+	keyvals = append(keyvals, extra...)
 
 	_ = level.Notice(logger).WithContext(ctx).Log(keyvals...)
 }

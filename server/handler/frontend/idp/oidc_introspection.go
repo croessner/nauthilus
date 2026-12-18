@@ -22,8 +22,43 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/idp"
 	"github.com/croessner/nauthilus/v4/server/middleware/oidcbearer"
+	"github.com/croessner/nauthilus/v4/server/stats"
+	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
+
+// introspectionOutcome names how one token introspection ended. It is the outcome label of the introspection
+// metric and a field of the introspection notice, so its values stay few and fixed.
+type introspectionOutcome string
+
+const (
+	introspectionActive         introspectionOutcome = "active"
+	introspectionMissingToken   introspectionOutcome = "missing_token"
+	introspectionInvalidToken   introspectionOutcome = "invalid_token"
+	introspectionNotAccessToken introspectionOutcome = "not_access_token"
+	introspectionNotPermitted   introspectionOutcome = "not_permitted"
+	introspectionUnavailable    introspectionOutcome = "unavailable"
+	introspectionInvalidClient  introspectionOutcome = "invalid_client"
+
+	// logKeyIntrospectionOutcome is the notice field that carries the introspectionOutcome.
+	logKeyIntrospectionOutcome = "introspection_outcome"
+
+	// idpFlowIntrospect is the IdP flow name of a token introspection in notices.
+	idpFlowIntrospect = "introspect"
+)
+
+// finishIntrospection reports one finished introspection as a notice and a count. The notice names the client
+// that authenticated, or the one a refused caller presented; the count names only an authenticated client, so
+// that a caller cannot add label values.
+func (h *OIDCHandler) finishIntrospection(ctx *gin.Context, client *config.OIDCClient, outcome introspectionOutcome) {
+	caller, label := oidcTokenRequestClientID(ctx), definitions.NotAvailable
+	if client != nil {
+		caller, label = client.ClientID, h.metricClientID(client.ClientID)
+	}
+
+	stats.GetMetrics().GetIdpTokenIntrospectionsTotal().WithLabelValues(label, string(outcome)).Inc()
+	h.logCompletedOIDCFlowRequest(ctx, idpFlowIntrospect, "", caller, logKeyIntrospectionOutcome, string(outcome))
+}
 
 // oidcClientResolver resolves a static or dynamic client by its id.
 type oidcClientResolver func(ctx context.Context, clientID string) (*config.OIDCClient, error)

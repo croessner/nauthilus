@@ -405,6 +405,9 @@ type Metrics interface {
 	// GetIdpConsentTotal tracks the total number of IDP consent operations.
 	GetIdpConsentTotal() *prometheus.CounterVec
 
+	// GetIdpTokenIntrospectionsTotal tracks the OIDC token introspections by calling client and outcome.
+	GetIdpTokenIntrospectionsTotal() *prometheus.CounterVec
+
 	// GetIdpMfaOperationsTotal tracks the total number of IDP MFA operations.
 	GetIdpMfaOperationsTotal() *prometheus.CounterVec
 
@@ -525,6 +528,7 @@ type metricsImpl struct {
 	idpLoginsTotal                 *prometheus.CounterVec
 	idpTokensIssuedTotal           *prometheus.CounterVec
 	idpConsentTotal                *prometheus.CounterVec
+	idpTokenIntrospectionsTotal    *prometheus.CounterVec
 	idpMfaOperationsTotal          *prometheus.CounterVec
 	pluginAuthEventsTotal          *prometheus.CounterVec
 	idpDynamicRegistrations        *prometheus.CounterVec
@@ -888,6 +892,11 @@ func (m *metricsImpl) GetIdpConsentTotal() *prometheus.CounterVec {
 	return m.idpConsentTotal
 }
 
+// GetIdpTokenIntrospectionsTotal returns the idpTokenIntrospectionsTotal field.
+func (m *metricsImpl) GetIdpTokenIntrospectionsTotal() *prometheus.CounterVec {
+	return m.idpTokenIntrospectionsTotal
+}
+
 // GetPluginAuthEventsTotal returns the pluginAuthEventsTotal field.
 func (m *metricsImpl) GetPluginAuthEventsTotal() *prometheus.CounterVec {
 	return m.pluginAuthEventsTotal
@@ -1149,6 +1158,7 @@ func (m *metricsImpl) initIDPMetrics() {
 	m.idpLoginsTotal = newCounterVecMetric("idp_logins_total", "The total number of IDP logins", metricProtocolLabel, metricStatusLabel)
 	m.idpTokensIssuedTotal = newCounterVecMetric("idp_tokens_issued_total", "The total number of IDP tokens issued", metricProtocolLabel, metricClientIDLabel, metricGrantTypeLabel)
 	m.idpConsentTotal = newCounterVecMetric("idp_consent_total", "The total number of IDP consent operations", metricClientIDLabel, metricStatusLabel)
+	m.idpTokenIntrospectionsTotal = newCounterVecMetric("idp_token_introspections_total", "The total number of OIDC token introspections by calling client and outcome", metricClientIDLabel, metricOutcomeLabel)
 	m.idpMfaOperationsTotal = newCounterVecMetric("idp_mfa_operations_total", "The total number of IDP MFA operations", metricTypeLabel, metricMethodLabel, metricStatusLabel)
 	m.pluginAuthEventsTotal = newCounterVecMetric("plugin_auth_events_total", "The total number of host diagnostic events by delivery outcome and lane", metricOutcomeLabel, "lane")
 	m.idpDynamicRegistrations = newCounterVecMetric("idp_dynamic_client_registrations_total", "The total number of dynamic OIDC client registration outcomes", metricOutcomeLabel, metricCodeLabel)
