@@ -1017,13 +1017,31 @@ func productionRootConfigPath(configType string) (string, error) {
 
 		if strings.TrimSpace(configType) != "" {
 			path := filepath.Join(directory, "nauthilus")
-			if regularConfigFile(path) {
+			if regularConfigFile(path) && !runningExecutable(path) {
 				return filepath.Clean(path), nil
 			}
 		}
 	}
 
 	return "", &os.PathError{Op: "open", Path: "nauthilus", Err: fs.ErrNotExist}
+}
+
+// runningExecutable reports whether a discovery candidate is the server binary itself. The release image runs
+// /usr/app/nauthilus from /usr/app, where the extensionless candidate "./nauthilus" is that binary.
+func runningExecutable(path string) bool {
+	executable, err := os.Executable()
+	if err != nil {
+		return false
+	}
+
+	candidate, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+
+	running, err := os.Stat(executable)
+
+	return err == nil && os.SameFile(candidate, running)
 }
 
 // regularConfigFile reports whether one discovery candidate is an existing non-directory.
