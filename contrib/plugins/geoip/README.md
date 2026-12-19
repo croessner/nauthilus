@@ -350,19 +350,25 @@ its retry; from the third consecutive failure on, the record is an ERROR.
 Refresh failure records carry only bounded fields. Every record (ASN
 downloads, the database refresh and privacy sources) has `error_class`:
 `timeout` (including network timeouts such as a TLS handshake timeout),
-`canceled`, or `unavailable`. ASN download failures name the failure more
-precisely and the source:
+`canceled`, or `unavailable`. ASN download and privacy source failures name
+the failure more precisely and the source:
 
 - `error_class`: also `request`, `transport`, `http_status`, `read`,
-  `size_limit` or `parse`;
-- `source_index`: the zero-based position of the failed URL in `source_urls`;
+  `size_limit` or `parse` (privacy sources: `request`, `transport`,
+  `http_status`, `size_limit`, `parse`, and `cache` when a valid snapshot
+  could not be written to its `cache_path`);
+- `source_index`: the zero-based position of the failed URL in `source_urls`
+  (ASN downloads only);
 - `source_host`: the host of that URL only, left out when the URL carries user
   info or the host exceeds 253 characters;
 - `source_followed`: `true` when the snapshot a CAIDA creation log points to
   failed; `source_host` then names the host of that snapshot URL;
-- `http_status`: the response status of an `http_status` failure.
+- `http_status`: the response status of an `http_status` failure, for a
+  privacy source also `304` when it answers not-modified before the plugin
+  holds a snapshot of it.
 
-Privacy source failures name their configured source ID in `source`. Neither
+Privacy source failures name their configured source ID in `privacy_source`;
+`source` stays the code location of the server log. Neither
 the URL path, query and user info nor raw error text are logged, because
 source URLs may embed license keys or tokens. A refresh that ends because the
 plugin stops or reconfigures is not logged as a failure.

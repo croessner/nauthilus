@@ -369,7 +369,7 @@ func (p *Plugin) runPrivacyRefreshLoop(ctx context.Context, engine *privacyEngin
 // logPrivacyRefreshFailure reports the validated source ID and the bounded failure class, never URL or transport
 // details.
 func (p *Plugin) logPrivacyRefreshFailure(ctx context.Context, source string, err error) {
-	p.logRefreshFailure(ctx, "geoip privacy source refresh failed", err, pluginapi.LogField{Key: metricLabelSource, Value: source})
+	p.logRefreshFailure(ctx, "geoip privacy source refresh failed", err, pluginapi.LogField{Key: logFieldPrivacySource, Value: source})
 }
 
 // recordPrivacyRefresh records bounded source and result labels after lifecycle refresh work.

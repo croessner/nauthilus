@@ -136,11 +136,11 @@ func (c *privacySourceCoordinator) DeferUntil(next time.Time) {
 // refreshOnce performs one bounded conditional request outside the request-evaluation path.
 func (c *privacySourceCoordinator) refreshOnce(ctx context.Context) error {
 	if c.httpClient == nil {
-		return c.recordFailure(errors.New("privacy HTTP client is unavailable"), nil)
+		return c.recordFailure(c.sourceFailure("", 0, errors.New("privacy HTTP client is unavailable")), nil)
 	}
 
 	if err := c.acquire(ctx); err != nil {
-		return c.recordFailure(err, nil)
+		return c.recordFailure(c.sourceFailure("", 0, err), nil)
 	}
 	defer c.release()
 
@@ -155,7 +155,9 @@ func (c *privacySourceCoordinator) refreshOnce(ctx context.Context) error {
 
 	response, err := c.httpClient.Do(ctx, request)
 	if err != nil {
-		return c.recordFailure(errors.New("privacy source request failed"), nil)
+		// The transport error may carry the source URL, so only its kind survives.
+		return c.recordFailure(c.sourceFailure(privacyRequestFailureKind(err), 0,
+			errors.New("privacy source request failed")), nil)
 	}
 
 	return c.handleResponse(response)
@@ -169,7 +171,8 @@ func (c *privacySourceCoordinator) handleResponse(response pluginapi.HTTPRespons
 		if c.snapshot.SourceID == "" {
 			c.mu.Unlock()
 
-			return c.recordFailure(errors.New("privacy source returned not-modified without a local snapshot"), response.Headers)
+			return c.recordFailure(c.sourceFailure(refreshFailureHTTPStatus, response.StatusCode,
+				errors.New("privacy source returned not-modified without a local snapshot")), response.Headers)
 		}
 
 		c.snapshot.ConfirmedAt = now
@@ -181,17 +184,18 @@ func (c *privacySourceCoordinator) handleResponse(response pluginapi.HTTPRespons
 	}
 
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return c.recordFailure(fmt.Errorf("privacy source returned HTTP status %d", response.StatusCode), response.Headers)
+		return c.recordFailure(c.sourceFailure(refreshFailureHTTPStatus, response.StatusCode,
+			fmt.Errorf("privacy source returned HTTP status %d", response.StatusCode)), response.Headers)
 	}
 
 	snapshot, err := c.parseCandidate(response.Body, now)
 	if err != nil {
-		return c.recordFailure(err, response.Headers)
+		return c.recordFailure(c.sourceFailure(refreshFailureParse, 0, err), response.Headers)
 	}
 
 	if c.cache != nil {
 		if err := c.cache.Store(snapshot); err != nil {
-			return c.recordFailure(err, response.Headers)
+			return c.recordFailure(c.sourceFailure(refreshFailureCache, 0, err), response.Headers)
 		}
 	}
 
@@ -202,6 +206,28 @@ func (c *privacySourceCoordinator) handleResponse(response pluginapi.HTTPRespons
 	c.mu.Unlock()
 
 	return nil
+}
+
+// sourceFailure classifies a refresh failure with a bounded kind and the host of the configured source URL, so the
+// failure record names what failed without the URL path, query or credentials.
+func (c *privacySourceCoordinator) sourceFailure(kind string, status int, err error) error {
+	failure := newSourceFailure(kind, status, err)
+	failure.host = loggableSourceHost(c.config.URL)
+
+	return failure
+}
+
+// privacyRequestFailureKind classifies a failed host HTTP call: the host's body limit and request validation have
+// their own kinds, timeouts and cancellations keep theirs, and every other failure is a transport failure.
+func privacyRequestFailureKind(err error) string {
+	switch {
+	case errors.Is(err, pluginapi.ErrHTTPResponseTooLarge):
+		return refreshFailureSizeLimit
+	case errors.Is(err, pluginapi.ErrInvalidHTTPRequest):
+		return refreshFailureRequest
+	default:
+		return refreshFailureClass(newSourceFailure(refreshFailureTransport, 0, err))
+	}
 }
 
 // parseCandidate dispatches only format-specific validation to the selected parser.

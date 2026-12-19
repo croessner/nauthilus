@@ -23,8 +23,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -369,4 +371,132 @@ func TestPrivacyRefreshStoppedMidDownloadLogsNoFailure(t *testing.T) {
 			t.Fatalf("cancelled refresh logged %d failure records: %v", len(records), records)
 		}
 	})
+}
+
+// TestPrivacyRefreshFailureNamesKindHostAndStatus reproduces privacy refresh failures that logged only
+// error_class=unavailable, and their source ID under the key "source", which the server log handler already uses for
+// the code location. The record must name the failure kind, host and HTTP status, and the source under its own key.
+func TestPrivacyRefreshFailureNamesKindHostAndStatus(t *testing.T) {
+	for _, test := range privacyFailureCases(t) {
+		t.Run(test.name, func(t *testing.T) {
+			logger := &levelRecordingLogger{}
+			plugin := &Plugin{logger: logger}
+			coordinator := newPrivacySourceCoordinator(privacySourceConfig{
+				ID: "cloud_azure", Kind: privacySourceKindNormalized, Authority: privacyAuthorityOfficial,
+				URL: "https://feeds.example.test/azure.json?" + testRefreshSecret, MaxEntries: 10,
+				MaxDownloadBytes: 1024, RefreshInterval: time.Hour, MinRefreshInterval: 30 * time.Minute,
+				MaxRefreshBackoff: 12 * time.Hour, MaxAge: 24 * time.Hour, CachePath: test.cachePath,
+			}, test.client, nil)
+
+			err := coordinator.Refresh(t.Context())
+			if err == nil {
+				t.Fatal("refresh succeeded, want a failure")
+			}
+
+			plugin.logPrivacyRefreshFailure(t.Context(), coordinator.config.ID, err)
+			assertPrivacyFailureRecord(t, logger, test.want)
+		})
+	}
+}
+
+type privacyFailureCase struct {
+	client    pluginapi.HTTPClient
+	want      map[string]any
+	name      string
+	cachePath string
+}
+
+// privacyFailureCases lists one refresh per failure kind of a privacy source.
+func privacyFailureCases(t *testing.T) []privacyFailureCase {
+	t.Helper()
+
+	respond := func(response pluginapi.HTTPResponse) pluginapi.HTTPClient {
+		return &sequencePrivacyHTTPClient{responses: []pluginapi.HTTPResponse{response}}
+	}
+	fail := func(err error) pluginapi.HTTPClient { return failingPrivacyHTTPClient{err: err} }
+	valid := fmt.Sprintf(`{"schema_version":1,"source":{"id":"cloud_azure","authority":"official","generated_at":%q},`+
+		`"entries":[{"network":"203.0.113.0/24","classes":["hosting"],"confidence":100}]}`,
+		time.Now().UTC().Format(time.RFC3339))
+	// A regular file as parent directory makes every cache write fail.
+	blocked := t.TempDir() + "/file"
+	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	return []privacyFailureCase{
+		{name: "http status", client: respond(pluginapi.HTTPResponse{StatusCode: http.StatusServiceUnavailable}),
+			want: map[string]any{logFieldErrorClass: refreshFailureHTTPStatus, logFieldHTTPStatus: http.StatusServiceUnavailable}},
+		{name: "not modified without a snapshot", client: respond(pluginapi.HTTPResponse{StatusCode: http.StatusNotModified}),
+			want: map[string]any{logFieldErrorClass: refreshFailureHTTPStatus, logFieldHTTPStatus: http.StatusNotModified}},
+		{name: "transport", client: privacyHTTPErrorClient{},
+			want: map[string]any{logFieldErrorClass: refreshFailureTransport}},
+		{name: "timeout", client: fail(fmt.Errorf("GET https://feeds.example.test/?%s: %w", testRefreshSecret, context.DeadlineExceeded)),
+			want: map[string]any{logFieldErrorClass: lookupFailureTimeout}},
+		{name: "size limit", client: fail(fmt.Errorf("body: %w", pluginapi.ErrHTTPResponseTooLarge)),
+			want: map[string]any{logFieldErrorClass: refreshFailureSizeLimit}},
+		{name: "invalid request", client: fail(fmt.Errorf("url: %w", pluginapi.ErrInvalidHTTPRequest)),
+			want: map[string]any{logFieldErrorClass: refreshFailureRequest}},
+		{name: "parse", client: respond(pluginapi.HTTPResponse{StatusCode: http.StatusOK, Body: []byte("{")}),
+			want: map[string]any{logFieldErrorClass: refreshFailureParse}},
+		{name: "cache", client: respond(pluginapi.HTTPResponse{StatusCode: http.StatusOK, Body: []byte(valid)}),
+			cachePath: blocked + "/cache/azure.json", want: map[string]any{logFieldErrorClass: refreshFailureCache}},
+		{name: "no http client", want: map[string]any{logFieldErrorClass: lookupStateUnavailable}},
+	}
+}
+
+// TestRefreshFailureClassKeepsKindsOutsideTheTransport pins that an errno timeout of a cache write stays a cache
+// failure, while the same timeout on the transport is a timeout.
+func TestRefreshFailureClassKeepsKindsOutsideTheTransport(t *testing.T) {
+	for kind, want := range map[string]string{
+		refreshFailureCache:     refreshFailureCache,
+		refreshFailureParse:     refreshFailureParse,
+		refreshFailureTransport: lookupFailureTimeout,
+		"":                      lookupFailureTimeout,
+	} {
+		if got := refreshFailureClass(newSourceFailure(kind, 0, syscall.ETIMEDOUT)); got != want {
+			t.Fatalf("kind %q with ETIMEDOUT = %q, want %q", kind, got, want)
+		}
+	}
+}
+
+// failingPrivacyHTTPClient fails every request with one error.
+type failingPrivacyHTTPClient struct {
+	err error
+}
+
+// Do returns the configured error.
+func (c failingPrivacyHTTPClient) Do(context.Context, pluginapi.HTTPRequest) (pluginapi.HTTPResponse, error) {
+	return pluginapi.HTTPResponse{}, c.err
+}
+
+// assertPrivacyFailureRecord checks the one privacy failure record: the wanted fields plus the source host and ID,
+// no use of the reserved key source, and no URL detail.
+func assertPrivacyFailureRecord(t *testing.T, logger *levelRecordingLogger, extra map[string]any) {
+	t.Helper()
+
+	records := logger.snapshot("geoip privacy source refresh failed")
+	if len(records) != 1 {
+		t.Fatalf("got %d failure records, want 1", len(records))
+	}
+
+	fields := records[0].fields
+	want := map[string]any{logFieldSourceHost: "feeds.example.test", logFieldPrivacySource: "cloud_azure"}
+
+	for key, value := range extra {
+		want[key] = value
+	}
+
+	for key, value := range want {
+		if fields[key] != value {
+			t.Fatalf("field %s = %v, want %v (all fields %v)", key, fields[key], value, fields)
+		}
+	}
+
+	if _, ok := fields["source"]; ok {
+		t.Fatalf("record uses the reserved key source: %v", fields)
+	}
+
+	if text := fmt.Sprint(fields); strings.Contains(text, "secret") || strings.Contains(text, "/") {
+		t.Fatalf("failure fields leak URL details: %s", text)
+	}
 }

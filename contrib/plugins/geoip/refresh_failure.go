@@ -35,6 +35,8 @@ const (
 	refreshFailureRead       = "read"
 	refreshFailureSizeLimit  = "size_limit"
 	refreshFailureParse      = "parse"
+	// refreshFailureCache marks a privacy snapshot that was valid but could not be written to the local cache.
+	refreshFailureCache = "cache"
 )
 
 // Log fields of a failed source refresh. They carry only bounded values: never the URL path, query, user info or
@@ -46,6 +48,8 @@ const (
 	logFieldSourceFollowed      = "source_followed"
 	logFieldConsecutiveFailures = "consecutive_failures"
 	logFieldRetryIn             = "retry_in"
+	// logFieldPrivacySource names a privacy source by its configured ID; "source" is the server's code location key.
+	logFieldPrivacySource = "privacy_source"
 )
 
 // maxLoggedSourceHostLength is the longest host name a refresh failure record carries (the DNS name limit).
@@ -163,11 +167,24 @@ func parseFailureAt(index int, err error) error {
 }
 
 // refreshFailureClass returns the bounded class of a refresh failure: timeout, canceled, its source kind, or
-// unavailable. Network timeouts that do not wrap a context deadline, such as a TLS handshake timeout, are timeouts.
+// unavailable. Network timeouts that do not wrap a context deadline, such as a TLS handshake timeout, are timeouts
+// of the transport; a kind outside the transport, such as a cache write, keeps its kind even when the error it
+// wraps reports a timeout.
 func refreshFailureClass(err error) string {
 	class := lookupFailureClass(err)
 	if class != lookupStateUnavailable {
 		return class
+	}
+
+	var failure *sourceFailure
+
+	kind := ""
+	if errors.As(err, &failure) {
+		kind = failure.kind
+	}
+
+	if kind != "" && kind != refreshFailureTransport {
+		return kind
 	}
 
 	var netErr net.Error
@@ -175,9 +192,8 @@ func refreshFailureClass(err error) string {
 		return lookupFailureTimeout
 	}
 
-	var failure *sourceFailure
-	if errors.As(err, &failure) && failure.kind != "" {
-		return failure.kind
+	if kind != "" {
+		return kind
 	}
 
 	return lookupStateUnavailable
