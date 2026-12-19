@@ -1,0 +1,49 @@
+# Nauthilus quickstart: Nauthilus, Valkey and an OpenLDAP server with one demo user.
+# Start it with:  docker compose up -d --wait
+# It is a local demo. The passwords in these files are public, so do not expose it.
+name: nauthilus-quickstart
+
+services:
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  openldap:
+    image: chrroessner/openldap:latest
+    environment:
+      LDAP_DOMAIN: example.org
+      LDAP_BASE_DN: dc=example,dc=org
+      LDAP_ORGANISATION: Nauthilus Quickstart
+      LDAP_ADMIN_PASSWORD: quickstart-admin
+      LDAP_ENABLE_TLS: "false"
+      LDAP_ENABLE_LDAPS: "false"
+    volumes:
+      - ./openldap/bootstrap:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://127.0.0.1:389", "-D", "cn=admin,dc=example,dc=org",
+             "-w", "quickstart-admin", "-b", "uid=alice,ou=people,dc=example,dc=org", "-s", "base", "uid"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  nauthilus:
+    image: ${NAUTHILUS_IMAGE:-ghcr.io/croessner/nauthilus:latest}
+    depends_on:
+      valkey:
+        condition: service_healthy
+      openldap:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9080:9080"
+    volumes:
+      - ./nauthilus.yml:/etc/nauthilus/nauthilus.yml:ro
+    healthcheck:
+      test: ["CMD", "/usr/app/healthcheck", "--url", "http://127.0.0.1:9080/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

@@ -12,7 +12,40 @@
 
 # Nauthilus
 
-Nauthilus is an authentication and identity platform written in Go. It combines classic authentication for mail and web workloads with an integrated identity provider for OIDC and SAML, plus MFA, WebAuthn, LDAP, Lua-based policy logic, and Redis-backed state handling.
+Nauthilus is an open source policy engine for authentication and authorization, written in Go. It decides every login
+for your mail servers, web apps and APIs in one place.
+
+When IMAP, SMTP, web apps and APIs each check logins on their own, brute-force protection, MFA and access rules drift
+apart from service to service. Nauthilus takes the facts a service sends, adds identity, network reputation and login
+history, applies your rules and returns allow, deny or a temporary failure.
+
+**Website and documentation: [nauthilus.org](https://nauthilus.org)**
+
+## Quick Start
+
+You need Docker with the Compose plugin. The quickstart starts Nauthilus, Valkey and an OpenLDAP server with one demo
+user:
+
+```bash
+cd contrib/quickstart
+docker compose up -d --wait
+curl -i -u quickstart:quickstart-secret http://127.0.0.1:9080/api/v1/auth/json \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"alice","password":"alice-secret","client_ip":"192.0.2.10","protocol":"imap"}'
+```
+
+Nauthilus answers `HTTP/1.1 200 OK` with `Auth-Status: OK` and Alice's LDAP attributes. With a wrong password it
+answers `403 Forbidden`. [contrib/quickstart](contrib/quickstart/README.md) explains the files, and
+[Getting started](https://nauthilus.org/docs/about/getting-started) turns the demo into your own setup.
+
+## What You Get
+
+- One decision for IMAP, POP3, SMTP, HTTP, OIDC and SAML logins
+- Brute-force protection, realtime blocklists and leaked-password checks on every protocol
+- A built-in OIDC and SAML 2.0 identity provider with consent, TOTP, WebAuthn and recovery codes
+- LDAP, Active Directory, Lua and remote backends, with Redis-backed caches
+- Declarative policies per checkpoint, with an observe mode before they enforce
+- Prometheus metrics, OpenTelemetry tracing and Grafana dashboards for every decision
 
 ## Table of Contents
 

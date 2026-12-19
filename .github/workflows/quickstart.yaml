@@ -1,0 +1,50 @@
+name: Quickstart
+
+on:
+  push:
+    branches: [features, "feature/**", main]
+    paths:
+      - "contrib/quickstart/**"
+      - ".github/workflows/quickstart.yaml"
+      - "Dockerfile"
+      - "server/**"
+      - "go.mod"
+  pull_request:
+    branches: [features, "feature/**", main]
+    paths:
+      - "contrib/quickstart/**"
+      - ".github/workflows/quickstart.yaml"
+      - "Dockerfile"
+      - "server/**"
+      - "go.mod"
+
+permissions:
+  contents: read
+
+jobs:
+  quickstart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Build the Nauthilus image from this commit
+        run: docker build -t nauthilus-quickstart:ci .
+      - name: Start the quickstart stack
+        working-directory: contrib/quickstart
+        env:
+          NAUTHILUS_IMAGE: nauthilus-quickstart:ci
+        run: docker compose up -d --wait
+      - name: Check a good and a bad login
+        working-directory: contrib/quickstart
+        run: ./smoke-test.sh
+      - name: Show the logs of a failed run
+        if: failure()
+        working-directory: contrib/quickstart
+        run: docker compose logs
+      - name: Stop the stack
+        if: always()
+        working-directory: contrib/quickstart
+        env:
+          NAUTHILUS_IMAGE: nauthilus-quickstart:ci
+        run: docker compose down -v

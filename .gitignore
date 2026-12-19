@@ -94,6 +94,7 @@ fabric.properties
 *.pem
 ldap.secret
 nauthilus.yml
+!contrib/quickstart/nauthilus.yml
 
 .idea/http-requests/*
 *.http

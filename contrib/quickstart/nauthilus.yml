@@ -1,0 +1,67 @@
+# Minimal Nauthilus configuration for the quickstart.
+# Every secret here is a public demo value: replace all of them before you reuse this file.
+runtime:
+  instance_name: "quickstart"
+  servers:
+    http:
+      address: "0.0.0.0:9080"
+
+observability:
+  log:
+    level: "info"
+
+storage:
+  redis:
+    primary:
+      address: "valkey:6379"
+    password_nonce: "quickstart-password-nonce-replace-me"
+    encryption_secret: "quickstart-encryption-replace-me"
+
+auth:
+  # A small demo limit. Production setups raise it together with the LDAP pool sizes.
+  pipeline:
+    max_concurrent_requests: 50
+
+  # Callers of the HTTP API authenticate with this scoped Basic credential.
+  backchannel:
+    basic_auth:
+      enabled: true
+      users:
+        - username: "quickstart"
+          password: "quickstart-secret"
+          scopes:
+            - "nauthilus:authenticate"
+
+  backends:
+    order:
+      - "cache"
+      - "ldap"
+    ldap:
+      default:
+        server_uri:
+          - "ldap://openldap:389"
+        bind_dn: "cn=admin,dc=example,dc=org"
+        bind_pw: "quickstart-admin"
+        lookup_pool_size: 4
+        lookup_idle_pool_size: 1
+        auth_pool_size: 4
+        auth_idle_pool_size: 1
+      search:
+        - protocol:
+            - "imap"
+            - "pop3"
+            - "smtp"
+            - "http"
+          cache_name: "quickstart"
+          base_dn: "ou=people,dc=example,dc=org"
+          filter:
+            user: "(|(uid=%L{user})(mail=%L{user}))"
+            list_accounts: "(uid=*)"
+          mapping:
+            account_field: "uid"
+            display_name_field: "cn"
+            unique_user_id_field: "uid"
+          attribute:
+            - "uid"
+            - "cn"
+            - "mail"

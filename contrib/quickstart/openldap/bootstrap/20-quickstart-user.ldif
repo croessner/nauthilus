@@ -1,0 +1,12 @@
+dn: uid=alice,ou=people,dc=example,dc=org
+changetype: add
+objectClass: top
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+cn: Alice Example
+sn: Example
+givenName: Alice
+uid: alice
+mail: alice@example.org
+userPassword: alice-secret
