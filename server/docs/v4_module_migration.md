@@ -53,6 +53,37 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.3.1: The Release Image And Empty Lua Tables
+
+Nauthilus 4.3.1 is a patch release on the v4 line. The module path,
+`pluginapi.APIVersion`, `pluginapi/v1`, and the configuration roots are
+unchanged. No configuration key is added. Private native plugins must be
+rebuilt against this source, as for every release.
+
+### Upgrade effects
+
+- **Release image.** v4.3.0 has release binaries and a source archive but no
+  `ghcr.io/croessner/nauthilus:v4.3.0` image: the bundled native plugins did
+  not build for `linux/amd64`, because `github.com/pierrec/lz4/v4` v4.1.34,
+  which the Kafka client of the reputation plugin imports, does not assemble
+  under `-dynlink`. v4.3.1 moves to v4.1.35. Container deployments upgrade
+  from 4.2.x straight to 4.3.1; the v4.3.0 section below applies to them.
+- **Lua backend: empty attribute tables.** `backend_result:attributes({})`
+  panicked, so a backend that reported an unknown user this way answered with
+  a temporary failure instead of "user not found". An empty table now means no
+  attributes; a list raises the Lua error
+  `attributes must be a table of key/value pairs`.
+- **Lua backend: account and credential lists.** A key/value table returned by
+  `nauthilus_backend_list_accounts` or
+  `nauthilus_backend_get_webauthn_credentials` answers the request with
+  `wrong_user_data_result` instead of an internal error. An empty table is an
+  empty list.
+- **Tables as keys.** A Lua table used as a key no longer fails the conversion
+  of a Lua value to Go; the key is kept under its Lua string form.
+- **Guardrails.** `make guardrails` compiles the bundled native plugins with
+  `-dynlink` for `linux/amd64` and `linux/arm64`
+  (`make native-plugins-dynlink-check`).
+
 ## v4.3.0: Tenants, Passwordless Login And Managed Resources
 
 Nauthilus 4.3.0 is a feature release on the v4 line. The module path and
