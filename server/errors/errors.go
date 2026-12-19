@@ -310,6 +310,9 @@ var (
 
 var (
 	// ErrLanguageNotFound is an exported package value.
+	//
+	// Deprecated: the server no longer attaches it; an unsupported URL language is a plain 404. It stays for
+	// importers of the v4 module.
 	ErrLanguageNotFound = errors.New("requested language not found")
 	// ErrUnauthorized is an exported package value.
 	ErrUnauthorized = errors.New("unauthorized")

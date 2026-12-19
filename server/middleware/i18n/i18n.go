@@ -24,7 +24,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	corelang "github.com/croessner/nauthilus/v4/server/core/language"
 	"github.com/croessner/nauthilus/v4/server/definitions"
-	"github.com/croessner/nauthilus/v4/server/errors"
 	"github.com/croessner/nauthilus/v4/server/log/level"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
@@ -162,13 +161,14 @@ func matchedLanguageBaseName(langManager corelang.Manager, lang string, accept s
 	return baseName.String()
 }
 
-// validateResolvedLanguage aborts the request when the resolved language is unsupported.
+// validateResolvedLanguage aborts the request with 404 when the resolved language is unsupported. Like any unknown
+// path this is the client's error, so no handler error is attached that would raise the access log to ERROR.
 func validateResolvedLanguage(ctx *gin.Context, sources languageSources) bool {
 	if sources.lang == "" || sources.lang == sources.baseName {
 		return true
 	}
 
-	_ = ctx.AbortWithError(http.StatusNotFound, errors.ErrLanguageNotFound)
+	ctx.AbortWithStatus(http.StatusNotFound)
 
 	return false
 }
