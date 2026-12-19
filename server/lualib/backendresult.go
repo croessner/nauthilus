@@ -26,6 +26,10 @@ import (
 	lua "github.com/yuin/gopher-lua"
 )
 
+// ErrMsgBackendResultAttributes is the Lua argument error for attributes() called with a table that is not a
+// key/value table; the Lua test mocks raise the same error.
+const ErrMsgBackendResultAttributes = "attributes must be a table of key/value pairs"
+
 // BackendResultManager manages backend result operations for Lua.
 type BackendResultManager struct {
 	*BaseManager
@@ -283,7 +287,13 @@ func (m *BackendResultManager) GetSetAttributes(L *lua.LState) int {
 	}
 
 	if stack.GetTop() == 2 {
-		attributes := convert.LuaValueToGo(stack.CheckTable(2)).(map[any]any)
+		attributes, ok := convert.LuaTableToMap(stack.CheckTable(2))
+		if !ok {
+			stack.L.ArgError(2, ErrMsgBackendResultAttributes)
+
+			return 0
+		}
+
 		backendResult.Attributes = attributes
 
 		return 0

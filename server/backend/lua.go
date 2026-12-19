@@ -605,13 +605,19 @@ func sendLuaBackendUserDataError(reply *luaBackendReply, logs *lualib.CustomLogK
 	reply.sendError(errors.ErrBackendLuaWrongUserData.WithDetail(detail), logs)
 }
 
-// handleListAccountsReturn converts a Lua array table into backend account attributes.
+// handleListAccountsReturn converts a Lua array table into backend account attributes; any other table is a typed
+// userdata error instead of a panic.
 func handleListAccountsReturn(L *lua.LState, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
 	attributes := make(map[any]any)
 
-	table := L.ToTable(-1)
-	if table != nil {
-		result := convert.LuaValueToGo(table).([]any)
+	if table := L.ToTable(-1); table != nil {
+		result, ok := convert.LuaTableToSlice(table)
+		if !ok {
+			sendLuaBackendUserDataError(reply, logs, "list accounts must return an array of account names")
+
+			return
+		}
+
 		for k, v := range result {
 			attributes[k+1] = v
 		}
@@ -623,30 +629,43 @@ func handleListAccountsReturn(L *lua.LState, reply *luaBackendReply, logs *luali
 	})
 }
 
-// handleWebAuthnCredentialsReturn converts a Lua array table into credential IDs.
+// handleWebAuthnCredentialsReturn converts a Lua array table into credential IDs; any other table is a typed
+// userdata error instead of a panic.
 func handleWebAuthnCredentialsReturn(L *lua.LState, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
+	credentials, ok := luaStringTableToSlice(L.ToTable(-1))
+	if !ok {
+		sendLuaBackendUserDataError(reply, logs, "WebAuthn credentials must be an array")
+
+		return
+	}
+
 	reply.send(&lualib.LuaBackendResult{
-		WebAuthnCredentials: luaStringTableToSlice(L.ToTable(-1)),
+		WebAuthnCredentials: credentials,
 		Logs:                logs,
 	})
 }
 
-// luaStringTableToSlice converts a Lua array table to a string slice.
-func luaStringTableToSlice(table *lua.LTable) []string {
+// luaStringTableToSlice converts a Lua array table to a string slice, skipping values that are not strings. It
+// reports false for a table that is not an array; a missing table is an empty result.
+func luaStringTableToSlice(table *lua.LTable) ([]string, bool) {
 	var values []string
 
 	if table == nil {
-		return values
+		return values, true
 	}
 
-	result := convert.LuaValueToGo(table).([]any)
+	result, ok := convert.LuaTableToSlice(table)
+	if !ok {
+		return nil, false
+	}
+
 	for _, value := range result {
 		if str, ok := value.(string); ok {
 			values = append(values, str)
 		}
 	}
 
-	return values
+	return values, true
 }
 
 // processError logs a Lua backend error and answers the waiting caller with it.

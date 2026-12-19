@@ -213,7 +213,7 @@ func LuaValueToGo(value lua.LValue) any {
 				isArray = false
 			}
 
-			mp[LuaValueToGo(key)] = LuaValueToGo(value)
+			mp[luaKeyToGo(key)] = LuaValueToGo(value)
 		})
 
 		if isArray {
@@ -224,6 +224,46 @@ func LuaValueToGo(value lua.LValue) any {
 	default:
 		return v.String()
 	}
+}
+
+// luaKeyToGo converts a table key. A table key would become a Go map or slice, which cannot be a map key, so it
+// is kept under its Lua string form, which names that table.
+func luaKeyToGo(key lua.LValue) any {
+	if key.Type() == lua.LTTable {
+		return key.String()
+	}
+
+	return LuaValueToGo(key)
+}
+
+// LuaTableToMap converts a key/value table. An empty table is an empty map; LuaValueToGo returns it as an empty
+// slice, which a plain type assertion would refuse. A non-empty array is not a key/value table and is refused.
+func LuaTableToMap(table *lua.LTable) (map[any]any, bool) {
+	switch value := LuaValueToGo(table).(type) {
+	case map[any]any:
+		return value, true
+	case []any:
+		if len(value) == 0 {
+			return map[any]any{}, true
+		}
+	}
+
+	return nil, false
+}
+
+// LuaTableToSlice converts an array table. An empty table is an empty slice; a table with other keys, such as a
+// key/value table or an array with holes, is refused.
+func LuaTableToSlice(table *lua.LTable) ([]any, bool) {
+	switch value := LuaValueToGo(table).(type) {
+	case []any:
+		return value, true
+	case map[any]any:
+		if len(value) == 0 {
+			return []any{}, true
+		}
+	}
+
+	return nil, false
 }
 
 // ToGinH converts a map with any key and any value types into a gin.H type with string keys and converted values.

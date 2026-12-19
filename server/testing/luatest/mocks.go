@@ -1560,7 +1560,14 @@ func backendResultAttributesAccessor(mockData *BackendResultMock) lua.LGFunction
 		}
 
 		if L.GetTop() == 2 {
-			value.Attributes = luaTableToAnyMap(L.CheckTable(2))
+			attributes, ok := convert.LuaTableToMap(L.CheckTable(2))
+			if !ok {
+				L.ArgError(2, lualib.ErrMsgBackendResultAttributes)
+
+				return 0
+			}
+
+			value.Attributes = attributes
 
 			return 0
 		}
@@ -1569,16 +1576,6 @@ func backendResultAttributesAccessor(mockData *BackendResultMock) lua.LGFunction
 
 		return 1
 	}
-}
-
-// luaTableToAnyMap converts a Lua table into a Go map.
-func luaTableToAnyMap(table *lua.LTable) map[any]any {
-	attrs, ok := convert.LuaValueToGo(table).(map[any]any)
-	if !ok {
-		return map[any]any{}
-	}
-
-	return attrs
 }
 
 // backendResultNewIndexMock returns the backend-result __newindex callback.
@@ -1595,14 +1592,15 @@ func backendResultNewIndexMock() lua.LGFunction {
 			return 0
 		}
 
-		setBackendResultField(br, field, value)
+		setBackendResultField(L, br, field, value)
 
 		return 0
 	}
 }
 
-// setBackendResultField updates one backend-result mock field.
-func setBackendResultField(br *backendResultMockValue, field string, value lua.LValue) {
+// setBackendResultField updates one backend-result mock field; attributes that are not a key/value table raise the
+// same Lua error as the attributes() accessor.
+func setBackendResultField(L *lua.LState, br *backendResultMockValue, field string, value lua.LValue) {
 	switch field {
 	case definitions.LuaBackendResultAuthenticated:
 		br.Authenticated = lua.LVAsBool(value)
@@ -1619,9 +1617,16 @@ func setBackendResultField(br *backendResultMockValue, field string, value lua.L
 	case definitions.LuaBackendResultDisplayNameField, "display_name":
 		br.DisplayNameField = lua.LVAsString(value)
 	case definitions.LuaBackendResultAttributes:
-		if attrs, ok := convert.LuaValueToGo(value).(map[any]any); ok {
-			br.Attributes = attrs
+		table, isTable := value.(*lua.LTable)
+
+		attrs, ok := convert.LuaTableToMap(table)
+		if !isTable || !ok {
+			L.ArgError(3, lualib.ErrMsgBackendResultAttributes)
+
+			return
 		}
+
+		br.Attributes = attrs
 	}
 }
 

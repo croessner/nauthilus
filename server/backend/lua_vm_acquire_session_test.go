@@ -74,12 +74,30 @@ func TestLuaVMAcquireFailureAnswersRequest(t *testing.T) {
 	}
 }
 
-// TestLuaBackendPanicAnswersRequest pins that a request whose result handling panics after the VM lease still
-// receives an error reply; the lease recovers the panic, so without a reply the caller would block forever.
+// panicInLeaseConfig panics on the second server-section read. The handler reads it once before the VM lease (the
+// script timeout) and again inside it when the request table is set up, so the panic happens after the VM was
+// acquired. A further read before the lease would panic outside the recovery and fail the test run loudly.
+type panicInLeaseConfig struct {
+	config.File
+	reads *int
+}
+
+// GetServer panics on its second call to stand in for any defect in the request handling after the VM lease.
+func (c panicInLeaseConfig) GetServer() *config.ServerSection {
+	*c.reads++
+	if *c.reads > 1 {
+		panic("server section read inside the lease")
+	}
+
+	return c.File.GetServer()
+}
+
+// TestLuaBackendPanicAnswersRequest pins that a request that panics after the VM lease still receives an error
+// reply; the lease recovers the panic, so without a reply the caller would block forever.
 func TestLuaBackendPanicAnswersRequest(t *testing.T) {
 	cfg, program := prepareLuaBackendProgram(t, `
 function nauthilus_backend_list_accounts(request)
-    return 0, { not_an_array = "value" }
+    return 0, {}
 end
 `)
 	pool := vmpool.NewManager().GetOrCreate("backend:panic-test", vmpool.PoolOptions{MaxVMs: 1, Config: cfg})
@@ -91,10 +109,13 @@ end
 		LuaReplyChan:  make(chan *lualib.LuaBackendResult),
 	}
 
-	var buf bytes.Buffer
+	var (
+		buf   bytes.Buffer
+		reads int
+	)
 
 	result := runLuaBackendRequest(t, func() {
-		handleLuaRequest(t.Context(), cfg, slog.New(slog.NewJSONHandler(&buf, nil)), nil, request, program, pool)
+		handleLuaRequest(t.Context(), panicInLeaseConfig{File: cfg, reads: &reads}, slog.New(slog.NewJSONHandler(&buf, nil)), nil, request, program, pool)
 	}, request.LuaReplyChan)
 
 	if !stderrors.Is(result.Err, errors.ErrBackendLua) || !strings.Contains(result.Err.Error(), luaBackendNoResultDetail) {
