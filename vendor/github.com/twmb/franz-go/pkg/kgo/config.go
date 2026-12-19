@@ -19,11 +19,17 @@ import (
 	"github.com/twmb/franz-go/pkg/sasl"
 )
 
-////////////////////////////////////////////////////////
-// NOTE:                                              //
-// NOTE: Make sure new configs are added to OptValues //
-// NOTE:                                              //
-////////////////////////////////////////////////////////
+// Kafka refuses a topic name longer than 249 bytes.
+const maxTopicLen = 249
+
+//////////////////////////////////////////////////////////////////////////
+// NOTE:                                                                //
+// NOTE: Make sure new configs are added to OptValues.                  //
+// NOTE:                                                                //
+// NOTE: OptValues returns cfg fields as stored, so changing a field's  //
+// NOTE: type changes what OptValue returns: that is a breaking change. //
+// NOTE:                                                                //
+//////////////////////////////////////////////////////////////////////////
 
 // Opt is an option to configure a client.
 type Opt interface {
@@ -280,6 +286,8 @@ func (cfg *cfg) validate() error {
 
 		{name: "rack", s: cfg.rack, allowed: 512},
 		{name: "share group", s: cfg.shareGroup, allowed: 16382},
+		{name: "group", s: cfg.group, allowed: 16382},
+		{name: "instance id", sp: &cfg.instanceID, allowed: 16382},
 	} {
 		s := limit.s
 		if limit.sp != nil && *limit.sp != nil {
@@ -486,11 +494,17 @@ func (cfg *cfg) validate() error {
 			if topic == "" {
 				return errors.New("invalid empty topic name in ConsumeTopics")
 			}
+			if len(topic) > maxTopicLen {
+				return fmt.Errorf("invalid long topic name of (len %d) greater than max allowed %d in ConsumeTopics", len(topic), maxTopicLen)
+			}
 		}
 	}
 	for topic, partitions := range cfg.partitions {
 		if topic == "" {
 			return errors.New("invalid empty topic name in ConsumePartitions")
+		}
+		if len(topic) > maxTopicLen {
+			return fmt.Errorf("invalid long topic name of (len %d) greater than max allowed %d in ConsumePartitions", len(topic), maxTopicLen)
 		}
 		for p, o := range partitions {
 			if p < 0 {
@@ -971,10 +985,6 @@ func AllowAutoTopicCreation() Opt {
 //
 // This number corresponds to the broker's socket.request.max.bytes, which
 // defaults to 100MiB.
-//
-// The only Kafka request that could come reasonable close to hitting this
-// limit should be produce requests, and thus this limit is only enforced for
-// produce requests.
 func BrokerMaxWriteBytes(v int32) Opt {
 	return clientOpt{func(cfg *cfg) { cfg.maxBrokerWriteBytes = v }}
 }
@@ -1235,9 +1245,8 @@ func DisableIdempotentWrite() ProducerOpt {
 // received it" from "the broker wrote it but the reply was lost".
 // Cancelling at this point leaves the client's idempotent sequence
 // window inconsistent with the broker: once cancelled records are
-// failed to the user, the next produce either silently gap-accepts (if
-// the broker wrote them) or hits OUT_OF_ORDER_SEQUENCE and forces the
-// client to reload its producer ID (new epoch, reset sequence). A
+// failed to the user, the client bumps its producer epoch before
+// producing again. A
 // subsequent application-level retry of the cancelled record races
 // against what the broker may already have stored - the broker cannot
 // dedupe it, and you can get duplicates. By default, the client refuses
@@ -1276,10 +1285,15 @@ func MaxProduceRequestsInflightPerBroker(n int) ProducerOpt {
 // example, zstd compression was introduced in Kafka 2.1, so the preference can
 // be first zstd, fallback snappy, fallback none.
 //
-// The default preference is [snappy, none], which should be fine for all old
-// consumers since snappy compression has existed since Kafka 0.8.0.  To use
-// zstd, your brokers must be at least 2.1 and all consumers must be upgraded
-// to support decoding zstd records.
+// The default preference is [snappy, none]. Snappy has been part of the Kafka
+// protocol since Kafka 0.8.0, but some clients only decode it when an optional
+// library is installed (for example, ruby-kafka needs the snappy gem). Make sure
+// every consumer of your topics can decode the codecs you produce with, or use
+// [NoCompression] to disable compression. To use zstd, your brokers must be at
+// least 2.1 and all consumers must be upgraded to support decoding zstd records.
+//
+// A batch is only sent compressed if compressing makes it smaller, so small or
+// incompressible batches go out uncompressed even with a codec configured.
 //
 // Alternatively, if you want finer control over compression you can use
 // [WithCompressor] for complete control.
@@ -1970,9 +1984,8 @@ func DisableFetchCRCValidation() ConsumerOpt {
 // fetch from a preferred replica before switching back to the leader.
 // Periodically switching back to the leader allows the leader to re-choose a
 // perhaps better preferred replica (say you added a new cluster, or added
-// nodes to an existing cluster, or something else changed). For implementation
-// simplicity, the interval is checked after fetch responses, meaning one more
-// request can be issued after the interval has elapsed.
+// nodes to an existing cluster, or something else changed). The consumer also
+// switches back to the leader if a fetch to the preferred replica fails.
 //
 // The default interval is 30 minutes.
 func RecheckPreferredReplicaInterval(interval time.Duration) ConsumerOpt {
@@ -2199,15 +2212,15 @@ func BlockRebalanceOnPoll() GroupOpt {
 //
 // This function should not exceed the rebalance interval. It is possible
 // for the group, immediately after finishing a balance, to re-enter a new balancing
-// session. This function is passed a context that is canceled if the current group
-// session finishes (i.e., after revoking).
+// session. This function is passed a context that is canceled when the current
+// group session begins revoking.
 //
 // If you are resetting the position of the offset, you may want to clear any existing
 // "epoch" with WithEpoch(-1). If the epoch is non-negative, the client performs
 // data loss detection, which may result in errors and unexpected behavior.
 //
-// This function is called after OnPartitionsAssigned and may be called before
-// or after OnPartitionsRevoked.
+// This function is called after OnPartitionsAssigned and before
+// OnPartitionsRevoked.
 func AdjustFetchOffsetsFn(adjustOffsetsBeforeAssign func(context.Context, map[string]map[int32]Offset) (map[string]map[int32]Offset, error)) GroupOpt {
 	return groupOpt{func(cfg *cfg) { cfg.adjustOffsetsBeforeAssign = adjustOffsetsBeforeAssign }}
 }
@@ -2315,11 +2328,11 @@ func OnPartitionsCallbackBlocked(fn func(context.Context, *Client)) GroupOpt {
 //
 // This function should not exceed the rebalance interval. It is possible for
 // the group, immediately after finishing a balance, to re-enter a new
-// balancing session. This function is passed a context that is canceled if the
-// current group session finishes (i.e., after revoking).
+// balancing session. This function is passed a context that is canceled when the
+// current group session begins revoking.
 //
-// This function is called after OnPartitionsAssigned and may be called before
-// or after OnPartitionsRevoked.
+// This function is called after OnPartitionsAssigned and before
+// OnPartitionsRevoked.
 func OnOffsetsFetched(onFetched func(context.Context, *Client, *kmsg.OffsetFetchResponse) error) GroupOpt {
 	return groupOpt{func(cfg *cfg) { cfg.onFetched = onFetched }}
 }
@@ -2394,6 +2407,13 @@ func AutoCommitMarks() GroupOpt {
 // ID and rejoin the group to avoid a rebalance. It is strongly recommended to
 // increase the session timeout enough to allow time for the restart (remember
 // that the default session timeout is 45s).
+//
+// In a classic group with a cooperative balancer, if the client revoked
+// partitions in a rebalance and closes before rejoining, the client sends a
+// leave group request and logs a warning. The leave makes the group rebalance
+// and assign the revoked partitions. If the client did not leave, a restart
+// with the same instance ID would get its old assignment back, not rebalance,
+// and the revoked partitions would stay unassigned until the next rebalance.
 //
 // To actually leave the group, you must use an external admin command that
 // issues a leave group request on behalf of this instance ID (see kcl), or you
