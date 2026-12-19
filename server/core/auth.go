@@ -39,6 +39,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/bruteforce"
 	"github.com/croessner/nauthilus/v4/server/bruteforce/tolerate"
 	"github.com/croessner/nauthilus/v4/server/config"
+	"github.com/croessner/nauthilus/v4/server/conncause"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/errors"
 	"github.com/croessner/nauthilus/v4/server/idp/clientregistry"
@@ -3148,7 +3149,7 @@ func (a *AuthState) processVerifyPassword(ctx *gin.Context, passDBs []*PassDBMap
 
 	passDBResult, err := a.verifyPassword(ctx, passDBs)
 	recordVerifyPasswordSpan(vspan, passDBResult, err)
-	a.logVerifyPasswordError(err)
+	a.logVerifyPasswordError(ctx, err)
 
 	return passDBResult, err
 }
@@ -3178,25 +3179,55 @@ func verifyPasswordBackendName(passDBResult *PassDBResult) string {
 }
 
 // logVerifyPasswordError writes detailed verification errors with any collected extra fields.
-func (a *AuthState) logVerifyPasswordError(err error) {
+func (a *AuthState) logVerifyPasswordError(ctx *gin.Context, err error) {
 	if err == nil {
 		return
 	}
 
+	logger, cancelValues := a.verifyPasswordErrorLogger(ctx, err)
+
 	if detailedError, ok := stderrors.AsType[*errors.DetailedError](err); ok {
-		a.logDetailedVerifyPasswordError(detailedError)
+		a.logDetailedVerifyPasswordError(logger, detailedError, cancelValues)
 
 		return
 	}
 
-	level.Error(getDefaultLogger()).Log(
+	logs := []any{
 		definitions.LogKeyGUID, a.Runtime.GUID,
 		definitions.LogKeyMsg, "Error verifying password",
-		definitions.LogKeyError, err)
+		definitions.LogKeyError, err,
+	}
+
+	logger.Log(append(logs, cancelValues...)...)
 }
 
-// logDetailedVerifyPasswordError writes backend-provided verification details.
-func (a *AuthState) logDetailedVerifyPasswordError(detailedError *errors.DetailedError) {
+// verifyPasswordErrorLogger selects the level of a verification error and its cancellation fields. A cancellation
+// of the own request that the client ended is a client disconnect, which the verifier reports at INFO; a request the
+// server ended (deadline, timeout, local close), a foreign cancellation, a backend's own deadline and every backend
+// failure are ERRORs.
+func (a *AuthState) verifyPasswordErrorLogger(ctx *gin.Context, err error) (level.Logger, []any) {
+	logger := a.Logger()
+	if logger == nil {
+		logger = getDefaultLogger()
+	}
+
+	if ctx == nil || ctx.Request == nil || !conncause.IsCancellation(err) {
+		return level.Error(logger), nil
+	}
+
+	requestCtx := conncause.OwnRequestContext(ctx.Request.Context())
+	cancelValues := conncause.DiagnoseCancel(requestCtx, err).LogValues()
+
+	termination, ended := conncause.RequestTermination(requestCtx)
+	if ended && termination.ClientInitiated && stderrors.Is(err, context.Canceled) {
+		return level.Info(logger), cancelValues
+	}
+
+	return level.Error(logger), cancelValues
+}
+
+// logDetailedVerifyPasswordError writes backend-provided verification details at the selected level.
+func (a *AuthState) logDetailedVerifyPasswordError(logger level.Logger, detailedError *errors.DetailedError, cancelValues []any) {
 	logs := []any{
 		definitions.LogKeyGUID, a.Runtime.GUID,
 		definitions.LogKeyMsg, detailedError.GetDetails(),
@@ -3207,7 +3238,7 @@ func (a *AuthState) logDetailedVerifyPasswordError(detailedError *errors.Detaile
 		logs = append(logs, a.Runtime.AdditionalLogs...)
 	}
 
-	level.Error(getDefaultLogger()).Log(logs...)
+	logger.Log(append(logs, cancelValues...)...)
 }
 
 // passwordCheckAccount resolves the account whose password the request checked. A failed master-user login checked

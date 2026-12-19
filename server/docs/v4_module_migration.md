@@ -68,7 +68,23 @@ and signature, and immutable plugin directory as one compatible release.
   `http_status`). Retried ASN download failures are WARN records with
   `consecutive_failures` and `retry_in`; the third consecutive failure is an
   ERROR. Alerts that matched these messages at ERROR fire only for persisting
-  failures now.
+  failures now. Privacy source failures carry the same `error_class`,
+  `source_host` and `http_status` fields, and name the source ID in
+  `privacy_source` instead of `source`, which duplicated the code location
+  key of the server log; queries that read the privacy source ID from
+  `source` must use `privacy_source`.
+- A frontend URL whose language segment names no supported language, such as
+  a scanner probing `/mfa/register/home/robots.txt`, still gets 404, but its
+  access line is an INFO record like that of any unknown path. Before, it was
+  an ERROR record with the message `requested language not found`.
+- A password verification that ends because the client went away is logged
+  at INFO with `cancel_source=request`, like the verifier's other client
+  disconnect records. Before, it was an ERROR record `Error verifying
+  password`. A request the server ended (a deadline, a connection timeout or
+  a local close), a cancellation from another source and every backend
+  failure stay ERROR records, which now carry the `cancel_source`,
+  `request_context_error` and `request_context_cause` fields when the error is
+  a cancellation.
 - Frontend pages answer a page navigation whose session or login flow is
   gone by the kind of page. Before, every such navigation received an empty
   409 without a content type, which browsers offered as a file download.

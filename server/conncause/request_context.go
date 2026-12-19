@@ -70,7 +70,7 @@ func DiagnoseCancel(requestCtx context.Context, err error) CancelDiagnostics {
 	switch {
 	case diagnostics.RequestErr != "":
 		diagnostics.Source = CancelSourceRequest
-	case isCancellation(err):
+	case IsCancellation(err):
 		diagnostics.Source = CancelSourceForeign
 	}
 
@@ -191,7 +191,7 @@ func contextCauseText(ctx context.Context) string {
 	return cause.Error()
 }
 
-// isCancellation reports whether err carries a context cancellation or an expired deadline.
-func isCancellation(err error) bool {
+// IsCancellation reports whether err carries a context cancellation or an expired deadline.
+func IsCancellation(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
