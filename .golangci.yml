@@ -1,7 +1,8 @@
 version: "2"
 
 run:
-  timeout: 5m
+  # Loading the vendored packages alone takes about four and a half minutes on a GitHub runner.
+  timeout: 10m
   modules-download-mode: vendor
 
 linters:
