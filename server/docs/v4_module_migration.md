@@ -53,7 +53,61 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
-## Upcoming Release: API Access Log Level, GeoIP Refresh Records And Lost Login Steps
+## v4.3.0: Tenants, Passwordless Login And Managed Resources
+
+Nauthilus 4.3.0 is a feature release on the v4 line. The module path and
+`pluginapi.APIVersion` are unchanged; the configuration gains the roots
+`tenancy` and `tenants`. Every new feature is off until the configuration
+turns it on: an unchanged 4.2 configuration needs no etcd and no Vault and
+serves one listener and one identity as before. The features are described
+in [multi_tenancy.md](multi_tenancy.md), the managed resource documents
+(`managed_*.md`), [secret_references.md](secret_references.md) and
+[dynamic_configuration_upgrade.md](dynamic_configuration_upgrade.md).
+
+### Upgrade effects
+
+- **Binaries first.** A 4.2 instance refuses every new key and reference
+  (`listeners`, `tenants`, `storage.etcd`, `identity.oidc.managed_clients`,
+  `runtime.secrets`, `client_secret_digest`, `${file:...}`, `${vault:...}`).
+  Roll 4.3.0 out to every instance, edges and authorities included, before
+  the first configuration that uses them.
+- **Unique global client IDs.** With OIDC enabled, every `client_id` of the
+  global `identity.oidc.clients` must be unique and not empty. Before, a
+  duplicate loaded and the second client was unreachable.
+- **Stricter MFA method lists.** `require_mfa` and `supported_mfa` of OIDC
+  clients and SAML service providers reject unknown and duplicate method
+  names, and `require_mfa` rejects the new method `passwordless`; require
+  `webauthn` to enforce a security key.
+- **Passkeys bound to their relying party.** New passkeys record their
+  relying-party ID (`rpId` in the stored JSON of LDAP and Lua backends,
+  `rp_id` on the gRPC identity contract, `RPID` in `pluginapi/v1`). A Lua
+  backend or native plugin that stores WebAuthn credentials must keep the ID
+  with the credential and return it unchanged. Credentials stored before have
+  no ID; they count for every relying party and are bound on their next
+  successful login.
+- **Removed route.** `DELETE /mfa/webauthn`, which deleted every security key
+  of an account at once, is gone; `DELETE /mfa/webauthn/device/{id}` stays.
+- **Master users on the self-service portal.** The portal refuses master-user
+  logins as an ordinary invalid login, and an OIDC or SAML session of a
+  master-user login gets HTTP 403 on the portal.
+- **Declined MFA registration.** Canceling a registration the application
+  requires ends only that login and reports `access_denied` (OIDC, device)
+  or `Responder`/`RequestDenied` (SAML) instead of signing the user out of
+  every application.
+- **Signing keys.** Automatic key rotation generates RSA-3072 keys; existing
+  and static keys keep their size.
+- **Deprecated `*_file` keys.** `identity.oidc.signing_keys[].key_file`,
+  `identity.saml.key_file` and the authority bearer's `static_token_file` and
+  `client_private_key_file` still work and log a deprecation warning; a field
+  and its `*_file` key are exclusive.
+- **Redis Sentinel.** Static replica addresses next to Sentinel are ignored
+  with a startup warning; reads use the master handle.
+- **Metrics.** New families `idp_token_introspections_total` and, once
+  dynamic configuration is enabled, `managed_store_*`, `managed_oidc_client*`,
+  `managed_saml_service_provider*` and `managed_list*`. A Prometheus setup
+  that keeps only selected families must add them.
+
+### Logs, login pages and the self-service portal
 
 - The `msg="HTTP request"` access line of every request below `/api/v1`
   (authentication API, management API, hooks) is a NOTICE record. Before, it
@@ -152,14 +206,22 @@ and signature, and immutable plugin directory as one compatible release.
   never holds up an OIDC authorization of the same session.
 - The two messages of the "Authentication method unavailable" page are now
   translated in every shipped locale; ten locales showed them in English.
-- The toolchain moves to Go 1.27.5, and `golang.org/x/net` to v0.64.0 with
-  `golang.org/x/crypto` v0.60.0. Go 1.27.4 and `golang.org/x/net` v0.62.0
+
+### Dependencies and native plugins
+
+- The toolchain moves to Go 1.27.5, and `golang.org/x/net` to v0.65.0 with
+  `golang.org/x/crypto` v0.62.0. Go 1.27.4 and `golang.org/x/net` v0.62.0
   carry vulnerabilities that `govulncheck` reports for the server
   (GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051,
-  GO-2026-7052).
-- `pluginapi/v1` is unchanged. Rebuild every private native plugin against
+  GO-2026-7052). The etcd client v3.7.5 is new for the managed resource
+  store; gRPC moves to v1.86.0, go-redis to v9.24.1 and OpenTelemetry to
+  v1.48.0.
+- `pluginapi/v1` only gains fields: `RequestSnapshot.Tenant`,
+  `IDPInfo.ClientSource`, and `Name` and `RPID` on `WebAuthnCredential`.
+  The struct layouts change, so rebuild every private native plugin against
   the exact release source and Go 1.27.5; a plugin built with another
-  toolchain does not load.
+  toolchain does not load. Plugins may carry ML-DSA-87 signatures
+  (`mldsa`) next to or instead of the Ed25519 formats.
 
 ## v4.2.4: A Ban Resets The Bucket That Triggered It
 
