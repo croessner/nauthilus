@@ -82,6 +82,11 @@ jobs:
       - name: Verify the development image tag of each branch
         run: make branch-image-tag-check
 
+      # The release image builds the bundled plugins with -buildmode=plugin for amd64 and arm64; assembly that
+      # -dynlink rejects only fails there, so compile them that way for both architectures before a tag.
+      - name: Compile the bundled native plugins with -dynlink
+        run: make native-plugins-dynlink-check
+
       - name: Enforce repro-test policy for changed code
         if: github.event_name == 'pull_request'
         env:

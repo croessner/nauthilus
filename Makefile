@@ -22,6 +22,8 @@ GOLANGCI_LINT ?= golangci-lint
 # The release image owns the list of bundled native plugins; local checks read it from there.
 BUNDLED_NATIVE_PLUGINS ?= $(shell sed -n 's/^ARG BUNDLED_NATIVE_PLUGINS="\(.*\)"$$/\1/p' Dockerfile)
 NATIVE_PLUGINS_CHECK_DIR ?= temp/native-plugins-check
+# The release image is built for these Linux architectures; the dynlink check compiles the plugins for each of them.
+NATIVE_PLUGIN_ARCHES ?= amd64 arm64
 GOLANGCI_LINT_VERSION ?= 2.16.0
 
 export GOEXPERIMENT := runtimesecret
@@ -35,7 +37,7 @@ GOVULNCHECK_EXCLUDED_PACKAGES = github.com/croessner/nauthilus/v4/contrib/saml2t
 GOVULNCHECK_PACKAGES = $(filter-out $(GOVULNCHECK_EXCLUDED_PACKAGES),$(GO_PACKAGES))
 CONFIG_EXPANSION_LDFLAGS := -X github.com/croessner/nauthilus/v4/server/config.nauthilusConfDir=$(NAUTHILUS_CONF_DIR) -X github.com/croessner/nauthilus/v4/server/config.nauthilusPluginsDir=$(NAUTHILUS_PLUGINS_DIR)
 
-.PHONY: all fix vet test race msan build build-client build-oidctestclient build-saml2testclient build-encryption-secret-decoder build-healthcheck clean install uninstall sbom validate-templates install-hooks sync-prompts sync-prompts-check policy-check makefile-package-scope-check release-contract-check generate-vim-syntax generate-vim-syntax-check generate-grpc-proto generate-grpc-proto-check grpc-proto-compatibility-check generate-grpc-auth-proto generate-openapi-bindings generate-openapi-bindings-check generate-openapi-management generate-openapi-management-check identity-proxy-e2e release-identity-proxy-e2e native-plugins-build-check govulncheck print-govulncheck-version release-guardrails guardrails
+.PHONY: all fix vet test race msan build build-client build-oidctestclient build-saml2testclient build-encryption-secret-decoder build-healthcheck clean install uninstall sbom validate-templates install-hooks sync-prompts sync-prompts-check policy-check makefile-package-scope-check release-contract-check generate-vim-syntax generate-vim-syntax-check generate-grpc-proto generate-grpc-proto-check grpc-proto-compatibility-check generate-grpc-auth-proto generate-openapi-bindings generate-openapi-bindings-check generate-openapi-management generate-openapi-management-check identity-proxy-e2e release-identity-proxy-e2e native-plugins-build-check native-plugins-dynlink-check govulncheck print-govulncheck-version release-guardrails guardrails
 
 all: build build-client build-oidctestclient build-saml2testclient build-encryption-secret-decoder build-healthcheck
 
@@ -218,7 +220,7 @@ lint: ## Lint Go code changed since GOLANGCI_NEW_FROM_REV with the pinned golang
 
 .PHONY: lint
 
-guardrails: admin-client-check branch-image-tag-check native-plugins-build-check static-reputation-conversion-check sync-prompts-check policy-check makefile-package-scope-check check-go-toolchain-contract release-contract-check generate-vim-syntax-check generate-grpc-proto-check grpc-proto-compatibility-check generate-openapi-bindings-check lint ## Run mandatory local quality gates
+guardrails: admin-client-check branch-image-tag-check native-plugins-build-check native-plugins-dynlink-check static-reputation-conversion-check sync-prompts-check policy-check makefile-package-scope-check check-go-toolchain-contract release-contract-check generate-vim-syntax-check generate-grpc-proto-check grpc-proto-compatibility-check generate-openapi-bindings-check lint ## Run mandatory local quality gates
 	go test -short $(GO_PACKAGES)
 
 .PHONY: reputation-redis-check
@@ -237,6 +239,28 @@ native-plugins-build-check: ## Build the bundled native plugins with -buildmode=
 	for plugin in $(BUNDLED_NATIVE_PLUGINS); do \
 		echo "building native plugin $$plugin ($$pgo_flag)"; \
 		(cd contrib/plugins/$$plugin && GOEXPERIMENT=runtimesecret go build -mod=vendor -tags=netgo -buildmode=plugin -trimpath "$$pgo_flag" -o "$(CURDIR)/$(NATIVE_PLUGINS_CHECK_DIR)/$$plugin.so" .); \
+	done
+
+# -buildmode=plugin compiles every package with -dynlink, which rejects assembly that a normal build accepts, and
+# a host build sees only the host architecture. This compiles (without linking, which needs the target's C
+# linker) every package of the bundled plugins for each release architecture. It compiles with CGO_ENABLED=0
+# because no cross C compiler is needed then; that compiles the same files as the cgo image build only while no
+# package of the plugin graph has cgo files, so the check first fails if one does.
+native-plugins-dynlink-check: ## Compile the bundled native plugins with -dynlink for every release architecture
+	@set -eu; \
+	test -n "$(BUNDLED_NATIVE_PLUGINS)" || { echo "no bundled native plugins found in Dockerfile"; exit 1; }; \
+	plugins="$(addprefix ./contrib/plugins/,$(BUNDLED_NATIVE_PLUGINS))"; \
+	for arch in $(NATIVE_PLUGIN_ARCHES); do \
+		cgo_packages="$$(GOOS=linux GOARCH=$$arch CGO_ENABLED=1 go list -mod=vendor -tags=netgo -deps \
+			-f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' $$plugins)"; \
+		if [ -n "$$cgo_packages" ]; then \
+			echo "linux/$$arch: cgo packages in the plugin graph need a cgo cross build in this check:"; \
+			echo "$$cgo_packages"; \
+			exit 1; \
+		fi; \
+		echo "compiling native plugins for linux/$$arch with -dynlink"; \
+		GOOS=linux GOARCH=$$arch CGO_ENABLED=0 go list -mod=vendor -tags=netgo -export -deps \
+			-gcflags=all=-dynlink -asmflags=all=-dynlink -f '{{if .Error}}{{.Error}}{{end}}' $$plugins >/dev/null; \
 	done
 
 .PHONY: reputation-worker-check
