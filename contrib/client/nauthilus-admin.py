@@ -3149,7 +3149,7 @@ def add_support_commands(subcommands: Any) -> None:
 def build_parser() -> argparse.ArgumentParser:
     """Build the argparse command tree."""
 
-    parser = argparse.ArgumentParser(description="Nauthilus REST backchannel client")
+    parser = argparse.ArgumentParser(description="Nauthilus REST backchannel client", allow_abbrev=False)
     parser.add_argument("--env-file", help="env-style config file; defaults to NAUTHILUS_ENV_FILE")
     parser.add_argument("--url", help="Nauthilus base URL")
     parser.add_argument("--token-url", help="OIDC token endpoint URL")

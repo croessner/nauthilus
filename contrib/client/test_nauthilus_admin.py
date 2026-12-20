@@ -58,6 +58,17 @@ def help_output(test: unittest.TestCase, argv) -> str:
 class ManagementClientTest(unittest.TestCase):
     """Keep operator lookups bounded and resolve overrides usable."""
 
+    def test_global_token_options_leave_subcommand_flags_intact(self):
+        """Keep global option prefixes from consuming subcommand flags."""
+        parser = ADMIN.build_parser()
+        base = ["--token-url", "https://example.org/token", "--token-cache", "off"]
+        rollback = parser.parse_args([*base, "lists", "rollback", "vip", "--to", "5"])
+        self.assertEqual((rollback.token_url, rollback.token_cache, rollback.to), (base[1], "off", 5))
+        session = parser.parse_args([*base, "oidc", "sessions", "delete", "alice", "--token", "id"])
+        self.assertEqual(session.token, "id")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            parser.parse_args(["--token-cach", "off", "token", "status"])
+
     def test_bruteforce_list_defaults_to_bounded_pages(self):
         for filters, method, body in [([], "GET", None), (["--ip", "192.0.2.8"], "POST", {"ip_addresses": ["192.0.2.8"]}), (["--account", "alice"], "POST", {"accounts": ["alice"]})]:
             with self.subTest(filters=filters):
