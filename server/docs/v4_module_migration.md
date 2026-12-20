@@ -53,6 +53,15 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.3.2: Configuration Discovery and Admin CLI Options
+
+- Without an explicit `-config`, configuration discovery skips the running
+  executable. In the release image, `nauthilus --config-check` can now find
+  `/etc/nauthilus/nauthilus.yml` when run from `/usr/app`.
+- The admin CLI accepts rollback `--to` and OIDC session deletion `--token`
+  without confusing them with global token options. Use full global option
+  names in scripts. This also fixes the rollback step in the PGO refresh.
+
 ## v4.3.1: The Release Image And Empty Lua Tables
 
 Nauthilus 4.3.1 is a patch release on the v4 line. The module path,
