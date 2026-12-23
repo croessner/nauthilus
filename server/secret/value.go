@@ -21,8 +21,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-
-	rtsecret "runtime/secret"
 )
 
 // Redacted replaces a non-empty secret, or a value treated like one, wherever it is rendered.
@@ -113,7 +111,7 @@ func (v Value) redacted() string {
 
 // WithBytes provides a temporary byte slice to the caller and clears it afterwards.
 func (v Value) WithBytes(fn func([]byte)) {
-	rtsecret.Do(func() {
+	eraseAfter(func() {
 		if v.IsZero() {
 			fn(nil)
 			return

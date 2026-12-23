@@ -83,6 +83,8 @@ func rootContextOption(ctx context.Context, cancel context.CancelFunc) fx.Option
 
 // main is the entry point of the application.
 func main() {
+	version = bootfx.ResolveVersion(version)
+
 	bootfx.ParseFlagsAndPrintVersion(version)
 
 	if handleEarlyExitModes() {

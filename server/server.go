@@ -55,6 +55,7 @@ import (
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/supportapi"
 	"github.com/croessner/nauthilus/v4/server/supporthistory"
 	"github.com/croessner/nauthilus/v4/server/supportops"
@@ -418,6 +419,7 @@ func prepareHTTPServerRuntime(ctx context.Context, store *contextStore) (httpSer
 	hostServices := coreauth.NewDefaultHostServices()
 	configureHTTPServerDefaults(store, cfg, env, logger, hostServices)
 	logHTTPServerStart(logger)
+	logMissingRuntimeErasure(logger)
 
 	store.server = newContextTuple(ctx)
 	store.signals = core.NewDefaultServerSignals(cfg.GetServer().IsHTTP3Enabled())
@@ -561,6 +563,18 @@ func logHTTPServerStart(logger *slog.Logger) {
 		"copyright", "2025",
 		"version", version,
 		"build_time", buildTime,
+	)
+}
+
+// logMissingRuntimeErasure warns about a binary that was built without the runtimesecret experiment.
+func logMissingRuntimeErasure(logger *slog.Logger) {
+	if secret.RuntimeErasure {
+		return
+	}
+
+	_ = level.Warn(logger).Log(
+		definitions.LogKeyMsg, "This binary was built without GOEXPERIMENT=runtimesecret; "+
+			"the Go runtime does not erase temporary copies of secrets",
 	)
 }
 
