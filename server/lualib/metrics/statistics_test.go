@@ -19,10 +19,10 @@ import (
 	"context"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // Helper function to run Lua code

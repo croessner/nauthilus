@@ -36,7 +36,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/svcctx"
 	"github.com/croessner/nauthilus/v4/server/util"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 	"go.opentelemetry.io/otel/attribute"
 )
 

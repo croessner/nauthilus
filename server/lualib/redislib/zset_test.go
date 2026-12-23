@@ -20,9 +20,9 @@ import (
 	"sort"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/go-redis/redismock/v9"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestRedisZAdd(t *testing.T) {

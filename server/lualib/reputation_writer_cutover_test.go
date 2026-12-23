@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // TestReputationNativeWriterHasNoLuaFallback prevents loading a second writer or registering its removed facts.

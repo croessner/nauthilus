@@ -18,7 +18,7 @@ package luavm
 import (
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // jitProbe is a numeric loop the compiler can translate completely.

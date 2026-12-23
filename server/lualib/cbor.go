@@ -23,7 +23,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/encoding/cborcodec"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 type cborNull struct{}

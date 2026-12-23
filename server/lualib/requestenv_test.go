@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // newRequestBindingTestModule creates a module table with the given number of functions.

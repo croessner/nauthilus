@@ -18,9 +18,9 @@ package lualib
 import (
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/fxamacker/cbor/v2"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func preloadTestCBOR(t *testing.T, L *lua.LState) {

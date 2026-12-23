@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -35,7 +36,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestDefaultLuaSubject_OverridesAccountField(t *testing.T) { //nolint:funlen

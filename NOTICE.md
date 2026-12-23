@@ -4,6 +4,8 @@ The following libraries are used in this project:
 |-----------------------------------------------------------------------------------|--------------|
 | [github.com/DmitriyVTitov/size](http://github.com/DmitriyVTitov/size)             | MIT          |
 | [github.com/coreos/go-oidc](http://github.com/coreos/go-oidc)/v3                  | Apache-2.0   |
+| [github.com/cjoudrey/gluahttp](http://github.com/cjoudrey/gluahttp)               | MIT          |
+| [github.com/croessner/gopher-lua-jit](http://github.com/croessner/gopher-lua-jit) | MIT          |
 | [github.com/dspinhirne/netaddr-go](http://github.com/dspinhirne/netaddr-go)       | Apache-2.0   |
 | [github.com/emersion/go-imap](http://github.com/emersion/go-imap)                 | MIT          |
 | [github.com/emersion/go-smtp](http://github.com/emersion/go-smtp)                 | MIT          |
@@ -30,11 +32,15 @@ The following libraries are used in this project:
 | [github.com/spf13/viper](http://github.com/spf13/viper)                           | MIT          |
 | [github.com/tengattack/gluacrypto](http://github.com/tengattack/gluacrypto)       | MIT          |
 | [github.com/vadv/gopher-lua-libs](http://github.com/vadv/gopher-lua-libs)         | BSD-3-Clause |
+| [github.com/yuin/gluamapper](http://github.com/yuin/gluamapper)                   | MIT          |
 | [github.com/yuin/gopher-lua](http://github.com/yuin/gopher-lua)                   | MIT          |
 | [go.uber.org/zap](http://go.uber.org/zap)                                         | MIT          |
 | [golang.org/x/net](http://golang.org/x/net)                                       | BSD-3-Clause |
 | [golang.org/x/oauth2](http://golang.org/x/oauth2)                                 | BSD-3-Clause |
 | [golang.org/x/text](http://golang.org/x/text)                                     | BSD-3-Clause |
+
+The sources below `internal/thirdparty` are copies of `gopher-lua-libs`, `gluahttp`, `gluacrypto`, and `gluamapper`
+with changed import paths; each directory keeps its upstream license.
 
 SBOM (Software Bill of Materials):
 

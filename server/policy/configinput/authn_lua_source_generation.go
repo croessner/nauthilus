@@ -15,14 +15,14 @@ import (
 	"sort"
 	"strings"
 
+	lua "github.com/croessner/gopher-lua-jit"
+	"github.com/croessner/gopher-lua-jit/parse"
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib/luaseal"
 	"github.com/croessner/nauthilus/v4/server/lualib/vmpool"
 	policy "github.com/croessner/nauthilus/v4/server/policy"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
-	lua "github.com/yuin/gopher-lua"
-	"github.com/yuin/gopher-lua/parse"
 )
 
 const (

@@ -18,8 +18,8 @@ package redislib
 import (
 	"context"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // RedisLPush prepends one or more values to a list.

@@ -26,7 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/policy"
 	"github.com/croessner/nauthilus/v4/server/secret"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // authnLogFieldPattern extracts one space-delimited key=value pair from a slog text record.

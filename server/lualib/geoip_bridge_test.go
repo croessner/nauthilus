@@ -21,8 +21,8 @@ import (
 	"strings"
 	"testing"
 
-	luajson "github.com/vadv/gopher-lua-libs/json"
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
+	luajson "github.com/croessner/nauthilus/v4/internal/thirdparty/gopher-lua-libs/json"
 )
 
 func TestGeoIPBridgeAttachesNativeRuntimeValues(t *testing.T) {

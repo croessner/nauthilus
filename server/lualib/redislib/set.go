@@ -18,10 +18,10 @@ package redislib
 import (
 	"context"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/lualib/convert"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // RedisSAdd adds one or more members to a set.

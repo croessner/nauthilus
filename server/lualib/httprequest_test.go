@@ -22,7 +22,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yuin/gopher-lua"
+	"github.com/croessner/gopher-lua-jit"
 )
 
 const testHTTPRequestBodyLimit = 1 << 20

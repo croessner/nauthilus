@@ -10,8 +10,8 @@ package policyprovider
 import (
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/policy/decision"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestLuaRecordValueRoundTripIsOrderedFreshAndNonRecursive(t *testing.T) {

@@ -18,7 +18,7 @@ package lualib
 import (
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 const moduleMembersTestKey = "module_members_test"

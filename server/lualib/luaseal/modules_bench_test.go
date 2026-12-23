@@ -14,7 +14,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // BenchmarkSearcherResolvesBundledShareModules measures what one request pays to resolve the bundled shared modules

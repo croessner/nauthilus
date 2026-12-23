@@ -26,9 +26,9 @@ import (
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/util"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/go-redis/redismock/v9"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const (

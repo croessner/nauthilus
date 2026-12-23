@@ -51,9 +51,9 @@ import (
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // authnCandidatePolicyModel is test-owned opaque policy material for one generation.

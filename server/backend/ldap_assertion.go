@@ -2,7 +2,7 @@ package backend
 
 import (
 	"context"
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // LuaLDAPModifyAssert requires an explicit assertion before delegating to the queued modifier.

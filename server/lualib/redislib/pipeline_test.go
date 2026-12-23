@@ -18,8 +18,8 @@ package redislib
 import (
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/go-redis/redismock/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestRedisPipeline_MixedCommandsSuccess(t *testing.T) {

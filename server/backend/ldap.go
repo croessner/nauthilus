@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/backend/bktype"
 	"github.com/croessner/nauthilus/v4/server/backend/ldappool"
 	"github.com/croessner/nauthilus/v4/server/backend/priorityqueue"
@@ -32,7 +33,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/convert"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/go-ldap/ldap/v3"
-	"github.com/yuin/gopher-lua"
 	"go.opentelemetry.io/otel/attribute"
 )
 

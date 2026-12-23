@@ -21,13 +21,13 @@ import (
 	"strings"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/go-redis/redismock/v9"
 	"github.com/stretchr/testify/assert"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const (

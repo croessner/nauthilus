@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/go-redis/redismock/v9"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestRedisSet_WithOptionsTable(t *testing.T) {

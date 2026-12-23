@@ -24,14 +24,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cjoudrey/gluahttp"
+	lua "github.com/croessner/gopher-lua-jit"
+	gluacrypto "github.com/croessner/nauthilus/v4/internal/thirdparty/gluacrypto/crypto"
+	"github.com/croessner/nauthilus/v4/internal/thirdparty/gluahttp"
+	libs "github.com/croessner/nauthilus/v4/internal/thirdparty/gopher-lua-libs"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/lualib/convert"
 	"github.com/croessner/nauthilus/v4/server/testing/dbmock"
-	gluacrypto "github.com/tengattack/gluacrypto/crypto"
-	libs "github.com/vadv/gopher-lua-libs"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const (

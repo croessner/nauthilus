@@ -3,8 +3,8 @@ package luatest
 import (
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/definitions"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestSetupBuiltinTableProvidesStatusMessageSet(t *testing.T) {

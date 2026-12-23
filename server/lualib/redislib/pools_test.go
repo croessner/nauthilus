@@ -22,10 +22,10 @@ import (
 	"strings"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/testing/testpki"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestRegisterRedisConnection(t *testing.T) {

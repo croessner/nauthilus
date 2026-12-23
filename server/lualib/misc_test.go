@@ -24,12 +24,12 @@ import (
 	"strings"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/pluginapi/v1/password"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/util"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestPasswordManagerGeneratePasswordHashReturnsFullSHA256(t *testing.T) {

@@ -30,8 +30,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // Manager manages brute force protection operations for Lua.

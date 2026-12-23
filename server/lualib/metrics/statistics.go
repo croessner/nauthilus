@@ -20,6 +20,7 @@ import (
 	"context"
 	"log/slog"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log"
@@ -28,7 +29,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/monitoring/prometheusutil"
 	"github.com/prometheus/client_golang/prometheus"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // PrometheusManager manages Prometheus metrics for Lua.

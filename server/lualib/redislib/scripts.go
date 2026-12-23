@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"strings"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log"
 	"github.com/croessner/nauthilus/v4/server/log/level"
@@ -27,7 +28,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // RedisRunScript executes a Lua script on the Redis server.

@@ -3,6 +3,7 @@
 
 # Third-party dependencies (go mod vendor output)
 vendor/
+internal/thirdparty/
 
 # Duplicate assistant skill mirror; .claude/skills is the indexed copy
 .codex/

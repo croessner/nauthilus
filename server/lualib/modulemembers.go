@@ -19,7 +19,7 @@ import (
 	"reflect"
 	"sort"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // moduleMembersRegistryKey names the registry slot that holds the module members cached for one Lua VM.

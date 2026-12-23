@@ -18,7 +18,7 @@ package luatest
 import (
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 func TestOTELMockProvidesDisabledRuntimeHelpers(t *testing.T) {

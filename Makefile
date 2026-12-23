@@ -28,7 +28,8 @@ GOLANGCI_LINT_VERSION ?= 2.16.0
 
 export GOEXPERIMENT := runtimesecret
 
-GO_PACKAGES = $(shell GOEXPERIMENT=$(GOEXPERIMENT) go list ./... | grep -v /vendor/)
+# internal/thirdparty holds generated copies of upstream libraries; vet, fix, and lint leave them as they are.
+GO_PACKAGES = $(shell GOEXPERIMENT=$(GOEXPERIMENT) go list ./... | grep -Ev '/vendor/|/internal/thirdparty/')
 GO_PACKAGE_DIRS = $(patsubst $(CURDIR)/%,./%,$(shell GOEXPERIMENT=$(GOEXPERIMENT) go list -f '{{.Dir}}' $(GO_PACKAGES)))
 # Documented maintainer exceptions to the release vulnerability gate. Each entry must name a non-server tool whose
 # finding has no upstream fix. contrib/saml2testclient is the SAML SP test tool of the E2E stacks; it reaches

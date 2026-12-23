@@ -10,8 +10,8 @@ package core
 import (
 	"os"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/lualib"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // compileLuaTestFile compiles one test-owned fixture after its explicit filesystem read.

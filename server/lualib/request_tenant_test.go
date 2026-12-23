@@ -18,7 +18,7 @@ package lualib
 import (
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // TestRequestTenantIsVisibleToLua reproduces the missing tenant field: a Lua callback must see the request tenant

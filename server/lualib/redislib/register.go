@@ -18,11 +18,11 @@ package redislib
 import (
 	"context"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // LoaderModRedis returns a function that can be used to load the Redis module into a Lua state.

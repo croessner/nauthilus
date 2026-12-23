@@ -19,9 +19,9 @@ import (
 	"context"
 	"log/slog"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // CustomLogKeyValue describes the exported CustomLogKeyValue type.

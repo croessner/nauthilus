@@ -16,8 +16,8 @@
 package lualib
 
 import (
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/definitions"
-	lua "github.com/yuin/gopher-lua"
 )
 
 type builtinConstant struct {

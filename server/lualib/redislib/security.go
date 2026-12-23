@@ -18,9 +18,9 @@ package redislib
 import (
 	"errors"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // RedisEncrypt encrypts a string using the Redis security manager.

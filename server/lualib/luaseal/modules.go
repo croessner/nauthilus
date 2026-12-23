@@ -19,8 +19,8 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 
-	lua "github.com/yuin/gopher-lua"
-	"github.com/yuin/gopher-lua/parse"
+	lua "github.com/croessner/gopher-lua-jit"
+	"github.com/croessner/gopher-lua-jit/parse"
 )
 
 const (

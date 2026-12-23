@@ -151,9 +151,6 @@ github.com/cespare/xxhash/v2
 ## explicit; go 1.25.0
 github.com/cheggaaa/pb/v3
 github.com/cheggaaa/pb/v3/termutil
-# github.com/cjoudrey/gluahttp v0.0.0-20201111170219-25003d9adfa9
-## explicit
-github.com/cjoudrey/gluahttp
 # github.com/clipperhouse/uax29/v2 v2.7.0
 ## explicit; go 1.18
 github.com/clipperhouse/uax29/v2/graphemes
@@ -181,6 +178,16 @@ github.com/crewjam/saml/internal/xmlroundtrip
 github.com/crewjam/saml/logger
 github.com/crewjam/saml/samlsp
 github.com/crewjam/saml/xmlenc
+# github.com/croessner/gopher-lua-jit v0.2.2-standalone
+## explicit; go 1.23
+github.com/croessner/gopher-lua-jit
+github.com/croessner/gopher-lua-jit/ast
+github.com/croessner/gopher-lua-jit/internal/jit
+github.com/croessner/gopher-lua-jit/internal/jit/asm/amd64
+github.com/croessner/gopher-lua-jit/internal/jit/asm/arm64
+github.com/croessner/gopher-lua-jit/internal/jit/codecache
+github.com/croessner/gopher-lua-jit/parse
+github.com/croessner/gopher-lua-jit/pm
 # github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
 ## explicit
 # github.com/dspinhirne/netaddr-go v0.0.0-20211008142535-a4c5bccad224
@@ -681,9 +688,6 @@ github.com/subosito/gotenv
 # github.com/technoweenie/multipartstreamer v1.0.1
 ## explicit
 github.com/technoweenie/multipartstreamer
-# github.com/tengattack/gluacrypto v0.0.0-20240324200146-54b58c95c255
-## explicit; go 1.15
-github.com/tengattack/gluacrypto/crypto
 # github.com/theory/jsonpath v0.12.3
 ## explicit; go 1.23
 github.com/theory/jsonpath
@@ -728,70 +732,16 @@ github.com/twmb/franz-go/pkg/kmsg/internal/kbin
 # github.com/ugorji/go/codec v1.3.2
 ## explicit; go 1.21
 github.com/ugorji/go/codec
-# github.com/vadv/gopher-lua-libs v0.8.0
-## explicit; go 1.16
-github.com/vadv/gopher-lua-libs
-github.com/vadv/gopher-lua-libs/argparse
-github.com/vadv/gopher-lua-libs/aws/cloudwatch
-github.com/vadv/gopher-lua-libs/base64
-github.com/vadv/gopher-lua-libs/bit
-github.com/vadv/gopher-lua-libs/cert_util
-github.com/vadv/gopher-lua-libs/chef
-github.com/vadv/gopher-lua-libs/cmd
-github.com/vadv/gopher-lua-libs/crypto
-github.com/vadv/gopher-lua-libs/db
-github.com/vadv/gopher-lua-libs/filepath
-github.com/vadv/gopher-lua-libs/goos
-github.com/vadv/gopher-lua-libs/hex
-github.com/vadv/gopher-lua-libs/http
-github.com/vadv/gopher-lua-libs/http/client
-github.com/vadv/gopher-lua-libs/http/client/interface
-github.com/vadv/gopher-lua-libs/http/server
-github.com/vadv/gopher-lua-libs/http/util
-github.com/vadv/gopher-lua-libs/humanize
-github.com/vadv/gopher-lua-libs/inspect
-github.com/vadv/gopher-lua-libs/io
-github.com/vadv/gopher-lua-libs/ioutil
-github.com/vadv/gopher-lua-libs/json
-github.com/vadv/gopher-lua-libs/log
-github.com/vadv/gopher-lua-libs/pb
-github.com/vadv/gopher-lua-libs/plugin
-github.com/vadv/gopher-lua-libs/pprof
-github.com/vadv/gopher-lua-libs/prometheus/client
-github.com/vadv/gopher-lua-libs/regexp
-github.com/vadv/gopher-lua-libs/runtime
-github.com/vadv/gopher-lua-libs/shellescape
-github.com/vadv/gopher-lua-libs/stats
-github.com/vadv/gopher-lua-libs/storage
-github.com/vadv/gopher-lua-libs/storage/drivers
-github.com/vadv/gopher-lua-libs/storage/drivers/interfaces
-github.com/vadv/gopher-lua-libs/storage/drivers/memory
-github.com/vadv/gopher-lua-libs/strings
-github.com/vadv/gopher-lua-libs/tac
-github.com/vadv/gopher-lua-libs/tcp
-github.com/vadv/gopher-lua-libs/telegram
-github.com/vadv/gopher-lua-libs/template
-github.com/vadv/gopher-lua-libs/time
-github.com/vadv/gopher-lua-libs/xmlpath
-github.com/vadv/gopher-lua-libs/yaml
-github.com/vadv/gopher-lua-libs/zabbix
 # github.com/x448/float16 v0.8.4
 ## explicit; go 1.11
 github.com/x448/float16
 # github.com/yosida95/uritemplate/v3 v3.0.2
 ## explicit; go 1.14
 github.com/yosida95/uritemplate/v3
-# github.com/yuin/gluamapper v0.0.0-20150323120927-d836955830e7
-## explicit
-github.com/yuin/gluamapper
-# github.com/yuin/gopher-lua v1.1.2 => github.com/croessner/gopher-lua-jit v0.2.2
+# github.com/yuin/gopher-lua v1.1.2
 ## explicit; go 1.23
 github.com/yuin/gopher-lua
 github.com/yuin/gopher-lua/ast
-github.com/yuin/gopher-lua/internal/jit
-github.com/yuin/gopher-lua/internal/jit/asm/amd64
-github.com/yuin/gopher-lua/internal/jit/asm/arm64
-github.com/yuin/gopher-lua/internal/jit/codecache
 github.com/yuin/gopher-lua/parse
 github.com/yuin/gopher-lua/pm
 # github.com/yusufpapurcu/wmi v1.2.4
@@ -1198,4 +1148,3 @@ gopkg.in/yaml.v3
 # pgregory.net/rapid v1.3.0
 ## explicit; go 1.23
 pgregory.net/rapid
-# github.com/yuin/gopher-lua => github.com/croessner/gopher-lua-jit v0.2.2

@@ -19,7 +19,7 @@ import (
 	"context"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 func setupCacheModule(L *lua.LState) {

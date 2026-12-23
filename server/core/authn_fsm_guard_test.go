@@ -39,10 +39,10 @@ import (
 	"github.com/croessner/nauthilus/v4/server/policy/report"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
 	"github.com/prometheus/client_golang/prometheus"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // authnFSMGuardViolationMetric is the bounded host counter of policy permits the auth FSM rejected.

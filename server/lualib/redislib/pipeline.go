@@ -21,12 +21,12 @@ import (
 	"fmt"
 	"time"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/lualib/convert"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/stats"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // pipelineStringArgs reads string arguments from a pipeline row, expanding table values.

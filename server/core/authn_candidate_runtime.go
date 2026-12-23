@@ -36,8 +36,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/policy/effectsupervisor"
 	"github.com/croessner/nauthilus/v4/server/policy/report"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const (

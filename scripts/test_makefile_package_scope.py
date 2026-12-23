@@ -58,10 +58,10 @@ class MakefilePackageScopeTest(unittest.TestCase):
         cls.makefile = MAKEFILE_PATH.read_text(encoding="utf-8")
 
     def test_shared_package_list_excludes_vendor(self) -> None:
-        """Require the shared package query to filter vendored package paths."""
+        """Require the shared package query to filter vendored and copied third-party package paths."""
         self.assertRegex(
             self.makefile,
-            r"(?m)^GO_PACKAGES\s*[:?+]?=\s*\$\(shell GOEXPERIMENT=\$\(GOEXPERIMENT\) go list \./\.\.\. \| grep -v /vendor/\)$",
+            r"(?m)^GO_PACKAGES\s*[:?+]?=\s*\$\(shell GOEXPERIMENT=\$\(GOEXPERIMENT\) go list \./\.\.\. \| grep -Ev '/vendor/\|/internal/thirdparty/'\)$",
         )
 
         self.assertRegex(

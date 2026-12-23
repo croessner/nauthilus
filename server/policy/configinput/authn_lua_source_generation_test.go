@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/lualib"
@@ -21,7 +22,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/vmpool"
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/testing/luaapiprobe"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const configuredAuthnLuaSourcesFixture = `policy:

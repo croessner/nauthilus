@@ -19,10 +19,10 @@ import (
 	"errors"
 	"strings"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/backend/ldapendpoint"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
-	lua "github.com/yuin/gopher-lua"
 )
 
 var (

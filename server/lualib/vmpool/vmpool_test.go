@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 func TestLeaseReleaseRecoveringOnErrorDropsPoisonedRequireState(t *testing.T) {

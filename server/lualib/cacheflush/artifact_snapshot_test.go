@@ -19,8 +19,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/luaseal"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/go-redis/redismock/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestRunCacheFlushScriptUsesSealedSourceAfterLiveMutation(t *testing.T) {

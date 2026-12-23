@@ -20,7 +20,7 @@ import (
 	"strings"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // globalPatternMonitoringPerAttemptKey is the per-second metrics key for the fixed test time.

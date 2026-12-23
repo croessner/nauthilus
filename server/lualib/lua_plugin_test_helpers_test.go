@@ -19,8 +19,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	gluacrypto "github.com/tengattack/gluacrypto/crypto"
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
+	gluacrypto "github.com/croessner/nauthilus/v4/internal/thirdparty/gluacrypto/crypto"
 )
 
 const (

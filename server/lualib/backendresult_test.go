@@ -23,7 +23,7 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/definitions"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // TestBackendResultAttributesAcceptEveryKeyValueTable pins that attributes() takes an empty table as no attributes

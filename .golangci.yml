@@ -35,3 +35,5 @@ linters:
   exclusions:
     paths:
       - vendor/
+      # Generated copies of upstream libraries, see scripts/sync-lua-modules.sh.
+      - internal/thirdparty/

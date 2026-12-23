@@ -17,7 +17,7 @@
 package luapool
 
 import (
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // ResetLuaState resets the Lua state between requests by clearing only the

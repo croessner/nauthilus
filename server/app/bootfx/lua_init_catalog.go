@@ -21,7 +21,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/luaseal"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // LuaInitScriptFingerprint identifies the configured path and exact captured source bytes.

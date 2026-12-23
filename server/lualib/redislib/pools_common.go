@@ -21,8 +21,8 @@ import (
 
 	"github.com/croessner/nauthilus/v4/server/config"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // failoverPool represents a Redis connection pool configuration for a failover setup, with an optional read-only flag.

@@ -19,8 +19,8 @@ import (
 	"errors"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/go-redis/redismock/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestRedisPFAdd(t *testing.T) {

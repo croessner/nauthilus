@@ -18,7 +18,7 @@ package convert
 import (
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // TestLuaTableShapes pins how LuaTableToMap and LuaTableToSlice treat empty tables, which LuaValueToGo cannot tell

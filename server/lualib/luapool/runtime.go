@@ -38,13 +38,13 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/lualib/luavm"
 
+	gluacrypto "github.com/croessner/nauthilus/v4/internal/thirdparty/gluacrypto/crypto"
 	"github.com/croessner/nauthilus/v4/server/lualib/metrics"
-	gluacrypto "github.com/tengattack/gluacrypto/crypto"
 
-	"github.com/cjoudrey/gluahttp"
-	libs "github.com/vadv/gopher-lua-libs"
-	libtime "github.com/vadv/gopher-lua-libs/time"
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
+	"github.com/croessner/nauthilus/v4/internal/thirdparty/gluahttp"
+	libs "github.com/croessner/nauthilus/v4/internal/thirdparty/gopher-lua-libs"
+	libtime "github.com/croessner/nauthilus/v4/internal/thirdparty/gopher-lua-libs/time"
 )
 
 const (

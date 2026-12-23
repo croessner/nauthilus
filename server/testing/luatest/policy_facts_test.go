@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 func TestPolicyFactsHelperStoresContextAndPublicLogs(t *testing.T) {

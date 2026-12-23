@@ -28,7 +28,7 @@ import (
 	policyregistry "github.com/croessner/nauthilus/v4/server/policy/registry"
 	"github.com/croessner/nauthilus/v4/server/policy/report"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 const (

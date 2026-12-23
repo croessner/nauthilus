@@ -16,8 +16,8 @@
 package lualib
 
 import (
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // newLuaModuleTable creates a Lua module table from one or more function groups.

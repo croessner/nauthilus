@@ -25,8 +25,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/tenancy"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // TestCustomLuaRequestCarriesTheEntryTenant is the reproducer for tenant-blind custom hooks: request.tenant is the

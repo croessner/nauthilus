@@ -43,9 +43,9 @@ import (
 	"github.com/croessner/nauthilus/v4/server/tenancy"
 	"github.com/croessner/nauthilus/v4/server/util"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 	"go.opentelemetry.io/otel/attribute"
 )
 

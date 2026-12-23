@@ -17,7 +17,7 @@
 package luavm
 
 import (
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // Options returns the options for a long-lived Lua VM. With jit set, hot loops of the VM are compiled to native

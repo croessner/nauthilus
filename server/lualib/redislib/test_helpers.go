@@ -19,7 +19,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/yuin/gopher-lua"
+	"github.com/croessner/gopher-lua-jit"
 )
 
 // checkLuaError is a helper function for testing Lua code that involves error handling.

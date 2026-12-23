@@ -24,6 +24,8 @@ import (
 	"time"
 	"unicode"
 
+	lua "github.com/croessner/gopher-lua-jit"
+	"github.com/croessner/gopher-lua-jit/parse"
 	pluginhelpers "github.com/croessner/nauthilus/v4/pluginapi/v1/helpers"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -31,8 +33,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/ipscoper"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/util"
-	lua "github.com/yuin/gopher-lua"
-	"github.com/yuin/gopher-lua/parse"
 )
 
 // MiscManager manages miscellaneous operations for Lua.

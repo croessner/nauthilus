@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // TestFailoverPoolsAreFoundByName checks that Sentinel pools are found by name in both read modes:

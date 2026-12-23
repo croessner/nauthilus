@@ -26,7 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/util"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // HTTPRequestMeta is a thin abstraction over HTTP request data needed by Lua HTTP module.

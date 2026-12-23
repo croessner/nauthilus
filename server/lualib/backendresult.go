@@ -19,11 +19,11 @@ import (
 	"context"
 	"log/slog"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib/convert"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // ErrMsgBackendResultAttributes is the Lua argument error for attributes() called with a table that is not a

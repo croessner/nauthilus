@@ -17,7 +17,7 @@
 package luastack
 
 import (
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // Manager wraps a lua.LState and provides utility methods for interacting with the Lua stack.

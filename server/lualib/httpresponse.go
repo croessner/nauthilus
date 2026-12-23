@@ -22,8 +22,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // HTTPResponseManager manages HTTP response operations for Lua.

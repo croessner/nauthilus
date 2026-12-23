@@ -37,7 +37,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/vmpool"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // Result holds the return values from the Lua cache flush script.

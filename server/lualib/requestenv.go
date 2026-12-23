@@ -18,8 +18,8 @@ package lualib
 import (
 	"context"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const (

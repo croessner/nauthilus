@@ -19,9 +19,9 @@ import (
 	"context"
 	"errors"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // RedisPFAdd adds the specified elements to the specified HyperLogLog (HLL) key.

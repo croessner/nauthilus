@@ -19,7 +19,7 @@ import (
 	"reflect"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 func TestExtractAttributesReturnsOnlyConfiguredValues(t *testing.T) {

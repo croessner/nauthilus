@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/config/policyconfig"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -23,7 +24,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/policy/configinput"
 	"github.com/croessner/nauthilus/v4/server/policy/decision"
 	"github.com/croessner/nauthilus/v4/server/policy/registry"
-	lua "github.com/yuin/gopher-lua"
 )
 
 type productionPolicyFormatFixture struct {

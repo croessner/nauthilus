@@ -20,7 +20,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // testPool is a simplified version of luaStatePool for testing

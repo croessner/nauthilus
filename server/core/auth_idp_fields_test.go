@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/core/cookie"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -26,7 +27,6 @@ import (
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
-	lua "github.com/yuin/gopher-lua"
 )
 
 func TestProcessPassDBResultPreservesEmptyIdentityFieldsAndClearsFoundUserGroups(t *testing.T) {

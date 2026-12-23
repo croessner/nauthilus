@@ -35,8 +35,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/vmpool"
 	"github.com/croessner/nauthilus/v4/server/secret"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const requestOwnedContractRequests = 32

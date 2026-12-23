@@ -15,7 +15,7 @@
 
 package lualib
 
-import lua "github.com/yuin/gopher-lua"
+import lua "github.com/croessner/gopher-lua-jit"
 
 // preloadInMemoryContextModule installs a small request-context module for Lua tests.
 func preloadInMemoryContextModule(L *lua.LState) {

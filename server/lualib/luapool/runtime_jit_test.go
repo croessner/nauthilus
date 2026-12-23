@@ -20,10 +20,10 @@ import (
 	"strings"
 	"testing"
 
+	lua "github.com/croessner/gopher-lua-jit"
+	"github.com/croessner/gopher-lua-jit/parse"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/lualib"
-	lua "github.com/yuin/gopher-lua"
-	"github.com/yuin/gopher-lua/parse"
 )
 
 // jitRequestScript mixes work the compiler translates (numeric loops, number arrays) with what stays in the

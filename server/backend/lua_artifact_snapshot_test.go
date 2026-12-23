@@ -18,7 +18,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib"
 	"github.com/croessner/nauthilus/v4/server/lualib/luaseal"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 func TestPreparedLuaBackendUsesSealedEntryAndModulesAcrossFreshVMs(t *testing.T) {

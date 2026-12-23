@@ -21,11 +21,11 @@ import (
 	"errors"
 	"time"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib/convert"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // RedisPing checks the connectivity to the Redis server.

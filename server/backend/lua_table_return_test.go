@@ -18,7 +18,7 @@ package backend
 import (
 	"testing"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 // TestLuaStringTableToSliceRefusesNonArrays pins that a WebAuthn credential table that is not an array is reported

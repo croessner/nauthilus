@@ -19,12 +19,12 @@ package convert
 import (
 	"fmt"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/gin-gonic/gin"
 	"github.com/redis/go-redis/v9"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // LuaValue converts a Lua LValue to its corresponding Go native type (string, float64, bool, or nil).

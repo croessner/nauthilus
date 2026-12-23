@@ -76,7 +76,7 @@ This document captures practical, project-specific details to build, configure, 
       - `GOEXPERIMENT=runtimesecret GOCACHE=/tmp/nauthilus-go-cache go test ./server/config`
 - External dependencies and isolation
   - Redis is mocked using github.com/go-redis/redismock/v9 in unit tests. Avoid hitting real Redis in unit tests; prefer rediscli.NewTestClient(...) with a redismock client when the code path touches Redis.
-  - Lua: Lua-related tests use github.com/yuin/gopher-lua and preload modules via lualib.LoaderModX. Keep tests hermetic by constructing an L state and PreloadModule calls. Example: L.PreloadModule(definitions.LuaModRedis, LoaderModRedis(ctx)).
+  - Lua: Lua-related tests use github.com/croessner/gopher-lua-jit and preload modules via lualib.LoaderModX. Keep tests hermetic by constructing an L state and PreloadModule calls. Example: L.PreloadModule(definitions.LuaModRedis, LoaderModRedis(ctx)).
   - HTTP and Gin: tests use httptest/httptest.ResponseRecorder where applicable. Prefer JSON-iter used in the project if encoding/decoding is under test.
   - Debugging rule for Lua issues: first create a Lua-focused reproducer test (preferably JSON-driven using fixtures
     from testdata when applicable) that reproduces the problem. Good tests that improve coverage may be kept in the

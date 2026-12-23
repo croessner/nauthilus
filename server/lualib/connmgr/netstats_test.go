@@ -20,9 +20,9 @@ import (
 	"testing"
 	"time"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/util"
-	lua "github.com/yuin/gopher-lua"
 )
 
 const luaRequestEnvKey = "__NAUTH_REQ_ENV"

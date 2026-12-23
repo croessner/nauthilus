@@ -25,8 +25,8 @@ import (
 	"github.com/croessner/nauthilus/v4/server/lualib/vmpool"
 	"github.com/croessner/nauthilus/v4/server/policy"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/gin-gonic/gin"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // rejectingLuaSubject answers one non-success result the way the Lua subject runner does for a reject result

@@ -165,6 +165,25 @@ class ReleaseContractTests(unittest.TestCase):
             actual,
         )
 
+    def test_module_is_installable_by_version(self) -> None:
+        """Go refuses "go install <module>@<version>" for modules with replace or exclude directives."""
+        module_file = (REPOSITORY_ROOT / "go.mod").read_text(encoding="utf-8")
+        self.assertNotRegex(module_file, r"(?m)^\s*(replace|exclude)\b")
+
+    def test_published_builds_enable_runtime_erasure(self) -> None:
+        """A build without the experiment succeeds, so every published build has to request it explicitly."""
+        build_files = [
+            *REPOSITORY_ROOT.glob("Dockerfile*"),
+            *REPOSITORY_ROOT.glob(".github/workflows/*.yaml"),
+            REPOSITORY_ROOT / ".gitlab-ci.yml",
+            REPOSITORY_ROOT / "Makefile",
+        ]
+        for build_file in build_files:
+            text = build_file.read_text(encoding="utf-8")
+            if "go build" in text:
+                with self.subTest(build_file=build_file.name):
+                    self.assertRegex(text, r"(?m)^\s*(ENV |export )?GOEXPERIMENT\s*(=|:=|:)\s*\"?runtimesecret")
+
 
 if __name__ == "__main__":
     unittest.main()

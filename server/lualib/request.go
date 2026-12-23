@@ -20,10 +20,10 @@ import (
 	"slices"
 	"sync"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // commonRequestPool is a sync.Pool for CommonRequest objects to reduce memory allocations.

@@ -25,7 +25,7 @@ import (
 	policyruntime "github.com/croessner/nauthilus/v4/server/policy/runtime"
 	"github.com/croessner/nauthilus/v4/server/testing/luaapiprobe"
 
-	lua "github.com/yuin/gopher-lua"
+	lua "github.com/croessner/gopher-lua-jit"
 )
 
 func TestConfiguredAuthnLuaActionInputHasNoLegacyFallbackAuthority(t *testing.T) {

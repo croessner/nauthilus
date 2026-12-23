@@ -18,8 +18,8 @@ package lualib
 import (
 	"strings"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // PackagePath ensures Lua package.path contains our required paths exactly once, without unbounded growth.

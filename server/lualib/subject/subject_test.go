@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/bruteforce/tolerate"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
@@ -36,7 +37,6 @@ import (
 	policycollection "github.com/croessner/nauthilus/v4/server/policy/collection"
 	"github.com/croessner/nauthilus/v4/server/testing/tracetest"
 	"github.com/gin-gonic/gin"
-	"github.com/yuin/gopher-lua"
 	"go.opentelemetry.io/otel/attribute"
 )
 

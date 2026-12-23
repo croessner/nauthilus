@@ -19,11 +19,11 @@ import (
 	"context"
 	"log/slog"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/lualib/luastack"
 	"github.com/croessner/nauthilus/v4/server/monitoring"
 	"github.com/croessner/nauthilus/v4/server/secret"
-	lua "github.com/yuin/gopher-lua"
 )
 
 // BackendConnectionManager manages backend connection checks for Lua.

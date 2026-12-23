@@ -36,8 +36,8 @@ import (
 	monittrace "github.com/croessner/nauthilus/v4/server/monitoring/trace"
 	"github.com/croessner/nauthilus/v4/server/util"
 
+	lua "github.com/croessner/gopher-lua-jit"
 	psnet "github.com/shirou/gopsutil/v4/net"
-	lua "github.com/yuin/gopher-lua"
 	"go.opentelemetry.io/otel/attribute"
 )
 
