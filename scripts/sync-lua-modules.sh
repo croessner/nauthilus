@@ -3,7 +3,7 @@
 #
 # The upstream libraries import github.com/yuin/gopher-lua. Nauthilus runs Lua on github.com/croessner/gopher-lua-jit,
 # and a replace directive in go.mod would make "go install <module>@<version>" fail. The copies therefore differ from
-# upstream in their import paths only.
+# upstream in their import paths, and in one format string that "go test ./..." rejects.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -41,6 +41,11 @@ rewrite_imports() {
   " {} +
 }
 
+# fix_format_strings passes an already formatted error text as an argument instead of as a format string.
+fix_format_strings() {
+  perl -pi -e 's{RaiseError\(fmt\.Sprintf\(}{RaiseError("%s", fmt.Sprintf(}' "$1/gopher-lua-libs/yaml/api.go"
+}
+
 work_dir="$(mktemp -d)"
 trap 'rm -rf "${work_dir}"' EXIT
 
@@ -52,4 +57,5 @@ for entry in "${modules[@]}"; do
   rewrite_imports "${target_root}/${name}"
 done
 
+fix_format_strings "${target_root}"
 gofmt -w "${target_root}"
