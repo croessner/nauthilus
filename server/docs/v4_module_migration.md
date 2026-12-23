@@ -53,6 +53,30 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.3.3: Building With `go install`
+
+Nauthilus 4.3.3 is a patch release on the v4 line. The module path,
+`pluginapi.APIVersion`, `pluginapi/v1`, and the configuration roots are
+unchanged. Private native plugins must be rebuilt against this source, as for
+every release.
+
+- `go install github.com/croessner/nauthilus/v4/server@latest` works. Earlier
+  releases failed because `go.mod` contained a `replace` directive for the Lua
+  engine. The engine is now imported as `github.com/croessner/gopher-lua-jit`
+  directly. The Lua module libraries `gopher-lua-libs`, `gluahttp`,
+  `gluacrypto`, and `gluamapper` moved to `internal/thirdparty` with changed
+  import paths. Engine and libraries are the same versions as before, so Lua
+  scripts need no change.
+- Go code built together with Nauthilus that uses its Lua types must import
+  `github.com/croessner/gopher-lua-jit` instead of
+  `github.com/yuin/gopher-lua`.
+- The build works without `GOEXPERIMENT=runtimesecret`. Such a binary logs a
+  warning at startup, because the Go runtime then does not erase temporary
+  copies of secrets. The release packages, the container images, and the
+  Makefile still set the experiment. Set it for your own builds as well.
+- A binary built without a linker-set version reports the version of the Go
+  module instead of `dev`.
+
 ## v4.3.2: Configuration Discovery and Admin CLI Options
 
 - Without an explicit `-config`, configuration discovery skips the running

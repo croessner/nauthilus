@@ -98,6 +98,7 @@ Typical use cases include:
 .
 ├── server/                 Main server
 ├── client/                 CSV-driven test/load client
+├── internal/               Internal helpers and copied Lua module libraries
 ├── contrib/                Additional tools, demos, and integrations
 ├── static/                 Static UI assets
 ├── testdata/               Test fixtures
@@ -108,7 +109,7 @@ Typical use cases include:
 
 ## Build and Test
 
-Requirement: Go 1.27.5 and golangci-lint 2.16.0 for local guardrails
+Requirement: Go 1.27.5, and golangci-lint 2.16.0 for the local guardrails
 
 Build the main binaries:
 
@@ -116,6 +117,22 @@ Build the main binaries:
 make build
 make build-client
 ```
+
+Without a checkout, `go install` builds a released version:
+
+```bash
+GOEXPERIMENT=runtimesecret go install github.com/croessner/nauthilus/v4/server@latest
+GOEXPERIMENT=runtimesecret go install github.com/croessner/nauthilus/v4/client@latest
+```
+
+Go names the binaries `server` and `client` after their directories and puts them into `$(go env GOPATH)/bin`; rename
+them as you like. The module path is `github.com/croessner/nauthilus/v4`, and any Go 1.27 release works; an older Go
+from 1.21 on downloads the matching toolchain itself. This installs the binary only, not the files from `static/` and
+`server/lua-plugins.d/`.
+
+`GOEXPERIMENT=runtimesecret` lets the Go runtime erase temporary copies of secrets on Linux (amd64 and arm64). The
+build also works without it, and the server then logs a warning at startup. The release packages, the container
+images, and the Makefile always set it.
 
 Run tests:
 
