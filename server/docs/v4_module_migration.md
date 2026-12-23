@@ -66,7 +66,10 @@ every release.
   directly. The Lua module libraries `gopher-lua-libs`, `gluahttp`,
   `gluacrypto`, and `gluamapper` moved to `internal/thirdparty` with changed
   import paths. Engine and libraries are the same versions as before, so Lua
-  scripts need no change.
+  scripts need no change. Only the Redis mock of the Lua test runner now
+  executes Redis `EVAL` scripts on stock GopherLua.
+- A binary from `go install` refuses native Go plugins, because it carries no
+  native artifact identity. Use `make build` or a release build for them.
 - Go code built together with Nauthilus that uses its Lua types must import
   `github.com/croessner/gopher-lua-jit` instead of
   `github.com/yuin/gopher-lua`.

@@ -16,3 +16,6 @@ their import paths and in `gofmt` formatting of comments. Tests, examples, and d
 
 To move to another upstream release, change the pinned version in the script, run it, and run `go mod tidy` and
 `go mod vendor`. Dependabot does not see these versions.
+
+The engine itself is a normal dependency. Use its `-standalone` tags only: the plain tags declare the upstream module
+path and cannot be imported as `github.com/croessner/gopher-lua-jit`.

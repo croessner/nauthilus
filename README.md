@@ -128,7 +128,8 @@ GOEXPERIMENT=runtimesecret go install github.com/croessner/nauthilus/v4/client@l
 Go names the binaries `server` and `client` after their directories and puts them into `$(go env GOPATH)/bin`; rename
 them as you like. The module path is `github.com/croessner/nauthilus/v4`, and any Go 1.27 release works; an older Go
 from 1.21 on downloads the matching toolchain itself. This installs the binary only, not the files from `static/` and
-`server/lua-plugins.d/`.
+`server/lua-plugins.d/`, and such a binary refuses native Go plugins, which need the build identity that `make build`
+sets.
 
 `GOEXPERIMENT=runtimesecret` lets the Go runtime erase temporary copies of secrets on Linux (amd64 and arm64). The
 build also works without it, and the server then logs a warning at startup. The release packages, the container

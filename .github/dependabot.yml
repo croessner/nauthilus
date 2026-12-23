@@ -6,3 +6,7 @@ updates:
     schedule:
       interval: "weekly"
     target-branch: "features"
+    ignore:
+      # The engine's plain tags declare the upstream GopherLua module path; only its "-standalone" tags carry the
+      # imported path, and they sort below the plain tags. Move this dependency by hand.
+      - dependency-name: "github.com/croessner/gopher-lua-jit"
