@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"io"
-	"io/ioutil"
 	"os"
 	"path"
 	"reflect"
@@ -26,6 +25,9 @@ type RenderFunc func(text string) (string, error)
 // LambdaFunc is the signature for lambda functions.
 type LambdaFunc func(text string, render RenderFunc) (string, error)
 
+// EscapeFunc is used for escaping non-raw values in templates.
+type EscapeFunc func(text string) string
+
 // A TagType represents the specific type of mustache tag that a Tag
 // represents. The zero TagType is not a valid type.
 type TagType uint
@@ -44,6 +46,13 @@ const (
 const (
 	SkipWhitespaceTagTypes = "#^/<>=!"
 )
+
+// maxNestingDepth bounds how deeply sections may be nested. Parsing recurses
+// once per open section tag, so without a limit a template consisting solely of
+// nested section openers (e.g. many "{{#a}}") would recurse until the goroutine
+// stack is exhausted, aborting the process with an unrecoverable stack
+// overflow. The limit is far larger than any legitimate template requires.
+const maxNestingDepth = 10000
 
 func (t TagType) String() string {
 	if int(t) < len(tagNames) {
@@ -108,11 +117,17 @@ type Template struct {
 	elems    []interface{}
 	forceRaw bool
 	partial  PartialProvider
+	escape   EscapeFunc
 }
 
 // Tags returns the mustache tags for the given template
 func (tmpl *Template) Tags() []Tag {
 	return extractTags(tmpl.elems)
+}
+
+// Escape sets custom escape function. By-default it is HTMLEscape.
+func (tmpl *Template) Escape(fn EscapeFunc) {
+	tmpl.escape = fn
 }
 
 func extractTags(elems []interface{}) []Tag {
@@ -316,7 +331,10 @@ func (tmpl *Template) parsePartial(name, indent string) (*partialElement, error)
 	}, nil
 }
 
-func (tmpl *Template) parseSection(section *sectionElement) error {
+func (tmpl *Template) parseSection(section *sectionElement, depth int) error {
+	if depth > maxNestingDepth {
+		return newErrorWithReason(tmpl.curline, ErrNestingTooDeep, section.name)
+	}
 	for {
 		textResult, err := tmpl.readText()
 		text := textResult.text
@@ -347,7 +365,7 @@ func (tmpl *Template) parseSection(section *sectionElement) error {
 		case '#', '^':
 			name := strings.TrimSpace(tag[1:])
 			se := sectionElement{name, tag[0] == '^', tmpl.curline, []interface{}{}}
-			err := tmpl.parseSection(&se)
+			err := tmpl.parseSection(&se, depth+1)
 			if err != nil {
 				return err
 			}
@@ -366,15 +384,7 @@ func (tmpl *Template) parseSection(section *sectionElement) error {
 			}
 			section.elems = append(section.elems, partial)
 		case '=':
-			if tag[len(tag)-1] != '=' {
-				return newError(tmpl.curline, ErrInvalidMetaTag)
-			}
-			tag = strings.TrimSpace(tag[1 : len(tag)-1])
-			newtags := strings.SplitN(tag, " ", 2)
-			if len(newtags) == 2 {
-				tmpl.otag = newtags[0]
-				tmpl.ctag = newtags[1]
-			}
+			tmpl.parseCustomDelimiter(tag)
 		case '{':
 			if tag[len(tag)-1] == '}' {
 				//use a raw tag
@@ -422,7 +432,7 @@ func (tmpl *Template) parse() error {
 		case '#', '^':
 			name := strings.TrimSpace(tag[1:])
 			se := sectionElement{name, tag[0] == '^', tmpl.curline, []interface{}{}}
-			err := tmpl.parseSection(&se)
+			err := tmpl.parseSection(&se, 1)
 			if err != nil {
 				return err
 			}
@@ -437,15 +447,7 @@ func (tmpl *Template) parse() error {
 			}
 			tmpl.elems = append(tmpl.elems, partial)
 		case '=':
-			if tag[len(tag)-1] != '=' {
-				return newError(tmpl.curline, ErrInvalidMetaTag)
-			}
-			tag = strings.TrimSpace(tag[1 : len(tag)-1])
-			newtags := strings.SplitN(tag, " ", 2)
-			if len(newtags) == 2 {
-				tmpl.otag = newtags[0]
-				tmpl.ctag = newtags[1]
-			}
+			tmpl.parseCustomDelimiter(tag)
 		case '{':
 			//use a raw tag
 			if tag[len(tag)-1] == '}' {
@@ -458,6 +460,21 @@ func (tmpl *Template) parse() error {
 		default:
 			tmpl.elems = append(tmpl.elems, &varElement{tag, tmpl.forceRaw})
 		}
+	}
+}
+
+func (tmpl *Template) parseCustomDelimiter(tag string) {
+	if len(tag) < 3 || tag[len(tag)-1] != '=' {
+		tmpl.elems = append(tmpl.elems, &varElement{tag, tmpl.forceRaw})
+		return
+	}
+	trimmedtag := strings.TrimSpace(tag[1 : len(tag)-1])
+	newtags := strings.SplitN(trimmedtag, " ", 2)
+	if len(newtags) == 2 {
+		tmpl.otag = newtags[0]
+		tmpl.ctag = newtags[1]
+	} else {
+		tmpl.elems = append(tmpl.elems, &varElement{tag, tmpl.forceRaw})
 	}
 }
 
@@ -560,7 +577,7 @@ loop:
 	return v
 }
 
-func renderSection(section *sectionElement, contextChain []interface{}, buf io.Writer) error {
+func (tmpl *Template) renderSection(section *sectionElement, contextChain []interface{}, buf io.Writer) error {
 	value, err := lookup(contextChain, section.name, true)
 	if err != nil {
 		return err
@@ -626,7 +643,7 @@ func renderSection(section *sectionElement, contextChain []interface{}, buf io.W
 	for _, ctx := range contexts {
 		chain2[0] = ctx
 		for _, elem := range section.elems {
-			if err := renderElement(elem, chain2, buf); err != nil {
+			if err := tmpl.renderElement(elem, chain2, buf); err != nil {
 				return err
 			}
 		}
@@ -671,7 +688,7 @@ func getElementText(element interface{}, buf io.Writer) error {
 	return nil
 }
 
-func renderElement(element interface{}, contextChain []interface{}, buf io.Writer) error {
+func (tmpl *Template) renderElement(element interface{}, contextChain []interface{}, buf io.Writer) error {
 	switch elem := element.(type) {
 	case *textElement:
 		_, err := buf.Write(elem.text)
@@ -692,11 +709,11 @@ func renderElement(element interface{}, contextChain []interface{}, buf io.Write
 				fmt.Fprint(buf, val.Interface())
 			} else {
 				s := fmt.Sprint(val.Interface())
-				template.HTMLEscape(buf, []byte(s))
+				_, _ = buf.Write([]byte(tmpl.escape(s)))
 			}
 		}
 	case *sectionElement:
-		if err := renderSection(elem, contextChain, buf); err != nil {
+		if err := tmpl.renderSection(elem, contextChain, buf); err != nil {
 			return err
 		}
 	case *partialElement:
@@ -713,7 +730,7 @@ func renderElement(element interface{}, contextChain []interface{}, buf io.Write
 
 func (tmpl *Template) renderTemplate(contextChain []interface{}, buf io.Writer) error {
 	for _, elem := range tmpl.elems {
-		if err := renderElement(elem, contextChain, buf); err != nil {
+		if err := tmpl.renderElement(elem, contextChain, buf); err != nil {
 			return err
 		}
 	}
@@ -797,7 +814,7 @@ func ParseStringPartials(data string, partials PartialProvider) (*Template, erro
 // to efficiently render the template multiple times with different data
 // sources.
 func ParseStringPartialsRaw(data string, partials PartialProvider, forceRaw bool) (*Template, error) {
-	tmpl := Template{data, "{{", "}}", 0, 1, []interface{}{}, forceRaw, partials}
+	tmpl := Template{data, "{{", "}}", 0, 1, []interface{}{}, forceRaw, partials, template.HTMLEscapeString}
 	err := tmpl.parse()
 
 	if err != nil {
@@ -832,12 +849,12 @@ func ParseFilePartials(filename string, partials PartialProvider) (*Template, er
 // output can be used to efficiently render the template multiple times with
 // different data sources.
 func ParseFilePartialsRaw(filename string, forceRaw bool, partials PartialProvider) (*Template, error) {
-	data, err := ioutil.ReadFile(filename)
+	data, err := os.ReadFile(filename)
 	if err != nil {
 		return nil, err
 	}
 
-	tmpl := Template{string(data), "{{", "}}", 0, 1, []interface{}{}, forceRaw, partials}
+	tmpl := Template{string(data), "{{", "}}", 0, 1, []interface{}{}, forceRaw, partials, template.HTMLEscapeString}
 	err = tmpl.parse()
 
 	if err != nil {
@@ -920,8 +937,8 @@ func RenderInLayoutPartials(data string, layoutData string, partials PartialProv
 }
 
 // RenderFile loads a mustache template string from a file and compiles it, and
-// then uses the the given data source - generally a map or struct - to render
-// the template and return the output.
+// then uses the given data source - generally a map or struct - to render the
+// template and return the output.
 func RenderFile(filename string, context ...interface{}) (string, error) {
 	tmpl, err := ParseFile(filename)
 	if err != nil {

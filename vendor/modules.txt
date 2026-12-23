@@ -138,8 +138,8 @@ github.com/bytedance/sonic/loader/internal/abi
 github.com/bytedance/sonic/loader/internal/iasm/expr
 github.com/bytedance/sonic/loader/internal/iasm/x86_64
 github.com/bytedance/sonic/loader/internal/rt
-# github.com/cbroglie/mustache v1.4.0
-## explicit; go 1.17
+# github.com/cbroglie/mustache v1.4.2
+## explicit; go 1.20
 github.com/cbroglie/mustache
 # github.com/cenkalti/backoff/v7 v7.0.3
 ## explicit; go 1.23
