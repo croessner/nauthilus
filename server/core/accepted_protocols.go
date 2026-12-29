@@ -28,7 +28,10 @@ import (
 // maxFurtherProtocols bounds the identity lookups that one password check may cause.
 const maxFurtherProtocols = 8
 
-const authInputFieldFurtherProtocols = "further_protocols"
+const (
+	authInputFieldFurtherProtocols = "further_protocols"
+	authInputReasonInvalid         = "invalid"
+)
 
 // singleProtocolLogin checks a password, or finds an account, for one protocol.
 type singleProtocolLogin interface {
@@ -97,7 +100,7 @@ func namedProtocols(input AuthInput) ([]string, error) {
 
 	for _, protocol := range input.FurtherProtocols {
 		if protocol = strings.TrimSpace(protocol); protocol == "" {
-			return nil, &AuthInputError{Field: authInputFieldFurtherProtocols, Reason: "invalid"}
+			return nil, &AuthInputError{Field: authInputFieldFurtherProtocols, Reason: authInputReasonInvalid}
 		}
 
 		if !slices.Contains(protocols, protocol) {

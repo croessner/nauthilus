@@ -461,7 +461,7 @@ func validateUsernameInput(input AuthInput) error {
 // validateUsernameSyntax rejects a username that is not valid UTF-8 or contains control characters.
 func validateUsernameSyntax(username string) error {
 	if !util.ValidateUsername(username) {
-		return &AuthInputError{Field: authInputFieldUsername, Reason: "invalid"}
+		return &AuthInputError{Field: authInputFieldUsername, Reason: authInputReasonInvalid}
 	}
 
 	return nil
