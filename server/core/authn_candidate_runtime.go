@@ -606,7 +606,7 @@ func (e *authnCandidateExecution) prepareBackendPlan(plan backendExecutionPlan) 
 		}
 
 		plan = adapted
-	} else if e.auth.probesAppPassword() {
+	} else if e.auth.probesAppPassword() && e.auth.Cfg().GetServer().GetAppPasswords().IsEnabled() {
 		plan = plan.withoutPasswordCache().withAppPasswordProbe()
 
 		return e.prepareVerifiedBackendResult(plan)

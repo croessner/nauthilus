@@ -276,3 +276,15 @@ func TestOwnSearchSkipsThePasswordCache(t *testing.T) {
 		}
 	}
 }
+
+// TestAppPasswordProbeNeedsTheFeature looks an account up as for any password while app passwords are switched off.
+func TestAppPasswordProbeNeedsTheFeature(t *testing.T) {
+	password, _, _ := newTestAppPassword(t, apppassword.Draft{})
+	world := newAppPasswordWorld(t, "plugin(host.first)")
+	world.cfg.Server.AppPasswords.Enabled = false
+	world.fake = appPasswordFakeStore{&appPasswordFakeBackend{}}
+
+	if probe := world.probe(t, password, definitions.ProtoIMAP); probe.authResult != definitions.AuthResultOK {
+		t.Fatalf("probe = %v, want the account", probe.authResult)
+	}
+}

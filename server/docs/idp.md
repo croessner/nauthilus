@@ -760,7 +760,7 @@ not offer the setting.
 **Published resources.** `token_introspection.published` lists own resources, and `hosted_resources[].published: true`
 marks a hosted one, that the provider metadata names as `protected_resources` (RFC 9728, section 4). A program can then
 check that a resource and its login server name each other. Nothing is published by default, because the list tells
-everybody which services exist. A published resource must be an `https` address.
+everybody which services exist. A published resource must be an `https` address or a bare host name.
 
 **Consent.** A remembered consent is keyed by identity, client, and scopes only; it does not cover resources. The
 owner's allowlist in `token_introspection` is the gate for resources, so adding a resource to a request does not
@@ -960,7 +960,9 @@ calendar or contacts service without prior arrangement. It is never the default.
   digest of the name). The traces of a family live one hour longer than its last refresh token, so that this holds for
   every access token.
 - **Unknown clients.** The token endpoint answers `400 invalid_client` for a `dcr_` client that no longer exists, so the
-  program registers again.
+  program registers again. As long as `open-client-v1` is accepted, this holds for an expired `mail-client-v1`
+  registration too, which otherwise gets `401`.
+- **Ending a login.** Deleting one of its sessions in the session management ends the whole authorization.
 
 Known differences from the draft: a registration ends after `lifecycle.maximum_ttl` (at most one year), an unused login
 ends after `refresh_token_lifetime` (at most 30 days), and there is no revocation endpoint, which the draft leaves

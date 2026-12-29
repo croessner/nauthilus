@@ -235,6 +235,36 @@ func TestOpenClientKeepsTheAuthorizationNameOutOfRedis(t *testing.T) {
 	}
 }
 
+// TestOpenClientEndsWithItsSession ends all tokens of a login when one of its sessions is deleted.
+func TestOpenClientEndsWithItsSession(t *testing.T) {
+	f := newOpenTokenFixture(t)
+	first, refresh := f.login(t)
+	f.use(t, first)
+
+	session, err := f.idp.storage.GetAccessToken(t.Context(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second, successor := f.renew(t, refresh)
+	f.use(t, second)
+
+	sessions, err := f.idp.storage.ListUserSessions(t.Context(), session.UserID)
+	if err != nil || len(sessions) != 2 {
+		t.Fatalf("sessions = %d, error = %v", len(sessions), err)
+	}
+
+	for id := range sessions {
+		if err := f.idp.storage.DeleteUserSession(t.Context(), session.UserID, id); err != nil {
+			t.Fatal(err)
+		}
+
+		break
+	}
+
+	f.requireEnded(t, refresh, successor, first, second)
+}
+
 func TestOpenClientRefusesAnInventedToken(t *testing.T) {
 	f := newOpenTokenFixture(t)
 	_, refresh := f.login(t)

@@ -33,8 +33,9 @@ import (
 // openLoopbackOrigins are the origins a loopback redirect of the open profile starts with. The port follows at login.
 var openLoopbackOrigins = []string{"http://" + loopbackIPv4, "http://[" + loopbackIPv6 + "]"}
 
-// privateSchemePattern matches a URI scheme that is named after a domain, so it holds at least one dot.
-var privateSchemePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+-]*(\.[A-Za-z0-9+-]+)+$`)
+// privateSchemePattern matches a URI scheme that is named after a domain, so it holds at least one dot. It has no plus,
+// because a web page can claim schemes that begin with "web+" and would then receive the code.
+var privateSchemePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z0-9-]+)+$`)
 
 // registeredDottedSchemes are the schemes with a dot in the IANA registry, which are not for private use.
 var registeredDottedSchemes = []string{

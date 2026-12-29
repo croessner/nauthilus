@@ -137,6 +137,11 @@ This works for the main password as well.
 3. After a success, a further protocol is accepted only if its lookup found the same account with the same unique user
    ID. A backend without that ID never yields more than one accepted protocol.
 
+The checks that belong to a password follow the protocol that decides the login: brute-force buckets, their list of
+protocols and `filter_by_protocol`, and policy rules and Lua filters for the authentication. A rule that refuses a further
+protocol at the authentication only is not asked. Therefore name every protocol of the products in the brute-force list,
+and refuse a protocol for an account through its search or through a rule that also holds for lookups.
+
 A lookup that fails for the moment is not an absence: the whole check ends as a temporary failure. Every named protocol
 costs one more lookup, and one more search for an app password.
 

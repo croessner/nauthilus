@@ -1268,5 +1268,17 @@ func (s *RedisTokenStorage) DeleteUserSession(ctx context.Context, userID string
 	writeCtx, cancel := s.redisWriteContext(ctx)
 	defer cancel()
 
+	// The other tokens of an open client's login would go on, because each of them stands for itself.
+	session, err := s.userSessionByReference(ctx, owner, references[index])
+	if err != nil && !stderrors.Is(err, redis.Nil) && !stderrors.Is(err, ErrDynamicTokenRevoked) {
+		return err
+	}
+
+	if session != nil && session.RefreshReference != "" && session.RefreshFamilyID != "" {
+		if err := s.revokeDynamicRefreshSession(writeCtx, owner, session.RefreshReference, session); err != nil {
+			return err
+		}
+	}
+
 	return s.deleteTrackedToken(writeCtx, owner, oidcAccessTokenKeyKind, oidcUserAccessTokensKeyKind, references[index].value)
 }

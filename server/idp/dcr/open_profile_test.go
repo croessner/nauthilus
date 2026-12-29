@@ -131,7 +131,7 @@ func TestOpenProfileRedirectRules(t *testing.T) {
 		"", "http://127.0.0.1", "http://127.0.0.1:8080/", "http://localhost/", "http://127.0.0.1.example.com/",
 		"http://127.0.0.1@example.com/", "https://example.com/cb", "http://example.com/", "example:/cb", "javascript:alert(1)",
 		"com.example:/a/../b", "com.example:/cb#x", "com.example:/a b", "com.example:/\"", "com.example:", "z39.50:/x",
-		"com.example;x:/cb", "com..example:/cb", "vnd.ms.radio:/x",
+		"com.example;x:/cb", "web+com.example:/cb", "com..example:/cb", "vnd.ms.radio:/x",
 	}
 
 	for _, value := range accepted {
