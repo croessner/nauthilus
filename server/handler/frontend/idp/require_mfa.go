@@ -209,6 +209,8 @@ const (
 	mfaSelfServiceActionTOTPDelete         = "totp_delete"
 	mfaSelfServiceActionWebAuthnDeviceDrop = "webauthn_device_delete"
 	mfaSelfServiceActionWebAuthnDeviceName = "webauthn_device_name"
+	mfaSelfServiceActionAppPasswordCreate  = "app_password_create"
+	mfaSelfServiceActionAppPasswordDelete  = "app_password_delete"
 )
 
 type mfaSelfServiceStepUpTarget struct {
@@ -274,6 +276,16 @@ func mfaSelfServiceStepUpTargetForRequest(ctx *gin.Context) (mfaSelfServiceStepU
 			action:     mfaSelfServiceActionWebAuthnDeviceName,
 			returnPath: localizedPath(ctx, frontendWebAuthnDevicesPath),
 		}, true
+	case method == http.MethodPost && path == frontendAppPasswordsPath:
+		return mfaSelfServiceStepUpTarget{
+			action:     mfaSelfServiceActionAppPasswordCreate,
+			returnPath: localizedPath(ctx, frontendAppPasswordsPath),
+		}, true
+	case method == http.MethodDelete && strings.HasPrefix(path, frontendAppPasswordPath+"/"):
+		return mfaSelfServiceStepUpTarget{
+			action:     mfaSelfServiceActionAppPasswordDelete,
+			returnPath: localizedPath(ctx, frontendAppPasswordsPath),
+		}, true
 	default:
 		return mfaSelfServiceStepUpTarget{}, false
 	}
@@ -299,6 +311,8 @@ func mfaSelfServiceStepUpReturnForAction(action string) (string, bool) {
 		return frontendSelfServiceHomePath, true
 	case mfaSelfServiceActionWebAuthnDeviceDrop, mfaSelfServiceActionWebAuthnDeviceName:
 		return frontendWebAuthnDevicesPath, true
+	case mfaSelfServiceActionAppPasswordCreate, mfaSelfServiceActionAppPasswordDelete:
+		return frontendAppPasswordsPath, true
 	default:
 		return "", false
 	}

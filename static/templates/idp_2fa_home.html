@@ -77,6 +77,19 @@
                 </div>
             </div>
         </div>
+        {{ if .AppPasswordsEndpoint }}
+
+        <!-- App Passwords Card -->
+        <div class="card bg-base-100 shadow-xl">
+            <div class="card-body">
+                <h2 class="card-title">{{ .AppPasswords }}</h2>
+                <p>{{ .AppPasswordsDescription }}</p>
+                <div class="card-actions justify-end mt-4">
+                    <a class="btn btn-secondary" href="{{ .AppPasswordsEndpoint }}">{{ .ManageAppPasswords }}</a>
+                </div>
+            </div>
+        </div>
+        {{ end }}
     </div>
 </div>
 {{ if not .HXRequest }}

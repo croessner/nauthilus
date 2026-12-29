@@ -93,6 +93,7 @@ type FrontendHandler struct {
 	canonicalSelfServiceBackendResolver   canonicalSelfServiceBackendResolver
 	canonicalSelfServiceTOTPDeleter       canonicalSelfServiceTOTPDeleter
 	canonicalSelfServiceRecoveryGenerator canonicalSelfServiceRecoveryGenerator
+	appPasswordManagerFactory             appPasswordManagerFactory
 	canonicalWebAuthnCredentialDelete     func(*core.AuthState, *mfa.PersistentCredential) error
 	canonicalWebAuthnCredentialUpdate     func(*core.AuthState, *mfa.PersistentCredential, *mfa.PersistentCredential) error
 	webAuthnRelyingPartyResolver          func(*gin.Context) mfa.RelyingPartyScope
@@ -569,6 +570,7 @@ func (h *FrontendHandler) registerAuthRoutes(router gin.IRouter, middlewares fro
 	h.registerAuthTOTPRoutes(pageGroup)
 	h.registerAuthWebAuthnRoutes(pageGroup)
 	h.registerAuthRecoveryRoutes(pageGroup)
+	h.registerAuthAppPasswordRoutes(pageGroup)
 
 	stepGroup := router.Group(
 		definitions.MFARoot, frontendStepRouteHandlers(middlewares, h.canonicalAuthMiddleware(h.abortLostLoginStep))...,
@@ -2087,6 +2089,7 @@ func (h *FrontendHandler) TwoFAHome(ctx *gin.Context) {
 	data["WebAuthnRegisterEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/webauthn/register")
 	data["RecoveryGenerateEndpoint"] = localizedPath(ctx, definitions.MFARoot+"/recovery/generate")
 	data["Home"] = frontend.GetLocalized(ctx, h.deps.Cfg, h.deps.Logger, "Home")
+	h.applyAppPasswordsCard(ctx, data)
 
 	_, _, userData, _, err := h.canonicalSelfServiceBackend(ctx)
 	if err != nil || userData == nil {

@@ -138,7 +138,7 @@ func localizedIDPPageTexts(t *testing.T) map[string]string {
 
 // localizingCalls maps the functions that localize one of their arguments to that argument's position; -1 stands for
 // the last one.
-var localizingCalls = map[string]int{"GetLocalized": -1, "renderErrorModal": 1, "renderErrorModalWithErr": 1}
+var localizingCalls = map[string]int{"GetLocalized": -1, "localized": -1, "renderErrorModal": 1, "renderErrorModalWithErr": 1}
 
 // collectLocalizedTextUse records string constants and the expressions that name a localized page text.
 func collectLocalizedTextUse(node ast.Node, constants map[string]string, uses map[ast.Expr]token.Pos) {
