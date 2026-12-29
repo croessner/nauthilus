@@ -22,6 +22,9 @@ service IdentityBackendService {
   rpc SaveWebAuthnCredential(SaveWebAuthnCredentialRequest) returns (MFAWriteResponse);
   rpc UpdateWebAuthnCredential(UpdateWebAuthnCredentialRequest) returns (MFAWriteResponse);
   rpc DeleteWebAuthnCredential(DeleteWebAuthnCredentialRequest) returns (MFAWriteResponse);
+  rpc ListAppPasswords(ListAppPasswordsRequest) returns (ListAppPasswordsResponse);
+  rpc AddAppPassword(AddAppPasswordRequest) returns (AppPasswordWriteResponse);
+  rpc DeleteAppPasswords(DeleteAppPasswordsRequest) returns (AppPasswordWriteResponse);
 }
 
 // RequestContext carries transport-neutral request metadata from the edge.
@@ -286,4 +289,49 @@ message MFAWriteResponse {
   bool changed = 2;
   MFAState mfa = 3;
   .nauthilus.common.v1.BackendRef backend = 4;
+}
+
+// ListAppPasswordsRequest loads the app password records of one account.
+message ListAppPasswordsRequest {
+  RequestContext context = 1;
+  string username = 2;
+  .nauthilus.common.v1.BackendRef backend = 3;
+  // unique_user_id binds the operation to the identity the edge knows; the authority refuses a different one.
+  string unique_user_id = 4;
+}
+
+// ListAppPasswordsResponse returns serialized records. A record contains a hash, never the password.
+message ListAppPasswordsResponse {
+  .nauthilus.common.v1.OperationStatus status = 1;
+  repeated string records = 2;
+  .nauthilus.common.v1.BackendRef backend = 3;
+}
+
+// AddAppPasswordRequest stores one record. Repeating the request with the same record succeeds without a change.
+message AddAppPasswordRequest {
+  RequestContext context = 1;
+  string username = 2;
+  .nauthilus.common.v1.BackendRef backend = 3;
+  string unique_user_id = 4;
+  // record is the serialized record; the authority checks it against its own configuration.
+  string record = 5;
+}
+
+// DeleteAppPasswordsRequest deletes one record or all records of the account.
+message DeleteAppPasswordsRequest {
+  RequestContext context = 1;
+  string username = 2;
+  .nauthilus.common.v1.BackendRef backend = 3;
+  string unique_user_id = 4;
+  oneof selection {
+    string record_id = 5;
+    bool all = 6;
+  }
+}
+
+// AppPasswordWriteResponse returns the outcome of a change to app password records.
+message AppPasswordWriteResponse {
+  .nauthilus.common.v1.OperationStatus status = 1;
+  uint32 deleted = 2;
+  .nauthilus.common.v1.BackendRef backend = 3;
 }

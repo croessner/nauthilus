@@ -69,6 +69,9 @@ type LuaBackendResult struct {
 	// WebAuthnCredentials holds a list of serialized WebAuthn credentials (JSON)
 	WebAuthnCredentials []string
 
+	// AppPasswords holds serialized app password records. Only the reply to their own command carries them.
+	AppPasswords []string
+
 	// Err captures any error that occurred during the backend process
 	Err error
 

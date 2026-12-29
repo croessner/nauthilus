@@ -241,6 +241,8 @@ runtime:
                 - nauthilus:mfa_write
                 - nauthilus:webauthn_read
                 - nauthilus:webauthn_write
+                - nauthilus:app_password_read
+                - nauthilus:app_password_write
                 - nauthilus:attribute_read
               token_cache:
                 backend: "redis"
@@ -287,6 +289,8 @@ auth:
           - mfa_write
           - webauthn_read
           - webauthn_write
+          - app_password_read
+          - app_password_write
           - attribute_read
 ```
 
@@ -421,6 +425,8 @@ identity:
           - nauthilus:mfa_write
           - nauthilus:webauthn_read
           - nauthilus:webauthn_write
+          - nauthilus:app_password_read
+          - nauthilus:app_password_write
           - nauthilus:attribute_read
 ```
 
@@ -554,6 +560,9 @@ service IdentityBackendService {
   rpc SaveWebAuthnCredential(SaveWebAuthnCredentialRequest) returns (MFAWriteResponse);
   rpc UpdateWebAuthnCredential(UpdateWebAuthnCredentialRequest) returns (MFAWriteResponse);
   rpc DeleteWebAuthnCredential(DeleteWebAuthnCredentialRequest) returns (MFAWriteResponse);
+  rpc ListAppPasswords(ListAppPasswordsRequest) returns (ListAppPasswordsResponse);
+  rpc AddAppPassword(AddAppPasswordRequest) returns (AppPasswordWriteResponse);
+  rpc DeleteAppPasswords(DeleteAppPasswordsRequest) returns (AppPasswordWriteResponse);
 }
 ```
 
@@ -1514,6 +1523,8 @@ Target scopes:
 - `nauthilus:mfa_write`
 - `nauthilus:webauthn_read`
 - `nauthilus:webauthn_write`
+- `nauthilus:app_password_read`
+- `nauthilus:app_password_write`
 - `nauthilus:attribute_read`
 
 Existing `ListAccounts` already has a dedicated permission expectation. The same model should be generalized instead
@@ -1543,6 +1554,9 @@ Operation matrix:
 | `SaveWebAuthnCredential` | `nauthilus:webauthn_write` | `webauthn_write` | Persists a newly registered credential. |
 | `UpdateWebAuthnCredential` | `nauthilus:webauthn_write` | `webauthn_write` | Compare-and-update for sign count and last-used metadata. |
 | `DeleteWebAuthnCredential` | `nauthilus:webauthn_write` | `webauthn_write` | Deletes by credential ID. |
+| `ListAppPasswords` | `nauthilus:app_password_read` | `app_password_read` | Returns records with hashes; the edge drops the hashes before it answers anyone. |
+| `AddAppPassword` | `nauthilus:app_password_write` | `app_password_write` | Stores one record; the authority applies its own limits. The password never reaches it. |
+| `DeleteAppPasswords` | `nauthilus:app_password_write` | `app_password_write` | Deletes one record by ID, or all of the account. |
 
 Rules:
 

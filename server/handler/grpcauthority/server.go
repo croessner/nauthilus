@@ -1220,6 +1220,9 @@ var staticScopeRequirements = map[string][]string{
 	identityv1.IdentityBackendService_SaveWebAuthnCredential_FullMethodName:   definitionsScopes(definitions.ScopeWebAuthnWrite),
 	identityv1.IdentityBackendService_UpdateWebAuthnCredential_FullMethodName: definitionsScopes(definitions.ScopeWebAuthnWrite),
 	identityv1.IdentityBackendService_DeleteWebAuthnCredential_FullMethodName: definitionsScopes(definitions.ScopeWebAuthnWrite),
+	identityv1.IdentityBackendService_ListAppPasswords_FullMethodName:         definitionsScopes(definitions.ScopeAppPasswordRead),
+	identityv1.IdentityBackendService_AddAppPassword_FullMethodName:           definitionsScopes(definitions.ScopeAppPasswordWrite),
+	identityv1.IdentityBackendService_DeleteAppPasswords_FullMethodName:       definitionsScopes(definitions.ScopeAppPasswordWrite),
 }
 
 func definitionsScopes(scopes ...string) []string {

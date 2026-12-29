@@ -787,20 +787,26 @@ const (
 	RemoteBackendOperationWebAuthnRead = "webauthn_read"
 	// RemoteBackendOperationWebAuthnWrite permits WebAuthn write RPCs in later slices.
 	RemoteBackendOperationWebAuthnWrite = "webauthn_write"
+	// RemoteBackendOperationAppPasswordRead permits listing app passwords.
+	RemoteBackendOperationAppPasswordRead = "app_password_read"
+	// RemoteBackendOperationAppPasswordWrite permits creating and deleting app passwords.
+	RemoteBackendOperationAppPasswordWrite = "app_password_write"
 	// RemoteBackendOperationAttributeRead permits attribute read RPCs in later slices.
 	RemoteBackendOperationAttributeRead = "attribute_read"
 )
 
 var validRemoteBackendOperations = map[string]struct{}{
-	RemoteBackendOperationAuth:           {},
-	RemoteBackendOperationLookupIdentity: {},
-	RemoteBackendOperationListAccounts:   {},
-	RemoteBackendOperationMFARead:        {},
-	RemoteBackendOperationMFAVerify:      {},
-	RemoteBackendOperationMFAWrite:       {},
-	RemoteBackendOperationWebAuthnRead:   {},
-	RemoteBackendOperationWebAuthnWrite:  {},
-	RemoteBackendOperationAttributeRead:  {},
+	RemoteBackendOperationAuth:             {},
+	RemoteBackendOperationLookupIdentity:   {},
+	RemoteBackendOperationListAccounts:     {},
+	RemoteBackendOperationMFARead:          {},
+	RemoteBackendOperationMFAVerify:        {},
+	RemoteBackendOperationMFAWrite:         {},
+	RemoteBackendOperationWebAuthnRead:     {},
+	RemoteBackendOperationWebAuthnWrite:    {},
+	RemoteBackendOperationAppPasswordRead:  {},
+	RemoteBackendOperationAppPasswordWrite: {},
+	RemoteBackendOperationAttributeRead:    {},
 }
 
 // RemoteBackendSection configures one named remote backend.

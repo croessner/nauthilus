@@ -251,6 +251,8 @@ var (
 	ErrBackendLuaWrongUserData = NewDetailedError("wrong_user_data_result")
 	// ErrBackendLua reports a Lua script execution failure.
 	ErrBackendLua = NewDetailedError("script_execution_failed")
+	// ErrBackendLuaFunctionMissing reports that a script does not implement an optional backend function.
+	ErrBackendLuaFunctionMissing = NewDetailedError("backend_function_missing")
 )
 
 // util.

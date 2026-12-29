@@ -43,6 +43,9 @@ type Client interface {
 	SaveWebAuthnCredential(ctx context.Context, request *identityv1.SaveWebAuthnCredentialRequest) (*identityv1.MFAWriteResponse, error)
 	UpdateWebAuthnCredential(ctx context.Context, request *identityv1.UpdateWebAuthnCredentialRequest) (*identityv1.MFAWriteResponse, error)
 	DeleteWebAuthnCredential(ctx context.Context, request *identityv1.DeleteWebAuthnCredentialRequest) (*identityv1.MFAWriteResponse, error)
+	ListAppPasswords(ctx context.Context, request *identityv1.ListAppPasswordsRequest) (*identityv1.ListAppPasswordsResponse, error)
+	AddAppPassword(ctx context.Context, request *identityv1.AddAppPasswordRequest) (*identityv1.AppPasswordWriteResponse, error)
+	DeleteAppPasswords(ctx context.Context, request *identityv1.DeleteAppPasswordsRequest) (*identityv1.AppPasswordWriteResponse, error)
 }
 
 // ConnectionManagerOptions contains dependencies for an authority connection.
@@ -198,6 +201,30 @@ func (a serviceClientAdapter) DeleteWebAuthnCredential(
 	request *identityv1.DeleteWebAuthnCredentialRequest,
 ) (*identityv1.MFAWriteResponse, error) {
 	return a.identity.DeleteWebAuthnCredential(ctx, request)
+}
+
+// ListAppPasswords calls the authority.
+func (a serviceClientAdapter) ListAppPasswords(
+	ctx context.Context,
+	request *identityv1.ListAppPasswordsRequest,
+) (*identityv1.ListAppPasswordsResponse, error) {
+	return a.identity.ListAppPasswords(ctx, request)
+}
+
+// AddAppPassword calls the authority.
+func (a serviceClientAdapter) AddAppPassword(
+	ctx context.Context,
+	request *identityv1.AddAppPasswordRequest,
+) (*identityv1.AppPasswordWriteResponse, error) {
+	return a.identity.AddAppPassword(ctx, request)
+}
+
+// DeleteAppPasswords calls the authority.
+func (a serviceClientAdapter) DeleteAppPasswords(
+	ctx context.Context,
+	request *identityv1.DeleteAppPasswordsRequest,
+) (*identityv1.AppPasswordWriteResponse, error) {
+	return a.identity.DeleteAppPasswords(ctx, request)
 }
 
 // NewConnectionManager creates an outbound authority gRPC client connection.

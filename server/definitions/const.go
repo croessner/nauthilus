@@ -427,6 +427,12 @@ const (
 	// ScopeWebAuthnWrite grants access to mutate WebAuthn credential state.
 	ScopeWebAuthnWrite = "nauthilus:webauthn_write"
 
+	// ScopeAppPasswordRead grants access to list app passwords; neither passwords nor hashes are part of the list.
+	ScopeAppPasswordRead = "nauthilus:app_password_read"
+
+	// ScopeAppPasswordWrite grants access to create and delete app passwords. Whoever creates one can log in with it.
+	ScopeAppPasswordWrite = "nauthilus:app_password_write"
+
 	// ScopeAttributeRead grants access to released identity attributes.
 	ScopeAttributeRead = "nauthilus:attribute_read"
 
@@ -1610,6 +1616,15 @@ const (
 
 	// LuaCommandUpdateWebAuthnCredential represents the command for updating a WebAuthn credential in Lua
 	LuaCommandUpdateWebAuthnCredential
+
+	// LuaCommandGetAppPasswords represents the command for reading app password records in Lua
+	LuaCommandGetAppPasswords
+
+	// LuaCommandAddAppPassword represents the command for storing an app password record in Lua
+	LuaCommandAddAppPassword
+
+	// LuaCommandDeleteAppPassword represents the command for deleting an app password record in Lua
+	LuaCommandDeleteAppPassword
 )
 
 const (
@@ -1654,6 +1669,15 @@ const (
 
 	// LuaFnBackendUpdateWebAuthnCredential represents the function name for "nauthilus_backend_update_webauthn_credential" in Lua
 	LuaFnBackendUpdateWebAuthnCredential = "nauthilus_backend_update_webauthn_credential"
+
+	// LuaFnBackendGetAppPasswords represents the function name for "nauthilus_backend_get_app_passwords" in Lua
+	LuaFnBackendGetAppPasswords = "nauthilus_backend_get_app_passwords"
+
+	// LuaFnBackendAddAppPassword represents the function name for "nauthilus_backend_add_app_password" in Lua
+	LuaFnBackendAddAppPassword = "nauthilus_backend_add_app_password"
+
+	// LuaFnBackendDeleteAppPassword represents the function name for "nauthilus_backend_delete_app_password" in Lua
+	LuaFnBackendDeleteAppPassword = "nauthilus_backend_delete_app_password"
 
 	// LuaModMail represents the module name for "nauthilus_mail" in Lua
 	LuaModMail = "nauthilus_mail"
@@ -2347,6 +2371,12 @@ const (
 
 	// LuaRequestWebAuthnOldCredential represents the serialized WebAuthn old credential in a Lua request.
 	LuaRequestWebAuthnOldCredential = "webauthn_old_credential"
+
+	// LuaRequestAppPassword represents the serialized app password record in a Lua request; it holds no password.
+	LuaRequestAppPassword = "app_password"
+
+	// LuaRequestAppPasswordLogin tells a Lua backend that app password records are read for a login.
+	LuaRequestAppPasswordLogin = "app_password_login"
 
 	// LuaRequestStatusMessage represents the status message of a request.
 	LuaRequestStatusMessage = "status_message"

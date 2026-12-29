@@ -17,12 +17,21 @@ package core
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/croessner/nauthilus/v4/server/apppassword"
 )
 
-// ErrAppPasswordsUnsupported marks a backend that cannot store app passwords.
-var ErrAppPasswordsUnsupported = errors.New("backend does not support app passwords")
+var (
+	// ErrAppPasswordsUnsupported marks a backend that cannot store app passwords.
+	ErrAppPasswordsUnsupported = errors.New("backend does not support app passwords")
+
+	// ErrAppPasswordAccountUnknown marks a change for an account that the backend does not find.
+	ErrAppPasswordAccountUnknown = errors.New("account not found")
+
+	// ErrAppPasswordAccountAmbiguous marks a name that does not lead to exactly one account.
+	ErrAppPasswordAccountAmbiguous = errors.New("name does not lead to exactly one account")
+)
 
 // AppPasswordSubject names the account whose app passwords a backend reads or changes.
 type AppPasswordSubject struct {
@@ -45,9 +54,22 @@ type AppPasswordSelection struct {
 	All bool
 }
 
-// selects reports whether the selection covers the record ID.
-func (s AppPasswordSelection) selects(id string) bool {
-	return s.All || (s.ID != "" && s.ID == id)
+// Filter returns the serialized records that the selection covers.
+func (s AppPasswordSelection) Filter(records []string) []string {
+	return slices.DeleteFunc(slices.Clone(records), func(serialized string) bool {
+		return !s.selectsSerialized(serialized)
+	})
+}
+
+// selectsSerialized also covers records of an unknown version when everything is deleted.
+func (s AppPasswordSelection) selectsSerialized(serialized string) bool {
+	if s.All {
+		return true
+	}
+
+	record, err := apppassword.ParseRecord(serialized)
+
+	return err == nil && s.ID != "" && s.ID == record.ID
 }
 
 // AppPasswordStore is implemented by backends that can store app password records. A backend treats records as opaque
@@ -67,28 +89,4 @@ type AppPasswordStore interface {
 // lookup would lose information that only the password check has.
 type appPasswordLookup interface {
 	lookupAppPasswords(auth *AuthState) (*PassDBResult, []string, error)
-}
-
-// deleteSelectedAppPasswords splits serialized records into those that stay and the number that the selection covers.
-func deleteSelectedAppPasswords(records []string, selection AppPasswordSelection) ([]string, int) {
-	remaining := make([]string, 0, len(records))
-
-	for _, serialized := range records {
-		if !selectsSerializedAppPassword(serialized, selection) {
-			remaining = append(remaining, serialized)
-		}
-	}
-
-	return remaining, len(records) - len(remaining)
-}
-
-// selectsSerializedAppPassword also covers records of an unknown version when everything is deleted.
-func selectsSerializedAppPassword(serialized string, selection AppPasswordSelection) bool {
-	if selection.All {
-		return true
-	}
-
-	record, err := apppassword.ParseRecord(serialized)
-
-	return err == nil && selection.selects(record.ID)
 }

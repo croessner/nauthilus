@@ -55,6 +55,9 @@ type luaBackendRuntimeConfig struct {
 type luaRequestCommandSpec struct {
 	functionName string
 	returns      int
+
+	// mustExist reports a missing function to the caller instead of treating it as success.
+	mustExist bool
 }
 
 type preparedLuaBackendProgram struct {
@@ -78,6 +81,9 @@ var luaRequestCommandSpecs = map[definitions.LuaCommand]luaRequestCommandSpec{
 	definitions.LuaCommandAddTOTPRecoveryCodes:     {functionName: definitions.LuaFnBackendAddTOTPRecoveryCodes, returns: 1},
 	definitions.LuaCommandDeleteTOTPRecoveryCodes:  {functionName: definitions.LuaFnBackendDeleteTOTPRecoveryCodes, returns: 1},
 	definitions.LuaCommandUpdateWebAuthnCredential: {functionName: definitions.LuaFnBackendUpdateWebAuthnCredential, returns: 1},
+	definitions.LuaCommandGetAppPasswords:          {functionName: definitions.LuaFnBackendGetAppPasswords, returns: 2, mustExist: true},
+	definitions.LuaCommandAddAppPassword:           {functionName: definitions.LuaFnBackendAddAppPassword, returns: 1, mustExist: true},
+	definitions.LuaCommandDeleteAppPassword:        {functionName: definitions.LuaFnBackendDeleteAppPassword, returns: 1, mustExist: true},
 }
 
 // LoaderModLDAP initializes and loads the LDAP module into the Lua state with predefined functions for LDAP operations.
@@ -506,6 +512,13 @@ func executeAndHandleError(cfg config.File, logger *slog.Logger, program *prepar
 		return err
 	}
 
+	if luaRequestCommandSpecs[reply.command()].mustExist && !hasLuaBackendCommand(L, luaCommand) {
+		err = errors.ErrBackendLuaFunctionMissing.WithDetail(luaCommand)
+		reply.sendError(err, logs)
+
+		return err
+	}
+
 	if err = callLuaBackendCommand(L, luaCommand, request, nret); err != nil {
 		processError(cfg, logger, err, reply, logs)
 
@@ -517,16 +530,22 @@ func executeAndHandleError(cfg config.File, logger *slog.Logger, program *prepar
 
 // callLuaBackendCommand resolves and invokes one request-scoped backend function.
 func callLuaBackendCommand(L *lua.LState, luaCommand string, request *lua.LTable, nret int) error {
-	commandFunc := luaBackendCommand(L, luaCommand)
-	if commandFunc == nil || commandFunc.Type() != lua.LTFunction {
+	if !hasLuaBackendCommand(L, luaCommand) {
 		return nil
 	}
 
 	return L.CallByParam(lua.P{
-		Fn:      commandFunc,
+		Fn:      luaBackendCommand(L, luaCommand),
 		NRet:    nret,
 		Protect: true,
 	}, request)
+}
+
+// hasLuaBackendCommand reports whether the script defines the function.
+func hasLuaBackendCommand(L *lua.LState, luaCommand string) bool {
+	command := luaBackendCommand(L, luaCommand)
+
+	return command != nil && command.Type() == lua.LTFunction
 }
 
 // luaBackendCommand prefers the request environment and falls back to the process global.
@@ -565,6 +584,8 @@ func handleReturnTypes(ctx context.Context, cfg config.File, logger *slog.Logger
 		handleListAccountsReturn(L, reply, logs)
 	case definitions.LuaCommandGetWebAuthnCredentials:
 		handleWebAuthnCredentialsReturn(L, reply, logs)
+	case definitions.LuaCommandGetAppPasswords:
+		handleAppPasswordsReturn(L, reply, logs)
 	default:
 		reply.send(&lualib.LuaBackendResult{
 			Logs: logs,
@@ -642,6 +663,21 @@ func handleWebAuthnCredentialsReturn(L *lua.LState, reply *luaBackendReply, logs
 	reply.send(&lualib.LuaBackendResult{
 		WebAuthnCredentials: credentials,
 		Logs:                logs,
+	})
+}
+
+// handleAppPasswordsReturn converts a Lua array table into serialized app password records.
+func handleAppPasswordsReturn(L *lua.LState, reply *luaBackendReply, logs *lualib.CustomLogKeyValue) {
+	records, ok := luaStringTableToSlice(L.ToTable(-1))
+	if !ok {
+		sendLuaBackendUserDataError(reply, logs, "app passwords must be an array")
+
+		return
+	}
+
+	reply.send(&lualib.LuaBackendResult{
+		AppPasswords: records,
+		Logs:         logs,
 	})
 }
 

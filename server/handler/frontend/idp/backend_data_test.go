@@ -1337,3 +1337,24 @@ func (c *remoteBackendDataAuthorityClient) DeleteWebAuthnCredential(
 ) (*identityv1.MFAWriteResponse, error) {
 	return nil, errors.New("unexpected DeleteWebAuthnCredential call")
 }
+
+func (c *remoteBackendDataAuthorityClient) ListAppPasswords(
+	_ context.Context,
+	_ *identityv1.ListAppPasswordsRequest,
+) (*identityv1.ListAppPasswordsResponse, error) {
+	return nil, errors.New("unexpected ListAppPasswords call")
+}
+
+func (c *remoteBackendDataAuthorityClient) AddAppPassword(
+	_ context.Context,
+	_ *identityv1.AddAppPasswordRequest,
+) (*identityv1.AppPasswordWriteResponse, error) {
+	return nil, errors.New("unexpected AddAppPassword call")
+}
+
+func (c *remoteBackendDataAuthorityClient) DeleteAppPasswords(
+	_ context.Context,
+	_ *identityv1.DeleteAppPasswordsRequest,
+) (*identityv1.AppPasswordWriteResponse, error) {
+	return nil, errors.New("unexpected DeleteAppPasswords call")
+}

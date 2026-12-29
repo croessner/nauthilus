@@ -20,6 +20,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -346,7 +347,7 @@ func authorityBackendAffinityMismatchCases() []authorityBackendAffinityMismatchC
 func authorityMFAAdmissionCases() []authorityMFAAdmissionCase {
 	cases := authorityTOTPAdmissionCases()
 
-	return append(cases, authorityWebAuthnAdmissionCases()...)
+	return slices.Concat(cases, authorityWebAuthnAdmissionCases(), authorityAppPasswordAdmissionCases())
 }
 
 // authorityTOTPAdmissionCases returns identity, TOTP, and recovery admission cases.

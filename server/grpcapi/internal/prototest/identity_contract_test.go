@@ -43,6 +43,9 @@ const (
 	rpcSaveWebAuthnCredential   = "SaveWebAuthnCredential"
 	rpcUpdateWebAuthnCredential = "UpdateWebAuthnCredential"
 	rpcDeleteWebAuthnCredential = "DeleteWebAuthnCredential"
+	rpcListAppPasswords         = "ListAppPasswords"
+	rpcAddAppPassword           = "AddAppPassword"
+	rpcDeleteAppPasswords       = "DeleteAppPasswords"
 )
 
 const (
@@ -99,6 +102,9 @@ func assertIdentityServiceShape(t *testing.T, fileDescriptor protoreflect.FileDe
 		{name: rpcSaveWebAuthnCredential, inputType: "SaveWebAuthnCredentialRequest", outputType: messageMFAWriteResponse},
 		{name: rpcUpdateWebAuthnCredential, inputType: "UpdateWebAuthnCredentialRequest", outputType: messageMFAWriteResponse},
 		{name: rpcDeleteWebAuthnCredential, inputType: "DeleteWebAuthnCredentialRequest", outputType: messageMFAWriteResponse},
+		{name: rpcListAppPasswords, inputType: "ListAppPasswordsRequest", outputType: "ListAppPasswordsResponse"},
+		{name: rpcAddAppPassword, inputType: "AddAppPasswordRequest", outputType: "AppPasswordWriteResponse"},
+		{name: rpcDeleteAppPasswords, inputType: "DeleteAppPasswordsRequest", outputType: "AppPasswordWriteResponse"},
 	}
 
 	if got, want := methods.Len(), len(cases); got != want {

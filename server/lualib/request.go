@@ -127,6 +127,12 @@ type CommonRequest struct {
 	// WebAuthnOldCredential stores a serialized WebAuthn credential (JSON).
 	WebAuthnOldCredential string
 
+	// AppPassword stores a serialized app password record (JSON); it holds a hash, never the password.
+	AppPassword string
+
+	// AppPasswordLogin is set while app password records are read for a login.
+	AppPasswordLogin bool
+
 	// Protocol stores the protocol that the user used to authenticate.
 	Protocol string
 
@@ -423,12 +429,24 @@ func (c *CommonRequest) setRequestAuthFields(L *lua.LState, request *lua.LTable)
 	request.RawSetString(definitions.LuaRequestTOTPSecret, lua.LString(c.TOTPSecret))
 	request.RawSetString(definitions.LuaRequestWebAuthnCredential, lua.LString(c.WebAuthnCredential))
 	request.RawSetString(definitions.LuaRequestWebAuthnOldCredential, lua.LString(c.WebAuthnOldCredential))
+	c.setRequestAppPasswordFields(request)
 	request.RawSetString(definitions.LuaRequestProtocol, lua.LString(c.Protocol))
 	request.RawSetString(definitions.LuaRequestMethod, lua.LString(c.Method))
 	request.RawSetString(definitions.LuaRequestOIDCCID, lua.LString(c.OIDCCID))
 	request.RawSetString(definitions.LuaRequestTenant, lua.LString(c.Tenant))
 	request.RawSetString(definitions.LuaRequestSAMLEntityID, lua.LString(c.SAMLEntityID))
 	request.RawSetString(definitions.LuaRequestAuthLoginAttempt, lua.LNumber(c.AuthLoginAttempt))
+}
+
+// setRequestAppPasswordFields writes app password fields only for the commands that use them.
+func (c *CommonRequest) setRequestAppPasswordFields(request *lua.LTable) {
+	if c.AppPassword != "" {
+		request.RawSetString(definitions.LuaRequestAppPassword, lua.LString(c.AppPassword))
+	}
+
+	if c.AppPasswordLogin {
+		request.RawSetString(definitions.LuaRequestAppPasswordLogin, lua.LTrue)
+	}
 }
 
 // setRequestIDPFields writes identity-provider flow fields to Lua.

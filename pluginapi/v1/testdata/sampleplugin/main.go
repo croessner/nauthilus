@@ -172,12 +172,13 @@ func (samplePlugin) Register(registrar pluginapi.Registrar) error {
 	return decisionRegistrar.RegisterDecisionEffectProvider(sampleDecisionEffectProvider{})
 }
 
-// sampleOptionalMFAInterfaceDiscovery demonstrates independent optional MFA interface checks.
+// sampleOptionalMFAInterfaceDiscovery demonstrates independent optional backend interface checks.
 func sampleOptionalMFAInterfaceDiscovery(backend pluginapi.Backend) {
 	_, _ = backend.(pluginapi.TOTPBackend)
 	_, _ = backend.(pluginapi.RecoveryCodeBackend)
 	_, _ = backend.(pluginapi.WebAuthnBackend)
 	_, _ = backend.(pluginapi.PublicMFAStateBackend)
+	_, _ = backend.(pluginapi.AppPasswordBackend)
 }
 
 // Start demonstrates access to host-provided immutable backend candidates.

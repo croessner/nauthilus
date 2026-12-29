@@ -628,6 +628,9 @@ func allowedOperationsAfterAuth(operation AuthorityOperation) []AuthorityOperati
 			AuthorityOperationSaveWebAuthnCredential,
 			AuthorityOperationUpdateWebAuthnCredential,
 			AuthorityOperationDeleteWebAuthnCredential,
+			AuthorityOperationListAppPasswords,
+			AuthorityOperationAddAppPassword,
+			AuthorityOperationDeleteAppPasswords,
 		}
 	}
 
@@ -645,6 +648,9 @@ func allowedOperationsAfterAuth(operation AuthorityOperation) []AuthorityOperati
 		AuthorityOperationSaveWebAuthnCredential,
 		AuthorityOperationUpdateWebAuthnCredential,
 		AuthorityOperationDeleteWebAuthnCredential,
+		AuthorityOperationListAppPasswords,
+		AuthorityOperationAddAppPassword,
+		AuthorityOperationDeleteAppPasswords,
 	}
 }
 

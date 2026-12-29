@@ -611,55 +611,55 @@ func nonEmpty(value string, fallback string) string {
 type missingAuthorityIdentityService struct{}
 
 func (missingAuthorityIdentityService) ResolveUser(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) GetMFAState(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) BeginTOTPRegistration(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) FinishTOTPRegistration(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) VerifyTOTP(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) DeleteTOTP(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) GenerateRecoveryCodes(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) UseRecoveryCode(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) DeleteRecoveryCodes(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) GetWebAuthnCredentials(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) SaveWebAuthnCredential(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) UpdateWebAuthnCredential(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func (missingAuthorityIdentityService) DeleteWebAuthnCredential(context.Context, AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
-	return nil, status.Error(codes.Internal, "authority identity service is not configured")
+	return nil, errIdentityServiceMissing()
 }
 
 func grpcErrorFromAuthorityError(err error) error {

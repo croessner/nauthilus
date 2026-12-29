@@ -61,6 +61,9 @@ var authorityIdentityGRPCMethods = map[AuthorityOperation]string{
 	AuthorityOperationSaveWebAuthnCredential:   identityv1.IdentityBackendService_SaveWebAuthnCredential_FullMethodName,
 	AuthorityOperationUpdateWebAuthnCredential: identityv1.IdentityBackendService_UpdateWebAuthnCredential_FullMethodName,
 	AuthorityOperationDeleteWebAuthnCredential: identityv1.IdentityBackendService_DeleteWebAuthnCredential_FullMethodName,
+	AuthorityOperationListAppPasswords:         identityv1.IdentityBackendService_ListAppPasswords_FullMethodName,
+	AuthorityOperationAddAppPassword:           identityv1.IdentityBackendService_AddAppPassword_FullMethodName,
+	AuthorityOperationDeleteAppPasswords:       identityv1.IdentityBackendService_DeleteAppPasswords_FullMethodName,
 }
 
 // BackendManagerIdentityServiceDeps contains domain dependencies for authority identity operations.

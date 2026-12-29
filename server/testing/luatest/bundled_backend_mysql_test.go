@@ -99,6 +99,9 @@ function nauthilus_backend_verify_password(request)
         webauthn_credential = "{\"id\":\"new\"}",
         webauthn_old_credential = "{\"id\":\"old\"}",
     })
+    nauthilus_backend_get_app_passwords({ username = request.username, app_password_login = true })
+    nauthilus_backend_add_app_password({ username = request.username, app_password = "{\"id\":\"new\"}" })
+    nauthilus_backend_delete_app_password({ username = request.username, app_password = "{\"id\":\"new\"}" })
 
     return code, result
 end`
@@ -149,7 +152,16 @@ func bundledMySQLMutationMock() string {
       {"method": "exec", "query_contains": "DELETE FROM nauthilus_webauthn WHERE username = ? AND credential = ?"},
       {"method": "open"},
       {"method": "stmt", "query_contains": "UPDATE nauthilus_webauthn SET credential = ? WHERE username = ? AND credential = ?"},
-      {"method": "exec", "query_contains": "UPDATE nauthilus_webauthn SET credential = ? WHERE username = ? AND credential = ?"}
+      {"method": "exec", "query_contains": "UPDATE nauthilus_webauthn SET credential = ? WHERE username = ? AND credential = ?"},
+      {"method": "open"},
+      {"method": "stmt", "query_contains": "WHERE n.username = ? OR n.account = ?"},
+      {"method": "query", "query_contains": "WHERE n.username = ? OR n.account = ?", "columns": ["record"], "rows": []},
+      {"method": "open"},
+      {"method": "stmt", "query_contains": "SELECT username, ? FROM nauthilus WHERE username = ? OR account = ?"},
+      {"method": "exec", "query_contains": "SELECT username, ? FROM nauthilus WHERE username = ? OR account = ?"},
+      {"method": "open"},
+      {"method": "stmt", "query_contains": "WHERE (n.username = ? OR n.account = ?) AND p.record = ?"},
+      {"method": "exec", "query_contains": "WHERE (n.username = ? OR n.account = ?) AND p.record = ?"}
     ]
   },
   "expected_output": {

@@ -796,6 +796,7 @@ Evidence sources: `server/lualib/request.go`, `server/definitions/const.go`, bun
 | `Password` | `password` | `CredentialProvider.Password(ctx)`. | `credential-gated` | Deliberately absent from `RequestSnapshot`. |
 | `WebAuthnCredential` | `webauthn_credential` | Optional `WebAuthnBackend` operation requests. | `helper-facade` | Native API uses typed credentials instead of serialized JSON request fields. |
 | `WebAuthnOldCredential` | `webauthn_old_credential` | `WebAuthnUpdateRequest.OldCredential`. | `helper-facade` | Native API uses typed credentials instead of serialized JSON request fields. |
+| `AppPassword`, `AppPasswordLogin` | `app_password`, `app_password_login` | Optional `AppPasswordBackend` operation requests. | `helper-facade` | Native API passes opaque records and `Login` in typed requests. |
 | `Protocol` | `protocol` | `RequestSnapshot.Protocol`. | `exposed` | Populated by auth and hook adapters. |
 | `Method` | `method` | `RequestSnapshot.Method`; `HookRequest.Method`. | `exposed` | Populated by auth and hook adapters. |
 | `OIDCCID` | `oidc_cid` | `RequestSnapshot.OIDCCID`. | `exposed` | Populated by auth and hook adapters where metadata exists. |
@@ -888,6 +889,7 @@ Evidence examples include `backend/proxy_backend.lua`, `subject/idp_policy.lua`,
 | TOTP add/delete/verify flows | `backend/proxy_backend.lua`, backend examples | Optional `TOTPBackend`. | `helper-facade` | Native API uses begin/finish/verify/delete flows instead of raw Lua request fields. |
 | Recovery-code add/use/delete flows | `backend/proxy_backend.lua` | Optional `RecoveryCodeBackend`. | `helper-facade` | Native API generates/uses/deletes codes; arbitrary code injection is not a direct request field. |
 | WebAuthn list/save/update/delete | `backend/proxy_backend.lua` | Optional `WebAuthnBackend`. | `helper-facade` | Native API uses typed `WebAuthnCredential` values. |
+| App password list/add/delete | `backend/backend.lua` | Optional `AppPasswordBackend`. | `helper-facade` | Records are opaque text with a hash. A list request with `Login` returns records only if the account may log in. |
 | Public MFA state | Identity edge use cases | Optional `PublicMFAStateBackend`. | `exposed` | Native API has typed public MFA metadata. |
 
 Native, remote, and Lua backends do not have identical result objects. Native Go uses the explicit
@@ -1280,6 +1282,7 @@ Optional MFA interfaces are attached to the same backend component:
 | `RecoveryCodeBackend` | Backend-owned recovery code generation, use, and deletion. |
 | `WebAuthnBackend` | Backend-owned WebAuthn credential list, save, update, and delete. |
 | `PublicMFAStateBackend` | Public MFA metadata for identity edges. |
+| `AppPasswordBackend` | Storage of app password records: list, add, and delete. See [app_passwords.md](app_passwords.md). |
 
 Lua backend examples pass raw fields such as `totp_secret`, `totp_recovery_codes`, `webauthn_credential`, and
 `webauthn_old_credential` through a serialized request table. Native plugins should not add those blobs to

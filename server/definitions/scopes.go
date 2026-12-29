@@ -87,6 +87,7 @@ func BuiltinScopes() []string {
 		ScopeConfigRead, ScopeConfigWrite,
 		ScopeAuthenticate, ScopeLookupIdentity, ScopeListAccounts,
 		ScopeMFARead, ScopeMFAVerify, ScopeMFAWrite, ScopeWebAuthnRead, ScopeWebAuthnWrite, ScopeAttributeRead,
+		ScopeAppPasswordRead, ScopeAppPasswordWrite,
 		ScopeHistoryRead, ScopeHistoryDetail, ScopeOperationsRead,
 	}
 }

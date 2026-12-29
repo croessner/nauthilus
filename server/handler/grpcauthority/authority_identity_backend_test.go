@@ -974,6 +974,24 @@ func (s *recordingAuthorityIdentityService) DeleteWebAuthnCredential(ctx context
 	return s.record(AuthorityOperationDeleteWebAuthnCredential, input)
 }
 
+func (s *recordingAuthorityIdentityService) ListAppPasswords(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
+	_ = ctx
+
+	return s.record(AuthorityOperationListAppPasswords, input)
+}
+
+func (s *recordingAuthorityIdentityService) AddAppPassword(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
+	_ = ctx
+
+	return s.record(AuthorityOperationAddAppPassword, input)
+}
+
+func (s *recordingAuthorityIdentityService) DeleteAppPasswords(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error) {
+	_ = ctx
+
+	return s.record(AuthorityOperationDeleteAppPasswords, input)
+}
+
 type recordingBackendRefStore struct {
 	payload        BackendRefPayload
 	issued         *commonv1.BackendRef

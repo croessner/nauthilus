@@ -64,7 +64,9 @@ func (tm *testBackendManagerImpl) DeleteAppPasswords(_ *AuthState, subject AppPa
 	}
 
 	tm.store.withUser(tm.deps.Cfg, tm.backendName, username, "", func(user *testBackendUser) {
-		user.AppPasswords, deleted = deleteSelectedAppPasswords(user.AppPasswords, selection)
+		stored := len(user.AppPasswords)
+		user.AppPasswords = slices.DeleteFunc(user.AppPasswords, selection.selectsSerialized)
+		deleted = stored - len(user.AppPasswords)
 	})
 
 	return deleted, nil

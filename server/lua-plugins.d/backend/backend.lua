@@ -38,6 +38,14 @@
       PRIMARY KEY (`id`),
       KEY `UsernameIdx` (`username`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    CREATE TABLE `nauthilus_app_password` (
+      `id` int(11) NOT NULL AUTO_INCREMENT,
+      `username` varchar(255) NOT NULL,
+      `record` varchar(700) NOT NULL,
+      PRIMARY KEY (`id`),
+      UNIQUE KEY `RecordIdx` (`username`, `record`(500))
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 ]]--
 
 local nauthilus_util = require("nauthilus_util")
@@ -258,6 +266,55 @@ function nauthilus_backend_update_webauthn_credential(request)
         request.webauthn_credential,
         request.username,
         request.webauthn_old_credential)
+
+    return nauthilus_builtin.BACKEND_RESULT_OK
+end
+
+-- App passwords. The records are opaque: Nauthilus creates and checks them, and they contain only a hash.
+-- For a login request.app_password_login is true. Return records then only if the account may log in, because no other
+-- account check runs after this one. Every account of this sample table may log in; add your lock condition here.
+function nauthilus_backend_get_app_passwords(request)
+    local mysql = open_mysql()
+
+    local result = mysql_query(mysql,
+        "SELECT p.record FROM nauthilus_app_password p JOIN nauthilus n ON n.username = p.username " ..
+        "WHERE n.username = ? OR n.account = ?;",
+        request.username,
+        request.username)
+
+    local records = {}
+    for _, row in pairs(result.rows) do
+        for id, _ in pairs(result.columns) do
+            table.insert(records, row[id])
+        end
+    end
+
+    return nauthilus_builtin.BACKEND_RESULT_OK, records
+end
+
+function nauthilus_backend_add_app_password(request)
+    local mysql = open_mysql()
+
+    -- Storing the same record again must succeed without a change.
+    mysql_exec(mysql,
+        "INSERT IGNORE INTO nauthilus_app_password (username, record) " ..
+        "SELECT username, ? FROM nauthilus WHERE username = ? OR account = ?;",
+        request.app_password,
+        request.username,
+        request.username)
+
+    return nauthilus_builtin.BACKEND_RESULT_OK
+end
+
+function nauthilus_backend_delete_app_password(request)
+    local mysql = open_mysql()
+
+    mysql_exec(mysql,
+        "DELETE p FROM nauthilus_app_password p JOIN nauthilus n ON n.username = p.username " ..
+        "WHERE (n.username = ? OR n.account = ?) AND p.record = ?;",
+        request.username,
+        request.username,
+        request.app_password)
 
     return nauthilus_builtin.BACKEND_RESULT_OK
 end

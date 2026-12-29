@@ -1054,6 +1054,8 @@ type fakeAuthorityClient struct {
 	updateWebAuthnRequest    *identityv1.UpdateWebAuthnCredentialRequest
 	deleteWebAuthnRequest    *identityv1.DeleteWebAuthnCredentialRequest
 	resolveUserRequest       *identityv1.ResolveUserRequest
+	appPasswordRequest       any
+	appPasswordRecords       []string
 	err                      error
 	authRequests             int
 	lookupRequests           int
@@ -1275,4 +1277,43 @@ func (c *fakeAuthorityClient) DeleteWebAuthnCredential(
 	}
 
 	return c.writeResponse, nil
+}
+
+// ListAppPasswords answers with the prepared records.
+func (c *fakeAuthorityClient) ListAppPasswords(
+	_ context.Context,
+	request *identityv1.ListAppPasswordsRequest,
+) (*identityv1.ListAppPasswordsResponse, error) {
+	c.appPasswordRequest = request
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return &identityv1.ListAppPasswordsResponse{Status: okRemoteOperationStatus(), Records: c.appPasswordRecords}, nil
+}
+
+// AddAppPassword records the request.
+func (c *fakeAuthorityClient) AddAppPassword(
+	_ context.Context,
+	request *identityv1.AddAppPasswordRequest,
+) (*identityv1.AppPasswordWriteResponse, error) {
+	c.appPasswordRequest = request
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return &identityv1.AppPasswordWriteResponse{Status: okRemoteOperationStatus()}, nil
+}
+
+// DeleteAppPasswords records the request and reports two deleted records.
+func (c *fakeAuthorityClient) DeleteAppPasswords(
+	_ context.Context,
+	request *identityv1.DeleteAppPasswordsRequest,
+) (*identityv1.AppPasswordWriteResponse, error) {
+	c.appPasswordRequest = request
+	if c.err != nil {
+		return nil, c.err
+	}
+
+	return &identityv1.AppPasswordWriteResponse{Status: okRemoteOperationStatus(), Deleted: 2}, nil
 }

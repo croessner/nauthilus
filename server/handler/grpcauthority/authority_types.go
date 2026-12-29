@@ -21,6 +21,7 @@ import (
 
 	commonv1 "github.com/croessner/nauthilus/v4/api/common/v1"
 	identityv1 "github.com/croessner/nauthilus/v4/api/identity/v1"
+	"github.com/croessner/nauthilus/v4/server/core"
 	"github.com/croessner/nauthilus/v4/server/model/mfa"
 )
 
@@ -45,6 +46,9 @@ const (
 	AuthorityOperationSaveWebAuthnCredential   AuthorityOperation = "save_webauthn_credential"
 	AuthorityOperationUpdateWebAuthnCredential AuthorityOperation = "update_webauthn_credential"
 	AuthorityOperationDeleteWebAuthnCredential AuthorityOperation = "delete_webauthn_credential"
+	AuthorityOperationListAppPasswords         AuthorityOperation = "list_app_passwords"
+	AuthorityOperationAddAppPassword           AuthorityOperation = "add_app_password"
+	AuthorityOperationDeleteAppPasswords       AuthorityOperation = "delete_app_passwords"
 )
 
 // BackendRefPayload is the Redis-backed authority payload behind an opaque backend reference.
@@ -100,6 +104,9 @@ type AuthorityIdentityService interface {
 	SaveWebAuthnCredential(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error)
 	UpdateWebAuthnCredential(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error)
 	DeleteWebAuthnCredential(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error)
+	ListAppPasswords(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error)
+	AddAppPassword(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error)
+	DeleteAppPasswords(ctx context.Context, input AuthorityIdentityInput) (*AuthorityIdentityResult, error)
 }
 
 // AuthorityIdentityInput carries mapped request data into the authority identity service.
@@ -115,6 +122,9 @@ type AuthorityIdentityInput struct {
 	Code                       string
 	PendingRegistrationID      string
 	IdempotencyKey             string
+	UniqueUserID               string
+	AppPasswordRecord          string
+	AppPasswords               core.AppPasswordSelection
 	CredentialID               []byte
 	Count                      uint32
 	IncludeMFAState            bool
@@ -135,7 +145,9 @@ type AuthorityIdentityResult struct {
 	MissingAttributes          []string
 	DeniedAttributes           []string
 	RecoveryCodes              []string
+	AppPasswordRecords         []string
 	RecoveryCodeCount          uint32
+	DeletedAppPasswords        uint32
 	RemainingRecoveryCodeCount uint32
 	Valid                      bool
 	Changed                    bool

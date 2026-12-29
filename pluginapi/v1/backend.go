@@ -269,3 +269,55 @@ type PublicMFAStateResult struct {
 type PublicMFAStateBackend interface {
 	PublicMFAState(context.Context, PublicMFAStateRequest) (PublicMFAStateResult, error)
 }
+
+// AppPasswordAccount names the account whose app passwords a backend reads or changes.
+type AppPasswordAccount struct {
+	// Username is the login name of the request.
+	Username string
+
+	// Account is the canonical account name, if Nauthilus knows it.
+	Account string
+
+	// UniqueUserID binds the operation to one identity, if Nauthilus knows such an ID.
+	UniqueUserID string
+}
+
+// AppPasswordListRequest asks a backend for the stored app password records of one account.
+type AppPasswordListRequest struct {
+	Snapshot RequestSnapshot
+	Runtime  RuntimeContext
+	Account  AppPasswordAccount
+
+	// Login is set while an app password is checked. The backend then returns records only if the account may log in,
+	// because VerifyPassword does not check a password for this login.
+	Login bool
+}
+
+// AppPasswordListResult returns the records exactly as they were stored.
+type AppPasswordListResult struct {
+	Records []string
+}
+
+// AppPasswordAddRequest stores one record. Storing a record that already exists must succeed without a change.
+type AppPasswordAddRequest struct {
+	Snapshot RequestSnapshot
+	Runtime  RuntimeContext
+	Account  AppPasswordAccount
+	Record   string
+}
+
+// AppPasswordDeleteRequest deletes the given records. Records that no longer exist are ignored.
+type AppPasswordDeleteRequest struct {
+	Snapshot RequestSnapshot
+	Runtime  RuntimeContext
+	Account  AppPasswordAccount
+	Records  []string
+}
+
+// AppPasswordBackend is implemented by backends that store app passwords. Records are opaque text: Nauthilus creates
+// and checks them, and they contain a hash, never the password.
+type AppPasswordBackend interface {
+	ListAppPasswords(context.Context, AppPasswordListRequest) (AppPasswordListResult, error)
+	AddAppPassword(context.Context, AppPasswordAddRequest) error
+	DeleteAppPasswords(context.Context, AppPasswordDeleteRequest) error
+}

@@ -32,6 +32,9 @@ const (
 	IdentityBackendService_SaveWebAuthnCredential_FullMethodName   = "/nauthilus.identity.v1.IdentityBackendService/SaveWebAuthnCredential"
 	IdentityBackendService_UpdateWebAuthnCredential_FullMethodName = "/nauthilus.identity.v1.IdentityBackendService/UpdateWebAuthnCredential"
 	IdentityBackendService_DeleteWebAuthnCredential_FullMethodName = "/nauthilus.identity.v1.IdentityBackendService/DeleteWebAuthnCredential"
+	IdentityBackendService_ListAppPasswords_FullMethodName         = "/nauthilus.identity.v1.IdentityBackendService/ListAppPasswords"
+	IdentityBackendService_AddAppPassword_FullMethodName           = "/nauthilus.identity.v1.IdentityBackendService/AddAppPassword"
+	IdentityBackendService_DeleteAppPasswords_FullMethodName       = "/nauthilus.identity.v1.IdentityBackendService/DeleteAppPasswords"
 )
 
 // IdentityBackendServiceClient is the client API for IdentityBackendService service.
@@ -53,6 +56,9 @@ type IdentityBackendServiceClient interface {
 	SaveWebAuthnCredential(ctx context.Context, in *SaveWebAuthnCredentialRequest, opts ...grpc.CallOption) (*MFAWriteResponse, error)
 	UpdateWebAuthnCredential(ctx context.Context, in *UpdateWebAuthnCredentialRequest, opts ...grpc.CallOption) (*MFAWriteResponse, error)
 	DeleteWebAuthnCredential(ctx context.Context, in *DeleteWebAuthnCredentialRequest, opts ...grpc.CallOption) (*MFAWriteResponse, error)
+	ListAppPasswords(ctx context.Context, in *ListAppPasswordsRequest, opts ...grpc.CallOption) (*ListAppPasswordsResponse, error)
+	AddAppPassword(ctx context.Context, in *AddAppPasswordRequest, opts ...grpc.CallOption) (*AppPasswordWriteResponse, error)
+	DeleteAppPasswords(ctx context.Context, in *DeleteAppPasswordsRequest, opts ...grpc.CallOption) (*AppPasswordWriteResponse, error)
 }
 
 type identityBackendServiceClient struct {
@@ -193,6 +199,36 @@ func (c *identityBackendServiceClient) DeleteWebAuthnCredential(ctx context.Cont
 	return out, nil
 }
 
+func (c *identityBackendServiceClient) ListAppPasswords(ctx context.Context, in *ListAppPasswordsRequest, opts ...grpc.CallOption) (*ListAppPasswordsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListAppPasswordsResponse)
+	err := c.cc.Invoke(ctx, IdentityBackendService_ListAppPasswords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityBackendServiceClient) AddAppPassword(ctx context.Context, in *AddAppPasswordRequest, opts ...grpc.CallOption) (*AppPasswordWriteResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppPasswordWriteResponse)
+	err := c.cc.Invoke(ctx, IdentityBackendService_AddAppPassword_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *identityBackendServiceClient) DeleteAppPasswords(ctx context.Context, in *DeleteAppPasswordsRequest, opts ...grpc.CallOption) (*AppPasswordWriteResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AppPasswordWriteResponse)
+	err := c.cc.Invoke(ctx, IdentityBackendService_DeleteAppPasswords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IdentityBackendServiceServer is the server API for IdentityBackendService service.
 // All implementations must embed UnimplementedIdentityBackendServiceServer
 // for forward compatibility.
@@ -212,6 +248,9 @@ type IdentityBackendServiceServer interface {
 	SaveWebAuthnCredential(context.Context, *SaveWebAuthnCredentialRequest) (*MFAWriteResponse, error)
 	UpdateWebAuthnCredential(context.Context, *UpdateWebAuthnCredentialRequest) (*MFAWriteResponse, error)
 	DeleteWebAuthnCredential(context.Context, *DeleteWebAuthnCredentialRequest) (*MFAWriteResponse, error)
+	ListAppPasswords(context.Context, *ListAppPasswordsRequest) (*ListAppPasswordsResponse, error)
+	AddAppPassword(context.Context, *AddAppPasswordRequest) (*AppPasswordWriteResponse, error)
+	DeleteAppPasswords(context.Context, *DeleteAppPasswordsRequest) (*AppPasswordWriteResponse, error)
 	mustEmbedUnimplementedIdentityBackendServiceServer()
 }
 
@@ -260,6 +299,15 @@ func (UnimplementedIdentityBackendServiceServer) UpdateWebAuthnCredential(contex
 }
 func (UnimplementedIdentityBackendServiceServer) DeleteWebAuthnCredential(context.Context, *DeleteWebAuthnCredentialRequest) (*MFAWriteResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteWebAuthnCredential not implemented")
+}
+func (UnimplementedIdentityBackendServiceServer) ListAppPasswords(context.Context, *ListAppPasswordsRequest) (*ListAppPasswordsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListAppPasswords not implemented")
+}
+func (UnimplementedIdentityBackendServiceServer) AddAppPassword(context.Context, *AddAppPasswordRequest) (*AppPasswordWriteResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AddAppPassword not implemented")
+}
+func (UnimplementedIdentityBackendServiceServer) DeleteAppPasswords(context.Context, *DeleteAppPasswordsRequest) (*AppPasswordWriteResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteAppPasswords not implemented")
 }
 func (UnimplementedIdentityBackendServiceServer) mustEmbedUnimplementedIdentityBackendServiceServer() {
 }
@@ -517,6 +565,60 @@ func _IdentityBackendService_DeleteWebAuthnCredential_Handler(srv interface{}, c
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IdentityBackendService_ListAppPasswords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListAppPasswordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityBackendServiceServer).ListAppPasswords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityBackendService_ListAppPasswords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityBackendServiceServer).ListAppPasswords(ctx, req.(*ListAppPasswordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityBackendService_AddAppPassword_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AddAppPasswordRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityBackendServiceServer).AddAppPassword(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityBackendService_AddAppPassword_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityBackendServiceServer).AddAppPassword(ctx, req.(*AddAppPasswordRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IdentityBackendService_DeleteAppPasswords_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteAppPasswordsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IdentityBackendServiceServer).DeleteAppPasswords(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IdentityBackendService_DeleteAppPasswords_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IdentityBackendServiceServer).DeleteAppPasswords(ctx, req.(*DeleteAppPasswordsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IdentityBackendService_ServiceDesc is the grpc.ServiceDesc for IdentityBackendService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -575,6 +677,18 @@ var IdentityBackendService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteWebAuthnCredential",
 			Handler:    _IdentityBackendService_DeleteWebAuthnCredential_Handler,
+		},
+		{
+			MethodName: "ListAppPasswords",
+			Handler:    _IdentityBackendService_ListAppPasswords_Handler,
+		},
+		{
+			MethodName: "AddAppPassword",
+			Handler:    _IdentityBackendService_AddAppPassword_Handler,
+		},
+		{
+			MethodName: "DeleteAppPasswords",
+			Handler:    _IdentityBackendService_DeleteAppPasswords_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
