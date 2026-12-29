@@ -132,6 +132,21 @@ func TestAccessTokenIntrospectionPolicyDelegatedUserTokens(t *testing.T) {
 	}
 }
 
+// TestAudienceOfAResourceIsNoClient keeps a client with the name of a resource from reading the tokens of the resource.
+func TestAudienceOfAResourceIsNoClient(t *testing.T) {
+	const name = "mail.example.org"
+
+	clients := delegatedIntrospectionClients()
+	clients[0].TokenIntrospection.Resources = append(clients[0].TokenIntrospection.Resources, name)
+
+	namesake := &config.OIDCClient{ClientID: name, Source: config.OIDCClientSourceManaged}
+	policy := delegatedIntrospectionPolicy(clients, "")
+
+	assert.False(t, policy.allows(context.Background(), namesake, userTokenClaims([]any{"webmail", name}, "webmail")))
+	assert.True(t, policy.allows(context.Background(), &clients[0], userTokenClaims([]any{"webmail", name}, "webmail")))
+	assert.True(t, policy.allows(context.Background(), namesake, userTokenClaims(name, name)), "a token of its own")
+}
+
 func TestOIDCHandler_ResourceServerIntrospection(t *testing.T) {
 	f := newOIDCIntrospectionTest(t)
 	cfg := f.handler.deps.Cfg.(*mockOIDCCfg)

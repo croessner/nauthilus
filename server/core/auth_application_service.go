@@ -169,7 +169,10 @@ type AuthInput struct {
 	// FurtherProtocols asks in the same password check which other protocols the password is good for.
 	FurtherProtocols []string
 	// appPasswordProbe makes an identity lookup succeed only if this app password is good for the protocol.
-	appPasswordProbe   secret.Value
+	appPasswordProbe secret.Value
+	// ownSearch makes an identity lookup ask the search of its protocol. The password cache may hold the account from
+	// the search of another protocol.
+	ownSearch          bool
 	AuthLoginAttempt   uint
 	DisableMemoryCache bool
 	DisableCache       bool

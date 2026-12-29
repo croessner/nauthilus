@@ -956,7 +956,9 @@ calendar or contacts service without prior arrangement. It is never the default.
 - **Rotation.** Every renewal gives a new refresh token. A program that never received an answer may repeat its request
   with the old token: until the new refresh token or the new access token is used, for at most seven days, it gets the
   same new refresh token. After that the old token ends the whole authorization including its access tokens, also when
-  the trace of that token has expired (the refresh token names its family after a period).
+  the trace of that token has expired (the refresh token names its family after a period; Redis keys carry only a
+  digest of the name). The traces of a family live one hour longer than its last refresh token, so that this holds for
+  every access token.
 - **Unknown clients.** The token endpoint answers `400 invalid_client` for a `dcr_` client that no longer exists, so the
   program registers again.
 

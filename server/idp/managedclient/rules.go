@@ -101,10 +101,15 @@ func (r *Rules) FileClaims(resource string) bool {
 
 var _ managedresource.WriteRules[Resource] = (*Rules)(nil)
 
-// CheckWrite holds a client that a hosted resource of the file lists as a static client to the rules of support
+// CheckWrite refuses the name of a resource as the identifier of a client, because both appear as audience of a token.
+// It also holds a client that a hosted resource of the file lists as a static client to the rules of support
 // access. A stored client is not refused for them: the listing may come after it, and every request decides.
 func (r *Rules) CheckWrite(clientID string, resource *Resource) []FieldError {
 	var found []FieldError
+
+	if r.FileClaims(clientID) {
+		found = append(found, FieldError{Field: fieldClientID, Detail: "is a resource indicator of the configuration file"})
+	}
 
 	hosted := r.section.OIDC.GetHostedResources()
 

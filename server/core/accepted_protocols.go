@@ -120,6 +120,7 @@ func lookupForProtocols(
 ) ([]*AuthOutcome, error) {
 	lookup := input
 	lookup.AuthLoginAttempt = 0
+	lookup.ownSearch = true
 	lookup.Credentials = Credentials{Username: input.Credentials.Username}
 
 	if apppassword.HasForm(input.Credentials.Password) {

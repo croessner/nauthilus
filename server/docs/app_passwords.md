@@ -128,7 +128,8 @@ check succeeds if the password is good for at least one of them, and `accepted_p
 This works for the main password as well.
 
 1. Every named protocol runs its identity lookup without the password. For an app password the lookup finds the account
-   only if a stored record passes the checks above for that protocol; the lookup itself never authenticates.
+   only if a stored record passes the checks above for that protocol; the lookup itself never authenticates. These
+   lookups do not read the password cache in Redis, which does not know by which protocol it found an account.
 2. The first protocol with a match decides. The ordinary login runs once with it, so brute-force protection, policy and
    history see one attempt, and it supplies account and attributes. A person without a mailbox can log in this way
    although the first protocol finds nobody. Without a match the first named protocol answers, which gives the ordinary

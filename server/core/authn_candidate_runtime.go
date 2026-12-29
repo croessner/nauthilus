@@ -610,6 +610,8 @@ func (e *authnCandidateExecution) prepareBackendPlan(plan backendExecutionPlan) 
 		plan = plan.withoutPasswordCache().withAppPasswordProbe()
 
 		return e.prepareVerifiedBackendResult(plan)
+	} else if e.auth.Runtime.ownSearch {
+		plan = plan.withoutPasswordCache()
 	}
 
 	if e.prepareCachedBackendResult(plan) {

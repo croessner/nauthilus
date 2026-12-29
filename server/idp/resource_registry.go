@@ -167,6 +167,25 @@ func (r *ResourceRegistry) ResourceOwner(resource string) (*config.OIDCClient, b
 	return r.managed.ResourceOwner(resource)
 }
 
+// Holds reports whether a name is a registered resource indicator, also one that no client owns.
+func (r *ResourceRegistry) Holds(resource string) bool {
+	if r == nil {
+		return false
+	}
+
+	if _, held := r.owners[resource]; held {
+		return true
+	}
+
+	if _, hosted := r.hosted[resource]; hosted {
+		return true
+	}
+
+	_, owned := r.ResourceOwner(resource)
+
+	return owned
+}
+
 // MayRequest reports whether the issuing client may obtain tokens for a registered resource. A hosted resource
 // admits only its listed static clients.
 func (r *ResourceRegistry) MayRequest(issuing *config.OIDCClient, resource string) bool {

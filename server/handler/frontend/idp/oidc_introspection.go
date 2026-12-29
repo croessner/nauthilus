@@ -83,7 +83,7 @@ func (p accessTokenIntrospectionPolicy) allows(ctx context.Context, caller *conf
 		return false
 	}
 
-	if oidcbearer.HasAudience(claims, caller.ClientID) {
+	if p.addresses(caller, claims) {
 		return true
 	}
 
@@ -92,6 +92,19 @@ func (p accessTokenIntrospectionPolicy) allows(ctx context.Context, caller *conf
 	}
 
 	return p.allowsDelegatedUserToken(ctx, caller, claims)
+}
+
+// addresses reports whether the client is a recipient of the token. An audience that is a registered resource means the
+// resource, even if a client has the same name: a managed client can be created with the host name of a mail server.
+// The client that got the token stays a recipient.
+func (p accessTokenIntrospectionPolicy) addresses(caller *config.OIDCClient, claims jwt.MapClaims) bool {
+	if !oidcbearer.HasAudience(claims, caller.ClientID) {
+		return false
+	}
+
+	issuingClientID, ok := idp.AccessTokenIssuingClient(claims)
+
+	return ok && issuingClientID == caller.ClientID || !p.resources.Holds(caller.ClientID)
 }
 
 // allowsDelegatedUserToken applies token_introspection to user access tokens of other clients. A token

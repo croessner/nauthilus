@@ -50,6 +50,9 @@ const (
 type appPasswordState struct {
 	// probe is an app password whose use for the protocol an identity lookup shall find out.
 	probe secret.Value
+	// probeSettled notes that a backend knows the account of the probe, but not for this app password. A login would
+	// ask no other backend after it.
+	probeSettled bool
 
 	recordID string
 	refusal  string
@@ -229,7 +232,7 @@ func (c appPasswordCheck) passDB(auth *AuthState) (*PassDBResult, error) {
 
 // probe finds the account of a lookup only if the app password is good for it.
 func (c appPasswordCheck) probe(auth *AuthState) (*PassDBResult, error) {
-	if c.backend == definitions.BackendRemote {
+	if c.backend == definitions.BackendRemote || auth.Runtime.appPassword.probeSettled {
 		return GetPassDBResultFromPool(), nil
 	}
 
@@ -240,6 +243,8 @@ func (c appPasswordCheck) probe(auth *AuthState) (*PassDBResult, error) {
 
 	if result.UserFound && !auth.matchAppPassword(auth.Runtime.appPassword.probe, records) {
 		PutPassDBResultToPool(result)
+
+		auth.Runtime.appPassword.probeSettled = true
 
 		return GetPassDBResultFromPool(), nil
 	}

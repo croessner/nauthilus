@@ -38,6 +38,9 @@ const (
 	openRefreshGrace = 7 * 24 * time.Hour
 	// openRefreshRotationAttempts bounds how often a request starts over because another one rotated the token first.
 	openRefreshRotationAttempts = 3
+	// openRefreshFamilyReserve keeps the traces of an authorization beyond its last refresh token, at least as long as
+	// an access token that a repeated answer issued shortly before the end.
+	openRefreshFamilyReserve = config.OIDCOpenClientMaximumAccessTokenLifetime
 	// openRefreshFamilyPrefix starts the part of a refresh token that names its authorization.
 	openRefreshFamilyPrefix = "dcr_family_"
 	// openRefreshFamilySeparator stands between the random part of a refresh token and its authorization.
@@ -55,7 +58,7 @@ return 1
 
 const revokeRefreshFamilyScript = `
 local active = redis.call('GET', KEYS[1])
-if not active then return 0 end
+if not active or active == ARGV[3] then return 0 end
 redis.call('DEL', ARGV[1] .. active)
 redis.call('DEL', KEYS[1], KEYS[2])
 redis.call('SET', KEYS[3], '1', 'PX', ARGV[2])
@@ -75,9 +78,9 @@ func (n *NauthilusIDP) issueOpenClientTokens(
 		return "", "", "", 0, fmt.Errorf("failed to generate refresh family: %w", err)
 	}
 
-	session.RefreshFamilyID = family
+	session.RefreshFamilyID = n.storage.refreshFamilyReference(family)
 
-	refreshToken, err := n.newOpenRefreshToken(session)
+	refreshToken, err := n.newOpenRefreshToken(session, family)
 	if err != nil {
 		return "", "", "", 0, err
 	}
@@ -96,14 +99,15 @@ func (n *NauthilusIDP) issueOpenClientTokens(
 	return idToken, accessToken, refreshToken, expiresIn, nil
 }
 
-// newOpenRefreshToken creates a refresh token for the authorization of a session and notes it as the current one.
-func (n *NauthilusIDP) newOpenRefreshToken(session *OIDCSession) (string, error) {
+// newOpenRefreshToken creates a refresh token for the authorization of a session and notes it as the current one. Only
+// the token carries the name of the authorization; the session and the Redis keys know its digest.
+func (n *NauthilusIDP) newOpenRefreshToken(session *OIDCSession, family string) (string, error) {
 	token, err := n.tokenGen.GenerateToken(definitions.OIDCTokenPrefixRefreshToken)
 	if err != nil {
 		return "", fmt.Errorf("failed to generate refresh token: %w", err)
 	}
 
-	token += openRefreshFamilySeparator + session.RefreshFamilyID
+	token += openRefreshFamilySeparator + family
 	session.RefreshReference = n.storage.dynamicTokenReference(token)
 
 	return token, nil
@@ -172,7 +176,7 @@ func (n *NauthilusIDP) renewOpenTokens(
 	newRefreshToken = session.refreshSuccessor
 
 	if !repeated {
-		if newRefreshToken, err = n.newOpenRefreshToken(session); err != nil {
+		if newRefreshToken, err = n.newOpenRefreshToken(session, refreshFamilyOf(refreshToken)); err != nil {
 			return "", "", "", 0, err
 		}
 	}
@@ -217,6 +221,27 @@ func (s *RedisTokenStorage) refreshLocators(token string) []string {
 	}
 
 	return references
+}
+
+// refreshFamilyLifetime returns how long the traces of an authorization live after the refresh token was issued.
+func refreshFamilyLifetime(token string, lifetime time.Duration) time.Duration {
+	if refreshFamilyOf(token) == "" {
+		return lifetime
+	}
+
+	return lifetime + openRefreshFamilyReserve
+}
+
+// resolveRefreshOwner finds the subject slot of a refresh token. The reference of the token itself may be missing
+// although the token is good, because it is written to another slot than the token: then the authorization leads there.
+func (s *RedisTokenStorage) resolveRefreshOwner(ctx context.Context, token string) (owner oidcSubjectKeys, err error) {
+	for _, reference := range s.refreshLocators(token) {
+		if owner, err = s.resolveTokenOwner(ctx, reference); !stderrors.Is(err, redis.Nil) {
+			return owner, err
+		}
+	}
+
+	return owner, err
 }
 
 // rememberedSuccessor returns the encrypted refresh token to repeat after a lost answer, or an empty string for a
@@ -273,23 +298,21 @@ func (s *RedisTokenStorage) confirmRefreshSuccessor(ctx context.Context, owner o
 }
 
 // revokeForgottenRefreshToken handles a refresh token without a trace of its own. If it names an authorization that is
-// still alive, it is one of its earlier tokens, and the authorization ends. The name is as secret as the token.
-func (s *RedisTokenStorage) revokeForgottenRefreshToken(ctx context.Context, token string) error {
+// still alive, it is one of its earlier tokens, and the authorization ends. The name is as secret as the token. The
+// current token has no trace either once it has expired; it proves nothing.
+func (s *RedisTokenStorage) revokeForgottenRefreshToken(ctx context.Context, owner oidcSubjectKeys, token string) error {
 	family := refreshFamilyOf(token)
 	if family == "" {
 		return redis.Nil
 	}
 
-	owner, err := s.resolveTokenOwner(ctx, s.refreshFamilyReference(family))
-	if err != nil {
-		return err
-	}
+	family = s.refreshFamilyReference(family)
 
 	revoked, err := s.redis.GetWriteHandle().Eval(ctx, revokeRefreshFamilyScript, []string{
 		owner.entry(oidcDynamicRefreshFamily, family),
 		owner.entry(oidcDynamicRefreshGrace, family),
 		owner.entry(oidcDynamicRefreshRevoked, family),
-	}, owner.entry(oidcRefreshTokenKeyKind, ""), oidcDynamicRefreshRevokedTTL.Milliseconds()).Int64()
+	}, owner.entry(oidcRefreshTokenKeyKind, ""), oidcDynamicRefreshRevokedTTL.Milliseconds(), s.dynamicTokenReference(token)).Int64()
 	if err != nil {
 		return err
 	}

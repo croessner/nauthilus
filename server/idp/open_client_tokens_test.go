@@ -16,6 +16,7 @@ package idp
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -43,9 +44,16 @@ type openTokenFixture struct {
 func newOpenTokenFixture(t *testing.T) *openTokenFixture {
 	t.Helper()
 
+	return newOpenTokenFixtureLasting(t, 0)
+}
+
+// newOpenTokenFixtureLasting sets the lifetime of the refresh tokens, 0 for the default.
+func newOpenTokenFixtureLasting(t *testing.T, refreshLifetime time.Duration) *openTokenFixture {
+	t.Helper()
+
 	cfg := idpTokenTestConfig()
 	cfg.oidc.DynamicClientRegistration = config.OIDCDynamicClientRegistrationConfig{
-		Enabled: true, Profile: dcr.ProfileOpenClientV1, AllowRefreshTokens: true, AccessTokenLifetime: time.Hour,
+		Enabled: true, Profile: dcr.ProfileOpenClientV1, AllowRefreshTokens: true, AccessTokenLifetime: time.Hour, RefreshTokenLifetime: refreshLifetime,
 		OptionalScopes: []string{openTokenTestScope, definitions.ScopeOfflineAccess},
 		SourceHMACKey:  secret.New("0123456789abcdef0123456789abcdef"),
 	}
@@ -180,6 +188,51 @@ func TestOpenClientEndsTheAuthorizationWhenASupersededTokenReturns(t *testing.T)
 
 		f.requireEnded(t, refresh, current)
 	})
+}
+
+// TestOpenClientEndsAccessTokensAfterTheRefreshTokens recognizes a copy as long as an access token lives.
+func TestOpenClientEndsAccessTokensAfterTheRefreshTokens(t *testing.T) {
+	const lifetime = 10 * time.Minute
+
+	f := newOpenTokenFixtureLasting(t, lifetime)
+	_, refresh := f.login(t)
+	access, successor := f.renew(t, refresh)
+	f.use(t, access)
+	f.redis.FastForward(lifetime + time.Minute)
+
+	// The current token has only expired, which says nothing about the access token.
+	if _, _, _, _, _, err := f.idp.ExchangeRefreshToken(t.Context(), successor, f.clientID); !errors.Is(err, ErrInvalidRefreshToken) {
+		t.Fatalf("expired refresh token: %v", err)
+	}
+
+	f.use(t, access)
+	f.requireEnded(t, refresh, successor, access)
+}
+
+// TestOpenClientSurvivesALostReference keeps a login whose token reference was not written, because it lives in another
+// slot than the token.
+func TestOpenClientSurvivesALostReference(t *testing.T) {
+	f := newOpenTokenFixture(t)
+	_, refresh := f.login(t)
+	_, successor := f.renew(t, refresh)
+	f.redis.Del(f.idp.storage.keys.locator(f.idp.storage.dynamicTokenReference(successor)))
+
+	if _, next := f.renew(t, successor); next == successor {
+		t.Fatal("the successor was not rotated")
+	}
+}
+
+// TestOpenClientKeepsTheAuthorizationNameOutOfRedis leaves nothing in the keys that a refresh token contains.
+func TestOpenClientKeepsTheAuthorizationNameOutOfRedis(t *testing.T) {
+	f := newOpenTokenFixture(t)
+	_, refresh := f.login(t)
+	f.renew(t, refresh)
+
+	for _, key := range f.redis.Keys() {
+		if strings.Contains(key, refreshFamilyOf(refresh)) {
+			t.Fatalf("key %q names the authorization", key)
+		}
+	}
 }
 
 func TestOpenClientRefusesAnInventedToken(t *testing.T) {

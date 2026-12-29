@@ -607,6 +607,9 @@ type AuthRuntime struct {
 
 	// appPassword holds the state of an app password check.
 	appPassword appPasswordState
+
+	// ownSearch keeps the password cache out of an identity lookup, because it does not know the protocol.
+	ownSearch bool
 }
 
 // IDPRequestContext is the bounded protocol projection used by policy/Lua requests without browser-state reads.

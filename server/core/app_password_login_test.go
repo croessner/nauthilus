@@ -83,6 +83,16 @@ type appPasswordWorld struct {
 	*bruteForceEventWorld
 	cache *PositiveBackendAuthenticationCache
 	fake  BackendManager
+	fakes map[string]BackendManager // by name, instead of fake
+}
+
+// backend returns the fake backend of a name.
+func (w *appPasswordWorld) backend(name string, _ AuthDeps) BackendManager {
+	if w.fakes != nil {
+		return w.fakes[name]
+	}
+
+	return w.fake
 }
 
 // newAppPasswordWorld enables the feature with one mail area and a cache in front of the backend.
@@ -117,7 +127,7 @@ func (w *appPasswordWorld) attempt(t *testing.T, password secret.Value, change f
 	auth, ctx := w.request(t, appPasswordTestLogin, "", "", "198.51.100.7")
 	auth.Request.Password = password
 	auth.deps.BackendAuthenticationCache = w.cache
-	auth.deps.PluginBackendFactory = func(string, AuthDeps) BackendManager { return w.fake }
+	auth.deps.PluginBackendFactory = w.backend
 
 	if change != nil {
 		change(auth)

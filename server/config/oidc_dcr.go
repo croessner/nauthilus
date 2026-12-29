@@ -66,11 +66,13 @@ const (
 	oidcDCRMaximumActiveClients    = 1_000_000
 )
 
+// OIDCOpenClientMaximumAccessTokenLifetime bounds the access tokens of clients of the profile open-client-v1.
+const OIDCOpenClientMaximumAccessTokenLifetime = time.Hour
+
 const (
 	oidcDCRDefaultAccessTokenLifetime  = 15 * time.Minute
 	oidcDCRMaximumAccessTokenLifetime  = 15 * time.Minute
 	oidcDCROpenMinimumAccessLifetime   = 10 * time.Minute
-	oidcDCROpenMaximumAccessLifetime   = time.Hour
 	oidcDCROpenMinimumUnusedTTL        = time.Hour
 	oidcDCRDefaultRefreshTokenLifetime = 30 * 24 * time.Hour
 	oidcDCRMaximumRefreshTokenLifetime = 30 * 24 * time.Hour
@@ -645,7 +647,7 @@ func validateOIDCDCRLifetimes(registration OIDCDynamicClientRegistrationConfig) 
 	accessLifetime := registration.GetAccessTokenLifetime()
 
 	if registration.AcceptsOpenClients() {
-		if accessLifetime < oidcDCROpenMinimumAccessLifetime || accessLifetime > oidcDCROpenMaximumAccessLifetime {
+		if accessLifetime < oidcDCROpenMinimumAccessLifetime || accessLifetime > OIDCOpenClientMaximumAccessTokenLifetime {
 			return NewValidationProblem(oidcDCRPath+"access_token_lifetime", "must be between 10m and 1h with open-client-v1")
 		}
 	} else if accessLifetime <= 0 || accessLifetime > oidcDCRMaximumAccessTokenLifetime {

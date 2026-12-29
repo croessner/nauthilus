@@ -64,8 +64,8 @@ func (l *protocolFakeLogin) LookupIdentity(_ context.Context, input AuthInput) (
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	if !input.Credentials.Password.IsZero() || len(input.FurtherProtocols) > 0 {
-		return nil, errors.New("the lookup got the password or further protocols")
+	if !input.Credentials.Password.IsZero() || len(input.FurtherProtocols) > 0 || !input.ownSearch {
+		return nil, errors.New("the lookup got the password or further protocols, or may use the password cache")
 	}
 
 	l.probes = append(l.probes, input.appPasswordProbe)
@@ -197,7 +197,7 @@ func (w *appPasswordWorld) probe(t *testing.T, password secret.Value, protocol s
 	auth.Request.Protocol = config.NewProtocol(protocol)
 	auth.Runtime.appPassword.probe = password
 	auth.deps.BackendAuthenticationCache = w.cache
-	auth.deps.PluginBackendFactory = func(string, AuthDeps) BackendManager { return w.fake }
+	auth.deps.PluginBackendFactory = w.backend
 
 	execution := &authnCandidateExecution{auth: auth, ginCtx: ctx, operation: policy.OperationLookupIdentity}
 	if _, err := execution.prepareBuiltinBackendProvider(); err != nil {
@@ -237,5 +237,42 @@ func TestAppPasswordProbe(t *testing.T) {
 				t.Fatal("the answer went into the cache")
 			}
 		})
+	}
+}
+
+// TestAppPasswordProbeStopsAtTheFirstAccount asks no backend that a login with the password would not reach.
+func TestAppPasswordProbeStopsAtTheFirstAccount(t *testing.T) {
+	password, _, record := newTestAppPassword(t, apppassword.Draft{})
+	world := newAppPasswordWorld(t, "plugin(host.first)", "plugin(host.second)")
+	world.fakes = map[string]BackendManager{
+		"host.first":  appPasswordFakeStore{&appPasswordFakeBackend{}},
+		"host.second": appPasswordFakeStore{&appPasswordFakeBackend{records: []string{record}}},
+	}
+
+	probe := world.probe(t, password, definitions.ProtoIMAP)
+	login := world.attempt(t, password, nil)
+
+	if probe.authResult != definitions.AuthResultFail || login.authResult != definitions.AuthResultFail {
+		t.Fatalf("probe = %v, login = %v, want both to fail", probe.authResult, login.authResult)
+	}
+}
+
+// TestOwnSearchSkipsThePasswordCache keeps the answer of another protocol's search out of a lookup.
+func TestOwnSearchSkipsThePasswordCache(t *testing.T) {
+	for _, own := range []bool{false, true} {
+		world := newAppPasswordWorld(t, "cache", "test(own-search)")
+		auth, ctx := world.request(t, appPasswordTestLogin, "", "", "198.51.100.7")
+		auth.Request.NoAuth = true
+		auth.Runtime.ownSearch = own
+		auth.deps.BackendAuthenticationCache = world.cache
+
+		execution := &authnCandidateExecution{auth: auth, ginCtx: ctx, operation: policy.OperationLookupIdentity}
+		if _, err := execution.prepareBuiltinBackendProvider(); err != nil {
+			t.Fatal(err)
+		}
+
+		if execution.backendPlan.hasPositivePasswordCache == own {
+			t.Fatalf("own search %v: password cache %v", own, execution.backendPlan.hasPositivePasswordCache)
+		}
 	}
 }
