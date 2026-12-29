@@ -80,12 +80,15 @@ type stateResponseWriter struct {
 
 const responseBodyFieldError = "error"
 
+// authResponse is the JSON and CBOR success envelope. UniqueUserIDField is absent when the backend names no
+// unique user ID attribute, so the envelope stays unchanged for deployments that do not configure one.
 type authResponse struct {
-	OK           bool                    `json:"ok"`
-	AccountField string                  `json:"account_field"`
-	TOTPSecret   string                  `json:"totp_secret_field"`
-	Backend      int                     `json:"backend"`
-	Attributes   bktype.AttributeMapping `json:"attributes"`
+	OK                bool                    `json:"ok"`
+	AccountField      string                  `json:"account_field"`
+	UniqueUserIDField string                  `json:"unique_user_id_field,omitempty"`
+	TOTPSecret        string                  `json:"totp_secret_field"`
+	Backend           int                     `json:"backend"`
+	Attributes        bktype.AttributeMapping `json:"attributes"`
 }
 
 type writerHolder struct {

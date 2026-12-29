@@ -39,6 +39,9 @@ const (
 	authMediaTypeText = "text/plain"
 )
 
+// authHeaderUniqueUserIDField names the attribute that holds the unique user ID on the header surface.
+const authHeaderUniqueUserIDField = "X-Nauthilus-Unique-User-ID-Field"
+
 // HTTPAuthResponseRenderer projects transport-neutral application outcomes onto established HTTP surfaces.
 type HTTPAuthResponseRenderer struct {
 	deps ResponseDeps
@@ -218,10 +221,11 @@ func (r *HTTPAuthResponseRenderer) renderStructuredSuccess(
 	outcome *AuthOutcome,
 ) {
 	response := authResponse{
-		OK:           true,
-		AccountField: outcome.AccountField,
-		TOTPSecret:   "",
-		Backend:      int(outcome.Backend),
+		OK:                true,
+		AccountField:      outcome.AccountField,
+		UniqueUserIDField: outcome.UniqueUserIDField,
+		TOTPSecret:        "",
+		Backend:           int(outcome.Backend),
 		Attributes: FilterSensitiveOutputAttributes(
 			outcome.Attributes,
 			outcome.TOTPSecretField,
@@ -246,7 +250,8 @@ func (r *HTTPAuthResponseRenderer) renderStructuredSuccess(
 	ctx.Data(status, authMediaTypeJSON+"; charset=utf-8", payload)
 }
 
-// renderAttributeHeaders projects non-sensitive backend attributes onto the header surface.
+// renderAttributeHeaders projects non-sensitive backend attributes onto the header surface. The unique user ID
+// field name is written last and cleared when unset, so a backend attribute of the same name cannot claim it.
 func (r *HTTPAuthResponseRenderer) renderAttributeHeaders(ctx *gin.Context, outcome *AuthOutcome) {
 	for name, values := range outcome.Attributes {
 		if IsSensitiveOutputAttribute(name, outcome.TOTPSecretField, outcome.TOTPRecoveryField) {
@@ -255,6 +260,8 @@ func (r *HTTPAuthResponseRenderer) renderAttributeHeaders(ctx *gin.Context, outc
 
 		handleAttributeValue(ctx, name, values)
 	}
+
+	ctx.Header(authHeaderUniqueUserIDField, outcome.UniqueUserIDField)
 }
 
 // renderNginxBackend preserves selected backend affinity or configured protocol fallback.

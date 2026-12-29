@@ -3592,11 +3592,17 @@ components:
         Header-mode authentication result. Successful requests return headers
         such as Auth-Status, Auth-User, X-Nauthilus-Session, and dynamic
         X-Nauthilus-* attribute headers.
+        X-Nauthilus-Unique-User-ID-Field names the attribute that holds the
+        unique user ID, whose value is in X-Nauthilus-<name>; it is absent when
+        the backend names none.
       headers:
         Auth-Status:
           schema:
             type: string
         Auth-User:
+          schema:
+            type: string
+        X-Nauthilus-Unique-User-ID-Field:
           schema:
             type: string
         X-Nauthilus-Memory-Cache:
@@ -5904,6 +5910,12 @@ components:
           type: boolean
         account_field:
           type: string
+        unique_user_id_field:
+          type: string
+          description: >-
+            Name of the attribute that holds the unique user ID, as the backend names it, for example with
+            the LDAP mapping `unique_user_id_field`. The ID is the value of that attribute in `attributes`.
+            Absent when the backend names none.
         totp_secret_field:
           type: string
         backend:

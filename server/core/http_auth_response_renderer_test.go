@@ -716,3 +716,82 @@ func newHTTPAuthResponseTestContext(method string, target string) (*gin.Context,
 
 	return ctx, recorder
 }
+
+// uniqueUserIDFieldCase describes how one response surface names the unique user ID attribute.
+type uniqueUserIDFieldCase struct {
+	name       string
+	service    string
+	field      string
+	wantHeader string
+	wantBody   bool
+}
+
+func TestHTTPAuthResponseRendererNamesUniqueUserIDField(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	renderer := NewHTTPAuthResponseRenderer(httpAuthResponseTestDeps())
+	tests := []uniqueUserIDFieldCase{
+		{name: "json configured", service: definitions.ServJSON, field: "entryUUID", wantBody: true},
+		{name: "json unset", service: definitions.ServJSON},
+		{name: "cbor configured", service: definitions.ServCBOR, field: "entryUUID", wantBody: true},
+		{name: "cbor unset", service: definitions.ServCBOR},
+		{name: "header configured", service: definitions.ServHeader, field: "entryUUID", wantHeader: "entryUUID"},
+		{name: "header unset", service: definitions.ServHeader},
+		{name: "nginx configured", service: definitions.ServNginx, field: "entryUUID"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			runUniqueUserIDFieldCase(t, renderer, test)
+		})
+	}
+}
+
+// runUniqueUserIDFieldCase renders one success whose attributes also try to claim the metadata header name.
+func runUniqueUserIDFieldCase(t *testing.T, renderer *HTTPAuthResponseRenderer, test uniqueUserIDFieldCase) {
+	t.Helper()
+
+	ctx, recorder := newHTTPAuthResponseTestContext(http.MethodPost, "/api/v1/auth/"+test.service)
+	outcome := &AuthOutcome{
+		Attributes: bktype.AttributeMapping{
+			"mail":                 {"alice@example.test"},
+			"entryUUID":            {"5f0c"},
+			"unique-user-id-field": {"mail"},
+		},
+		Decision:          AuthDecisionOK,
+		Account:           "alice@example.test",
+		AccountField:      "mail",
+		UniqueUserIDField: test.field,
+		HTTPStatus:        http.StatusOK,
+	}
+
+	renderer.RenderAuth(ctx, AuthInput{Mode: AuthModeAuthenticate, Service: test.service}, outcome)
+
+	if got := recorder.Header().Get("X-Nauthilus-Unique-User-ID-Field"); got != test.wantHeader {
+		t.Fatalf("unique user ID header = %q, want %q", got, test.wantHeader)
+	}
+
+	if test.service != definitions.ServJSON && test.service != definitions.ServCBOR {
+		return
+	}
+
+	var body map[string]any
+
+	decode := json.Unmarshal
+	if test.service == definitions.ServCBOR {
+		decode = cborcodec.Unmarshal
+	}
+
+	if err := decode(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode %s response: %v", test.service, err)
+	}
+
+	got, present := body["unique_user_id_field"]
+	if present != test.wantBody || (present && got != test.field) {
+		t.Fatalf("unique_user_id_field = %#v (present=%v), want %q (present=%v)", got, present, test.field, test.wantBody)
+	}
+
+	if body["account_field"] != "mail" {
+		t.Fatalf("account_field = %#v, want mail", body["account_field"])
+	}
+}

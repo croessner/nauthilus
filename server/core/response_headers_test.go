@@ -301,6 +301,7 @@ func TestResponseWriter_OK_JSONBodyIncludesOK(t *testing.T) {
 	a.Runtime.GUID = "guid-json"
 	a.Runtime.SourcePassDBBackend = definitions.BackendLDAP
 	a.Runtime.AccountField = "uid"
+	a.Runtime.UniqueUserIDField = "entryUUID"
 	a.ReplaceAllAttributes(map[string][]any{"uid": {"alice"}})
 	a.SetStatusCodes(a.Request.Service)
 
@@ -321,6 +322,10 @@ func TestResponseWriter_OK_JSONBodyIncludesOK(t *testing.T) {
 
 	if af, ok := body["account_field"].(string); !ok || af != "uid" {
 		t.Fatalf("expected account_field=uid, got %v (present=%v)", body["account_field"], ok)
+	}
+
+	if body["unique_user_id_field"] != "entryUUID" {
+		t.Fatalf("expected unique_user_id_field=entryUUID, got %v", body["unique_user_id_field"])
 	}
 
 	if attrs, ok := body["attributes"]; !ok || attrs == nil {
@@ -345,6 +350,7 @@ func TestResponseWriter_OK_CBORBodyIncludesOK(t *testing.T) {
 	auth.Runtime.GUID = "guid-cbor"
 	auth.Runtime.SourcePassDBBackend = definitions.BackendLDAP
 	auth.Runtime.AccountField = "uid"
+	auth.Runtime.UniqueUserIDField = "entryUUID"
 	auth.ReplaceAllAttributes(map[string][]any{"uid": {"alice"}})
 	auth.SetStatusCodes(auth.Request.Service)
 
@@ -369,6 +375,10 @@ func TestResponseWriter_OK_CBORBodyIncludesOK(t *testing.T) {
 
 	if af, ok := body["account_field"].(string); !ok || af != "uid" {
 		t.Fatalf("expected account_field=uid, got %v (present=%v)", body["account_field"], ok)
+	}
+
+	if body["unique_user_id_field"] != "entryUUID" {
+		t.Fatalf("expected unique_user_id_field=entryUUID, got %v", body["unique_user_id_field"])
 	}
 
 	if attrs, ok := body["attributes"]; !ok || attrs == nil {
