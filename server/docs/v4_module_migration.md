@@ -53,6 +53,33 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.3.5: App Passwords
+
+Nauthilus 4.3.5 is a patch release on the v4 line. Private native plugins must
+be rebuilt against this source, as for every release. Existing plugins need no
+source change; `pluginapi/v1` has the new optional interface
+`AppPasswordBackend`.
+
+An app password is a random password for one mail or calendar program that
+cannot ask for a second factor. Users manage their own on the self-service page
+`/mfa/app-passwords`, administrators through `/api/v1/app-passwords`. The
+feature is off until `auth.app_passwords.enabled` is set. The contract is in
+[App passwords](app_passwords.md).
+
+- With the feature off one thing changes: a password that has the form of an
+  app password (`nap-`, 25 more characters, valid checksum) is not cached.
+- LDAP needs the attribute `nauthilusAppPassword` and the object class
+  `nauthilusAppPasswordAccount` from `contrib/ldap`. Only the Nauthilus bind
+  identity may read or write the attribute.
+- Every LDAP search that serves an area needs `filter.app_password`. It must
+  refuse locked accounts, because no bind takes place.
+- Split deployments: upgrade the authority first, then extend the edge
+  configuration (`allowed_operations`, token scopes), then upgrade the edges.
+  Create app passwords only after every edge runs 4.3.5.
+- Changing the main password does not revoke app passwords. A tool that resets
+  passwords must delete them with `DELETE /api/v1/app-passwords` and
+  `"all": true`.
+
 ## v4.3.4: The Unique User ID Attribute In HTTP Responses
 
 Nauthilus 4.3.4 is a patch release on the v4 line. Private native plugins must
