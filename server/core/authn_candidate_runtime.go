@@ -599,6 +599,15 @@ func (e *authnCandidateExecution) prepareBackendPlan(plan backendExecutionPlan) 
 		return true, nil
 	}
 
+	if e.auth.submitsAppPassword() {
+		adapted, proceed := e.appPasswordPlan(plan)
+		if !proceed {
+			return false, nil
+		}
+
+		plan = adapted
+	}
+
 	if e.prepareCachedBackendResult(plan) {
 		return false, nil
 	}

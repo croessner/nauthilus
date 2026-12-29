@@ -141,6 +141,7 @@ func (e *authnCandidateExecution) settleCredential(result definitions.AuthResult
 	}
 
 	e.authResult = frozen
+	e.auth.finishPasswordCheck(frozen)
 }
 
 // enforceHostCredentialBound keeps subject providers from raising what the host did not verify. A subject may reject

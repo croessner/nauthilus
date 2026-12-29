@@ -390,6 +390,9 @@ type Metrics interface {
 	// GetBruteForceCacheHitsTotal counts in-process cache/burst gating hits within the brute-force path, labeled by kind.
 	GetBruteForceCacheHitsTotal() *prometheus.CounterVec
 
+	// GetPasswordChecksTotal counts finished password checks by password kind (main, app) and result.
+	GetPasswordChecksTotal() *prometheus.CounterVec
+
 	// GetBruteForceRulesMatchedTotal counts how often a brute-force rule matched (pre or final).
 	GetBruteForceRulesMatchedTotal() prometheus.Counter
 
@@ -535,6 +538,7 @@ type metricsImpl struct {
 	idpDynamicRegistrationDuration prometheus.Histogram
 	webAuthnCeremonyCookieSize     prometheus.Histogram
 	webAuthnCeremonyOperations     *prometheus.CounterVec
+	passwordChecksTotal            *prometheus.CounterVec
 	authFSMTransitionsTotal        *prometheus.CounterVec
 	authnFSMGuardViolationsTotal   *prometheus.CounterVec
 	pluginCallsTotal               *prometheus.CounterVec
@@ -785,6 +789,11 @@ func (m *metricsImpl) GetGenericConnections() *prometheus.GaugeVec {
 // GetBruteForceEvalSeconds returns the bruteForceEvalSeconds field.
 func (m *metricsImpl) GetBruteForceEvalSeconds() prometheus.Histogram {
 	return m.bruteForceEvalSeconds
+}
+
+// GetPasswordChecksTotal returns the passwordChecksTotal field.
+func (m *metricsImpl) GetPasswordChecksTotal() *prometheus.CounterVec {
+	return m.passwordChecksTotal
 }
 
 // GetBruteForceCacheHitsTotal returns the bruteForceCacheHitsTotal field.
@@ -1175,6 +1184,7 @@ func (m *metricsImpl) initIDPMetrics() {
 		metricOutcomeLabel,
 	)
 	m.authFSMTransitionsTotal = newCounterVecMetric("auth_fsm_transitions_total", "Total number of auth FSM transitions", metricFromLabel, metricEventLabel, metricToLabel)
+	m.passwordChecksTotal = newCounterVecMetric("auth_password_checks_total", "Finished password checks by password kind and result", metricKindLabel, metricOutcomeLabel)
 	m.authnFSMGuardViolationsTotal = newCounterVecMetric(
 		"authn_fsm_guard_violations_total",
 		"Total policy permits without host evidence that the auth FSM answered as temporary failures",

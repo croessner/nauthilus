@@ -684,14 +684,15 @@ type StorageSection struct {
 
 // AuthSection groups the authentication request model, controls, services, and backend order.
 type AuthSection struct {
-	Request     AuthRequestSection     `mapstructure:"request" validate:"omitempty"`
-	Backchannel AuthBackchannelSection `mapstructure:"backchannel" validate:"omitempty"`
-	Pipeline    AuthPipelineSection    `mapstructure:"pipeline" validate:"omitempty"`
-	Response    AuthResponseSection    `mapstructure:"response" validate:"omitempty"`
-	Upstreams   AuthUpstreamsSection   `mapstructure:"upstreams" validate:"omitempty"`
-	Backends    AuthBackendsSection    `mapstructure:"backends" validate:"omitempty"`
-	Controls    AuthControlsSection    `mapstructure:"controls" validate:"omitempty"`
-	Services    AuthServicesSection    `mapstructure:"services" validate:"omitempty"`
+	Request      AuthRequestSection     `mapstructure:"request" validate:"omitempty"`
+	Backchannel  AuthBackchannelSection `mapstructure:"backchannel" validate:"omitempty"`
+	Pipeline     AuthPipelineSection    `mapstructure:"pipeline" validate:"omitempty"`
+	Response     AuthResponseSection    `mapstructure:"response" validate:"omitempty"`
+	AppPasswords AppPasswordsSection    `mapstructure:"app_passwords" validate:"omitempty"`
+	Upstreams    AuthUpstreamsSection   `mapstructure:"upstreams" validate:"omitempty"`
+	Backends     AuthBackendsSection    `mapstructure:"backends" validate:"omitempty"`
+	Controls     AuthControlsSection    `mapstructure:"controls" validate:"omitempty"`
+	Services     AuthServicesSection    `mapstructure:"services" validate:"omitempty"`
 }
 
 // AuthRequestSection configures inbound request metadata handling.
@@ -1213,6 +1214,7 @@ func (f *FileSettings) applyAuthSection(server *ServerSection) {
 	server.NginxWaitDelay = auth.Pipeline.WaitDelay
 	server.LocalCacheAuthTTL = auth.Pipeline.LocalCacheTTL
 	server.AuthResponse = auth.Response
+	server.AppPasswords = auth.AppPasswords
 	server.MaxPasswordHistoryEntries = auth.Pipeline.PasswordHistory.MaxEntries
 	server.MasterUser = auth.Pipeline.MasterUser
 	server.Backends = auth.Backends.Order

@@ -2517,6 +2517,7 @@ func (f *FileSettings) validate() (err error) {
 		f.validatePolicySoftAllowlists,
 		f.validateBruteForce,
 		f.validatePassDBBackends,
+		f.validateAppPasswords,
 		f.validateHTTPListeners,
 		f.validateAddress,
 		f.validateTLSSettings,

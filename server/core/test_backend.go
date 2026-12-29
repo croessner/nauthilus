@@ -27,6 +27,7 @@ package core
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -52,6 +53,7 @@ type testBackendUser struct {
 	TOTPSecret          *mfa.TOTPSecret
 	TOTPRecovery        *mfa.TOTPRecovery
 	WebAuthnCredentials []mfa.PersistentCredential
+	AppPasswords        []string
 }
 
 // testBackendStore tracks users in memory and provides concurrent-safe access.
@@ -122,6 +124,7 @@ func (s *testBackendStore) getUser(backendName, username string) (*testBackendUs
 
 	copyUser := *user
 	copyUser.WebAuthnCredentials = append([]mfa.PersistentCredential(nil), user.WebAuthnCredentials...)
+	copyUser.AppPasswords = slices.Clone(user.AppPasswords)
 
 	return &copyUser, true
 }

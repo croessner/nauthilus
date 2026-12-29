@@ -410,6 +410,9 @@ func (l *LDAPConf) GetServerURIs() []string {
 type LDAPFilter struct {
 	User         string `mapstructure:"user" validate:"omitempty"`
 	ListAccounts string `mapstructure:"list_accounts" validate:"omitempty"`
+
+	// AppPassword must match the entry for a login with an app password; it stands in for the lock check of the bind.
+	AppPassword string `mapstructure:"app_password" validate:"omitempty"`
 }
 
 // LDAPAttributeMapping describes the exported LDAPAttributeMapping type.
@@ -423,6 +426,27 @@ type LDAPAttributeMapping struct {
 	WebAuthnCredentialField string `mapstructure:"webauthn_credential_field" validate:"omitempty"`
 	WebAuthnObjectClass     string `mapstructure:"webauthn_object_class" validate:"omitempty"`
 	UniqueUserIDField       string `mapstructure:"unique_user_id_field" validate:"omitempty"`
+	AppPasswordField        string `mapstructure:"app_password_field" validate:"omitempty,printascii,excludesall= "`
+	AppPasswordObjectClass  string `mapstructure:"app_password_object_class" validate:"omitempty,printascii,excludesall= "`
+}
+
+// GetAppPasswordField returns the attribute that stores app password records. It is deliberately not part of
+// GetAllMappedFields, because values of mapped fields become user attributes.
+func (m *LDAPAttributeMapping) GetAppPasswordField() string {
+	if m == nil {
+		return ""
+	}
+
+	return m.AppPasswordField
+}
+
+// GetAppPasswordObjectClass returns the objectClass that allows the app password attribute.
+func (m *LDAPAttributeMapping) GetAppPasswordObjectClass() string {
+	if m == nil {
+		return ""
+	}
+
+	return m.AppPasswordObjectClass
 }
 
 // GetTOTPSecretField retrieves the TOTP secret field name from the LDAPAttributeMapping.

@@ -78,6 +78,7 @@ type ServerSection struct {
 	KeepAlive                 KeepAlive                `mapstructure:"keep_alive" validate:"omitempty"`
 	SecurityTxt               SecurityTxt              `mapstructure:"security_txt" validate:"omitempty"`
 	AuthResponse              AuthResponseSection      `mapstructure:"-" validate:"-"`
+	AppPasswords              AppPasswordsSection      `mapstructure:"-" validate:"-"`
 	// Middlewares holds runtimeModule switches to enable/disable individual HTTP middlewares.
 	// By default, all middlewares are considered enabled if not explicitly disabled in the config file.
 	Middlewares       Middlewares       `mapstructure:"middlewares" validate:"omitempty"`
@@ -739,6 +740,15 @@ func (s *ServerSection) GetAuthResponse() *AuthResponseSection {
 	}
 
 	return &s.AuthResponse
+}
+
+// GetAppPasswords returns the app password settings.
+func (s *ServerSection) GetAppPasswords() *AppPasswordsSection {
+	if s == nil {
+		return nil
+	}
+
+	return &s.AppPasswords
 }
 
 // GetLocalCacheAuthTTL returns the TTL for local cache authentication.

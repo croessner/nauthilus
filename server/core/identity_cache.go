@@ -50,7 +50,7 @@ func (lm *ldapManagerImpl) PassDB(auth *AuthState) (*PassDBResult, error) {
 
 // identityCacheEligible excludes credential verification and mutable browser MFA state.
 func identityCacheEligible(auth *AuthState) bool {
-	if !auth.Request.NoAuth || auth.Runtime.MasterUserMode || auth.masterUserIdentity().active {
+	if !auth.Request.NoAuth || auth.Runtime.appPassword.lookup || auth.Runtime.MasterUserMode || auth.masterUserIdentity().active {
 		return false
 	}
 

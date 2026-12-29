@@ -604,6 +604,9 @@ type AuthRuntime struct {
 
 	// credentialVerdictOwned marks requests whose authn log value comes only from host credential evidence.
 	credentialVerdictOwned bool
+
+	// appPassword holds the state of an app password check.
+	appPassword appPasswordState
 }
 
 // IDPRequestContext is the bounded protocol projection used by policy/Lua requests without browser-state reads.
@@ -4156,7 +4159,7 @@ func (a *AuthState) getFromLocalCache(ctx *gin.Context, accept func(definitions.
 
 	defer lcSpan.End()
 
-	if a.HaveMonitoringFlag(definitions.MonInMemory) || a.IsMasterUser() {
+	if a.HaveMonitoringFlag(definitions.MonInMemory) || a.IsMasterUser() || a.submitsAppPassword() {
 		lcSpan.SetAttributes(attribute.Bool("skipped", true))
 
 		return false
