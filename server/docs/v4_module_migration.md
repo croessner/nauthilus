@@ -53,6 +53,44 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.3.4: The Unique User ID Attribute In HTTP Responses
+
+Nauthilus 4.3.4 is a patch release on the v4 line. Private native plugins must
+be rebuilt against this source, as for every release.
+
+A backend can name the attribute that holds the unique user ID, for example
+with `unique_user_id_field` in an LDAP search mapping. The gRPC `AuthResponse`
+already carried that name. The JSON, CBOR and header interfaces now carry it
+too, so a client does not have to know the attribute itself:
+
+| Interface | Where |
+|-----------|-------|
+| JSON, CBOR | `unique_user_id_field` in the success body, next to `account_field` |
+| Header | `X-Nauthilus-Unique-User-ID-Field` on success |
+| gRPC | `unique_user_id_field`, unchanged |
+| NGINX, Basic | not sent, because these interfaces return no attributes |
+
+- The value is the name of an attribute, not the ID. The ID is the value of
+  that attribute, which the backend must also return. On the header
+  interface that value is in `X-Nauthilus-<name>`. A client must cope with a
+  user who has no value there.
+- The field or header is absent when the backend names no attribute. Responses
+  then stay as they were.
+- A JSON or CBOR client that rejects unknown fields must learn
+  `unique_user_id_field` first. If a backend already sets the name for the
+  protocols such a client uses, update the client before you install 4.3.4;
+  otherwise its successful logins fail. This applies to nauthilus-director up
+  to v1.3.0 with the HTTP transport. Its gRPC transport is not affected.
+- The bundled Lua proxy backend passes the name on from its upstream. It also
+  forwards identity lookups as `mode=no-auth`; before, the upstream treated
+  them as logins without a password.
+- A cached positive login keeps the name it was stored with. After changing
+  the setting, a client sees the new name once the cache entry expires or is
+  flushed.
+- Storing a positive login or a WebAuthn user in Redis replaces the cached
+  entry. Before, a value the new result no longer had, such as a group or this
+  name, stayed in the entry and got a new lifetime.
+
 ## v4.3.3: Building With `go install`
 
 Nauthilus 4.3.3 is a patch release on the v4 line. The module path,
