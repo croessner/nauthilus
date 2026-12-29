@@ -205,6 +205,21 @@ local function build_auth_payload(request)
     return payload
 end
 
+-- Builds the upstream auth URL and adds the mode to a query the configured path may already carry.
+local function build_auth_url(config, mode)
+    local url = config.base_url .. config.auth_path
+    if mode == nil then
+        return url
+    end
+
+    local separator = "?"
+    if string.find(url, "?", 1, true) ~= nil then
+        separator = "&"
+    end
+
+    return url .. separator .. "mode=" .. mode
+end
+
 local function build_mfa_payload(request, config)
     return {
         username = request.username,
@@ -269,7 +284,8 @@ end
 function nauthilus_backend_verify_password(request)
     local b = nauthilus_backend_result.new()
     local config = load_config()
-    local url = config.base_url .. config.auth_path
+    -- An identity lookup carries no password; without the mode the upstream would treat it as a failed login.
+    local url = build_auth_url(config, request.no_auth and "no-auth" or nil)
 
     local payload = build_auth_payload(request)
 
@@ -301,6 +317,9 @@ function nauthilus_backend_verify_password(request)
         if decoded.account_field ~= nil and decoded.account_field ~= "" then
             b:account_field(decoded.account_field)
         end
+        if decoded.unique_user_id_field ~= nil and decoded.unique_user_id_field ~= "" then
+            b:unique_user_id_field(decoded.unique_user_id_field)
+        end
         if decoded.totp_secret_field ~= nil and decoded.totp_secret_field ~= "" then
             b:totp_secret_field(decoded.totp_secret_field)
         end
@@ -320,7 +339,7 @@ end
 
 function nauthilus_backend_list_accounts()
     local config = load_config()
-    local url = config.base_url .. config.auth_path .. "?mode=list-accounts"
+    local url = build_auth_url(config, "list-accounts")
     local payload = { username = config.list_accounts_username }
 
     local response, err = with_span("proxy_backend.list_accounts", nauthilus_otel.semconv.http_client_attrs({

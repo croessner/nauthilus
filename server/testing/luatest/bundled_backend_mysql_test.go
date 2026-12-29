@@ -169,11 +169,11 @@ func bundledMySQLMutationMock() string {
 func bundledMySQLBackendWrapper(t *testing.T, suffix string) string {
 	t.Helper()
 
-	return fmt.Sprintf("dofile(%q)\n%s", bundledMySQLBackendPath(t), suffix)
+	return fmt.Sprintf("dofile(%q)\n%s", bundledLuaBackendPath(t, "backend.lua"), suffix)
 }
 
-// bundledMySQLBackendPath resolves the repository-local bundled MySQL backend.
-func bundledMySQLBackendPath(t *testing.T) string {
+// bundledLuaBackendPath resolves one repository-local bundled Lua backend script.
+func bundledLuaBackendPath(t *testing.T, name string) string {
 	t.Helper()
 
 	_, file, _, ok := runtime.Caller(0)
@@ -181,5 +181,5 @@ func bundledMySQLBackendPath(t *testing.T) string {
 		t.Fatal("failed to resolve current test file path")
 	}
 
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "../../lua-plugins.d/backend/backend.lua"))
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "../../lua-plugins.d/backend", name))
 }
