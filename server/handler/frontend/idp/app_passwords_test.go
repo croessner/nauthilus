@@ -195,6 +195,17 @@ func TestAppPasswordsPageListsPasswords(t *testing.T) {
 	}, []string{"synthetic-hash", "app-password-needs-factor", "max=\"20"})
 }
 
+// TestAppPasswordFormPreselectsTheOnlyArea pins that a choice of one is no choice.
+func TestAppPasswordFormPreselectsTheOnlyArea(t *testing.T) {
+	portal := newAppPasswordPortal(t)
+
+	requireBody(t, portal.call(t, http.MethodGet, "/mfa/app-passwords/de", nil), []string{`value="mail"/>`, `value="submission"/>`}, nil)
+
+	portal.section.Areas = portal.section.Areas[:1]
+
+	requireBody(t, portal.call(t, http.MethodGet, "/mfa/app-passwords/de", nil), []string{`value="mail" checked/>`}, nil)
+}
+
 // TestAppPasswordCreationNeedsFreshFactor interrupts the first request and shows the password in the second.
 func TestAppPasswordCreationNeedsFreshFactor(t *testing.T) {
 	portal := newAppPasswordPortal(t)
