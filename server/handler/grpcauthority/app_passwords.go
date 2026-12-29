@@ -108,21 +108,26 @@ func (h *Handler) DeleteAppPasswords(
 	}, nil
 }
 
-// grpcErrorFromAppPasswordError gives the edge a code for every outcome its own callers distinguish.
+// grpcErrorFromAppPasswordError gives the edge a code and, as the message, the fixed text of the refusal.
 func grpcErrorFromAppPasswordError(err error) error {
+	reason := err
+	if refusal := core.AppPasswordRefusal(err); refusal != nil {
+		reason = refusal
+	}
+
 	switch {
 	case errors.Is(err, core.ErrAppPasswordsUnsupported), errors.Is(err, core.ErrAppPasswordsDisabled):
-		return status.Error(codes.Unimplemented, err.Error())
+		return status.Error(codes.Unimplemented, reason.Error())
 	case errors.Is(err, core.ErrAppPasswordAccountUnknown):
-		return status.Error(codes.NotFound, err.Error())
+		return status.Error(codes.NotFound, reason.Error())
 	case errors.Is(err, core.ErrAppPasswordAccountAmbiguous),
 		errors.Is(err, core.ErrAppPasswordLimit),
 		errors.Is(err, ErrAppPasswordIdentityMismatch):
-		return status.Error(codes.FailedPrecondition, err.Error())
+		return status.Error(codes.FailedPrecondition, reason.Error())
 	case errors.Is(err, apppassword.ErrInvalidRecord),
 		errors.Is(err, core.ErrAppPasswordArea),
 		errors.Is(err, core.ErrAppPasswordExpiry):
-		return status.Error(codes.InvalidArgument, err.Error())
+		return status.Error(codes.InvalidArgument, reason.Error())
 	default:
 		return grpcErrorFromAuthorityError(err)
 	}

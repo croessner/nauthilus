@@ -33,6 +33,39 @@ var (
 	ErrAppPasswordAccountAmbiguous = errors.New("name does not lead to exactly one account")
 )
 
+// appPasswordRefusals are the outcomes that callers tell apart, also across the connection between edge and authority.
+var appPasswordRefusals = []error{
+	ErrAppPasswordsUnsupported,
+	ErrAppPasswordsDisabled,
+	ErrAppPasswordAccountUnknown,
+	ErrAppPasswordAccountAmbiguous,
+	ErrAppPasswordLimit,
+	ErrAppPasswordArea,
+	ErrAppPasswordExpiry,
+}
+
+// AppPasswordRefusal returns the refusal that an error contains, or nil. Its text is fixed and names the reason to an edge.
+func AppPasswordRefusal(err error) error {
+	for _, refusal := range appPasswordRefusals {
+		if errors.Is(err, refusal) {
+			return refusal
+		}
+	}
+
+	return nil
+}
+
+// AppPasswordRefusalFromReason returns the refusal whose text an authority sent, or nil.
+func AppPasswordRefusalFromReason(reason string) error {
+	for _, refusal := range appPasswordRefusals {
+		if refusal.Error() == reason {
+			return refusal
+		}
+	}
+
+	return nil
+}
+
 // AppPasswordSubject names the account whose app passwords a backend reads or changes.
 type AppPasswordSubject struct {
 	// Username is the login name of the request.

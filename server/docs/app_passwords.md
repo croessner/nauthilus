@@ -156,7 +156,7 @@ Skipping the backend's own password check also skips any account check hidden in
 therefore says: the list for a login contains records only if the account may log in. By implementing the interface a
 backend takes on that duty.
 
-The limit per account is checked before adding. Two simultaneous creations can exceed it by one; no lock across backends
+The limit per account is checked before adding and counts usable records only. Two simultaneous creations can exceed it by one; no lock across backends
 is worth preventing that. IDs have 128 random bits. Adding a record that already exists succeeds without a change, so a
 retry over gRPC is safe.
 

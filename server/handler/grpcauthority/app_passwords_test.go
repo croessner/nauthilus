@@ -18,6 +18,7 @@ package grpcauthority
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -144,6 +145,15 @@ func TestAppPasswordErrorCodes(t *testing.T) {
 		if got := status.Code(grpcErrorFromAppPasswordError(err)); got != want {
 			t.Fatalf("%v: code = %v, want %v", err, got, want)
 		}
+	}
+}
+
+// TestAppPasswordErrorNamesTheRefusal sends the fixed text that an edge translates back, without further details.
+func TestAppPasswordErrorNamesTheRefusal(t *testing.T) {
+	err := grpcErrorFromAppPasswordError(fmt.Errorf("%w: none chosen", core.ErrAppPasswordArea))
+
+	if refusal := core.AppPasswordRefusalFromReason(status.Convert(err).Message()); !errors.Is(refusal, core.ErrAppPasswordArea) {
+		t.Fatalf("error = %v, want the refusal", err)
 	}
 }
 

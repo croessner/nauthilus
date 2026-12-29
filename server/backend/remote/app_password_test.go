@@ -128,3 +128,21 @@ func TestManagerAppPasswordErrors(t *testing.T) {
 		}
 	}
 }
+
+// TestManagerKeepsAppPasswordRefusals gives the caller of an edge the same reasons as a caller of the authority.
+func TestManagerKeepsAppPasswordRefusals(t *testing.T) {
+	record, _ := newAppPasswordRecord(t)
+	auth := newRemoteAuthStateWithRef(t)
+
+	for _, want := range []error{
+		core.ErrAppPasswordAccountAmbiguous, core.ErrAppPasswordLimit, core.ErrAppPasswordArea, core.ErrAppPasswordExpiry,
+		core.ErrAppPasswordsDisabled,
+	} {
+		client := &fakeAuthorityClient{err: status.Error(codes.FailedPrecondition, want.Error())}
+		manager := newAppPasswordManager(client, config.RemoteBackendOperationAppPasswordWrite)
+
+		if err := manager.AddAppPassword(auth, core.AppPasswordSubject{}, record); !stderrors.Is(err, want) {
+			t.Fatalf("error = %v, want %v", err, want)
+		}
+	}
+}

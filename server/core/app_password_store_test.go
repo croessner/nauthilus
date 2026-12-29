@@ -222,6 +222,29 @@ func TestLDAPAppPasswordDeleteRepeatsAfterConcurrentChange(t *testing.T) {
 	}
 }
 
+// TestLDAPAppPasswordAddRepeatsAfterConcurrentChange covers the same record and another first record at the same time.
+func TestLDAPAppPasswordAddRepeatsAfterConcurrentChange(t *testing.T) {
+	_, record, serialized := newTestAppPassword(t, apppassword.Draft{})
+	_, _, other := newTestAppPassword(t, apppassword.Draft{})
+
+	for name, stored := range map[string]string{"same record": serialized, "other record": other} {
+		store, auth, tree := newAppPasswordLDAPStore(t)
+		entry := tree.entries[appPasswordTestOwnerDN]
+		tree.raced = func() {
+			entry[appPasswordTestField] = []string{stored}
+			entry["objectClass"] = append(entry["objectClass"], appPasswordTestObjectClass)
+		}
+
+		if err := store.AddAppPassword(auth, AppPasswordSubject{Username: "x", UniqueUserID: "owner"}, record); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+
+		if !slices.Contains(entry[appPasswordTestField], stored) || !slices.Contains(entry[appPasswordTestField], serialized) {
+			t.Fatalf("%s: stored %v", name, entry[appPasswordTestField])
+		}
+	}
+}
+
 // answerLuaAppPasswordCommands plays the Lua worker for the given number of commands.
 func answerLuaAppPasswordCommands(count int, answer func(*bktype.LuaRequest) *lualib.LuaBackendResult) <-chan []definitions.LuaCommand {
 	done := make(chan []definitions.LuaCommand, 1)
@@ -327,6 +350,26 @@ func TestAppPasswordManagerRefusesInvalidRequests(t *testing.T) {
 		if _, err := manager.Create(test.request); !errors.Is(err, test.want) {
 			t.Fatalf("%s: error = %v, want %v", name, err, test.want)
 		}
+	}
+}
+
+// TestAppPasswordLimitIgnoresUnusableRecords lets an owner create a password although unreadable records are stored.
+func TestAppPasswordLimitIgnoresUnusableRecords(t *testing.T) {
+	store, auth, tree := newAppPasswordLDAPStore(t)
+	auth.Cfg().GetServer().AppPasswords.MaxPerAccount = 1
+	tree.entries[appPasswordTestOwnerDN][appPasswordTestField] = []string{"broken", `{"v":2}`}
+
+	manager, err := NewAppPasswordManager(auth, store, AppPasswordSubject{Username: "x", UniqueUserID: "owner"}, AppPasswordActorUser)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err = manager.Create(AppPasswordRequest{Name: "Phone", Areas: []string{"mail"}}); err != nil {
+		t.Fatalf("create next to unusable records: %v", err)
+	}
+
+	if _, err = manager.Create(AppPasswordRequest{Name: "Tablet", Areas: []string{"mail"}}); !errors.Is(err, ErrAppPasswordLimit) {
+		t.Fatalf("second password: error = %v, want the limit", err)
 	}
 }
 

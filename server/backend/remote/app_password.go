@@ -132,6 +132,10 @@ func (m *Manager) prepareAppPasswordCall(auth *core.AuthState, subject core.AppP
 
 // appPasswordError maps an answer of the authority. An authority without these operations does not support them.
 func (m *Manager) appPasswordError(operationStatus *commonv1.OperationStatus, err error) error {
+	if refusal := core.AppPasswordRefusalFromReason(status.Convert(err).Message()); refusal != nil {
+		return refusal
+	}
+
 	switch status.Code(err) {
 	case codes.OK:
 		return operationStatusError(operationStatus)

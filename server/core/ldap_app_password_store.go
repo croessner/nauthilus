@@ -34,8 +34,8 @@ const (
 	// ldapAppPasswordMaxCandidates bounds the entries that are compared with the unique user ID.
 	ldapAppPasswordMaxCandidates = 10
 
-	// ldapAppPasswordDeleteAttempts bounds the repetitions when somebody else deletes a record at the same time.
-	ldapAppPasswordDeleteAttempts = 3
+	// ldapAppPasswordAttempts bounds the repetitions when somebody else changes the entry at the same time.
+	ldapAppPasswordAttempts = 3
 )
 
 var _ AppPasswordStore = (*ldapManagerImpl)(nil)
@@ -101,7 +101,17 @@ func (lm *ldapManagerImpl) AddAppPassword(auth *AuthState, subject AppPasswordSu
 		return err
 	}
 
-	entry, err := access.resolve()
+	for attempt := 1; ; attempt++ {
+		err = access.addRecord(serialized)
+		if !isAttributeOrValueExistsError(err) || attempt == ldapAppPasswordAttempts {
+			return err
+		}
+	}
+}
+
+// addRecord reads the entry and adds what is missing in one change.
+func (a *ldapAppPasswordAccess) addRecord(serialized string) error {
+	entry, err := a.resolve()
 	if err != nil || slices.Contains(entry.records, serialized) {
 		return err
 	}
@@ -111,7 +121,7 @@ func (lm *ldapManagerImpl) AddAppPassword(auth *AuthState, subject AppPasswordSu
 		attributes[ldapAttributeObjectClass] = []string{entry.protocol.GetAppPasswordObjectClass()}
 	}
 
-	return access.modify(entry, definitions.LDAPModifyAdd, attributes)
+	return a.modify(entry, definitions.LDAPModifyAdd, attributes)
 }
 
 // DeleteAppPasswords removes the exact stored values, so changes to other records do not conflict.
@@ -123,7 +133,7 @@ func (lm *ldapManagerImpl) DeleteAppPasswords(auth *AuthState, subject AppPasswo
 
 	for attempt := 1; ; attempt++ {
 		deleted, err := access.deleteSelected(selection)
-		if !isNoSuchAttributeError(err) || attempt == ldapAppPasswordDeleteAttempts {
+		if !isNoSuchAttributeError(err) || attempt == ldapAppPasswordAttempts {
 			return deleted, err
 		}
 	}

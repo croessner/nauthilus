@@ -308,6 +308,18 @@ func TestAppPasswordRefusesMasterUser(t *testing.T) {
 	requireResult(t, "master user", execution.authResult, definitions.AuthResultFail)
 }
 
+// TestMainPasswordUsesTheLocalCache shows that the caches of the test world work, so that their absence means something.
+func TestMainPasswordUsesTheLocalCache(t *testing.T) {
+	world := newAppPasswordWorld(t, "test(app-password-control)")
+	password := secret.New(appPasswordTestMain)
+
+	requireResult(t, "first login", world.login(t, password), definitions.AuthResultOK)
+
+	if execution := world.attempt(t, password, nil); !execution.backendCached {
+		t.Fatal("the process-local cache did not answer")
+	}
+}
+
 // TestAppPasswordFormSkipsCachesWithFeatureOff keeps a forwarded app password out of the caches of an old-style edge.
 func TestAppPasswordFormSkipsCachesWithFeatureOff(t *testing.T) {
 	world := newAppPasswordWorld(t, "cache", "test(app-password-off)")

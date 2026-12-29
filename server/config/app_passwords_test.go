@@ -72,7 +72,8 @@ const appPasswordTestSection = `auth:
 func TestAppPasswordsAreOffByDefault(t *testing.T) {
 	section := loadFileSettingsFromContent(t, authResponseTestStorage).GetServer().GetAppPasswords()
 
-	if section.IsEnabled() || section.GetMaxPerAccount() != 20 || section.GetMaxLifetime() != 0 {
+	if section.IsEnabled() || section.GetMaxPerAccount() != 20 || section.GetMaxLifetime() != 0 ||
+		(&AppPasswordsSection{MaxLifetime: time.Hour + time.Second/2}).GetMaxLifetime() != time.Hour {
 		t.Fatal("unexpected defaults")
 	}
 

@@ -183,7 +183,8 @@ func (m *AppPasswordManager) Store(record apppassword.Record) error {
 		return nil
 	}
 
-	if len(stored) >= m.section.GetMaxPerAccount() {
+	// Records that nobody can use or see do not count, otherwise the owner could not make room.
+	if len(m.auth.parseAppPasswordRecords(stored)) >= m.section.GetMaxPerAccount() {
 		return ErrAppPasswordLimit
 	}
 

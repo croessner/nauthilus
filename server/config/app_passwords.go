@@ -68,13 +68,14 @@ func (s *AppPasswordsSection) GetMaxPerAccount() int {
 	return s.MaxPerAccount
 }
 
-// GetMaxLifetime returns the longest allowed lifetime; zero means that app passwords need no expiry.
+// GetMaxLifetime returns the longest allowed lifetime in whole seconds, the unit of a stored expiry; zero means that
+// app passwords need no expiry.
 func (s *AppPasswordsSection) GetMaxLifetime() time.Duration {
 	if s == nil {
 		return 0
 	}
 
-	return s.MaxLifetime
+	return s.MaxLifetime.Truncate(time.Second)
 }
 
 // GetAreas returns the configured areas in display order.
