@@ -795,3 +795,38 @@ func runUniqueUserIDFieldCase(t *testing.T, renderer *HTTPAuthResponseRenderer, 
 		t.Fatalf("account_field = %#v, want mail", body["account_field"])
 	}
 }
+
+// TestHTTPAuthResponseRendererNamesAcceptedProtocolsOnRequest keeps the new fields from callers that did not ask,
+// because callers may refuse fields they do not know.
+func TestHTTPAuthResponseRendererNamesAcceptedProtocolsOnRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	renderer := NewHTTPAuthResponseRenderer(httpAuthResponseTestDeps())
+	outcome := &AuthOutcome{
+		Decision:          AuthDecisionOK,
+		HTTPStatus:        http.StatusOK,
+		AcceptedProtocols: []string{"jmap", "caldav"},
+		NoStore:           true,
+	}
+
+	for name, further := range map[string][]string{"asked": {"caldav"}, "not asked": nil} {
+		t.Run(name, func(t *testing.T) {
+			ctx, recorder := newHTTPAuthResponseTestContext(http.MethodPost, "/api/v1/auth/json")
+			renderer.RenderAuth(ctx, AuthInput{
+				Mode: AuthModeAuthenticate, Service: definitions.ServJSON, FurtherProtocols: further,
+			}, outcome)
+
+			var body map[string]any
+			if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+
+			_, hasProtocols := body["accepted_protocols"]
+			_, hasNoStore := body["no_store"]
+
+			if asked := further != nil; hasProtocols != asked || hasNoStore != asked {
+				t.Fatalf("body = %v, want the new fields: %v", body, asked)
+			}
+		})
+	}
+}

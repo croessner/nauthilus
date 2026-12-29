@@ -23,6 +23,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/croessner/nauthilus/v4/server/apppassword"
 	"github.com/croessner/nauthilus/v4/server/core/localization"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	"github.com/croessner/nauthilus/v4/server/log/level"
@@ -370,9 +371,22 @@ func (s *authnPolicyApplicationService) Authenticate(
 	ctx context.Context,
 	input AuthInput,
 ) (*AuthOutcome, error) {
+	if len(input.FurtherProtocols) > 0 {
+		return authenticateForProtocols(ctx, s, input)
+	}
+
+	return s.authenticate(ctx, input)
+}
+
+// authenticate checks a password for the protocol of the request.
+func (s *authnPolicyApplicationService) authenticate(ctx context.Context, input AuthInput) (*AuthOutcome, error) {
 	result, err := s.run(ctx, input, policy.OperationAuthenticate)
 	if err != nil {
 		return nil, err
+	}
+
+	if result.auth != nil {
+		result.auth.NoStore = apppassword.HasForm(input.Credentials.Password)
 	}
 
 	return result.auth, nil

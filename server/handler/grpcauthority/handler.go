@@ -168,6 +168,11 @@ func (h *Handler) Authenticate(ctx context.Context, request *authv1.AuthRequest)
 
 	outcome = h.localizedAuthOutcome(ctx, outcome)
 
+	if len(outcome.AcceptedProtocols) > 0 {
+		// The reference belongs to the backend of the protocol that decided, which is the first accepted one.
+		input.Context.Protocol = outcome.AcceptedProtocols[0]
+	}
+
 	response := authOutcomeToProto(outcome)
 	h.attachAuthBackendRef(ctx, response, outcome, input, AuthorityOperationAuthenticate)
 
@@ -561,6 +566,8 @@ func authOutcomeToProto(outcome *core.AuthOutcome) *authv1.AuthResponse {
 		Error:             outcome.Error,
 		Groups:            append([]string(nil), outcome.Groups...),
 		GroupDns:          append([]string(nil), outcome.GroupDistinguishedNames...),
+		AcceptedProtocols: append([]string(nil), outcome.AcceptedProtocols...),
+		NoStore:           outcome.NoStore,
 	}
 }
 

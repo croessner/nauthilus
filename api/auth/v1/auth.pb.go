@@ -107,9 +107,11 @@ type AuthRequest struct {
 	OidcCid            string                 `protobuf:"bytes,29,opt,name=oidc_cid,json=oidcCid,proto3" json:"oidc_cid,omitempty"`
 	AuthLoginAttempt   uint32                 `protobuf:"varint,30,opt,name=auth_login_attempt,json=authLoginAttempt,proto3" json:"auth_login_attempt,omitempty"`
 	// oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
-	OidcClient    *v1.OIDCClientFacts `protobuf:"bytes,31,opt,name=oidc_client,json=oidcClient,proto3" json:"oidc_client,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OidcClient *v1.OIDCClientFacts `protobuf:"bytes,31,opt,name=oidc_client,json=oidcClient,proto3" json:"oidc_client,omitempty"`
+	// further_protocols asks in the same check which other protocols the password is good for.
+	FurtherProtocols []string `protobuf:"bytes,32,rep,name=further_protocols,json=furtherProtocols,proto3" json:"further_protocols,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *AuthRequest) Reset() {
@@ -355,6 +357,13 @@ func (x *AuthRequest) GetAuthLoginAttempt() uint32 {
 func (x *AuthRequest) GetOidcClient() *v1.OIDCClientFacts {
 	if x != nil {
 		return x.OidcClient
+	}
+	return nil
+}
+
+func (x *AuthRequest) GetFurtherProtocols() []string {
+	if x != nil {
+		return x.FurtherProtocols
 	}
 	return nil
 }
@@ -786,8 +795,12 @@ type AuthResponse struct {
 	DisplayNameField  string                         `protobuf:"bytes,13,opt,name=display_name_field,json=displayNameField,proto3" json:"display_name_field,omitempty"`
 	Groups            []string                       `protobuf:"bytes,14,rep,name=groups,proto3" json:"groups,omitempty"`
 	GroupDns          []string                       `protobuf:"bytes,15,rep,name=group_dns,json=groupDns,proto3" json:"group_dns,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// accepted_protocols lists the protocols the password is good for. Empty unless further_protocols was sent.
+	AcceptedProtocols []string `protobuf:"bytes,16,rep,name=accepted_protocols,json=acceptedProtocols,proto3" json:"accepted_protocols,omitempty"`
+	// no_store tells the caller not to keep this successful answer: the password can be revoked at any time.
+	NoStore       bool `protobuf:"varint,17,opt,name=no_store,json=noStore,proto3" json:"no_store,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AuthResponse) Reset() {
@@ -925,6 +938,20 @@ func (x *AuthResponse) GetGroupDns() []string {
 	return nil
 }
 
+func (x *AuthResponse) GetAcceptedProtocols() []string {
+	if x != nil {
+		return x.AcceptedProtocols
+	}
+	return nil
+}
+
+func (x *AuthResponse) GetNoStore() bool {
+	if x != nil {
+		return x.NoStore
+	}
+	return false
+}
+
 type ListAccountsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Accounts      []string               `protobuf:"bytes,1,rep,name=accounts,proto3" json:"accounts,omitempty"`
@@ -981,7 +1008,7 @@ var File_api_auth_v1_auth_proto protoreflect.FileDescriptor
 
 const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x16api/auth/v1/auth.proto\x12\x11nauthilus.auth.v1\x1a\x1aapi/common/v1/common.proto\"\xfb\b\n" +
+	"\x16api/auth/v1/auth.proto\x12\x11nauthilus.auth.v1\x1a\x1aapi/common/v1/common.proto\"\xa8\t\n" +
 	"\vAuthRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x1b\n" +
@@ -1021,7 +1048,8 @@ const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"\boidc_cid\x18\x1d \x01(\tR\aoidcCid\x12,\n" +
 	"\x12auth_login_attempt\x18\x1e \x01(\rR\x10authLoginAttempt\x12E\n" +
 	"\voidc_client\x18\x1f \x01(\v2$.nauthilus.common.v1.OIDCClientFactsR\n" +
-	"oidcClient\"\xd4\x03\n" +
+	"oidcClient\x12+\n" +
+	"\x11further_protocols\x18  \x03(\tR\x10furtherProtocols\"\xd4\x03\n" +
 	"\x13ListAccountsRequest\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1b\n" +
 	"\tclient_ip\x18\x02 \x01(\tR\bclientIp\x12\x1f\n" +
@@ -1078,7 +1106,7 @@ const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"\x0fssl_fingerprint\x18\x1b \x01(\tR\x0esslFingerprint\x12\x19\n" +
 	"\boidc_cid\x18\x1c \x01(\tR\aoidcCid\x12E\n" +
 	"\voidc_client\x18\x1d \x01(\v2$.nauthilus.common.v1.OIDCClientFactsR\n" +
-	"oidcClient\"\xd9\x05\n" +
+	"oidcClient\"\xa3\x06\n" +
 	"\fAuthResponse\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12;\n" +
 	"\bdecision\x18\x02 \x01(\x0e2\x1f.nauthilus.auth.v1.AuthDecisionR\bdecision\x12\x18\n" +
@@ -1098,7 +1126,9 @@ const file_api_auth_v1_auth_proto_rawDesc = "" +
 	"\x14unique_user_id_field\x18\f \x01(\tR\x11uniqueUserIdField\x12,\n" +
 	"\x12display_name_field\x18\r \x01(\tR\x10displayNameField\x12\x16\n" +
 	"\x06groups\x18\x0e \x03(\tR\x06groups\x12\x1b\n" +
-	"\tgroup_dns\x18\x0f \x03(\tR\bgroupDns\x1ac\n" +
+	"\tgroup_dns\x18\x0f \x03(\tR\bgroupDns\x12-\n" +
+	"\x12accepted_protocols\x18\x10 \x03(\tR\x11acceptedProtocols\x12\x19\n" +
+	"\bno_store\x18\x11 \x01(\bR\anoStore\x1ac\n" +
 	"\x0fAttributesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12:\n" +
 	"\x05value\x18\x02 \x01(\v2$.nauthilus.common.v1.AttributeValuesR\x05value:\x028\x01\"L\n" +

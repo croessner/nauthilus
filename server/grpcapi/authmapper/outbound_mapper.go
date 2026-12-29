@@ -35,6 +35,7 @@ func DTOToAuthRequest(dto authdto.Request) *authv1.AuthRequest {
 		LocalIp:            dto.LocalIP,
 		LocalPort:          dto.LocalPort,
 		Protocol:           dto.Protocol,
+		FurtherProtocols:   append([]string(nil), dto.FurtherProtocols...),
 		Method:             dto.Method,
 		Ssl:                dto.XSSL,
 		SslSessionId:       dto.XSSLSessionID,

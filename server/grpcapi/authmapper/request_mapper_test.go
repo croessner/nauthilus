@@ -54,6 +54,7 @@ func TestLookupIdentityRequestToDTOMapsEveryField(t *testing.T) {
 
 	expected := expectedAuthDTO()
 	expected.Password = ""
+	expected.FurtherProtocols = nil
 	expected.Method = "lookup"
 	expected.AuthLoginAttempt = 0
 
@@ -115,6 +116,7 @@ func expectedAuthDTO() authdto.Request {
 
 	expected.Password = "secret"
 	expected.Protocol = "imap"
+	expected.FurtherProtocols = []string{"jmap", "caldav"}
 	expected.Method = "plain"
 	expected.XSSL = "on"
 	expected.XSSLSessionID = "sess-1"

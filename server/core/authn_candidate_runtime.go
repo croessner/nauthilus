@@ -606,6 +606,10 @@ func (e *authnCandidateExecution) prepareBackendPlan(plan backendExecutionPlan) 
 		}
 
 		plan = adapted
+	} else if e.auth.probesAppPassword() {
+		plan = plan.withoutPasswordCache().withAppPasswordProbe()
+
+		return e.prepareVerifiedBackendResult(plan)
 	}
 
 	if e.prepareCachedBackendResult(plan) {

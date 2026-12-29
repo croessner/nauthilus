@@ -146,6 +146,7 @@ func assertListRequestMatchesDTO(t *testing.T, request *authv1.ListAccountsReque
 
 func expectedLookupDTO(dto authdto.Request) authdto.Request {
 	dto.Password = ""
+	dto.FurtherProtocols = nil
 	dto.AuthLoginAttempt = 0
 
 	return dto

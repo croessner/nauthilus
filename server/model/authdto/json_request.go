@@ -51,6 +51,9 @@ type Request struct {
 	// Protocol is the application protocol used by the client (e.g., imap, smtp, pop3, http).
 	Protocol string `json:"protocol,omitempty"`
 
+	// FurtherProtocols asks in the same password check which other protocols the password is good for.
+	FurtherProtocols []string `json:"further_protocols,omitempty"`
+
 	// Method is the authentication method identifier used in the request.
 	Method string `json:"method,omitempty"`
 

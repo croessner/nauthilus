@@ -6051,6 +6051,15 @@ components:
           type: string
         oidc_cid:
           type: string
+        further_protocols:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+          description: >-
+            Asks in the same password check which other protocols the password is good for, besides `protocol`.
+            The check succeeds if it is good for at least one of them. It counts as one login attempt.
         auth_login_attempt:
           type: integer
           minimum: 0
@@ -6078,6 +6087,18 @@ components:
           type: integer
         attributes:
           $ref: "#/components/schemas/AttributeMapping"
+        accepted_protocols:
+          type: array
+          items:
+            type: string
+          description: >-
+            The protocols the password is good for, in the order of the request. The first one supplied account
+            and attributes. Present only if the request named `further_protocols`.
+        no_store:
+          type: boolean
+          description: >-
+            The caller must not keep this answer, because the password can be revoked at any time. Present only
+            if the request named `further_protocols`.
     BruteForceBanEntry:
       type: object
       properties:

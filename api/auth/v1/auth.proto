@@ -45,6 +45,8 @@ message AuthRequest {
   uint32 auth_login_attempt = 30;
   // oidc_client describes the client that oidc_cid names for a receiver whose own file does not know it.
   .nauthilus.common.v1.OIDCClientFacts oidc_client = 31;
+  // further_protocols asks in the same check which other protocols the password is good for.
+  repeated string further_protocols = 32;
 }
 
 message ListAccountsRequest {
@@ -120,6 +122,10 @@ message AuthResponse {
   string display_name_field = 13;
   repeated string groups = 14;
   repeated string group_dns = 15;
+  // accepted_protocols lists the protocols the password is good for. Empty unless further_protocols was sent.
+  repeated string accepted_protocols = 16;
+  // no_store tells the caller not to keep this successful answer: the password can be revoked at any time.
+  bool no_store = 17;
 }
 
 message ListAccountsResponse {

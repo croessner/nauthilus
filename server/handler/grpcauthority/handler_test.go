@@ -516,9 +516,11 @@ func TestAuthOutcomeToProtoPreservesCanonicalIdentityMetadata(t *testing.T) {
 		DisplayNameField:        "displayName",
 		Groups:                  []string{"users", "operators"},
 		GroupDistinguishedNames: []string{"cn=users,dc=example,dc=test"},
+		AcceptedProtocols:       []string{"jmap", "caldav"},
+		NoStore:                 true,
 	})
 
-	if response.GetTotpRecoveryField() != "recovery" ||
+	if len(response.GetAcceptedProtocols()) != 2 || !response.GetNoStore() || response.GetTotpRecoveryField() != "recovery" ||
 		response.GetUniqueUserIdField() != "entryUUID" ||
 		response.GetDisplayNameField() != "displayName" ||
 		len(response.GetGroups()) != 2 || len(response.GetGroupDns()) != 1 {

@@ -101,6 +101,7 @@ func (a *AuthState) applyAuthInput(input AuthInput) {
 	a.ApplyCredentials(input.Credentials)
 	a.ApplyContextData(input.Context)
 	applyAuthIDPContext(a, input.IDP)
+	a.Runtime.appPassword.probe = input.appPasswordProbe
 
 	if input.AuthLoginAttempt > 0 {
 		a.Request.AuthLoginAttempt = input.AuthLoginAttempt

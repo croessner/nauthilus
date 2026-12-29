@@ -31,6 +31,7 @@ func AuthRequestToDTO(request *authv1.AuthRequest) authdto.Request {
 	dto := structuredAuthRequestToDTO(request)
 	dto.Password = request.GetPassword()
 	dto.AuthLoginAttempt = uint(request.GetAuthLoginAttempt())
+	dto.FurtherProtocols = append([]string(nil), request.GetFurtherProtocols()...)
 
 	return dto
 }

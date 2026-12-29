@@ -120,6 +120,32 @@ that store or send a hash of it keep doing so, which is harmless for a random pa
 The final log line says which kind of password was used and, on success, the record ID. A metric counts logins by kind
 and result, without the record ID. Neither contains the password or its hash.
 
+### Several protocols in one check
+
+A proxy in front of several products sees one password for a request that may concern mail and calendars alike. It names
+the protocols of the other products in `further_protocols` (gRPC, JSON and CBOR; at most eight) next to `protocol`. The
+check succeeds if the password is good for at least one of them, and `accepted_protocols` lists those it is good for.
+This works for the main password as well.
+
+1. Every named protocol runs its identity lookup without the password. For an app password the lookup finds the account
+   only if a stored record passes the checks above for that protocol; the lookup itself never authenticates.
+2. The first protocol with a match decides. The ordinary login runs once with it, so brute-force protection, policy and
+   history see one attempt, and it supplies account and attributes. A person without a mailbox can log in this way
+   although the first protocol finds nobody. Without a match the first named protocol answers, which gives the ordinary
+   failure.
+3. After a success, a further protocol is accepted only if its lookup found the same account with the same unique user
+   ID. A backend without that ID never yields more than one accepted protocol.
+
+A lookup that fails for the moment is not an absence: the whole check ends as a temporary failure. Every named protocol
+costs one more lookup, and one more search for an app password.
+
+`no_store` tells the caller that a successful answer must not be kept. It is set for every password with the form, because
+such a password can be revoked at any time. gRPC always carries it. JSON and CBOR carry both new fields only if the request
+named further protocols, because older callers may refuse fields they do not know.
+
+An edge with the `remote` backend cannot look up which protocols an app password is good for, because the lookup never
+carries the password. There an app password works for the first named protocol only. Ask the authority directly instead.
+
 ### Remote backend
 
 An edge with the `remote` backend forwards the password unchanged, and the authority runs the step. The edge needs no

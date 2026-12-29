@@ -48,11 +48,19 @@ const (
 
 // appPasswordState describes the app password check of one request.
 type appPasswordState struct {
+	// probe is an app password whose use for the protocol an identity lookup shall find out.
+	probe secret.Value
+
 	recordID string
 	refusal  string
 
 	// lookup marks the account lookup of the check; no identity cache may answer it.
 	lookup bool
+}
+
+// probesAppPassword reports whether this identity lookup asks if an app password is good for its protocol.
+func (a *AuthState) probesAppPassword() bool {
+	return a != nil && a.Request.NoAuth && apppassword.HasForm(a.Runtime.appPassword.probe)
 }
 
 // submitsAppPassword reports whether this login carries a password with the form of an app password. It depends on the
@@ -153,6 +161,21 @@ func (p backendExecutionPlan) withoutPasswordCache() backendExecutionPlan {
 	return plan
 }
 
+// withAppPasswordProbe makes every backend find only accounts that may use the app password for the protocol of the
+// request. A remote backend cannot answer that and finds nobody.
+func (p backendExecutionPlan) withAppPasswordProbe() backendExecutionPlan {
+	entries := make([]*PassDBMap, 0, len(p.passDBs))
+
+	for _, entry := range p.passDBs {
+		check := appPasswordCheck{backend: entry.backend, name: entry.name}
+		entries = append(entries, &PassDBMap{backend: entry.backend, name: entry.name, fn: check.probe})
+	}
+
+	p.passDBs = entries
+
+	return p
+}
+
 // withAppPasswordChecks replaces the password check of every local backend. A remote backend keeps its own, because
 // the authority behind it runs this step itself.
 func (p backendExecutionPlan) withAppPasswordChecks() backendExecutionPlan {
@@ -200,6 +223,26 @@ func (c appPasswordCheck) passDB(auth *AuthState) (*PassDBResult, error) {
 	}
 
 	result.Authenticated = auth.matchAppPassword(password, records)
+
+	return result, nil
+}
+
+// probe finds the account of a lookup only if the app password is good for it.
+func (c appPasswordCheck) probe(auth *AuthState) (*PassDBResult, error) {
+	if c.backend == definitions.BackendRemote {
+		return GetPassDBResultFromPool(), nil
+	}
+
+	result, records, err := c.lookup(auth)
+	if err != nil || result == nil {
+		return result, err
+	}
+
+	if result.UserFound && !auth.matchAppPassword(auth.Runtime.appPassword.probe, records) {
+		PutPassDBResultToPool(result)
+
+		return GetPassDBResultFromPool(), nil
+	}
 
 	return result, nil
 }

@@ -213,7 +213,7 @@ func (a *AuthState) backendAuthenticationCache() *PositiveBackendAuthenticationC
 // storePositiveBackendAuthentication captures one complete successful backend result.
 func (a *AuthState) storePositiveBackendAuthentication(ctx *gin.Context, result *PassDBResult) bool {
 	// A stored app password would stay valid on this instance after its deletion.
-	if a == nil || result == nil || a.Cfg() == nil || a.submitsAppPassword() {
+	if a == nil || result == nil || a.Cfg() == nil || a.submitsAppPassword() || a.probesAppPassword() {
 		return false
 	}
 

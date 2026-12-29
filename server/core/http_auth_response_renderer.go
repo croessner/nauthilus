@@ -233,6 +233,10 @@ func (r *HTTPAuthResponseRenderer) renderStructuredSuccess(
 		),
 	}
 
+	if len(input.FurtherProtocols) > 0 {
+		response.AcceptedProtocols, response.NoStore = outcome.AcceptedProtocols, outcome.NoStore
+	}
+
 	status := authOutcomeStatus(outcome, http.StatusOK)
 	if input.Service == definitions.ServCBOR {
 		sendCBOR(ctx, status, response)

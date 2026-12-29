@@ -28,6 +28,7 @@ import (
 	mdauth "github.com/croessner/nauthilus/v4/server/middleware/auth"
 	"github.com/croessner/nauthilus/v4/server/model/authdto"
 	decisionservice "github.com/croessner/nauthilus/v4/server/policy/decision/service"
+	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/util"
 )
 
@@ -158,13 +159,17 @@ func (c AuthIDPContext) Clone() AuthIDPContext {
 
 // AuthInput contains transport-neutral authentication input.
 type AuthInput struct {
-	Credentials        Credentials
-	Context            AuthContext
-	IDP                AuthIDPContext
-	CorrelationID      string
-	Mode               AuthMode
-	EntryPoint         AuthnEntryPoint
-	Service            string
+	Credentials   Credentials
+	Context       AuthContext
+	IDP           AuthIDPContext
+	CorrelationID string
+	Mode          AuthMode
+	EntryPoint    AuthnEntryPoint
+	Service       string
+	// FurtherProtocols asks in the same password check which other protocols the password is good for.
+	FurtherProtocols []string
+	// appPasswordProbe makes an identity lookup succeed only if this app password is good for the protocol.
+	appPasswordProbe   secret.Value
 	AuthLoginAttempt   uint
 	DisableMemoryCache bool
 	DisableCache       bool
@@ -213,6 +218,8 @@ type authOutcomeProjection[D ~string] struct {
 	Error                   string
 	Groups                  []string
 	GroupDistinguishedNames []string
+	// AcceptedProtocols lists the protocols a password is good for, if the request named further ones.
+	AcceptedProtocols       []string
 	Protocol                string
 	UsedBackendIP           string
 	RemoteBackendRef        RemoteBackendRef
@@ -223,6 +230,8 @@ type authOutcomeProjection[D ~string] struct {
 	MemoryCacheHit          bool
 	DelayedResponseEligible bool
 	PolicyTerminal          bool
+	// NoStore tells the caller not to keep a successful answer, because the password can be revoked at any time.
+	NoStore bool
 }
 
 // AuthOutcome contains the captured terminal authentication result.
@@ -258,6 +267,8 @@ func convertAuthOutcomeProjection[S ~string, D ~string](
 		Error:                   input.Error,
 		Groups:                  append([]string(nil), input.Groups...),
 		GroupDistinguishedNames: append([]string(nil), input.GroupDistinguishedNames...),
+		AcceptedProtocols:       append([]string(nil), input.AcceptedProtocols...),
+		NoStore:                 input.NoStore,
 		Protocol:                input.Protocol,
 		UsedBackendIP:           input.UsedBackendIP,
 		RemoteBackendRef:        input.RemoteBackendRef,
@@ -413,6 +424,7 @@ func NewAuthInputFromStructuredRequest(service string, mode AuthMode, request au
 		IDP:              AuthIDPContext{}.WithOIDCClient(request.OIDCClient),
 		Mode:             mode,
 		Service:          service,
+		FurtherProtocols: append([]string(nil), request.FurtherProtocols...),
 		AuthLoginAttempt: request.AuthLoginAttempt,
 	}
 }
