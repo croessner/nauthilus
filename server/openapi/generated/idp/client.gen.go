@@ -28,18 +28,21 @@ type OIDCDiscovery struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 
 	// AuthorizationResponseIssParameterSupported RFC 9207; authorization responses carry the iss parameter.
-	AuthorizationResponseIssParameterSupported         *bool          `json:"authorization_response_iss_parameter_supported,omitempty"`
-	IntrospectionEndpoint                              *string        `json:"introspection_endpoint,omitempty"`
-	IntrospectionEndpointAuthMethodsSupported          *[]string      `json:"introspection_endpoint_auth_methods_supported,omitempty"`
-	IntrospectionEndpointAuthSigningAlgValuesSupported *[]string      `json:"introspection_endpoint_auth_signing_alg_values_supported,omitempty"`
-	Issuer                                             string         `json:"issuer"`
-	JwksUri                                            string         `json:"jwks_uri"`
-	RegistrationEndpoint                               *string        `json:"registration_endpoint,omitempty"`
-	TokenEndpoint                                      string         `json:"token_endpoint"`
-	TokenEndpointAuthMethodsSupported                  *[]string      `json:"token_endpoint_auth_methods_supported,omitempty"`
-	TokenEndpointAuthSigningAlgValuesSupported         *[]string      `json:"token_endpoint_auth_signing_alg_values_supported,omitempty"`
-	UserinfoEndpoint                                   *string        `json:"userinfo_endpoint,omitempty"`
-	AdditionalProperties                               map[string]any `json:"-"`
+	AuthorizationResponseIssParameterSupported         *bool     `json:"authorization_response_iss_parameter_supported,omitempty"`
+	IntrospectionEndpoint                              *string   `json:"introspection_endpoint,omitempty"`
+	IntrospectionEndpointAuthMethodsSupported          *[]string `json:"introspection_endpoint_auth_methods_supported,omitempty"`
+	IntrospectionEndpointAuthSigningAlgValuesSupported *[]string `json:"introspection_endpoint_auth_signing_alg_values_supported,omitempty"`
+	Issuer                                             string    `json:"issuer"`
+	JwksUri                                            string    `json:"jwks_uri"`
+
+	// ProtectedResources Published resources (RFC 9728, section 4). Absent unless an operator published one.
+	ProtectedResources                         *[]string      `json:"protected_resources,omitempty"`
+	RegistrationEndpoint                       *string        `json:"registration_endpoint,omitempty"`
+	TokenEndpoint                              string         `json:"token_endpoint"`
+	TokenEndpointAuthMethodsSupported          *[]string      `json:"token_endpoint_auth_methods_supported,omitempty"`
+	TokenEndpointAuthSigningAlgValuesSupported *[]string      `json:"token_endpoint_auth_signing_alg_values_supported,omitempty"`
+	UserinfoEndpoint                           *string        `json:"userinfo_endpoint,omitempty"`
+	AdditionalProperties                       map[string]any `json:"-"`
 }
 
 // Getter for additional properties for OIDCDiscovery. Returns the specified
@@ -121,6 +124,14 @@ func (a *OIDCDiscovery) UnmarshalJSON(b []byte) error {
 			return fmt.Errorf("error reading 'jwks_uri': %w", err)
 		}
 		delete(object, "jwks_uri")
+	}
+
+	if raw, found := object["protected_resources"]; found {
+		err = runtime.JSONUnmarshal(raw, &a.ProtectedResources)
+		if err != nil {
+			return fmt.Errorf("error reading 'protected_resources': %w", err)
+		}
+		delete(object, "protected_resources")
 	}
 
 	if raw, found := object["registration_endpoint"]; found {
@@ -223,6 +234,13 @@ func (a OIDCDiscovery) MarshalJSON() ([]byte, error) {
 	object["jwks_uri"], err = runtime.JSONMarshal(a.JwksUri)
 	if err != nil {
 		return nil, fmt.Errorf("error marshaling 'jwks_uri': %w", err)
+	}
+
+	if a.ProtectedResources != nil {
+		object["protected_resources"], err = runtime.JSONMarshal(a.ProtectedResources)
+		if err != nil {
+			return nil, fmt.Errorf("error marshaling 'protected_resources': %w", err)
+		}
 	}
 
 	if a.RegistrationEndpoint != nil {

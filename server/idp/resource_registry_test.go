@@ -113,6 +113,21 @@ func TestResourceRegistryMayIntrospect(t *testing.T) {
 	}
 }
 
+// TestResourceRegistryReader lets a reader see the tokens of a foreign resource and nothing more.
+func TestResourceRegistryReader(t *testing.T) {
+	clients := append(registryTestClients(), config.OIDCClient{
+		ClientID: "proxy", ClientSecret: secret.New("test-secret"),
+		TokenIntrospection: config.OIDCTokenIntrospection{Reads: []string{registryTestMailResource}},
+	})
+	registry := NewResourceRegistry(clients)
+	reader := &clients[3]
+
+	assert.True(t, registry.MayIntrospect(reader, IntrospectedUserToken{IssuingClient: &clients[1], Resources: []string{registryTestMailResource}}))
+	assert.False(t, registry.MayIntrospect(reader, IntrospectedUserToken{IssuingClient: &clients[1], Resources: []string{registryTestOtherResource}}))
+	assert.False(t, registry.MayIntrospect(reader, IntrospectedUserToken{IssuingClient: &clients[1]}), "a plain token")
+	assert.False(t, registry.MayRequest(reader, registryTestMailResource), "the owner decides who may request")
+}
+
 // TestResourceRegistryAdmitsManagedClientsBySwitch covers the switch of a resource server for managed clients:
 // with it a managed client may ask for the resource and its plain user tokens are visible to the owner, without
 // it neither holds, and the switch of one resource server says nothing about another.

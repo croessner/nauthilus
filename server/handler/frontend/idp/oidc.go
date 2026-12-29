@@ -341,6 +341,10 @@ func (h *OIDCHandler) providerMetadata() gin.H {
 		discoveryDocument["registration_endpoint"] = issuer + oidcRegistrationEndpointPath
 	}
 
+	if resources := oidcCfg.GetProtectedResources(); len(resources) > 0 {
+		discoveryDocument["protected_resources"] = resources
+	}
+
 	return discoveryDocument
 }
 

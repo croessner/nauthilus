@@ -180,7 +180,7 @@ func (r *ResourceRegistry) MayRequest(issuing *config.OIDCClient, resource strin
 }
 
 // MayIntrospect decides delegated introspection of a user access token by a resource server.
-// A token restricted to resources is only visible to the owner of one of them, regardless of the
+// A token restricted to resources is only visible to the owner or a reader of one of them, regardless of the
 // allowlist; a plain token is visible when its issuing client is allowlisted by the caller.
 func (r *ResourceRegistry) MayIntrospect(caller *config.OIDCClient, token IntrospectedUserToken) bool {
 	if r == nil || !caller.AllowsTokenIntrospection() {
@@ -191,7 +191,7 @@ func (r *ResourceRegistry) MayIntrospect(caller *config.OIDCClient, token Intros
 		return slices.ContainsFunc(token.Resources, func(resource string) bool {
 			owner, ok := r.ResourceOwner(resource)
 
-			return ok && owner.ClientID == caller.ClientID
+			return ok && (owner.ClientID == caller.ClientID || slices.Contains(caller.TokenIntrospection.Reads, resource))
 		})
 	}
 

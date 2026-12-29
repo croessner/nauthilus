@@ -50,6 +50,8 @@ a service that fetches its own tokens, or a resource server that introspects tok
   `clients`, `dynamic_client_profiles` and `managed_clients` work as for a client of the file, and need a client
   that signs in with a secret or a key. `token_introspection.clients` of any client names clients of the file
   and managed clients alike.
+- `token_introspection.reads` and `token_introspection.published` exist in the file only: the first would open the
+  user tokens of another resource server to whoever may create clients.
 - `token_introspection.resources` lists at most 16 RFC 8707 resource indicators the client owns. A resource
   indicator has one owner: a client of the file, a hosted resource, or one managed client of the tenant. The
   write of a client claims its indicators in the same store transaction as the record, under

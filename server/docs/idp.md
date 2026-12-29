@@ -749,6 +749,18 @@ and refresh exchanges of grants carrying that resource fail with `invalid_target
 again without it. At the authorization-code exchange these checks run before the code is consumed, so a rejected
 `resource` leaves the code redeemable once.
 
+**Readers.** Several servers can need the same token: a proxy checks it and the product behind the proxy checks it
+again. A resource still has one owner. Any other confidential client of the file lists the resource in
+`token_introspection.reads` and may then introspect its tokens with its own credentials. A reader has no say in who
+may request the resource, sees no plain tokens, and gains nothing for other resources. Every entry must be a resource
+that another client of the file owns, or, while managed clients are on, any valid indicator. The management API does
+not offer the setting.
+
+**Published resources.** `token_introspection.published` lists own resources, and `hosted_resources[].published: true`
+marks a hosted one, that the provider metadata names as `protected_resources` (RFC 9728, section 4). A program can then
+check that a resource and its login server name each other. Nothing is published by default, because the list tells
+everybody which services exist. A published resource must be an `https` address.
+
 **Consent.** A remembered consent is keyed by identity, client, and scopes only; it does not cover resources. The
 owner's allowlist in `token_introspection` is the gate for resources, so adding a resource to a request does not
 show the consent page again when the scopes are already covered.
@@ -760,7 +772,7 @@ service tokens. For a caller with a valid `token_introspection` block, a user ac
 
 1. The issuing client is taken from `azp`; a legacy token without `azp` falls back to a single-string audience.
 2. The resource audiences are the audience entries other than the issuing client.
-3. With resource audiences, the caller must own at least one of them. The allowlist does not apply, so a resource
+3. With resource audiences, the caller must own at least one of them or list it in `reads`. The allowlist does not apply, so a resource
    token for another resource server stays inactive even if its issuer is allowlisted.
 4. Without resource audiences, the issuing client of the file or managed client must be listed in `clients`, the
    issuing dynamic client (resolved authoritatively) must have a profile listed in `dynamic_client_profiles`, or
@@ -2240,6 +2252,8 @@ oidc:
 | `client_public_key_algorithm`                 | `string`   | `RS256`                | Algorithm for the client's public key (`RS256` or `EdDSA`)                                   |
 | `allow_backchannel_introspection`             | `bool`     | `false`                | Let this confidential client introspect `nauthilus:backchannel` service tokens               |
 | `token_introspection.resources`               | `[]string` | `[]`                   | RFC 8707 resource indicators this client owns; each has exactly one owner                    |
+| `token_introspection.published`               | `[]string` | `[]`                   | Own resources that the provider metadata names in `protected_resources` (RFC 9728)           |
+| `token_introspection.reads`                   | `[]string` | `[]`                   | Resources of other clients whose user tokens it may introspect as well                       |
 | `token_introspection.clients`                 | `[]string` | `[]`                   | File or managed clients whose plain user tokens it may introspect and request its resources  |
 | `token_introspection.dynamic_client_profiles` | `[]string` | `[]`                   | Dynamic client registration profiles treated like `clients` (`mail-client-v1`)               |
 | `token_introspection.managed_clients`         | `bool`     | `false`                | Treat every managed client of the tenant like an entry of `clients`                          |

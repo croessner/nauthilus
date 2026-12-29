@@ -1024,6 +1024,12 @@ components:
         introspection_endpoint:
           type: string
           format: uri
+        protected_resources:
+          type: array
+          items:
+            type: string
+            format: uri
+          description: Published resources (RFC 9728, section 4). Absent unless an operator published one.
         registration_endpoint:
           type: string
           format: uri

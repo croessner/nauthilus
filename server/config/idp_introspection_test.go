@@ -146,6 +146,14 @@ func TestValidateIDPOIDCTokenIntrospectionSettings(t *testing.T) {
 		{name: "self in allowlist", introspection: OIDCTokenIntrospection{Clients: []string{"webmail", "mail-rs"}}, wantPath: basePath + ".clients[1]"},
 		{name: "profile without registration", introspection: OIDCTokenIntrospection{DynamicClientProfiles: []string{"mail-client-v1"}}, wantPath: basePath + ".dynamic_client_profiles"},
 		{name: "unknown profile", introspection: OIDCTokenIntrospection{DynamicClientProfiles: []string{"other-profile"}}, dynamicEnabled: true, wantPath: basePath + ".dynamic_client_profiles[0]"},
+		{name: "valid reader", introspection: OIDCTokenIntrospection{Reads: []string{"https://other.example.org/api"}}},
+		{name: "public reader", introspection: OIDCTokenIntrospection{Reads: []string{"https://other.example.org/api"}}, mutate: func(c *OIDCClient) { c.ClientSecret = secret.Value{} }, wantPath: basePath},
+		{name: "reader of an unknown resource", introspection: OIDCTokenIntrospection{Reads: []string{"https://unknown.example.org/api"}}, wantPath: basePath + ".reads[0]"},
+		{name: "reader of a managed client's resource", introspection: OIDCTokenIntrospection{Reads: []string{"https://unknown.example.org/api"}}, managedEnabled: true},
+		{name: "reader of its own resource", introspection: OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}, Clients: []string{"webmail"}, Reads: []string{"https://mail.example.org/jmap"}}, wantPath: basePath + ".reads[0]"},
+		{name: "published", introspection: OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}, Clients: []string{"webmail"}, Published: []string{"https://mail.example.org/jmap"}}},
+		{name: "published without owning", introspection: OIDCTokenIntrospection{Published: []string{"https://mail.example.org/jmap"}}, wantPath: basePath + ".published[0]"},
+		{name: "published without address", introspection: OIDCTokenIntrospection{Resources: []string{"urn:example:mail"}, Clients: []string{"webmail"}, Published: []string{"urn:example:mail"}}, wantPath: basePath + ".published[0]"},
 		{name: "valid managed clients", introspection: OIDCTokenIntrospection{Resources: []string{"https://mail.example.org/jmap"}, ManagedClients: true}, managedEnabled: true},
 		{name: "managed clients only", introspection: OIDCTokenIntrospection{ManagedClients: true}, managedEnabled: true},
 		{name: "listed managed client", introspection: OIDCTokenIntrospection{Clients: []string{"app-one"}}, managedEnabled: true},
@@ -193,4 +201,20 @@ func TestOIDCClientTokenIntrospectionParsing(t *testing.T) {
 		DynamicClientProfiles: []string{"mail-client-v1"},
 		ManagedClients:        true,
 	}, client.TokenIntrospection)
+}
+
+// TestOIDCProtectedResources names only what an operator published, and nothing by default.
+func TestOIDCProtectedResources(t *testing.T) {
+	const jmap = "https://mail.example.org/jmap"
+
+	introspection := OIDCTokenIntrospection{Resources: []string{jmap}, Clients: []string{"webmail"}}
+	oidc := &tokenIntrospectionTestConfig(introspection, false).IDP.OIDC
+	oidc.HostedResources = []OIDCHostedResource{{Resource: "https://login.example.org/mcp"}}
+
+	assert.Empty(t, oidc.GetProtectedResources())
+
+	oidc.Clients[0].TokenIntrospection.Published = []string{jmap}
+	oidc.HostedResources[0].Published = true
+
+	assert.Equal(t, []string{"https://login.example.org/mcp", jmap}, oidc.GetProtectedResources())
 }

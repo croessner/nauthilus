@@ -17,6 +17,8 @@ clients.
 | --- | --- | --- | --- |
 | `allow_backchannel_introspection` | boolean | `false` | Permit this static, confidential client to inspect service access tokens issued to other clients with the exact normalized audience set `nauthilus:backchannel`. |
 | `token_introspection.resources` | list of strings | `[]` | RFC 8707 resource indicators this client owns. Clients may request them with the `resource` parameter; the issued user access token then carries the resource in `aud` and only this client may introspect it. Each resource has exactly one owner. |
+| `token_introspection.reads` | list of strings | `[]` | Resources of other clients. This client may introspect user access tokens for them as well, but has no say in who may request them. Meant for a proxy in front of the owner. File only. |
+| `token_introspection.published` | list of strings | `[]` | Own resources that the provider metadata names in `protected_resources` (RFC 9728, section 4). Must be `https` addresses and be listed in `resources`. File only. |
 | `token_introspection.clients` | list of strings | `[]` | Static clients whose plain user access tokens (issued without a resource indicator) this client may introspect. The same list decides which static clients may request the resources above. |
 | `token_introspection.dynamic_client_profiles` | list of strings | `[]` | Dynamic client registration profiles (currently `mail-client-v1`) treated like `clients` for dynamically registered clients. |
 | `token_introspection.managed_clients` | boolean | `false` | Treat every managed client of the tenant (written through `/api/v1/identity/oidc/clients`) like an entry of `clients`. A managed client is never matched by `clients` itself, and the management API has no field that grants this. |
@@ -95,7 +97,7 @@ Service tokens keep `client_id` and carry no `azp`.
 For a caller with a `token_introspection` block, a user access token is active
 when:
 
-- its audience names a resource the caller owns (the allowlist does not apply to
+- its audience names a resource the caller owns or lists in `reads` (the allowlist does not apply to
   such tokens; a token for another resource server's resource stays inactive
   even when its issuer is allowlisted), or
 - it carries no resource and its issuing client, taken from `azp` (legacy tokens:

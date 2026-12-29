@@ -58,6 +58,8 @@ type OIDCHostedResource struct {
 	Resource               string                      `mapstructure:"resource"`
 	MaxAuthenticationAge   time.Duration               `mapstructure:"max_authentication_age"`
 	MaxAccessTokenLifetime time.Duration               `mapstructure:"max_access_token_lifetime"`
+	// Published names the resource in the metadata of the login server (RFC 9728, section 4).
+	Published bool `mapstructure:"published"`
 }
 
 // OIDCHostedResourceUserRight names the directory groups that entitle a user. The issuer evaluates them against the

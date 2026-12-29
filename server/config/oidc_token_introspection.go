@@ -45,11 +45,17 @@ var (
 // ManagedClients name the issuing clients whose plain user tokens the owner may introspect; the same
 // allowlist decides which clients may request the owner's resources.
 //
+// Reads lists resources of other clients whose tokens this client may introspect as well, for example a proxy in
+// front of the owner. A reader has no say in who may request the resource. Published lists the own resources that
+// the metadata of the login server names (RFC 9728, section 4). Only the file grants these two.
+//
 // ManagedClients admits every managed client of the tenant. Clients names clients of the file and managed
 // clients alike; a managed client under a listed identifier is meant by it, because an operator set it up as
 // well. A dynamically registered client is matched by its profile only.
 type OIDCTokenIntrospection struct {
 	Resources             []string `mapstructure:"resources"`
+	Published             []string `mapstructure:"published"`
+	Reads                 []string `mapstructure:"reads"`
 	Clients               []string `mapstructure:"clients"`
 	DynamicClientProfiles []string `mapstructure:"dynamic_client_profiles"`
 	ManagedClients        bool     `mapstructure:"managed_clients"`
@@ -57,7 +63,7 @@ type OIDCTokenIntrospection struct {
 
 // IsConfigured reports whether any token introspection authority is configured.
 func (t OIDCTokenIntrospection) IsConfigured() bool {
-	return len(t.Resources) > 0 || t.hasAllowlist()
+	return len(t.Resources) > 0 || len(t.Published) > 0 || len(t.Reads) > 0 || t.hasAllowlist()
 }
 
 // hasAllowlist reports whether the block admits any issuing client.
@@ -102,6 +108,27 @@ func (o *OIDCConfig) HoldsResource(resource string) bool {
 	return slices.ContainsFunc(o.GetHostedResources(), func(hosted OIDCHostedResource) bool {
 		return hosted.Resource == resource
 	})
+}
+
+// GetProtectedResources returns the resources that the metadata of the login server names, sorted.
+func (o *OIDCConfig) GetProtectedResources() []string {
+	var resources []string
+
+	for index := range o.Clients {
+		if client := &o.Clients[index]; client.AllowsTokenIntrospection() {
+			resources = append(resources, client.TokenIntrospection.Published...)
+		}
+	}
+
+	for _, hosted := range o.GetHostedResources() {
+		if hosted.Published {
+			resources = append(resources, hosted.Resource)
+		}
+	}
+
+	slices.Sort(resources)
+
+	return slices.Compact(resources)
 }
 
 // ValidateOIDCResourceIndicator checks the RFC 8707 syntax of one resource indicator: an absolute URI
@@ -179,6 +206,53 @@ func (f *FileSettings) validateIDPOIDCTokenIntrospectionSettings() error {
 		}
 	}
 
+	for idx := range oidc.Clients {
+		if err := validator.validateReads(idx, oidc.Clients[idx].TokenIntrospection.Reads); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateReads requires every read resource to belong to another client. It runs after all clients were seen. While
+// managed clients are on, the owner may be one of them, which the file cannot know.
+func (v *oidcTokenIntrospectionValidator) validateReads(reader int, reads []string) error {
+	for position, resource := range reads {
+		path := indexConfigPath(fileClientPath(reader)+"token_introspection.reads", position)
+
+		if err := ValidateOIDCResourceIndicator(resource); err != nil {
+			return NewValidationProblem(path, err.Error())
+		}
+
+		owner, owned := v.resourceOwners[resource]
+		if owned && owner == reader {
+			return NewValidationProblem(path, "must not name a resource of the client itself")
+		}
+
+		if !owned && !v.managedEnabled {
+			return NewValidationProblem(path, "must name a resource that another client lists in token_introspection.resources")
+		}
+	}
+
+	return nil
+}
+
+// validatePublished requires published resources to be own ones with an address, because a client that finds one in
+// the metadata of the login server asks the resource itself for its metadata.
+func validatePublished(path string, settings OIDCTokenIntrospection) error {
+	for position, resource := range settings.Published {
+		elementPath := indexConfigPath(path, position)
+
+		if !slices.Contains(settings.Resources, resource) {
+			return NewValidationProblem(elementPath, "must also be listed in resources")
+		}
+
+		if reason := hostedResourceURLDefect(resource); reason != "" {
+			return NewValidationProblem(elementPath, reason)
+		}
+	}
+
 	return nil
 }
 
@@ -205,6 +279,10 @@ func (v *oidcTokenIntrospectionValidator) validateClient(owner int, pathPrefix s
 	}
 
 	if err := v.validateResources(owner, path+".resources", settings.Resources); err != nil {
+		return err
+	}
+
+	if err := validatePublished(path+".published", settings); err != nil {
 		return err
 	}
 
