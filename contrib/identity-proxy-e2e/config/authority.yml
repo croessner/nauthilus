@@ -79,6 +79,18 @@ auth:
       enabled: true
       user_format: "{user}*{master_user}"
 
+  # App passwords: every instance names the same areas. The authority stores the records, the edges check the passwords.
+  app_passwords:
+    enabled: true
+    max_per_account: 3
+    areas:
+      - name: mail
+        label: "Read mail"
+        protocols: [imap]
+      - name: submission
+        label: "Send mail"
+        protocols: [smtp]
+
   backends:
     order: [test]
 
@@ -139,6 +151,8 @@ identity:
       - nauthilus:mfa_write
       - nauthilus:webauthn_read
       - nauthilus:webauthn_write
+      - nauthilus:app_password_read
+      - nauthilus:app_password_write
       - nauthilus:attribute_read
     claims_supported:
       - sub
@@ -173,6 +187,8 @@ identity:
           - nauthilus:mfa_write
           - nauthilus:webauthn_read
           - nauthilus:webauthn_write
+          - nauthilus:app_password_read
+          - nauthilus:app_password_write
           - nauthilus:attribute_read
 
 # Edge-a forwards the auth requests of its named tenant "tenant-b" with the tenant name, and the authority refuses

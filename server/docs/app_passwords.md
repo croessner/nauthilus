@@ -1,24 +1,8 @@
 # App passwords
 
-Status: architecture draft, reviewed against the source by two independent reviewers. Nothing described here is
-implemented yet.
-
 An app password is a random password for one device. A user creates it for a mail or calendar program that cannot ask
 for a second factor, and can revoke it without touching any other device. The main password then no longer has to be
 stored on devices.
-
-## Decisions
-
-Decided by the maintainer:
-
-- The feature is part of the core, not a plugin, and has a management API.
-- Users manage their own app passwords; administrators can manage them as well.
-- Nauthilus may write to LDAP for this, and the LDAP schema is extended.
-- An app password is recognized by its form: prefix, fixed length and a checksum over the rest. A password that does not
-  have this form is a normal one and takes the existing path unchanged.
-- The feature ships as a patch release and is covered by the end-to-end stack, self-service included.
-
-Chosen in this draft: everything else. [Open points](#open-points) lists the choices an operator may want to change.
 
 ## Form
 
@@ -32,7 +16,7 @@ nap-xxxxxxxxxxxxxxxxxxxxccccc
 | Random part | 20 | lower-case Crockford base32 (no `i`, `l`, `o`, `u`), 100 bits from the system random source |
 | Checksum | 5 | 25 bits: the leading bits of SHA-256 over a fixed domain string, the prefix and the random part, same alphabet |
 
-The whole password has 29 characters. The page shows it in groups with spacing that is not copied.
+The whole password has 29 characters. The page shows it in one piece with a button that copies it.
 
 Recognition is exact and case-sensitive, needs no lookup, and is a pure function of the submitted password. A normal
 password is mistaken for an app password only if it has the prefix, the length and the alphabet and also hits the
@@ -192,6 +176,26 @@ trusted for that, exactly as it is for storing WebAuthn credentials today.
 The bundled Lua proxy backend forwards passwords to another Nauthilus over HTTP. An instance that uses it leaves the
 feature off, so the password reaches the other side unchanged; app passwords are managed there.
 
+### Lua
+
+A Lua backend script supports app passwords if it defines these functions. A script without them reports that the
+backend does not support app passwords.
+
+| Function | Request fields | Result |
+|----------|----------------|--------|
+| `nauthilus_backend_get_app_passwords(request)` | `username`, `account`, `unique_user_id`, `app_password_login` | list of records |
+| `nauthilus_backend_add_app_password(request)` | the same and `app_password` | nothing |
+| `nauthilus_backend_delete_app_password(request)` | the same and `app_password` | nothing |
+
+`app_password` is the whole record. `app_password_login` is `true` while a login is checked; the script then returns
+records only if the account may log in. The bundled `server/lua-plugins.d/backend/backend.lua` stores records in the SQL
+table `nauthilus_app_password`; its definition stands in that file.
+
+### Go plugins
+
+A backend plugin implements `pluginapi.AppPasswordBackend` with `ListAppPasswords`, `AddAppPassword` and
+`DeleteAppPasswords`. The `Login` field of the list request corresponds to `app_password_login`.
+
 ### LDAP
 
 The password check of the LDAP backend is replaced as follows:
@@ -225,14 +229,16 @@ objectclass ( 1.3.6.1.4.1.31612.1.6.2.2 NAME 'nauthilusAppPasswordAccount'
 ```
 
 The last search result can be empty for up to the negative LDAP cache time after an administrator unlocks an account;
-the login then works a few seconds later.
+the login then works at most `negative_cache_ttl` later (20 seconds by default).
 
 The directory ACL must allow only the Nauthilus bind identity to read and write the attribute. In particular the user
 must not write it, because that would bypass the second factor.
 
-Management first resolves the entry and refuses if the search returns more than one. It then reads and writes by DN. The
-WebAuthn code writes to the first entry of the filter result and reads merged values, so it is not reused for this.
-Adding writes one value; deleting removes the exact stored value. Concurrent changes to other records do not conflict.
+Management first resolves the entry with the search of protocol `idp`, then reads and writes by DN. If the filter matches
+several entries, it takes the one whose `unique_user_id_field` carries the unique user ID of the session. The
+administrator API knows no such ID and refuses a name that matches several entries. The object class is added together
+with the first record. Adding writes one value; deleting removes the exact stored value. Concurrent changes to other
+records do not conflict.
 
 ## Configuration
 
@@ -306,7 +312,7 @@ deletes them. It follows the rules of the existing pages: canonical session, CSR
 
 - Creating and deleting need a fresh second factor, through the step-up that already protects deleting a factor and
   generating recovery codes. Both become new step-up operations. A user without a second factor sees a page that points
-  to the registration; today the step-up answers such a user with a bare conflict status.
+  to the registration.
 - Creation also checks that a second factor is registered at that moment. A fresh step-up alone is not enough, because
   the factor may have been removed since.
 - Every operation is bound to the tenant, the backend and the unique user ID of the session, not to the login name
@@ -325,20 +331,18 @@ service, not the HTTP route, with the administrator API.
   This matters after a theft: registering the first second factor needs only the main password, so a thief could
   register one and then create app passwords that outlive the reset. **A tool that resets passwords must call the
   delete-all request.** The handbook says so.
+- The page does not show when an app password was last used.
 - No notification mail on creation.
 - Logging in to the self-service page with an app password is impossible by design.
 - A user-level HTTP API for programs acting for a user.
 
-## Effort and risk
+## Upgrade
 
-The login step itself is small, because it reuses the pipeline. The change as a whole is larger than a usual patch
-release: storage in five backend types, the gRPC contract, the page in all languages, the API, and tests. It is
-additive: a new configuration section, new optional interfaces, new RPCs and new routes. With the feature off, the only
-effect is that a password of this form is not cached.
+With the feature off, the only effect of the new version is that a password of this form is not cached.
 
-The gRPC part is more than the RPCs. On the authority each RPC needs a required scope, an entry in the operation map and
-a permission in the backend references. The edge needs two new entries in its list of allowed operations, and its
-service token the two new scopes. Existing backend references expire and are issued again with the new permissions.
+An edge that manages app passwords needs `app_password_read` and `app_password_write` in `allowed_operations`, and its
+service token the scopes `nauthilus:app_password_read` and `nauthilus:app_password_write`. Existing backend references
+expire and are issued again with the new permissions. Edge and authority name the same areas.
 
 Order of an upgrade: the authority first, then the edge configuration, then the edges. Create no app passwords before
 every edge runs the new version, because an older edge caches them like normal passwords. The same holds for a rollback.
@@ -351,7 +355,7 @@ and records of an unknown version. Contract tests cover OpenAPI, protobuf, Lua a
 
 The end-to-end stack (`contrib/identity-proxy-e2e`) runs through an edge and the authority:
 
-- A user with a second factor creates an app password on the page of `edge-a`; it is shown once and listed on `edge-b`.
+- A user with a second factor creates app passwords on the page of `edge-a`; each is shown once, and `edge-b` lists them.
 - Creation without a fresh second factor leads to the step-up.
 - The app password logs in for a protocol of its area, not for another protocol, and not in the browser login.
 - The main password and a second app password keep working next to it.
@@ -363,15 +367,3 @@ user whose main password is already set.
 
 The stack has a `test` backend, no `cache` backend and no LDAP. Skipping the Redis password cache is a unit test. The
 LDAP path is covered by unit tests and checked against a real OpenLDAP with the new schema before a release.
-
-## Open points
-
-Each has a default that the implementation follows unless the maintainer decides otherwise.
-
-| Question | Default |
-|----------|---------|
-| Must a user have a second factor to create app passwords? | yes |
-| Do app passwords expire? | no, unless `max_lifetime` is set; the user may set a date |
-| May an administrator create one for a user, or only list and delete? | also create |
-| Show the last use on the page? | not in the first version |
-| Which condition means "locked" in a directory? | the operator must state it as a filter |

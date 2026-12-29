@@ -70,6 +70,8 @@ runtime:
                 - nauthilus:mfa_write
                 - nauthilus:webauthn_read
                 - nauthilus:webauthn_write
+                - nauthilus:app_password_read
+                - nauthilus:app_password_write
                 - nauthilus:attribute_read
               token_cache:
                 backend: "redis"
@@ -134,6 +136,18 @@ auth:
       enabled: true
       user_format: "{user}*{master_user}"
 
+  # App passwords: every instance names the same areas. The authority stores the records, the edges check the passwords.
+  app_passwords:
+    enabled: true
+    max_per_account: 3
+    areas:
+      - name: mail
+        label: "Read mail"
+        protocols: [imap]
+      - name: submission
+        label: "Send mail"
+        protocols: [smtp]
+
   backends:
     order: [remote]
     remote:
@@ -150,6 +164,8 @@ auth:
           - mfa_write
           - webauthn_read
           - webauthn_write
+          - app_password_read
+          - app_password_write
           - attribute_read
 
   controls:
@@ -253,6 +269,20 @@ identity:
           - nauthilus:config_write
           # Handed on to the managed service clients of the gRPC backchannel checks.
           - nauthilus:authenticate
+
+      # Synthetic administrator of the app password checks; client credentials only. Both edges know it.
+      - name: "Split Account Administrator"
+        client_id: "split-e2e-accounts"
+        client_secret: "split-e2e-accounts-secret"
+        grant_types:
+          - client_credentials
+        token_endpoint_auth_method: "client_secret_basic"
+        access_token_type: "jwt"
+        access_token_lifetime: 5m
+        scopes:
+          - nauthilus:authenticate
+          - nauthilus:app_password_read
+          - nauthilus:app_password_write
 
       # Resource server that accepts the user tokens of every managed client, including those created later: the
       # clients list names single clients, file or managed, while the switch admits all managed clients at once.

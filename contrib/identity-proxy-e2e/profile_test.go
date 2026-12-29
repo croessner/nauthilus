@@ -76,6 +76,8 @@ var requiredAuthorityScopes = []string{
 	"nauthilus:mfa_write",
 	"nauthilus:webauthn_read",
 	"nauthilus:webauthn_write",
+	"nauthilus:app_password_read",
+	"nauthilus:app_password_write",
 	"nauthilus:attribute_read",
 }
 
@@ -88,6 +90,8 @@ var requiredRemoteOperations = []string{
 	"mfa_write",
 	"webauthn_read",
 	"webauthn_write",
+	"app_password_read",
+	"app_password_write",
 	"attribute_read",
 }
 
@@ -697,6 +701,14 @@ func mfaSmokePlanScenarios() []string {
 		"mfa-self-service-recovery-regeneration-step-up",
 		"mfa-self-service-totp-delete-step-up",
 		"mfa-self-service-totp-enrollment",
+		"app-password-needs-second-factor",
+		"app-password-self-service-create-step-up",
+		"app-password-login-both-edges",
+		"app-password-area-restricted",
+		"app-password-browser-login-refused",
+		"app-password-self-service-delete",
+		"app-password-management-api",
+		"app-password-expires",
 		"mfa-self-service-webauthn-delete-step-up",
 		"oidc-master-user-recovery-code-login",
 		"oidc-delayed-response-master-user-recovery-code-login",

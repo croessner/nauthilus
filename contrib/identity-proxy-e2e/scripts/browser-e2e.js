@@ -140,6 +140,13 @@ const configOperator = {
   id: 'split-e2e-config',
   secret: 'split-e2e-config-secret',
 };
+// Synthetic administrator of app passwords on both edges.
+const accountAdministrator = {
+  id: 'split-e2e-accounts',
+  secret: 'split-e2e-accounts-secret',
+};
+const appPasswordUsername = `${username}.app-passwords`;
+const appPasswordsAPIPath = '/api/v1/app-passwords';
 const managedClientsPath = '/api/v1/identity/oidc/clients';
 const problemType = (name) => `urn:nauthilus:problem:${name}`;
 
@@ -1662,6 +1669,7 @@ async function runRequiredMFAFlows(browser) {
   });
   await runMFASelfServiceStepUpChecks(browser);
   await runSelfServiceTOTPEnrollment(browser);
+  await runAppPasswordFlows(browser);
   await runMFACodeBudgetExhaustion(browser);
 
   return updatedWebAuthnCredentials;
@@ -1680,22 +1688,7 @@ async function runSelfServiceTOTPEnrollment(browser) {
       await openSelfServiceLogin(page);
       await submitPasswordLogin(page, `${username}.portal-totp`, password);
       await page.waitForURL(/\/mfa\/register\/home\/en$/, {timeout: 15000});
-
-      await page.locator('a[href="/mfa/totp/register/en"]').click();
-      await page.waitForURL(/\/mfa\/totp\/register\/en\?flow=/, {timeout: 15000});
-
-      const secret = (await page.locator('.font-mono').innerText()).trim();
-      // A code computed just before its window ends may arrive in the next one; wait for a fresh window instead.
-      const remaining = 30000 - (Date.now() % 30000);
-      if (remaining < 5000) {
-        await page.waitForTimeout(remaining + 500);
-      }
-
-      await page.fill('input[name="code"]', totp(secret, Math.floor(Date.now() / 30000)));
-      await page.click('button[type="submit"]');
-
-      // The new factor now guards the portal: the password session confirms it before the portal home opens.
-      await completeTOTPStepUp(page, secret, /\/mfa\/register\/home\/en$/);
+      await enrollPortalTOTP(page);
 
       assert.equal(await page.locator('button[hx-delete="/mfa/totp/en"]').count(), 1,
         `${label} must leave TOTP active on the portal home`);
@@ -1704,6 +1697,266 @@ async function runSelfServiceTOTPEnrollment(browser) {
   } finally {
     await context.close();
   }
+}
+
+// enrollPortalTOTP sets up TOTP from the portal home and returns its secret. The browser ends on the portal home,
+// which the new factor guards from then on.
+async function enrollPortalTOTP(page) {
+  await page.locator('a[href="/mfa/totp/register/en"]').click();
+  await page.waitForURL(/\/mfa\/totp\/register\/en\?flow=/, {timeout: 15000});
+
+  const secret = (await page.locator('.font-mono').innerText()).trim();
+  // A code computed just before its window ends may arrive in the next one; wait for a fresh window instead.
+  const remaining = 30000 - (Date.now() % 30000);
+  if (remaining < 5000) {
+    await page.waitForTimeout(remaining + 500);
+  }
+
+  await page.fill('input[name="code"]', totp(secret, Math.floor(Date.now() / 30000)));
+  await page.click('button[type="submit"]');
+
+  // The new factor now guards the portal: the password session confirms it before the portal home opens.
+  await completeTOTPStepUp(page, secret, /\/mfa\/register\/home\/en$/);
+
+  return secret;
+}
+
+// runAppPasswordFlows proves app passwords on complete instances: a user manages them in the portal of one edge, an
+// administrator through the API, and both edges check them against the records of the authority.
+async function runAppPasswordFlows(browser) {
+  const accounts = new AppPasswordAccounts(await accountToken('nauthilus:authenticate'));
+  const secret = await runAppPasswordNeedsSecondFactor(browser);
+  const phone = await runAppPasswordCreation(browser, secret, accounts);
+
+  await runAppPasswordBrowserLoginRefused(browser, phone);
+  await runAppPasswordManagementAPI(accounts, phone);
+}
+
+// AppPasswordAccounts checks passwords the way mail servers do, through the JSON authentication of both edges.
+class AppPasswordAccounts {
+  constructor(token) {
+    this.token = token;
+  }
+
+  // accepts reports whether one edge accepts the password for the protocol.
+  async accepts(base, secret, protocol) {
+    const response = await hostAwareFetch(`${base}/api/v1/auth/json`, {
+      method: 'POST',
+      headers: {'content-type': 'application/json', authorization: `Bearer ${this.token}`},
+      body: JSON.stringify({
+        username: appPasswordUsername, password: secret, protocol, method: 'plain', client_ip: '198.51.100.23',
+        client_port: '40123', client_hostname: 'client.example.test', client_id: 'app-password-e2e',
+        user_agent: 'app-password-e2e', local_ip: '192.0.2.10', local_port: '993',
+      }),
+    });
+    const text = await response.text();
+
+    assert.ok([200, 403].includes(response.status), `unexpected authentication answer ${response.status}: ${text}`);
+
+    return response.status === 200 && JSON.parse(text).ok === true;
+  }
+
+  // expectBoth requires the same answer from both edges.
+  async expectBoth(secret, protocol, want, label) {
+    for (const base of [edgeAAPI, edgeBAPI]) {
+      assert.equal(await this.accepts(base, secret, protocol), want, `${label}: ${protocol} at ${base}`);
+    }
+  }
+}
+
+// accountToken issues a token of the account administrator with exactly one scope.
+async function accountToken(scope) {
+  const answer = await managedClientToken(edgeAAPI, accountAdministrator, {grant_type: 'client_credentials', scope});
+  assert.equal(answer.status, 200, `no token for ${scope}: ${answer.text}`);
+
+  return answer.payload.access_token;
+}
+
+// runAppPasswordNeedsSecondFactor opens the page without a second factor, tries to create an app password anyway,
+// and then sets up TOTP. It returns the TOTP secret.
+async function runAppPasswordNeedsSecondFactor(browser) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+
+    return await withPageState(page, 'app password without second factor', async () => {
+      await openSelfServiceLogin(page);
+      await submitPasswordLogin(page, appPasswordUsername, password);
+      await page.waitForURL(/\/mfa\/register\/home\/en$/, {timeout: 15000});
+      const csrf = await extractPageCSRFToken(page);
+      await page.locator('a[href="/mfa/app-passwords/en"]').click();
+      await page.waitForSelector('#app-password-needs-factor');
+      assert.equal(await page.locator('#app-password-form').count(), 0, 'no form may appear without a second factor');
+
+      const refused = await submitSameOriginForm(page, '/mfa/app-passwords/en', {
+        csrf_token: csrf, name: 'Phone', areas: 'mail',
+      });
+      assert.match(refused.text, /app-password-needs-factor/, 'a direct request must lead back to the explanation');
+      assert.doesNotMatch(refused.text, /app-password-value|data-app-password/, 'a password appeared without a factor');
+      console.log('ok app-password-needs-second-factor');
+
+      await page.goto(`${edgeA}/mfa/register/home/en`);
+
+      return enrollPortalTOTP(page);
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+// submitAppPasswordForm fills the portal form like a user and submits it.
+async function submitAppPasswordForm(page, name, areas) {
+  await page.fill('#app-password-form input[name="name"]', name);
+  for (const area of areas) {
+    await page.check(`#app-password-form input[name="areas"][value="${area}"]`);
+  }
+
+  await page.click('#app-password-form button[type="submit"]');
+}
+
+// readNewAppPassword reads the password from its only appearance and closes the dialog.
+async function readNewAppPassword(page) {
+  const secret = (await page.locator('#app-password-value').innerText({timeout: 15000})).trim();
+  assert.match(secret, /^nap-[0-9a-z]{25}$/, 'the portal must show a complete app password');
+
+  // Closing the dialog loads the page anew.
+  await Promise.all([page.waitForEvent('load'), page.click('#app-password-modal-close')]);
+  assert.equal(await page.locator('#app-password-value').count(), 0, 'the dialog must be gone');
+  assert.ok(!(await page.content()).includes(secret), 'the page must not show the password again');
+
+  return secret;
+}
+
+// runAppPasswordCreation creates two app passwords in the portal, checks where they work and deletes one of them. It
+// returns the remaining one.
+async function runAppPasswordCreation(browser, totpSecret, accounts) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+
+    return await withPageState(page, 'app password creation', async () => {
+      // A login at an application without second factor leaves a session that has proven none.
+      await withPassiveCallbackServer(async (redirectURI) => {
+        await page.goto(buildAuthorizeURL(edgeA, browserClient.id, redirectURI, 'openid profile email'));
+        await submitPasswordLogin(page, appPasswordUsername, password);
+      });
+      await page.goto(`${edgeA}/mfa/app-passwords/en`);
+      await submitAppPasswordForm(page, 'Phone', ['mail']);
+      await completeTOTPStepUp(page, totpSecret, /\/mfa\/app-passwords\/en$/);
+      assert.equal(await page.locator('[data-app-password]').count(), 0, 'the step-up itself must create nothing');
+
+      await submitAppPasswordForm(page, 'Phone', ['mail']);
+      const phone = await readNewAppPassword(page);
+      await submitAppPasswordForm(page, 'Tablet', ['mail', 'submission']);
+      const tablet = await readNewAppPassword(page);
+      assert.equal(await page.locator('[data-app-password]').count(), 2, 'the page must list both app passwords');
+      await expectPageText(page, /Read mail, Send mail/);
+
+      await page.goto(`${edgeB}/mfa/app-passwords/en`);
+      assert.equal(await page.locator('[data-app-password]').count(), 2, 'the other edge must list both app passwords');
+      await page.goto(`${edgeA}/mfa/app-passwords/en`);
+      console.log('ok app-password-self-service-create-step-up');
+
+      for (const [secret, label] of [[phone, 'phone'], [tablet, 'tablet'], [password, 'main password']]) {
+        await accounts.expectBoth(secret, 'imap', true, label);
+      }
+      await accounts.expectBoth(`${phone.slice(0, -1)}${phone.endsWith('0') ? '1' : '0'}`, 'imap', false, 'altered');
+      console.log('ok app-password-login-both-edges');
+
+      await accounts.expectBoth(phone, 'smtp', false, 'phone outside its areas');
+      await accounts.expectBoth(tablet, 'smtp', true, 'tablet');
+      await accounts.expectBoth(password, 'smtp', true, 'main password');
+      console.log('ok app-password-area-restricted');
+
+      await page.locator('[data-app-password]', {hasText: 'Tablet'}).locator('button[hx-delete]').click();
+      await Promise.all([page.waitForEvent('load'), page.locator('[data-action="confirm-yes"]').click()]);
+      assert.equal(await page.locator('[data-app-password]').count(), 1, 'the deleted app password must leave the page');
+      await accounts.expectBoth(tablet, 'imap', false, 'deleted tablet');
+      await accounts.expectBoth(phone, 'imap', true, 'phone after the deletion');
+      await accounts.expectBoth(password, 'imap', true, 'main password after the deletion');
+      console.log('ok app-password-self-service-delete');
+
+      return phone;
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+// runAppPasswordBrowserLoginRefused keeps an app password from opening a browser session.
+async function runAppPasswordBrowserLoginRefused(browser, secret) {
+  const context = await newBrowserContext(browser, edgeA);
+
+  try {
+    const page = await context.newPage();
+    await withPageState(page, 'app password browser login', async () => {
+      await openSelfServiceLogin(page);
+      await submitPasswordLogin(page, appPasswordUsername, secret);
+      await assertInvalidLoginShown(page, 'app password browser login');
+    });
+    console.log('ok app-password-browser-login-refused');
+  } finally {
+    await context.close();
+  }
+}
+
+// callAppPasswordsAPI sends one management request with a token of one scope and requires its status.
+async function callAppPasswordsAPI(scope, method, pathName, body, status) {
+  const response = await hostAwareFetch(`${edgeAAPI}${pathName}`, {
+    method,
+    headers: {'content-type': 'application/json', authorization: `Bearer ${await accountToken(scope)}`},
+    body: JSON.stringify({username: appPasswordUsername, ...body}),
+  });
+  const text = await response.text();
+  assert.equal(response.status, status, `${method} ${pathName} with ${scope}: ${text}`);
+
+  if (status < 300) {
+    assert.equal(response.headers.get('cache-control'), 'no-store', `${method} ${pathName} must forbid caching`);
+  }
+
+  return JSON.parse(text);
+}
+
+// runAppPasswordManagementAPI manages the app passwords of the account as an administrator.
+async function runAppPasswordManagementAPI(accounts, phone) {
+  const read = 'nauthilus:app_password_read';
+  const write = 'nauthilus:app_password_write';
+  const list = () => callAppPasswordsAPI(read, 'POST', `${appPasswordsAPIPath}/list`, {}, 200);
+  const create = (body, status = 201) => callAppPasswordsAPI(write, 'POST', appPasswordsAPIPath, body, status);
+
+  await callAppPasswordsAPI(read, 'POST', appPasswordsAPIPath, {name: 'Printer', areas: ['submission']}, 403);
+  await callAppPasswordsAPI(read, 'DELETE', appPasswordsAPIPath, {all: true}, 403);
+
+  const expires = new Date(Date.now() + 8000);
+  const shortLived = await create({name: 'Short', areas: ['mail'], expires: expires.toISOString()});
+  await accounts.expectBoth(shortLived.password, 'imap', true, 'short-lived');
+
+  const printer = await create({name: 'Printer', areas: ['submission']});
+  await accounts.expectBoth(printer.password, 'smtp', true, 'printer');
+  await create({name: 'Fourth', areas: ['mail']}, 409);
+  await create({name: 'Unknown', areas: ['files']}, 400);
+
+  const listed = await list();
+  assert.deepEqual(listed.app_passwords.map((entry) => entry.name).sort(), ['Phone', 'Printer', 'Short']);
+  assert.doesNotMatch(JSON.stringify(listed), /hash|nap-/, 'the list must contain neither hashes nor passwords');
+
+  await callAppPasswordsAPI(write, 'DELETE', appPasswordsAPIPath, {id: printer.app_password.id}, 200);
+  await callAppPasswordsAPI(write, 'DELETE', appPasswordsAPIPath, {id: printer.app_password.id}, 404);
+  await callAppPasswordsAPI(write, 'DELETE', appPasswordsAPIPath, {}, 400);
+  await accounts.expectBoth(printer.password, 'smtp', false, 'deleted printer');
+
+  // The end of validity counts in whole seconds.
+  await delay(Math.max(0, expires.getTime() + 1000 - Date.now()));
+  await accounts.expectBoth(shortLived.password, 'imap', false, 'expired');
+  console.log('ok app-password-expires');
+
+  assert.equal((await callAppPasswordsAPI(write, 'DELETE', appPasswordsAPIPath, {all: true}, 200)).deleted, 2);
+  assert.deepEqual((await list()).app_passwords, []);
+  await accounts.expectBoth(phone, 'imap', false, 'phone after deleting all');
+  await accounts.expectBoth(password, 'imap', true, 'main password after deleting all');
+  console.log('ok app-password-management-api');
 }
 
 // runMFASelfServiceStepUpChecks proves browser self-service mutations require fresh MFA.

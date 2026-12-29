@@ -123,6 +123,14 @@ scenarios:
   - mfa-self-service-recovery-regeneration-step-up
   - mfa-self-service-totp-delete-step-up
   - mfa-self-service-totp-enrollment
+  - app-password-needs-second-factor
+  - app-password-self-service-create-step-up
+  - app-password-login-both-edges
+  - app-password-area-restricted
+  - app-password-browser-login-refused
+  - app-password-self-service-delete
+  - app-password-management-api
+  - app-password-expires
   - mfa-self-service-webauthn-delete-step-up
   - master-user-mfa-registration
   - oidc-master-user-totp-login
