@@ -61,7 +61,7 @@ func registrationNoStoreMiddleware() gin.HandlerFunc {
 	}
 }
 
-// RegisterDynamicClient handles the restricted anonymous public-native registration profile.
+// RegisterDynamicClient handles the anonymous public-native registration of the configured profile.
 func (h *OIDCHandler) RegisterDynamicClient(ctx *gin.Context) { //nolint:funlen
 	startedAt := time.Now()
 	defer h.finishDynamicRegistrationAudit(ctx, startedAt)
@@ -110,7 +110,7 @@ func (h *OIDCHandler) RegisterDynamicClient(ctx *gin.Context) { //nolint:funlen
 		return
 	}
 
-	request, protocolErr := dcr.DecodeMetadata(bytes.NewReader(body))
+	request, protocolErr := dcr.DecodeMetadata(bytes.NewReader(body), policy.GetProfile())
 	if protocolErr != nil {
 		writeRegistrationProtocolError(ctx, protocolErr)
 
@@ -162,7 +162,7 @@ func (h *OIDCHandler) finishDynamicRegistrationAudit(ctx *gin.Context, startedAt
 		"outcome", outcome,
 		"reason", ctx.GetString(registrationAuditReasonKey),
 		"origin", "dynamic",
-		"profile", dcr.ProfileMailClientV1,
+		"profile", h.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration.GetProfile(),
 		"profile_version", h.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration.GetProfileVersion(),
 		definitions.LogKeyClientID, ctx.GetString(registrationAuditClientIDKey),
 		definitions.LogKeyGUID, ctx.GetString(definitions.CtxGUIDKey),

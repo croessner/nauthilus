@@ -54,6 +54,9 @@ const (
 	oidcDynamicRefreshConsumed   = "refresh_consumed"
 	oidcDynamicRefreshFamily     = "refresh_family"
 	oidcDynamicRefreshRevoked    = "refresh_revoked"
+	oidcDynamicRefreshGrace      = "refresh_grace"
+	refreshAncestorReuse         = "ancestor_reuse"
+	auditRefreshReplay           = "refresh_replay"
 	oidcStaticRefreshToken       = "static_refresh_token"
 	oidcStaticUserRefreshTokens  = "static_refresh_tokens"
 )
@@ -99,9 +102,10 @@ if epoch ~= ARGV[7] then return 4 end
 if redis.call('EXISTS', KEYS[6]) == 1 then return 3 end
 if redis.call('EXISTS', KEYS[1]) == 0 then
   if redis.call('EXISTS', KEYS[3]) == 1 then
+    if redis.call('HGET', KEYS[8], 'previous') == ARGV[1] then return 5 end
     local active = redis.call('GET', KEYS[5])
     if active then redis.call('DEL', ARGV[6] .. active) end
-    redis.call('DEL', KEYS[5])
+    redis.call('DEL', KEYS[5], KEYS[8])
     redis.call('SET', KEYS[6], '1', 'PX', ARGV[4])
     return 2
   end
@@ -114,6 +118,11 @@ redis.call('SET', KEYS[2], ARGV[5], 'PX', ARGV[4])
 redis.call('SADD', KEYS[4], ARGV[2])
 redis.call('PEXPIRE', KEYS[4], ARGV[4])
 redis.call('SET', KEYS[5], ARGV[2], 'PX', ARGV[4])
+redis.call('DEL', KEYS[8])
+if ARGV[8] ~= '' then
+  redis.call('HSET', KEYS[8], 'previous', ARGV[1], 'successor', ARGV[2], 'token', ARGV[8])
+  redis.call('PEXPIRE', KEYS[8], ARGV[9])
+end
 return 1
 `
 
@@ -122,9 +131,15 @@ local data = redis.call('GET', KEYS[1])
 if data then return {1, data, redis.call('GET', KEYS[3]) or '` + oidcSubjectEpochFloor + `'} end
 local family = redis.call('GET', KEYS[2])
 if not family then return {0} end
+local grace = redis.call('HMGET', ARGV[5] .. family, 'previous', 'successor', 'token')
+if grace[1] == ARGV[6] then
+  local current = redis.call('GET', ARGV[2] .. grace[2])
+  if not current then return {0} end
+  return {3, current, redis.call('GET', KEYS[3]) or '` + oidcSubjectEpochFloor + `', grace[3]}
+end
 local active = redis.call('GET', ARGV[1] .. family)
 if active then redis.call('DEL', ARGV[2] .. active) end
-redis.call('DEL', ARGV[1] .. family)
+redis.call('DEL', ARGV[1] .. family, ARGV[5] .. family)
 redis.call('SET', ARGV[3] .. family, '1', 'PX', ARGV[4])
 return {2}
 `
@@ -169,6 +184,11 @@ type OIDCSession struct {
 	AccessTokenIssuer    string   `json:"access_token_issuer,omitempty"`
 	RefreshFamilyID      string   `json:"refresh_family_id,omitempty"`
 	DynamicUserEpoch     string   `json:"dynamic_user_epoch,omitempty"`
+	// RefreshReference names the refresh token that was issued together with an access token of an open client. The use
+	// of that access token proves that the program received both.
+	RefreshReference string `json:"refresh_reference,omitempty"`
+	// refreshSuccessor is the refresh token that replaced the presented one, whose answer may have been lost.
+	refreshSuccessor string
 	// DiagnosticFlowRef is the non-authorizing flow reference (flow.DiagnosticFlowRef) of the browser flow that issued
 	// an authorization code. Only code sessions carry it; the token endpoint removes it before token issuance.
 	DiagnosticFlowRef string `json:"diagnostic_flow_ref,omitempty"`
@@ -458,7 +478,7 @@ func (s *RedisTokenStorage) StoreInitialDynamicRefreshToken(ctx context.Context,
 		writeCtx,
 		owner,
 		ttl,
-		[]string{tokenReference},
+		s.refreshLocators(token),
 		dynamicInitialRefreshStoreScript,
 		keys,
 		encryptedData,
@@ -487,6 +507,10 @@ func (s *RedisTokenStorage) GetDynamicRefreshToken(ctx context.Context, token st
 	tokenReference := s.dynamicTokenReference(token)
 
 	owner, err := s.resolveTokenOwner(writeCtx, tokenReference)
+	if stderrors.Is(err, redis.Nil) {
+		return nil, s.revokeForgottenRefreshToken(writeCtx, token)
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -501,6 +525,8 @@ func (s *RedisTokenStorage) GetDynamicRefreshToken(ctx context.Context, token st
 		owner.entry(oidcRefreshTokenKeyKind, ""),
 		owner.entry(oidcDynamicRefreshRevoked, ""),
 		oidcDynamicRefreshRevokedTTL.Milliseconds(),
+		owner.entry(oidcDynamicRefreshGrace, ""),
+		tokenReference,
 	}
 
 	result, err := s.redis.GetWriteHandle().Eval(writeCtx, dynamicRefreshResolveScript, keys, arguments...).Slice()
@@ -521,11 +547,18 @@ func (s *RedisTokenStorage) GetDynamicRefreshToken(ctx context.Context, token st
 	case 0:
 		return nil, redis.Nil
 	case 1:
-		return s.decodeResolvedDynamicRefresh(owner, result)
+		session, err := s.decodeResolvedDynamicRefresh(owner, result)
+		if err != nil {
+			return nil, err
+		}
+
+		return session, s.confirmRefreshSuccessor(writeCtx, owner, session)
 	case 2:
-		s.auditor.Record(ctx, dcr.AuditEvent{Operation: "refresh_replay", Outcome: dcr.AuditOutcomeRevoked, Reason: "ancestor_reuse"})
+		s.auditor.Record(ctx, dcr.AuditEvent{Operation: auditRefreshReplay, Outcome: dcr.AuditOutcomeRevoked, Reason: refreshAncestorReuse})
 
 		return nil, ErrDynamicRefreshTokenReuse
+	case 3:
+		return s.decodeRefreshSuccessor(owner, result)
 	default:
 		return nil, fmt.Errorf("unexpected dynamic refresh resolution status %d", status)
 	}
@@ -566,6 +599,11 @@ func (s *RedisTokenStorage) RotateDynamicRefreshToken(ctx context.Context, oldTo
 		return err
 	}
 
+	rememberedToken, err := s.rememberedSuccessor(newToken)
+	if err != nil {
+		return err
+	}
+
 	writeCtx, cancel := s.redisWriteContext(ctx)
 	defer cancel()
 
@@ -580,6 +618,7 @@ func (s *RedisTokenStorage) RotateDynamicRefreshToken(ctx context.Context, oldTo
 		owner.entry(oidcDynamicRefreshFamily, session.RefreshFamilyID),
 		owner.entry(oidcDynamicRefreshRevoked, session.RefreshFamilyID),
 		owner.epoch(),
+		owner.entry(oidcDynamicRefreshGrace, session.RefreshFamilyID),
 	}
 	arguments := []any{
 		oldReference,
@@ -589,9 +628,12 @@ func (s *RedisTokenStorage) RotateDynamicRefreshToken(ctx context.Context, oldTo
 		encryptedData,
 		owner.entry(oidcRefreshTokenKeyKind, ""),
 		session.DynamicUserEpoch,
+		rememberedToken,
+		openRefreshGrace.Milliseconds(),
 	}
+	locators := append(s.refreshLocators(newToken), oldReference)
 
-	result, err := s.evalWithLocators(writeCtx, owner, ttl, []string{newReference, oldReference}, dynamicRefreshRotateScript, keys, arguments...)
+	result, err := s.evalWithLocators(writeCtx, owner, ttl, locators, dynamicRefreshRotateScript, keys, arguments...)
 	if err != nil {
 		return err
 	}
@@ -609,6 +651,8 @@ func (s *RedisTokenStorage) RotateDynamicRefreshToken(ctx context.Context, oldTo
 		s.auditor.Record(ctx, dcr.AuditEvent{Operation: "refresh_rotation", Outcome: dcr.AuditOutcomeRevoked, Reason: "user_epoch_changed", ClientID: session.ClientID})
 
 		return ErrDynamicTokenRevoked
+	case 5:
+		return errRefreshTokenJustRotated
 	default:
 		return redis.Nil
 	}
@@ -852,6 +896,7 @@ func (s *RedisTokenStorage) revokeDynamicRefreshSession(ctx context.Context, own
 	pipe.Del(ctx, owner.entry(oidcRefreshTokenKeyKind, reference))
 	pipe.SRem(ctx, owner.index(oidcUserRefreshTokensKeyKind), reference)
 	pipe.Del(ctx, owner.entry(oidcDynamicRefreshFamily, session.RefreshFamilyID))
+	pipe.Del(ctx, owner.entry(oidcDynamicRefreshGrace, session.RefreshFamilyID))
 	pipe.Set(ctx, owner.entry(oidcDynamicRefreshRevoked, session.RefreshFamilyID), "1", oidcDynamicRefreshRevokedTTL)
 	_, err := pipe.Exec(ctx)
 
@@ -908,8 +953,15 @@ func (s *RedisTokenStorage) getAccessToken(ctx context.Context, reference string
 	}
 
 	session, _, err := s.loadEpochBoundSession(writeCtx, owner, owner.entry(oidcAccessTokenKeyKind, reference))
+	if err != nil {
+		return nil, err
+	}
 
-	return session, err
+	if err := s.confirmRefreshSuccessor(writeCtx, owner, session); err != nil {
+		return nil, err
+	}
+
+	return session, nil
 }
 
 // deleteLocatedToken resolves a bearer reference and removes its record, index entry, and locator.

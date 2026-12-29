@@ -261,23 +261,24 @@ func (n *NauthilusIDP) TouchDynamicClient(ctx context.Context, client *config.OI
 	}
 
 	if err := n.dynamicClients.Touch(ctx, client.ClientID); err != nil {
-		n.auditDynamicClient(ctx, operation, "failed", "touch_failed", client.ClientID)
+		n.auditDynamicClient(ctx, operation, "failed", "touch_failed", client)
 
 		return err
 	}
 
-	n.auditDynamicClient(ctx, operation, "success", "validated_use", client.ClientID)
+	n.auditDynamicClient(ctx, operation, "success", "validated_use", client)
 
 	return nil
 }
 
 // auditDynamicClient records bounded profile use without user or redirect metadata.
-func (n *NauthilusIDP) auditDynamicClient(ctx context.Context, operation string, outcome string, reason string, clientID string) {
+func (n *NauthilusIDP) auditDynamicClient(ctx context.Context, operation string, outcome string, reason string, client *config.OIDCClient) {
 	dcr.NewSlogAuditor(n.deps.Logger).Record(ctx, dcr.AuditEvent{
 		Operation: operation,
 		Outcome:   outcome,
 		Reason:    reason,
-		ClientID:  clientID,
+		ClientID:  client.ClientID,
+		Profile:   client.DynamicProfile,
 	})
 }
 
@@ -306,6 +307,10 @@ func (n *NauthilusIDP) IsPasswordlessLoginEnabled(ctx context.Context, clientID 
 func (n *NauthilusIDP) ValidateRedirectURI(client *config.OIDCClient, redirectURI string) bool {
 	if client == nil {
 		return false
+	}
+
+	if client.IsOpenClient() {
+		return dcr.MatchOpenRedirectURI(client.RedirectURIs, redirectURI)
 	}
 
 	if client.IsDynamic() {
@@ -399,6 +404,10 @@ func (n *NauthilusIDP) issueTokensForClient(
 	accessResources []string,
 ) (string, string, string, time.Duration, error) {
 	markClientSource(session, client)
+
+	if client.IsOpenClient() {
+		return n.issueOpenClientTokens(ctx, client, session, accessResources)
+	}
 
 	idTokenString, accessTokenString, accessTokenLifetime, err := n.issueIDAndAccessTokens(ctx, client, session, accessResources)
 	if err != nil {
@@ -771,12 +780,17 @@ func (n *NauthilusIDP) ExchangeRefreshTokenWithOptions(
 	return session, idToken, accessToken, newRefreshToken, expiresIn, nil
 }
 
+// refreshTokenRefused reports a storage answer that means the refresh token is no longer good, not that Redis failed.
+func refreshTokenRefused(err error) bool {
+	return errors.Is(err, redis.Nil) || errors.Is(err, ErrDynamicRefreshTokenReuse) || errors.Is(err, ErrDynamicTokenRevoked)
+}
+
 // loadDynamicRefreshGrant loads a dynamic refresh session and checks that its client and the current
 // profile policy still permit a refresh, before any token state changes.
 func (n *NauthilusIDP) loadDynamicRefreshGrant(ctx context.Context, refreshToken string, clientID string) (*OIDCSession, *config.OIDCClient, error) {
 	session, err := n.storage.GetDynamicRefreshToken(ctx, refreshToken)
 	if err != nil {
-		if errors.Is(err, redis.Nil) || errors.Is(err, ErrDynamicRefreshTokenReuse) {
+		if refreshTokenRefused(err) {
 			return nil, nil, fmt.Errorf("%w: %w", ErrInvalidRefreshToken, err)
 		}
 
@@ -811,6 +825,10 @@ func (n *NauthilusIDP) exchangeDynamicRefreshToken(
 		return nil, "", "", "", 0, err
 	}
 
+	if client.IsOpenClient() {
+		return n.exchangeOpenRefreshToken(ctx, refreshToken, client, session, options)
+	}
+
 	accessResources, err := n.grantAccessTokenResources(client, session, options)
 	if err != nil {
 		return nil, "", "", "", 0, err
@@ -838,7 +856,7 @@ func (n *NauthilusIDP) exchangeDynamicRefreshToken(
 	if err := n.storage.RotateDynamicRefreshToken(ctx, refreshToken, newRefreshToken, session, client.RefreshTokenLifetime); err != nil {
 		_ = n.storage.DeleteAccessToken(ctx, accessToken)
 
-		if errors.Is(err, redis.Nil) || errors.Is(err, ErrDynamicRefreshTokenReuse) {
+		if refreshTokenRefused(err) {
 			return nil, "", "", "", 0, fmt.Errorf("%w: %w", ErrInvalidRefreshToken, err)
 		}
 

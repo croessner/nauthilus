@@ -1101,6 +1101,8 @@ type OIDCClient struct {
 	TokenIntrospection OIDCTokenIntrospection `mapstructure:"token_introspection"`
 	// DynamicProfile names the registration profile of a materialized dynamic client.
 	DynamicProfile string `mapstructure:"-" validate:"-"`
+	// Information holds the pages a dynamic client names about itself. Nobody has verified them.
+	Information OIDCClientInformation `mapstructure:"-" validate:"-"`
 	// Source names the owner of the client. The configuration file cannot set it; a client loaded from the file
 	// carries the zero value, which GetSource reports as the file.
 	Source OIDCClientSource `mapstructure:"-" validate:"-"`
@@ -1161,6 +1163,18 @@ func (c *OIDCClient) IsFileOwned() bool {
 // dynamically registered client describes itself and never holds them.
 func (c *OIDCClient) IsOperatorOwned() bool {
 	return c.IsFileOwned() || c.IsManaged()
+}
+
+// OIDCClientInformation holds the web addresses with which a program describes itself at its registration.
+type OIDCClientInformation struct {
+	Homepage string `mapstructure:"-"`
+	Terms    string `mapstructure:"-"`
+	Privacy  string `mapstructure:"-"`
+}
+
+// IsOpenClient reports a client that registered itself under the open profile.
+func (c *OIDCClient) IsOpenClient() bool {
+	return c.IsDynamic() && c.DynamicProfile == OIDCDCRProfileOpenClientV1
 }
 
 // IsDynamic reports whether the client was created through dynamic client registration and so follows the

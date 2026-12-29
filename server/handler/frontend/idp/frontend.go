@@ -254,6 +254,8 @@ func (h *FrontendHandler) canonicalLoginFlowState(ctx *gin.Context) (*flowdomain
 		return state, sessionstate.ErrBindingMismatch
 	}
 
+	allowFlowRedirect(ctx, state)
+
 	return state, nil
 }
 

@@ -67,7 +67,7 @@ func (h *OIDCHandler) handleClientCredentialsTokenExchange(ctx *gin.Context, cli
 		return
 	}
 
-	h.sendTokenResponse(ctx, clientID, grantType, &tokenResponse{
+	h.sendTokenResponse(ctx, client, grantType, &tokenResponse{
 		accessToken: accessToken,
 		expiresIn:   expiresIn,
 	})

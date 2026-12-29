@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-// Package dcr implements the restricted public-native dynamic registration profile.
+// Package dcr implements the public-native dynamic registration profiles.
 package dcr
 
 import (
@@ -27,7 +27,9 @@ import (
 
 const (
 	// ProfileMailClientV1 identifies the restricted public-native mail profile.
-	ProfileMailClientV1 = "mail-client-v1"
+	ProfileMailClientV1 = config.OIDCDCRProfileMailClientV1
+	// ProfileOpenClientV1 identifies the profile any native program may register under.
+	ProfileOpenClientV1 = config.OIDCDCRProfileOpenClientV1
 	// ClientIDPrefix reserves the namespace for dynamic clients.
 	ClientIDPrefix = "dcr_"
 
@@ -45,6 +47,8 @@ const (
 	GrantRefreshToken = "refresh_token"
 	// ResponseTypeCode is the only supported authorization response type.
 	ResponseTypeCode = "code"
+
+	accessTokenTypeOpaque = "opaque"
 )
 
 var (
@@ -141,6 +145,10 @@ type RegistrationRequest struct {
 	IDTokenSignedResponseAlg string
 	SoftwareID               string
 	SoftwareVersion          string
+	ClientURI                string
+	LogoURI                  string
+	TermsURI                 string
+	PolicyURI                string
 }
 
 // EffectiveMetadata contains only metadata accepted and imposed by the profile.
@@ -156,6 +164,10 @@ type EffectiveMetadata struct {
 	IDTokenSignedResponseAlg string   `json:"id_token_signed_response_alg"`
 	SoftwareID               string   `json:"software_id,omitempty"`
 	SoftwareVersion          string   `json:"software_version,omitempty"`
+	ClientURI                string   `json:"client_uri,omitempty"`
+	LogoURI                  string   `json:"logo_uri,omitempty"`
+	TermsURI                 string   `json:"tos_uri,omitempty"`
+	PolicyURI                string   `json:"policy_uri,omitempty"`
 }
 
 // RegistrationResponse is the RFC 7591 success representation for this profile.
@@ -222,7 +234,7 @@ func (r *DynamicClientRecord) OIDCClient() *config.OIDCClient {
 		OptionalScopes:          scopes,
 		GrantTypes:              append([]string(nil), r.GrantTypes...),
 		RequiredMFALevel:        r.RequiredMFALevel,
-		AccessTokenType:         "opaque",
+		AccessTokenType:         accessTokenTypeOpaque,
 		TokenEndpointAuthMethod: TokenEndpointAuthMethodNone,
 		AccessTokenLifetime:     r.AccessTokenTTL,
 		RefreshTokenLifetime:    r.RefreshTokenTTL,
@@ -231,5 +243,10 @@ func (r *DynamicClientRecord) OIDCClient() *config.OIDCClient {
 		RevokeRefreshToken:      &revokeRefreshToken,
 		Source:                  config.OIDCClientSourceDCR,
 		DynamicProfile:          r.Profile,
+		Information: config.OIDCClientInformation{
+			Homepage: r.ClientURI,
+			Terms:    r.TermsURI,
+			Privacy:  r.PolicyURI,
+		},
 	}
 }

@@ -779,6 +779,8 @@ func (h *OIDCHandler) loadCanonicalOIDCConsentSelection(
 		return selection, err
 	}
 
+	allowFlowRedirect(ctx, selection.state)
+
 	return selection, nil
 }
 
@@ -884,6 +886,7 @@ func (h *OIDCHandler) canonicalOIDCConsentPageData(
 	data["FlowTicket"] = selection.state.FlowID
 	data["PostConsentEndpoint"] = ctx.Request.URL.Path
 	data["CSRFToken"] = csrf.Token(ctx)
+	h.addUnverifiedClientData(ctx, data, selection.client)
 
 	return data
 }
@@ -1083,7 +1086,7 @@ func (h *OIDCHandler) ConsentPOSTCanonical(ctx *gin.Context) {
 		}
 
 		stats.GetMetrics().GetIdpConsentTotal().
-			WithLabelValues(h.metricClientID(selection.client.ClientID), "deny").Inc()
+			WithLabelValues(h.metricClientID(selection.client), "deny").Inc()
 
 		// RFC 6749 section 4.1.2.1: the client learns of the refusal through its redirect URI.
 		h.authorizationResponse().redirectFlowError(ctx, selection.state, oidcErrorAccessDenied)
@@ -1159,7 +1162,7 @@ func (h *OIDCHandler) ConsentPOSTCanonical(ctx *gin.Context) {
 
 	h.emitOIDCCodeIssued(ctx, selection.state, selection.identity.Account, selection.client)
 	stats.GetMetrics().GetIdpConsentTotal().
-		WithLabelValues(h.metricClientID(selection.client.ClientID), oidcConsentDecisionAllow).Inc()
+		WithLabelValues(h.metricClientID(selection.client), oidcConsentDecisionAllow).Inc()
 	stats.GetMetrics().GetIdpLoginsTotal().WithLabelValues("oidc", "success").Inc()
 	ctx.Redirect(http.StatusFound, target)
 }

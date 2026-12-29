@@ -332,7 +332,7 @@ func (r *Repository) Get(ctx context.Context, clientID string) (*DynamicClientRe
 	}
 
 	record := &DynamicClientRecord{}
-	if err := json.Unmarshal(encoded, record); err != nil || record.ClientID != clientID || record.Profile != ProfileMailClientV1 {
+	if err := json.Unmarshal(encoded, record); err != nil || record.ClientID != clientID || !knownProfile(record.Profile) {
 		return nil, ErrCorrupt
 	}
 

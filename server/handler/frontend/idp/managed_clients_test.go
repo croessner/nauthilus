@@ -125,18 +125,23 @@ func TestManagedClientsShareOneMetricLabel(t *testing.T) {
 	f := newManagedReaderFixture(t)
 	handler := &OIDCHandler{deps: f.deps, idp: domainidp.NewNauthilusIDP(f.deps)}
 
-	labels := map[string]string{
-		"portal":              "portal",
-		managedReaderClientID: definitions.MetricLabelManagedClients,
-		"dcr_abc":             "dynamic/" + dcr.ProfileMailClientV1,
+	labels := map[string]*config.OIDCClient{
+		"portal":                              {ClientID: "portal"},
+		definitions.MetricLabelManagedClients: {ClientID: managedReaderClientID},
+		"dynamic/" + dcr.ProfileMailClientV1: {
+			ClientID: "dcr_abc", Source: config.OIDCClientSourceDCR, DynamicProfile: dcr.ProfileMailClientV1,
+		},
+		"dynamic/" + dcr.ProfileOpenClientV1: {
+			ClientID: "dcr_def", Source: config.OIDCClientSourceDCR, DynamicProfile: dcr.ProfileOpenClientV1,
+		},
 	}
-	for clientID, want := range labels {
-		if got := handler.metricClientID(clientID); got != want {
-			t.Errorf("metric label of %s = %q, want %q", clientID, got, want)
+	for want, client := range labels {
+		if got := handler.metricClientID(client); got != want {
+			t.Errorf("metric label of %s = %q, want %q", client.ClientID, got, want)
 		}
 	}
 
-	if got := (&OIDCHandler{deps: &deps.Deps{Cfg: f.deps.Cfg}}).metricClientID("unknown"); got != "unknown" {
+	if got := (&OIDCHandler{deps: &deps.Deps{Cfg: f.deps.Cfg}}).metricClientID(&config.OIDCClient{ClientID: "unknown"}); got != "unknown" {
 		t.Errorf("without managed clients an identifier keeps its label, got %q", got)
 	}
 }

@@ -32,7 +32,7 @@ func FuzzDecodeMetadataNeverPanics(f *testing.F) {
 	}
 
 	f.Fuzz(func(_ *testing.T, body string) {
-		request, protocolErr := DecodeMetadata(strings.NewReader(body))
+		request, protocolErr := DecodeMetadata(strings.NewReader(body), ProfileMailClientV1)
 		if protocolErr == nil {
 			_, _ = BuildEffectiveMetadata(request, nativeTestPolicy())
 		}

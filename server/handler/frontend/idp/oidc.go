@@ -519,7 +519,7 @@ func (h *OIDCHandler) findOIDCClient(ctx *gin.Context, clientID string) (*config
 		definitions.LogKeyClientID, clientID,
 	)
 
-	writeOIDCInvalidClientResponse(ctx)
+	h.writeUnknownClientResponse(ctx, clientID)
 
 	return nil, false
 }
@@ -656,6 +656,19 @@ func writeOIDCClientOwnerFailure(ctx *gin.Context, err error) bool {
 	ctx.JSON(http.StatusServiceUnavailable, gin.H{definitions.LogKeyError: oidcErrorServerError})
 
 	return true
+}
+
+// writeUnknownClientResponse answers a client that does not exist. A program that registered itself has no credentials
+// to present, so where the open profile is in use it gets 400, as its draft demands (section 6.2).
+func (h *OIDCHandler) writeUnknownClientResponse(ctx *gin.Context, clientID string) {
+	if strings.HasPrefix(clientID, dcr.ClientIDPrefix) && ctx.GetHeader("Authorization") == "" &&
+		h.deps.Cfg.GetIDP().OIDC.DynamicClientRegistration.AcceptsOpenClients() {
+		ctx.JSON(http.StatusBadRequest, gin.H{definitions.LogKeyError: oidcErrorInvalidClient})
+
+		return
+	}
+
+	writeOIDCInvalidClientResponse(ctx)
 }
 
 // writeOIDCInvalidClientResponse writes the standard invalid_client response.
@@ -958,6 +971,7 @@ type tokenResponse struct {
 	idToken      string
 	accessToken  string
 	refreshToken string
+	scopes       []string
 	expiresIn    time.Duration
 }
 
@@ -1125,8 +1139,8 @@ func (h *OIDCHandler) logTokenError(ctx *gin.Context, grantType, clientID string
 }
 
 // sendTokenResponse writes the common OIDC token response JSON.
-func (h *OIDCHandler) sendTokenResponse(ctx *gin.Context, clientID, grantType string, resp *tokenResponse) {
-	stats.GetMetrics().GetIdpTokensIssuedTotal().WithLabelValues("oidc", h.metricClientID(clientID), grantType).Inc()
+func (h *OIDCHandler) sendTokenResponse(ctx *gin.Context, client *config.OIDCClient, grantType string, resp *tokenResponse) {
+	stats.GetMetrics().GetIdpTokensIssuedTotal().WithLabelValues("oidc", h.metricClientID(client), grantType).Inc()
 
 	result := gin.H{
 		oidcJSONFieldAccessToken: resp.accessToken,
@@ -1144,22 +1158,27 @@ func (h *OIDCHandler) sendTokenResponse(ctx *gin.Context, clientID, grantType st
 		result[oidcParamRefreshToken] = resp.refreshToken
 	}
 
+	// A program of the open profile cannot know which of its scopes were granted.
+	if client.IsOpenClient() {
+		result[oidcParamScope] = strings.Join(resp.scopes, " ")
+	}
+
 	ctx.JSON(http.StatusOK, result)
 }
 
 // metricClientID bounds metric cardinality for clients that are created while the process runs: dynamically
 // registered clients share one label value per profile, managed clients share one value. A client of the
 // file keeps its identifier. Where managed clients exist, an identifier outside the file can only be theirs.
-func (h *OIDCHandler) metricClientID(clientID string) string {
-	if strings.HasPrefix(clientID, dcr.ClientIDPrefix) {
-		return "dynamic/" + dcr.ProfileMailClientV1
+func (h *OIDCHandler) metricClientID(client *config.OIDCClient) string {
+	if client.IsDynamic() {
+		return "dynamic/" + client.DynamicProfile
 	}
 
-	if _, owned := h.deps.FindFileClient(clientID); !owned && h.deps.ManagedClientSource() != nil {
+	if _, owned := h.deps.FindFileClient(client.ClientID); !owned && h.deps.ManagedClientSource() != nil {
 		return definitions.MetricLabelManagedClients
 	}
 
-	return clientID
+	return client.ClientID
 }
 
 // beginOIDCTokenRequest captures common token request metadata.

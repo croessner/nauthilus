@@ -35,6 +35,8 @@ type AuditEvent struct {
 	Outcome   string
 	Reason    string
 	ClientID  string
+	// Profile is the registration profile of the client, empty where an event concerns no single client.
+	Profile string
 }
 
 // Auditor records structured dynamic-client security events.
@@ -57,18 +59,21 @@ func (a *slogAuditor) Record(ctx context.Context, event AuditEvent) {
 		return
 	}
 
-	a.logger.InfoContext(
-		ctx,
-		"OIDC dynamic client security event",
+	attributes := []any{
 		"event", "oidc_dynamic_client_security",
 		"operation", event.Operation,
 		"outcome", event.Outcome,
 		"reason", event.Reason,
 		"origin", "dynamic",
-		"profile", ProfileMailClientV1,
 		"profile_version", 1,
 		"client_id", event.ClientID,
-	)
+	}
+
+	if event.Profile != "" {
+		attributes = append(attributes, "profile", event.Profile)
+	}
+
+	a.logger.InfoContext(ctx, "OIDC dynamic client security event", attributes...)
 }
 
 type discardAuditor struct{}

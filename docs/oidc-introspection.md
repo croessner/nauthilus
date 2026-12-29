@@ -20,7 +20,7 @@ clients.
 | `token_introspection.reads` | list of strings | `[]` | Resources of other clients. This client may introspect user access tokens for them as well, but has no say in who may request them. Meant for a proxy in front of the owner. File only. |
 | `token_introspection.published` | list of strings | `[]` | Own resources that the provider metadata names in `protected_resources` (RFC 9728, section 4). Must be `https` addresses and be listed in `resources`. File only. |
 | `token_introspection.clients` | list of strings | `[]` | Static clients whose plain user access tokens (issued without a resource indicator) this client may introspect. The same list decides which static clients may request the resources above. |
-| `token_introspection.dynamic_client_profiles` | list of strings | `[]` | Dynamic client registration profiles (currently `mail-client-v1`) treated like `clients` for dynamically registered clients. |
+| `token_introspection.dynamic_client_profiles` | list of strings | `[]` | Dynamic client registration profiles (`mail-client-v1`, `open-client-v1`; each must be accepted by the registration) treated like `clients` for dynamically registered clients. |
 | `token_introspection.managed_clients` | boolean | `false` | Treat every managed client of the tenant (written through `/api/v1/identity/oidc/clients`) like an entry of `clients`. A managed client is never matched by `clients` itself, and the management API has no field that grants this. |
 
 Configuration validation rejects enabling this flag for public clients, dynamic

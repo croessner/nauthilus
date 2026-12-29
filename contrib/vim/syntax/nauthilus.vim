@@ -69,6 +69,7 @@ syntax match nauthilusKeyL2 /^  \zsupstreams\ze:/
 syntax match nauthilusKeyL2 /^  \zsverification_policy\ze:/
 
 " L3+: Third level and deeper
+syntax match nauthilusKeyL3 /^\(\s\{4,\}\|\s\+-\s\+\)\zsaccepted_profiles\ze:/
 syntax match nauthilusKeyL3 /^\(\s\{4,\}\|\s\+-\s\+\)\zsaccess_token_claims\ze:/
 syntax match nauthilusKeyL3 /^\(\s\{4,\}\|\s\+-\s\+\)\zsaccess_token_lifetime\ze:/
 syntax match nauthilusKeyL3 /^\(\s\{4,\}\|\s\+-\s\+\)\zsaccess_token_type\ze:/

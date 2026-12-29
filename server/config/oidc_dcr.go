@@ -27,9 +27,19 @@ import (
 )
 
 const (
-	oidcDCRProfileMailClientV1 = "mail-client-v1"
+	// OIDCDCRProfileMailClientV1 is the registration profile for desktop mail programs on loopback redirects.
+	OIDCDCRProfileMailClientV1 = "mail-client-v1"
+	// OIDCDCRProfileOpenClientV1 is the registration profile for any native mail, calendar or contacts program, after
+	// draft-ietf-mailmaint-oauth-public.
+	OIDCDCRProfileOpenClientV1 = "open-client-v1"
+)
+
+const (
 	oidcDCRConsentAllOrNothing = "all_or_nothing"
 	oidcDCRClientIDPrefix      = "dcr_"
+	oidcDCRKeySkipConsent      = "skip_consent"
+	oidcDCRKeyUnusedTTL        = "lifecycle.unused_ttl"
+	oidcDCRKeyInactivityTTL    = "lifecycle.inactivity_ttl"
 	oidcDCRAccessTokenOpaque   = "opaque"
 	oidcDCRAccessTokenJWT      = "jwt"
 	oidcDCRPath                = "identity.oidc.dynamic_client_registration."
@@ -59,6 +69,9 @@ const (
 const (
 	oidcDCRDefaultAccessTokenLifetime  = 15 * time.Minute
 	oidcDCRMaximumAccessTokenLifetime  = 15 * time.Minute
+	oidcDCROpenMinimumAccessLifetime   = 10 * time.Minute
+	oidcDCROpenMaximumAccessLifetime   = time.Hour
+	oidcDCROpenMinimumUnusedTTL        = time.Hour
 	oidcDCRDefaultRefreshTokenLifetime = 30 * 24 * time.Hour
 	oidcDCRMaximumRefreshTokenLifetime = 30 * 24 * time.Hour
 	oidcDCRDefaultSourceWindow         = 10 * time.Minute
@@ -71,14 +84,16 @@ const (
 
 // OIDCDynamicClientRegistrationConfig defines the restricted native-client registration profile.
 type OIDCDynamicClientRegistrationConfig struct {
-	RequireMFA           []string                               `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
-	SupportedMFA         []string                               `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
-	RequiredScopes       []string                               `mapstructure:"required_scopes"`
-	OptionalScopes       []string                               `mapstructure:"optional_scopes"`
-	DefaultScopes        []string                               `mapstructure:"default_scopes"`
-	ImpliedScopes        []string                               `mapstructure:"implied_scopes"`
-	IDTokenClaims        IDTokenClaims                          `mapstructure:"id_token_claims" validate:"omitempty"`
-	AccessTokenClaims    AccessTokenClaims                      `mapstructure:"access_token_claims" validate:"omitempty"`
+	RequireMFA        []string          `mapstructure:"require_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes"`
+	SupportedMFA      []string          `mapstructure:"supported_mfa" validate:"omitempty,dive,oneof=totp webauthn recovery_codes passwordless"`
+	RequiredScopes    []string          `mapstructure:"required_scopes"`
+	OptionalScopes    []string          `mapstructure:"optional_scopes"`
+	DefaultScopes     []string          `mapstructure:"default_scopes"`
+	ImpliedScopes     []string          `mapstructure:"implied_scopes"`
+	IDTokenClaims     IDTokenClaims     `mapstructure:"id_token_claims" validate:"omitempty"`
+	AccessTokenClaims AccessTokenClaims `mapstructure:"access_token_claims" validate:"omitempty"`
+	// AcceptedProfiles names further profiles whose registered clients stay valid. Profile is the one of new clients.
+	AcceptedProfiles     []string                               `mapstructure:"accepted_profiles"`
 	Profile              string                                 `mapstructure:"profile"`
 	ConsentMode          string                                 `mapstructure:"consent_mode"`
 	AccessTokenType      string                                 `mapstructure:"access_token_type"`
@@ -121,9 +136,10 @@ type OIDCDynamicClientRegistrationLifecycle struct {
 
 // String formats dynamic registration configuration without exposing source-key material.
 func (c OIDCDynamicClientRegistrationConfig) String() string {
-	return fmt.Sprintf("OIDCDynamicClientRegistrationConfig:{Enabled:%t Profile:%s ProfileVersion:%d RequiredScopes:%v OptionalScopes:%v DefaultScopes:%v ImpliedScopes:%v AccessTokenType:%s IDTokenClaims:%d AccessTokenClaims:%d AllowRefreshTokens:%t SkipConsent:%t DelayedResponse:%t PasswordlessLogin:%s ConsentMode:%s RequireMFA:%v SupportedMFA:%v RequiredMFALevel:%d AccessTokenLifetime:%s RefreshTokenLifetime:%s SourceHMACKey:<hidden> Limits:%+v Lifecycle:%+v}",
+	return fmt.Sprintf("OIDCDynamicClientRegistrationConfig:{Enabled:%t Profile:%s AcceptedProfiles:%v ProfileVersion:%d RequiredScopes:%v OptionalScopes:%v DefaultScopes:%v ImpliedScopes:%v AccessTokenType:%s IDTokenClaims:%d AccessTokenClaims:%d AllowRefreshTokens:%t SkipConsent:%t DelayedResponse:%t PasswordlessLogin:%s ConsentMode:%s RequireMFA:%v SupportedMFA:%v RequiredMFALevel:%d AccessTokenLifetime:%s RefreshTokenLifetime:%s SourceHMACKey:<hidden> Limits:%+v Lifecycle:%+v}",
 		c.Enabled,
 		c.GetProfile(),
+		c.AcceptedProfiles,
 		c.GetProfileVersion(),
 		c.RequiredScopes,
 		c.OptionalScopes,
@@ -153,13 +169,23 @@ func (c OIDCDynamicClientRegistrationConfig) GetPasswordlessLogin(defaultValue b
 	return resolveOptionalBool(c.PasswordlessLogin, defaultValue)
 }
 
-// GetProfile returns the fixed native-client profile identifier.
+// GetProfile returns the profile of new registrations.
 func (c OIDCDynamicClientRegistrationConfig) GetProfile() string {
 	if c.Profile == "" {
-		return oidcDCRProfileMailClientV1
+		return OIDCDCRProfileMailClientV1
 	}
 
 	return c.Profile
+}
+
+// AcceptsProfile reports whether clients registered under a profile are still valid.
+func (c OIDCDynamicClientRegistrationConfig) AcceptsProfile(profile string) bool {
+	return profile == c.GetProfile() || slices.Contains(c.AcceptedProfiles, profile)
+}
+
+// AcceptsOpenClients reports whether clients of the open profile may exist.
+func (c OIDCDynamicClientRegistrationConfig) AcceptsOpenClients() bool {
+	return c.Enabled && c.AcceptsProfile(OIDCDCRProfileOpenClientV1)
 }
 
 // GetProfileVersion returns the fixed native-client profile version.
@@ -192,6 +218,16 @@ func (c OIDCDynamicClientRegistrationConfig) GetAccessTokenType() string {
 // GetAccessTokenLifetime returns the configured dynamic-client access-token lifetime.
 func (c OIDCDynamicClientRegistrationConfig) GetAccessTokenLifetime() time.Duration {
 	return defaultDuration(c.AccessTokenLifetime, oidcDCRDefaultAccessTokenLifetime)
+}
+
+// GetAccessTokenLifetimeFor returns the access-token lifetime of the clients of a profile. The mail profile keeps its
+// own maximum where the open profile allows more.
+func (c OIDCDynamicClientRegistrationConfig) GetAccessTokenLifetimeFor(profile string) time.Duration {
+	if profile == OIDCDCRProfileMailClientV1 {
+		return min(c.GetAccessTokenLifetime(), oidcDCRMaximumAccessTokenLifetime)
+	}
+
+	return c.GetAccessTokenLifetime()
 }
 
 // GetRefreshTokenLifetime returns the configured rotating refresh-token lifetime.
@@ -356,8 +392,8 @@ func (f *FileSettings) validateIDPOIDCDynamicClientRegistration() error { //noli
 		return err
 	}
 
-	if registration.GetProfile() != oidcDCRProfileMailClientV1 {
-		return NewValidationProblem(oidcDCRPath+"profile", "must be mail-client-v1")
+	if err := validateOIDCDCRProfiles(registration); err != nil {
+		return err
 	}
 
 	if registration.GetProfileVersion() != oidcDCRProfileVersion {
@@ -397,6 +433,10 @@ func (f *FileSettings) validateIDPOIDCDynamicClientRegistration() error { //noli
 	}
 
 	if err := validateOIDCDCRLifecycle(registration.GetLifecycle()); err != nil {
+		return err
+	}
+
+	if err := validateOIDCDCROpenProfile(registration); err != nil {
 		return err
 	}
 
@@ -443,6 +483,53 @@ func (f *FileSettings) validateIDPOIDCDynamicClientRegistration() error { //noli
 	)
 }
 
+// validateOIDCDCRProfiles admits the known profiles only.
+func validateOIDCDCRProfiles(registration OIDCDynamicClientRegistrationConfig) error {
+	known := []string{OIDCDCRProfileMailClientV1, OIDCDCRProfileOpenClientV1}
+
+	if !slices.Contains(known, registration.GetProfile()) {
+		return NewValidationProblem(oidcDCRPath+"profile", "must be mail-client-v1 or open-client-v1")
+	}
+
+	for position, profile := range registration.AcceptedProfiles {
+		if !slices.Contains(known, profile) {
+			return NewValidationProblem(indexConfigPath(oidcDCRPath+"accepted_profiles", position), "must be mail-client-v1 or open-client-v1")
+		}
+	}
+
+	return nil
+}
+
+// validateOIDCDCROpenProfile enforces what the open profile promises to programs and people: nobody has verified the
+// program, so consent is always asked, and a login lasts as long as the program uses it.
+func validateOIDCDCROpenProfile(registration OIDCDynamicClientRegistrationConfig) error {
+	if !registration.AcceptsOpenClients() {
+		return nil
+	}
+
+	lifecycle := registration.GetLifecycle()
+
+	for _, rule := range []struct {
+		path   string
+		reason string
+		holds  bool
+	}{
+		{oidcDCRKeySkipConsent, "must be off with open-client-v1", !registration.SkipConsent},
+		{"allow_refresh_tokens", "must be on with open-client-v1", registration.AllowRefreshTokens},
+		{oidcDCRKeyUnusedTTL, "must be at least 1h with open-client-v1", lifecycle.UnusedTTL >= oidcDCROpenMinimumUnusedTTL},
+		{
+			oidcDCRKeyInactivityTTL, "must not be shorter than refresh_token_lifetime with open-client-v1",
+			lifecycle.InactivityTTL >= registration.GetRefreshTokenLifetime(),
+		},
+	} {
+		if !rule.holds {
+			return NewValidationProblem(oidcDCRPath+rule.path, rule.reason)
+		}
+	}
+
+	return nil
+}
+
 // validateOIDCDCRIssuer enforces an absolute HTTPS issuer without query or fragment.
 func validateOIDCDCRIssuer(rawIssuer string) error {
 	issuer, err := url.Parse(rawIssuer)
@@ -460,7 +547,7 @@ func validateOIDCDCRScopes(oidc *OIDCConfig, registration OIDCDynamicClientRegis
 		return err
 	}
 
-	if len(required) == 0 || !required[definitions.ScopeOpenID] {
+	if !required[definitions.ScopeOpenID] && registration.AcceptsProfile(OIDCDCRProfileMailClientV1) {
 		return NewValidationProblem(oidcDCRPath+"required_scopes", "must include openid")
 	}
 
@@ -556,7 +643,12 @@ func validateOIDCDCRScopeList(path string, scopes []string) (map[string]bool, er
 // validateOIDCDCRLifetimes enforces the profile token-lifetime ceilings.
 func validateOIDCDCRLifetimes(registration OIDCDynamicClientRegistrationConfig) error {
 	accessLifetime := registration.GetAccessTokenLifetime()
-	if accessLifetime <= 0 || accessLifetime > oidcDCRMaximumAccessTokenLifetime {
+
+	if registration.AcceptsOpenClients() {
+		if accessLifetime < oidcDCROpenMinimumAccessLifetime || accessLifetime > oidcDCROpenMaximumAccessLifetime {
+			return NewValidationProblem(oidcDCRPath+"access_token_lifetime", "must be between 10m and 1h with open-client-v1")
+		}
+	} else if accessLifetime <= 0 || accessLifetime > oidcDCRMaximumAccessTokenLifetime {
 		return NewValidationProblem(oidcDCRPath+"access_token_lifetime", "must be positive and no greater than 15m")
 	}
 

@@ -5,8 +5,19 @@
             <h2 class="card-title justify-center text-2xl mb-4">{{ .Title }}</h2>
 
             <p class="text-center mb-6">
-                {{ .Application }} <strong>{{ .ClientID }}</strong> {{ .WantsToAccessYourAccount }}.
+                {{ .Application }} <strong>{{ or .UnverifiedClientName .ClientID }}</strong> {{ .WantsToAccessYourAccount }}.
             </p>
+
+            {{ if .UnverifiedClientName }}
+            <div class="alert alert-warning text-sm mb-6" role="note">
+                <div class="min-w-0">
+                    <p>{{ .UnverifiedClientNote }}</p>
+                    {{ range .UnverifiedClientLinks }}
+                    <p class="mt-1 break-all">{{ .Label }}: <a class="link" href="{{ .URL }}" rel="noopener noreferrer nofollow" target="_blank">{{ .URL }}</a></p>
+                    {{ end }}
+                </div>
+            </div>
+            {{ end }}
 
             <form action="{{ .PostConsentEndpoint }}" method="POST">
                 <input name="csrf_token" type="hidden" value="{{ .CSRFToken }}"/>

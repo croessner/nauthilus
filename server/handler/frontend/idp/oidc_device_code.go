@@ -489,7 +489,7 @@ func (h *OIDCHandler) issueDeviceCodeTokens(ctx *gin.Context, deviceCode string,
 		return
 	}
 
-	h.sendTokenResponse(ctx, request.ClientID, definitions.OIDCGrantTypeDeviceCode, &tokenResponse{
+	h.sendTokenResponse(ctx, client, definitions.OIDCGrantTypeDeviceCode, &tokenResponse{
 		idToken:      idToken,
 		accessToken:  accessToken,
 		refreshToken: refreshToken,

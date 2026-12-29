@@ -485,6 +485,11 @@ func finalizeFormActionDirective(
 
 // appendFormActionSources adds runtime-derived sources to the rendered form-action directive.
 // An explicit form-action 'none' is kept unchanged because it forbids every form target.
+// AppendFormActionSources adds sources to the form-action directive of a rendered policy.
+func AppendFormActionSources(policy string, sources []string) string {
+	return appendFormActionSources(policy, sources)
+}
+
 func appendFormActionSources(policy string, sources []string) string {
 	if len(sources) == 0 {
 		return policy

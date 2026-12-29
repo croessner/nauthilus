@@ -74,7 +74,7 @@ func (s *RegistrationService) Register(ctx context.Context, metadata EffectiveMe
 			ProfileVersion:    s.policy.GetProfileVersion(),
 			RequiredMFALevel:  s.policy.RequiredMFALevel,
 			CreatedAt:         now,
-			AccessTokenTTL:    s.policy.GetAccessTokenLifetime(),
+			AccessTokenTTL:    s.policy.GetAccessTokenLifetimeFor(s.policy.GetProfile()),
 			RefreshTokenTTL:   s.policy.GetRefreshTokenLifetime(),
 		}
 

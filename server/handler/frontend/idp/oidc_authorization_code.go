@@ -102,6 +102,10 @@ func (h *OIDCHandler) validateOIDCAuthorizeRequest(ctx *gin.Context, request *oi
 		return rejectOIDCAuthorizeMetadata(ctx, h.authorizationResponse(), client, *request, oidcErrorInvalidRequest, "PKCE is required for this client")
 	}
 
+	if client.IsOpenClient() && (strings.TrimSpace(request.scope) == "" || request.state == "") {
+		return rejectOIDCAuthorizeMetadata(ctx, h.authorizationResponse(), client, *request, oidcErrorInvalidRequest, "scope and state are required for this client")
+	}
+
 	resources, err := h.validateRequestedResources(client, request.resources)
 	if err != nil {
 		return rejectOIDCAuthorizeMetadata(ctx, h.authorizationResponse(), client, *request, oidcErrorInvalidTarget, "Invalid resource")
@@ -226,10 +230,11 @@ func (h *OIDCHandler) handleAuthorizationCodeTokenExchange(ctx *gin.Context, cli
 		return
 	}
 
-	h.sendTokenResponse(ctx, clientID, grantType, &tokenResponse{
+	h.sendTokenResponse(ctx, client, grantType, &tokenResponse{
 		idToken:      idToken,
 		accessToken:  accessToken,
 		refreshToken: refreshToken,
+		scopes:       session.Scopes,
 		expiresIn:    expiresIn,
 	})
 	redemption.report(oidcRedemptionTokensIssued)
@@ -241,7 +246,7 @@ func (h *OIDCHandler) handleRefreshTokenExchange(ctx *gin.Context, client *confi
 	clientID := client.ClientID
 	rt := formValue(ctx, oidcParamRefreshToken)
 
-	_, idToken, accessToken, refreshToken, expiresIn, err := h.idp.ExchangeRefreshTokenWithOptions(
+	session, idToken, accessToken, refreshToken, expiresIn, err := h.idp.ExchangeRefreshTokenWithOptions(
 		ctx.Request.Context(), rt, clientID, idp.TokenIssueOptions{Resources: oidcRequestedResources(ctx)},
 	)
 	if err != nil {
@@ -257,10 +262,11 @@ func (h *OIDCHandler) handleRefreshTokenExchange(ctx *gin.Context, client *confi
 		return
 	}
 
-	h.sendTokenResponse(ctx, clientID, grantType, &tokenResponse{
+	h.sendTokenResponse(ctx, client, grantType, &tokenResponse{
 		idToken:      idToken,
 		accessToken:  accessToken,
 		refreshToken: refreshToken,
+		scopes:       session.Scopes,
 		expiresIn:    expiresIn,
 	})
 }

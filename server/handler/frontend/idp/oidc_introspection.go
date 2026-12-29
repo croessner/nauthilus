@@ -53,7 +53,7 @@ const (
 func (h *OIDCHandler) finishIntrospection(ctx *gin.Context, client *config.OIDCClient, outcome introspectionOutcome) {
 	caller, label := oidcTokenRequestClientID(ctx), definitions.NotAvailable
 	if client != nil {
-		caller, label = client.ClientID, h.metricClientID(client.ClientID)
+		caller, label = client.ClientID, h.metricClientID(client)
 	}
 
 	stats.GetMetrics().GetIdpTokenIntrospectionsTotal().WithLabelValues(label, string(outcome)).Inc()

@@ -38,11 +38,11 @@ func NewRuntimePolicy(registration config.OIDCDynamicClientRegistrationConfig, m
 
 // Resolve rejects retired records and only materializes privileges still allowed today.
 func (p RuntimePolicy) Resolve(record *DynamicClientRecord) (*config.OIDCClient, error) { //nolint:gocyclo
-	if record == nil || record.Profile != ProfileMailClientV1 || record.ProfileVersion != p.registration.GetProfileVersion() {
+	if record == nil || !knownProfile(record.Profile) || record.ProfileVersion != p.registration.GetProfileVersion() {
 		return nil, ErrCorrupt
 	}
 
-	if !p.registration.Enabled || !validStoredMetadata(record) {
+	if !p.registration.Enabled || !p.registration.AcceptsProfile(record.Profile) || !validStoredMetadata(record) {
 		return nil, ErrNotFound
 	}
 
@@ -51,10 +51,8 @@ func (p RuntimePolicy) Resolve(record *DynamicClientRecord) (*config.OIDCClient,
 		return !slices.Contains(allowedScopes, scope)
 	})
 
-	for _, requiredScope := range p.registration.RequiredScopes {
-		if !slices.Contains(currentScopes, requiredScope) {
-			return nil, ErrNotFound
-		}
+	if !p.holdsRequiredScopes(record.Profile, currentScopes) {
+		return nil, ErrNotFound
 	}
 
 	grantTypes := append([]string(nil), record.GrantTypes...)
@@ -84,11 +82,19 @@ func (p RuntimePolicy) Resolve(record *DynamicClientRecord) (*config.OIDCClient,
 		return nil, fmt.Errorf("%w: %w", ErrNotFound, err)
 	}
 
-	client.AccessTokenLifetime = minimumPositiveDuration(record.AccessTokenTTL, p.registration.GetAccessTokenLifetime())
+	client.AccessTokenLifetime = minimumPositiveDuration(record.AccessTokenTTL, p.registration.GetAccessTokenLifetimeFor(record.Profile))
 	client.RefreshTokenLifetime = minimumPositiveDuration(record.RefreshTokenTTL, p.registration.GetRefreshTokenLifetime())
 	p.applyProfileIssuance(client, currentScopes)
 
 	return client, nil
+}
+
+// holdsRequiredScopes reports whether a registration holds every scope the operator imposes. The open profile imposes
+// none: its programs register for what they want.
+func (p RuntimePolicy) holdsRequiredScopes(profile string, scopes []string) bool {
+	return profile == ProfileOpenClientV1 || !slices.ContainsFunc(p.registration.RequiredScopes, func(required string) bool {
+		return !slices.Contains(scopes, required)
+	})
 }
 
 // applyProfileIssuance materializes current token format, consent, login-failure presentation, passwordless login,
@@ -104,6 +110,26 @@ func (p RuntimePolicy) applyProfileIssuance(client *config.OIDCClient, registere
 	client.ImpliedScopes = slices.DeleteFunc(slices.Clone(p.registration.ImpliedScopes), func(scope string) bool {
 		return !slices.Contains(registeredScopes, scope)
 	})
+
+	if client.IsOpenClient() {
+		applyOpenIssuance(client)
+	}
+}
+
+// applyOpenIssuance keeps the promises of the open profile whatever the shared settings say: consent is always asked,
+// every login yields a refresh token, and an access token is opaque, so that it ends with its authorization.
+func applyOpenIssuance(client *config.OIDCClient) {
+	client.SkipConsent = false
+	client.AccessTokenType = accessTokenTypeOpaque
+
+	if !slices.Contains(client.ImpliedScopes, definitions.ScopeOfflineAccess) {
+		client.ImpliedScopes = append(client.ImpliedScopes, definitions.ScopeOfflineAccess)
+	}
+}
+
+// knownProfile reports whether a stored profile name is one this program ever wrote.
+func knownProfile(profile string) bool {
+	return profile == ProfileMailClientV1 || profile == ProfileOpenClientV1
 }
 
 // validStoredMetadata verifies immutable effective-profile invariants.
@@ -116,7 +142,12 @@ func validStoredMetadata(record *DynamicClientRecord) bool {
 		return false
 	}
 
-	_, redirectErr := validateRedirectURIs(record.RedirectURIs, len(record.RedirectURIs), 8_192)
+	validate := validateRedirectURIs
+	if record.Profile == ProfileOpenClientV1 {
+		validate = validateOpenRedirectURIs
+	}
+
+	_, redirectErr := validate(record.RedirectURIs, len(record.RedirectURIs), 8_192)
 
 	return redirectErr == nil
 }

@@ -673,7 +673,8 @@ Backward compatibility:
 The security-header middleware appends `IDPSection.NativeLoopbackFormActionSources()` to the rendered
 `form-action` directive (unless it is `'none'`): wildcard-port loopback sources for dynamic registration and for
 static clients with `http` loopback redirects, because RFC 8252 native apps listen on a runtime-chosen port. IPv6
-literals are not valid CSP host sources, so `[::1]` redirects are not covered.
+literals are not valid CSP host sources, so `[::1]` redirects are not covered. The login and consent pages of a flow that
+ends in a private scheme add that scheme for their own answer only (`securityheaders.AllowFormAction`).
 
 Default `form-action` is `form-action 'self' https:` when no `form_action_optional_uris` are set.
 If `form_action_optional_uris` is set, implicit default `https:` is removed and only explicit entries are appended.
@@ -714,7 +715,7 @@ the `token_introspection` block of the resource server's client entry (see
 [Resource servers introspecting user tokens](#resource-servers-introspecting-user-tokens)):
 
 - **Allowlist.** `clients` names static clients, `dynamic_client_profiles` names dynamic client registration
-  profiles (currently `mail-client-v1`), and `managed_clients: true` admits every managed client of the tenant
+  profiles (`mail-client-v1`, `open-client-v1`; each must be accepted by the registration), and `managed_clients: true` admits every managed client of the tenant
   (see [Managed OIDC clients](managed_oidc_clients.md)). Plain user tokens of these issuers, obtained without a
   resource indicator, are visible to the resource server.
 - **Resource indicators.** `resources` lists the RFC 8707 resource indicators the resource server owns. A resource
@@ -901,8 +902,12 @@ is never combined with another resource in one grant, and is never granted throu
 ### 3.2 Restricted Native Dynamic Client Registration
 
 When `identity.oidc.dynamic_client_registration.enabled` is true, the OIDC handler exposes `POST /oidc/register` and
-adds `registration_endpoint` to discovery. The implementation accepts only the `mail-client-v1` public-native profile:
-literal IPv4 or IPv6 loopback redirects (with or without a path), Authorization Code, PKCE S256, no client
+adds `registration_endpoint` to discovery. `profile` names the rules of new registrations: `mail-client-v1` (the default,
+described here) or `open-client-v1` (section 3.2.1). `accepted_profiles` names further profiles whose registered clients
+stay valid, so an operator can change `profile` without ending existing logins; a client keeps the rules of the profile
+it was registered under.
+
+The `mail-client-v1` profile accepts public native clients with literal IPv4 or IPv6 loopback redirects (with or without a path), Authorization Code, PKCE S256, no client
 authentication, RS256 ID tokens, and access tokens of at most 15 minutes. Access tokens are opaque unless the profile
 sets `access_token_type: jwt`.
 
@@ -928,8 +933,49 @@ Refresh support is opt-in per registration and requires both `grant_types` conta
 containing `offline_access`, either explicitly or through the profile defaults described above. Refresh families rotate with an atomic Redis consume-and-issue transition. Reuse of a
 consumed ancestor revokes the active family descendant.
 
-This profile covers the RFC 8252 loopback behavior in sections 7.3, 8.3, and 8.4. It does not implement claimed HTTPS
+The `mail-client-v1` profile covers the RFC 8252 loopback behavior in sections 7.3, 8.3, and 8.4. It does not implement claimed HTTPS
 redirects, private-use URI schemes, RFC 7592 management credentials, or a general-purpose public registration service.
+
+#### 3.2.1 Open Profile for Mail, Calendar and Contacts Programs
+
+`open-client-v1` follows draft-ietf-mailmaint-oauth-public-08, which lets any native program sign in at any mail,
+calendar or contacts service without prior arrangement. It is never the default. Its rules are in
+`server/idp/dcr/open_profile.go` and `server/idp/open_client_tokens.go`:
+
+- **Metadata.** `client_name`, `redirect_uris`, `scope`, `token_endpoint_auth_method: none`, both grant types and the
+  response type `code` are required. `client_uri`, `logo_uri`, `tos_uri` and `policy_uri` must be HTTPS addresses.
+  Scopes the profile does not offer are left out of the registration instead of refusing it; at least one offered scope
+  must remain. `offline_access` is always added.
+- **Redirects.** Literal loopback addresses with a path and without a port (the login request may add any port), or a
+  private scheme that contains a period (`com.example.app:/callback`). Claimed HTTPS redirects are refused.
+- **Requests.** `scope`, `state` and PKCE S256 are required.
+- **Consent.** `skip_consent` is refused by the configuration check. The page shows the name and the addresses the
+  program registered, states that nobody has verified them, and never loads the logo. The private scheme of the
+  redirect is added to the `form-action` directive of this one answer.
+- **Tokens.** Access tokens are opaque and live between ten minutes and one hour. Token answers name the granted scopes.
+- **Rotation.** Every renewal gives a new refresh token. A program that never received an answer may repeat its request
+  with the old token: until the new refresh token or the new access token is used, for at most seven days, it gets the
+  same new refresh token. After that the old token ends the whole authorization including its access tokens, also when
+  the trace of that token has expired (the refresh token names its family after a period).
+- **Unknown clients.** The token endpoint answers `400 invalid_client` for a `dcr_` client that no longer exists, so the
+  program registers again.
+
+Known differences from the draft: a registration ends after `lifecycle.maximum_ttl` (at most one year), an unused login
+ends after `refresh_token_lifetime` (at most 30 days), and there is no revocation endpoint, which the draft leaves
+optional.
+
+```yaml
+identity:
+  oidc:
+    dynamic_client_registration:
+      enabled: true
+      profile: open-client-v1
+      accepted_profiles: [mail-client-v1]
+      required_scopes: [openid]           # only needed while mail-client-v1 is accepted
+      optional_scopes: [offline_access, "urn:ietf:params:oauth:scope:mail"]
+      allow_refresh_tokens: true
+      access_token_lifetime: 1h
+```
 
 ### 3.2a Managed OIDC Clients
 
@@ -2255,7 +2301,7 @@ oidc:
 | `token_introspection.published`               | `[]string` | `[]`                   | Own resources that the provider metadata names in `protected_resources` (RFC 9728)           |
 | `token_introspection.reads`                   | `[]string` | `[]`                   | Resources of other clients whose user tokens it may introspect as well                       |
 | `token_introspection.clients`                 | `[]string` | `[]`                   | File or managed clients whose plain user tokens it may introspect and request its resources  |
-| `token_introspection.dynamic_client_profiles` | `[]string` | `[]`                   | Dynamic client registration profiles treated like `clients` (`mail-client-v1`)               |
+| `token_introspection.dynamic_client_profiles` | `[]string` | `[]`                   | Accepted dynamic client registration profiles treated like `clients`               |
 | `token_introspection.managed_clients`         | `bool`     | `false`                | Treat every managed client of the tenant like an entry of `clients`                          |
 
 ### 8.5 Token Response

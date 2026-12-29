@@ -1236,10 +1236,11 @@ func configDumpDynamicClientRegistrationDefaults() map[string]configDumpValuePro
 	lifecycle := registration.GetLifecycle()
 	values := map[string]any{
 		"profile":                           registration.GetProfile(),
+		"accepted_profiles":                 []string{},
 		"profile_version":                   registration.GetProfileVersion(),
 		"consent_mode":                      registration.GetConsentMode(),
 		"access_token_type":                 registration.GetAccessTokenType(),
-		"skip_consent":                      registration.SkipConsent,
+		oidcDCRKeySkipConsent:               registration.SkipConsent,
 		"delayed_response":                  registration.DelayedResponse,
 		"access_token_lifetime":             registration.GetAccessTokenLifetime(),
 		"refresh_token_lifetime":            registration.GetRefreshTokenLifetime(),
@@ -1254,8 +1255,8 @@ func configDumpDynamicClientRegistrationDefaults() map[string]configDumpValuePro
 		"limits.source_daily_registrations": limits.SourceDailyRegistrations,
 		"limits.global_window":              limits.GlobalWindow,
 		"limits.global_registrations":       limits.GlobalRegistrations,
-		"lifecycle.unused_ttl":              lifecycle.UnusedTTL,
-		"lifecycle.inactivity_ttl":          lifecycle.InactivityTTL,
+		oidcDCRKeyUnusedTTL:                 lifecycle.UnusedTTL,
+		oidcDCRKeyInactivityTTL:             lifecycle.InactivityTTL,
 		"lifecycle.maximum_ttl":             lifecycle.MaximumTTL,
 		"lifecycle.tombstone_ttl":           lifecycle.TombstoneTTL,
 	}

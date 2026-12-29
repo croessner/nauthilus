@@ -115,7 +115,7 @@ paths:
         - OIDC
       operationId: registerOIDCDynamicClient
       summary: Register a restricted public native OIDC client.
-      description: Implements the mail-client-v1 RFC 7591 profile with RFC 8252 literal loopback redirects and PKCE S256.
+      description: Implements the RFC 7591 profile the operator configured (mail-client-v1 or open-client-v1) for native public clients with PKCE S256.
       security: []
       requestBody:
         required: true
@@ -1099,6 +1099,18 @@ components:
         id_token_signed_response_alg:
           type: string
           const: RS256
+        client_uri:
+          type: string
+          format: uri
+        logo_uri:
+          type: string
+          format: uri
+        tos_uri:
+          type: string
+          format: uri
+        policy_uri:
+          type: string
+          format: uri
         software_id:
           type: string
         software_version:
@@ -1153,6 +1165,18 @@ components:
         id_token_signed_response_alg:
           type: string
           const: RS256
+        client_uri:
+          type: string
+          format: uri
+        logo_uri:
+          type: string
+          format: uri
+        tos_uri:
+          type: string
+          format: uri
+        policy_uri:
+          type: string
+          format: uri
         software_id:
           type: string
         software_version:

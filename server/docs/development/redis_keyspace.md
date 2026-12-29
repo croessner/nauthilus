@@ -203,7 +203,9 @@ in section 3.
 | OIDC tokens | `<prefix>oidc:subject:{<subject_slot>}:refresh_tokens` | SET | refresh lifetime |
 | OIDC tokens | `<prefix>oidc:subject:{<subject_slot>}:refresh_family:<family_id>` | STRING | refresh lifetime |
 | OIDC tokens | `<prefix>oidc:subject:{<subject_slot>}:refresh_consumed:<dynamic_refresh_ref>` | STRING | refresh lifetime |
-| OIDC tokens | `<prefix>oidc:subject:{<subject_slot>}:refresh_revoked:<family_id>` | STRING | 30 days |
+| OIDC tokens | `<prefix>oidc:subject:{<subject_slot>}:refresh_grace:<family_id>` | STRING | 7 days at most |
+| OIDC tokens | `<prefix>oidc:subject:{<subject_slot>}:refresh_grace:<family_id>` | STRING | 7 days at most, deleted at the first use of the successor or its access token | `dynamicRefreshRotateScript`, `dynamicRefreshResolveScript` | Encrypted successor of a rotated refresh token of the open profile, so a repeated request gets the same successor. |
+| `<prefix>oidc:subject:{<subject_slot>}:refresh_revoked:<family_id>` | STRING | 30 days |
 | OIDC tokens | `<prefix>oidc:token:{<token_ref>}:subject` | STRING | token lifetime |
 | OIDC tokens | `<prefix>oidc:account:{<account_slot>}:subjects` | SET | longest bound token lifetime |
 | OIDC tokens | `<prefix>oidc:denied_access_token:sha256:<hex>` | STRING | access-token lifetime |

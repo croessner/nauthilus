@@ -131,8 +131,17 @@ func (o *OIDCConfig) GetProtectedResources() []string {
 	return slices.Compact(resources)
 }
 
-// ValidateOIDCResourceIndicator checks the RFC 8707 syntax of one resource indicator: an absolute URI
-// without fragment. Whitespace is rejected so resource lists can be stored space-separated.
+// resourceHostnamePattern matches a lower-case host name with at least one dot.
+var resourceHostnamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
+
+// isOIDCResourceHostname reports whether a resource is the bare host name of a server that does not speak HTTP, as
+// draft-ietf-mailmaint-oauth-public, section 5.2, names mail servers.
+func isOIDCResourceHostname(resource string) bool {
+	return len(resource) <= 253 && resourceHostnamePattern.MatchString(resource)
+}
+
+// ValidateOIDCResourceIndicator checks the syntax of one resource indicator: an absolute URI without fragment
+// (RFC 8707), or the bare host name of a mail server. Whitespace is rejected so resource lists can be stored space-separated.
 func ValidateOIDCResourceIndicator(resource string) error {
 	if resource == "" {
 		return errOIDCResourceEmpty
@@ -144,6 +153,10 @@ func ValidateOIDCResourceIndicator(resource string) error {
 
 	if strings.Contains(resource, "#") {
 		return errOIDCResourceFragment
+	}
+
+	if isOIDCResourceHostname(resource) {
+		return nil
 	}
 
 	parsed, err := url.Parse(resource)
@@ -167,20 +180,18 @@ func isReservedOIDCResource(resource string) bool {
 
 // oidcTokenIntrospectionValidator validates token_introspection blocks against the whole client set.
 type oidcTokenIntrospectionValidator struct {
-	clientIDs      map[string]struct{} `mapstructure:"-"`
-	resourceOwners map[string]int      `mapstructure:"-"`
-	dynamicProfile string              `mapstructure:"-"`
-	dynamicEnabled bool                `mapstructure:"-"`
-	managedEnabled bool                `mapstructure:"-"`
+	clientIDs      map[string]struct{}                 `mapstructure:"-"`
+	resourceOwners map[string]int                      `mapstructure:"-"`
+	registration   OIDCDynamicClientRegistrationConfig `mapstructure:"-"`
+	managedEnabled bool                                `mapstructure:"-"`
 }
 
-// newOIDCTokenIntrospectionValidator captures the client ids and the dynamic registration profile.
+// newOIDCTokenIntrospectionValidator captures the client ids and the dynamic registration policy.
 func newOIDCTokenIntrospectionValidator(oidc *OIDCConfig) *oidcTokenIntrospectionValidator {
 	validator := &oidcTokenIntrospectionValidator{
 		clientIDs:      make(map[string]struct{}, len(oidc.Clients)),
 		resourceOwners: make(map[string]int),
-		dynamicProfile: oidc.DynamicClientRegistration.GetProfile(),
-		dynamicEnabled: oidc.DynamicClientRegistration.Enabled,
+		registration:   oidc.DynamicClientRegistration,
 		managedEnabled: oidc.ManagedClients.Enabled,
 	}
 
@@ -248,7 +259,7 @@ func validatePublished(path string, settings OIDCTokenIntrospection) error {
 			return NewValidationProblem(elementPath, "must also be listed in resources")
 		}
 
-		if reason := hostedResourceURLDefect(resource); reason != "" {
+		if reason := hostedResourceURLDefect(resource); reason != "" && !isOIDCResourceHostname(resource) {
 			return NewValidationProblem(elementPath, reason)
 		}
 	}
@@ -368,15 +379,15 @@ func managedClientCandidate(managedEnabled bool, clientID string) bool {
 	return managedEnabled && managedClientIDPattern.MatchString(clientID) && !strings.HasPrefix(clientID, oidcDCRClientIDPrefix)
 }
 
-// validateProfiles requires every allowlisted profile to be the enabled dynamic registration profile.
+// validateProfiles requires every allowlisted profile to be one whose dynamic clients are valid.
 func (v *oidcTokenIntrospectionValidator) validateProfiles(path string, profiles []string) error {
-	if len(profiles) > 0 && !v.dynamicEnabled {
+	if len(profiles) > 0 && !v.registration.Enabled {
 		return NewValidationProblem(path, "requires identity.oidc.dynamic_client_registration.enabled")
 	}
 
 	for position, profile := range profiles {
-		if profile != v.dynamicProfile {
-			return NewValidationProblem(indexConfigPath(path, position), "must name the configured dynamic client registration profile")
+		if !v.registration.AcceptsProfile(profile) {
+			return NewValidationProblem(indexConfigPath(path, position), "must name a valid dynamic client registration profile")
 		}
 	}
 

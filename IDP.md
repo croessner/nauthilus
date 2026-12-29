@@ -253,7 +253,8 @@ identity:
             type: "string"
     dynamic_client_registration:
       enabled: true
-      profile: "mail-client-v1"
+      profile: "mail-client-v1" # or "open-client-v1", see server/docs/idp.md
+      accepted_profiles: [ ] # further profiles whose registered clients stay valid
       profile_version: 1
       required_scopes: [ "openid" ]
       optional_scopes: [ "offline_access", "mail:imap", "mail:smtp" ]

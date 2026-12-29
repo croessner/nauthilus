@@ -289,3 +289,34 @@ func TestNonceFromTemplateData(t *testing.T) {
 	nonce = NonceFromTemplateData(nil)
 	assert.Equal(t, "", nonce)
 }
+
+// TestAllowFormActionAddsOneSourceToThisAnswerOnly pins that a page may widen its own policy, in both header forms, and
+// that the next answer does not carry the source.
+func TestAllowFormActionAddsOneSourceToThisAnswerOnly(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	for header, reportOnly := range map[string]bool{headerContentSecurityPolicy: false, headerContentSecurityPolicyReportOnly: true} {
+		enabled := true
+		middleware := New(MiddlewareConfig{Config: &config.FileSettings{Server: &config.ServerSection{Frontend: config.Frontend{
+			SecurityHeaders: config.FrontendSecurityHeaders{
+				Enabled: &enabled, ContentSecurityPolicyReportOnly: reportOnly,
+				ContentSecurityPolicy: config.NewContentSecurityPolicyValueFromString("default-src 'self'; form-action 'self'"),
+			},
+		}}}})
+
+		router := gin.New()
+		router.GET("/page", middleware.Handler(), func(ctx *gin.Context) { AllowFormAction(ctx, "com.example:"); ctx.Status(http.StatusNoContent) })
+		router.GET("/other", middleware.Handler(), func(ctx *gin.Context) { ctx.Status(http.StatusNoContent) })
+
+		for path, want := range map[string]string{
+			"/page": "default-src 'self'; form-action 'self' com.example:", "/other": "default-src 'self'; form-action 'self'",
+		} {
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+
+			if got := recorder.Header().Get(header); got != want {
+				t.Errorf("%s of %s = %q, want %q", header, path, got, want)
+			}
+		}
+	}
+}

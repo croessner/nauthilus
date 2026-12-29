@@ -30,7 +30,7 @@ func TestDecodeMetadataIgnoresUnknownAndLocalizedMetadata(t *testing.T) {
 		"client_name":"Mail Client",
 		"client_name#de":"E-Mail-Programm",
 		"future_extension":{"enabled":true}
-	}`))
+	}`), ProfileMailClientV1)
 	if protocolErr != nil {
 		t.Fatalf("DecodeMetadata() error = %v", protocolErr)
 	}
@@ -56,7 +56,7 @@ func TestDecodeMetadataRejectsInvalidRecognizedMetadata(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		_, protocolErr := DecodeMetadata(strings.NewReader(test.body))
+		_, protocolErr := DecodeMetadata(strings.NewReader(test.body), ProfileMailClientV1)
 		if protocolErr == nil || protocolErr.Code != test.wantCode {
 			t.Fatalf("DecodeMetadata(%s) error = %#v, want %s", test.body, protocolErr, test.wantCode)
 		}
@@ -83,7 +83,7 @@ func TestDecodeMetadataRejectsInvalidUTF8(t *testing.T) {
 	body = append(body, 0xff)
 	body = append(body, []byte(`"}`)...)
 
-	_, protocolErr := DecodeMetadata(bytes.NewReader(body))
+	_, protocolErr := DecodeMetadata(bytes.NewReader(body), ProfileMailClientV1)
 	if protocolErr == nil || protocolErr.Code != "invalid_client_metadata" {
 		t.Fatalf("DecodeMetadata() error = %#v, want invalid_client_metadata", protocolErr)
 	}

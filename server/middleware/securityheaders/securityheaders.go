@@ -32,6 +32,9 @@ import (
 const (
 	cspNoncePlaceholder = "{{nonce}}"
 	nonceLengthBytes    = 18
+
+	headerContentSecurityPolicy           = "Content-Security-Policy"
+	headerContentSecurityPolicyReportOnly = "Content-Security-Policy-Report-Only"
 )
 
 // NonceGenerator defines the nonce generation behavior for CSP.
@@ -135,9 +138,9 @@ func (m *Middleware) Handler() gin.HandlerFunc {
 
 			renderedPolicy := normalizePolicy(strings.ReplaceAll(policy, cspNoncePlaceholder, nonce))
 			if renderedPolicy != "" {
-				headerName := "Content-Security-Policy"
+				headerName := headerContentSecurityPolicy
 				if headers.IsContentSecurityPolicyReportOnly() {
-					headerName = "Content-Security-Policy-Report-Only"
+					headerName = headerContentSecurityPolicyReportOnly
 				}
 
 				setHeader(ctx, headerName, renderedPolicy)
@@ -145,6 +148,16 @@ func (m *Middleware) Handler() gin.HandlerFunc {
 		}
 
 		ctx.Next()
+	}
+}
+
+// AllowFormAction adds one form-action source to the policy of the current answer only. A page calls it when the form it
+// holds may lead to an address that no configuration knows.
+func AllowFormAction(ctx *gin.Context, source string) {
+	for _, name := range []string{headerContentSecurityPolicy, headerContentSecurityPolicyReportOnly} {
+		if policy := ctx.Writer.Header().Get(name); policy != "" {
+			ctx.Header(name, config.AppendFormActionSources(policy, []string{source}))
+		}
 	}
 }
 

@@ -474,3 +474,91 @@ func TestDynamicClientRegistrationMFAConfiguration(t *testing.T) {
 		})
 	}
 }
+
+// openDynamicClientRegistrationSettings returns a minimal valid open profile.
+func openDynamicClientRegistrationSettings() *FileSettings {
+	settings := validOIDCDynamicClientRegistrationSettings()
+	registration := &settings.IDP.OIDC.DynamicClientRegistration
+	registration.Profile = OIDCDCRProfileOpenClientV1
+	registration.RequiredScopes = nil
+	registration.AccessTokenLifetime = time.Hour
+
+	return settings
+}
+
+func TestValidateIDPOIDCDynamicClientRegistrationOpenProfile(t *testing.T) {
+	disabled := func(registration *OIDCDynamicClientRegistrationConfig) { registration.Enabled = false }
+
+	tests := []struct {
+		change func(*OIDCDynamicClientRegistrationConfig)
+		name   string
+		want   string
+	}{
+		{name: "valid", change: func(*OIDCDynamicClientRegistrationConfig) {}},
+		{name: "off", change: disabled},
+		{name: "unknown profile", want: "profile", change: func(r *OIDCDynamicClientRegistrationConfig) { r.Profile = "open" }},
+		{name: "unknown accepted profile", want: "accepted_profiles[0]", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.AcceptedProfiles = []string{"open"}
+		}},
+		{name: "accepted mail profile needs openid", want: "required_scopes", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.AcceptedProfiles = []string{OIDCDCRProfileMailClientV1}
+		}},
+		{name: "no consent", want: "skip_consent", change: func(r *OIDCDynamicClientRegistrationConfig) { r.SkipConsent = true }},
+		{name: "no refresh tokens", want: "allow_refresh_tokens", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.AllowRefreshTokens, r.OptionalScopes = false, []string{"openid"}
+		}},
+		{name: "no offline access", want: "optional_scopes", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.OptionalScopes = []string{"openid"}
+		}},
+		{name: "short unused time", want: "lifecycle.unused_ttl", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.Lifecycle.UnusedTTL = 30 * time.Minute
+		}},
+		{name: "client ends before its login", want: "lifecycle.inactivity_ttl", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.Lifecycle.InactivityTTL = 24 * time.Hour
+		}},
+		{name: "short access tokens", want: "access_token_lifetime", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.AccessTokenLifetime = 9 * time.Minute
+		}},
+		{name: "long access tokens", want: "access_token_lifetime", change: func(r *OIDCDynamicClientRegistrationConfig) {
+			r.AccessTokenLifetime = 61 * time.Minute
+		}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			settings := openDynamicClientRegistrationSettings()
+			test.change(&settings.IDP.OIDC.DynamicClientRegistration)
+
+			err := settings.validateIDPOIDCDynamicClientRegistration()
+			if test.want == "" && err != nil || test.want != "" && (err == nil || !strings.Contains(err.Error(), oidcDCRPath+test.want)) {
+				t.Fatalf("validateIDPOIDCDynamicClientRegistration() error = %v, want path %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestOIDCDynamicClientRegistrationKeepsTheLifetimeOfTheMailProfile(t *testing.T) {
+	registration := openDynamicClientRegistrationSettings().IDP.OIDC.DynamicClientRegistration
+
+	if got := registration.GetAccessTokenLifetimeFor(OIDCDCRProfileMailClientV1); got != 15*time.Minute {
+		t.Fatalf("mail profile = %s", got)
+	}
+
+	if got := registration.GetAccessTokenLifetimeFor(OIDCDCRProfileOpenClientV1); got != time.Hour {
+		t.Fatalf("open profile = %s", got)
+	}
+}
+
+func TestValidateOIDCResourceIndicatorAcceptsMailServerNames(t *testing.T) {
+	for _, resource := range []string{"imap.example.com", "smtp.example.com", "https://dav.example.com/"} {
+		if err := ValidateOIDCResourceIndicator(resource); err != nil {
+			t.Errorf("%q was refused: %v", resource, err)
+		}
+	}
+
+	for _, resource := range []string{"imap", "IMAP.example.com", "imap.example.com/", "imap..example.com", "-imap.example.com", ".example.com"} {
+		if err := ValidateOIDCResourceIndicator(resource); err == nil {
+			t.Errorf("%q was accepted", resource)
+		}
+	}
+}

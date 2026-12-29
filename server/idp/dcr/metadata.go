@@ -33,6 +33,11 @@ import (
 )
 
 const (
+	metadataClientName      = "client_name"
+	metadataClientURI       = "client_uri"
+	metadataLogoURI         = "logo_uri"
+	metadataTermsURI        = "tos_uri"
+	metadataPolicyURI       = "policy_uri"
 	metadataSoftwareID      = "software_id"
 	metadataSoftwareVersion = "software_version"
 	loopbackIPv4            = "127.0.0.1"
@@ -40,7 +45,7 @@ const (
 )
 
 var unsupportedRecognizedMetadata = map[string]struct{}{
-	"contacts": {}, "client_uri": {}, "logo_uri": {}, "tos_uri": {}, "policy_uri": {},
+	"contacts": {}, metadataClientURI: {}, metadataLogoURI: {}, metadataTermsURI: {}, metadataPolicyURI: {},
 	"jwks_uri": {}, "jwks": {}, "sector_identifier_uri": {}, "default_max_age": {},
 	"require_auth_time": {}, "default_acr_values": {}, "initiate_login_uri": {},
 	"request_uris": {}, "post_logout_redirect_uris": {}, "request_object_signing_alg": {},
@@ -52,68 +57,27 @@ var unsupportedRecognizedMetadata = map[string]struct{}{
 	"registration_access_token": {}, "registration_client_uri": {},
 }
 
-// DecodeMetadata decodes one RFC 7591 JSON object while ignoring unrecognized metadata.
-func DecodeMetadata(reader io.Reader) (RegistrationRequest, *ProtocolError) { //nolint:funlen,gocyclo
-	body, err := io.ReadAll(reader)
-	if err != nil {
-		return RegistrationRequest{}, invalidClientMetadata("request body must be readable JSON")
-	}
-
-	if !utf8.Valid(body) {
-		return RegistrationRequest{}, invalidClientMetadata("request body must contain valid UTF-8")
-	}
-
-	if jsonstrict.HasDuplicateNames(body) {
-		return RegistrationRequest{}, invalidClientMetadata("request body contains a duplicate metadata name")
-	}
-
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	decoder.UseNumber()
-
-	var fields map[string]json.RawMessage
-	if err := decoder.Decode(&fields); err != nil || fields == nil {
-		return RegistrationRequest{}, invalidClientMetadata("request body must be a JSON object")
-	}
-
-	if err := ensureJSONEOF(decoder); err != nil {
-		return RegistrationRequest{}, invalidClientMetadata("request body must contain one JSON object")
+// DecodeMetadata decodes one RFC 7591 JSON object while ignoring metadata the profile does not recognize.
+func DecodeMetadata(reader io.Reader, profile string) (RegistrationRequest, *ProtocolError) {
+	fields, protocolErr := decodeMetadataObject(reader)
+	if protocolErr != nil {
+		return RegistrationRequest{}, protocolErr
 	}
 
 	request := RegistrationRequest{}
-	decoders := map[string]func(json.RawMessage) error{
-		"redirect_uris":                func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.RedirectURIs) },
-		"grant_types":                  func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.GrantTypes) },
-		"response_types":               func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.ResponseTypes) },
-		"client_name":                  func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.ClientName) },
-		"scope":                        func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.Scope) },
-		"token_endpoint_auth_method":   func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.TokenEndpointAuthMethod) },
-		"application_type":             func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.ApplicationType) },
-		"subject_type":                 func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.SubjectType) },
-		"id_token_signed_response_alg": func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.IDTokenSignedResponseAlg) },
-		metadataSoftwareID:             func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.SoftwareID) },
-		metadataSoftwareVersion:        func(raw json.RawMessage) error { return decodeMetadataValue(raw, &request.SoftwareVersion) },
-	}
+	targets := metadataTargets(&request, profile)
 
 	for name, raw := range fields {
-		if name == "software_statement" {
-			var statement string
-			if err := decodeMetadataValue(raw, &statement); err != nil {
-				return RegistrationRequest{}, invalidClientMetadata("software_statement must be a string")
-			}
-
-			return RegistrationRequest{}, newProtocolError("unapproved_software_statement", "software statements are not accepted by this registration profile")
+		if err := refuseMetadata(name, raw, profile); err != nil {
+			return RegistrationRequest{}, err
 		}
 
-		if _, unsupported := unsupportedRecognizedMetadata[name]; unsupported {
-			return RegistrationRequest{}, invalidClientMetadata(fmt.Sprintf("metadata %q is not allowed by this registration profile", name))
-		}
-
-		decode, recognized := decoders[name]
+		target, recognized := targets[name]
 		if !recognized {
 			continue
 		}
 
-		if err := decode(raw); err != nil {
+		if err := decodeMetadataValue(raw, target); err != nil {
 			return RegistrationRequest{}, invalidClientMetadata(fmt.Sprintf("metadata %q has the wrong JSON type", name))
 		}
 	}
@@ -121,8 +85,90 @@ func DecodeMetadata(reader io.Reader) (RegistrationRequest, *ProtocolError) { //
 	return request, nil
 }
 
+// metadataTargets maps each metadata name a profile recognizes to its place in the request.
+func metadataTargets(request *RegistrationRequest, profile string) map[string]any {
+	targets := map[string]any{
+		"redirect_uris":                &request.RedirectURIs,
+		"grant_types":                  &request.GrantTypes,
+		"response_types":               &request.ResponseTypes,
+		metadataClientName:             &request.ClientName,
+		"scope":                        &request.Scope,
+		"token_endpoint_auth_method":   &request.TokenEndpointAuthMethod,
+		"application_type":             &request.ApplicationType,
+		"subject_type":                 &request.SubjectType,
+		"id_token_signed_response_alg": &request.IDTokenSignedResponseAlg,
+		metadataSoftwareID:             &request.SoftwareID,
+		metadataSoftwareVersion:        &request.SoftwareVersion,
+	}
+
+	if profile == ProfileOpenClientV1 {
+		targets[metadataClientURI] = &request.ClientURI
+		targets[metadataLogoURI] = &request.LogoURI
+		targets[metadataTermsURI] = &request.TermsURI
+		targets[metadataPolicyURI] = &request.PolicyURI
+	}
+
+	return targets
+}
+
+// refuseMetadata reports metadata a profile does not tolerate. The open profile ignores whatever it does not use.
+func refuseMetadata(name string, raw json.RawMessage, profile string) *ProtocolError {
+	if profile == ProfileOpenClientV1 {
+		return nil
+	}
+
+	if name == "software_statement" {
+		var statement string
+		if err := decodeMetadataValue(raw, &statement); err != nil {
+			return invalidClientMetadata("software_statement must be a string")
+		}
+
+		return newProtocolError("unapproved_software_statement", "software statements are not accepted by this registration profile")
+	}
+
+	if _, unsupported := unsupportedRecognizedMetadata[name]; unsupported {
+		return invalidClientMetadata(fmt.Sprintf("metadata %q is not allowed by this registration profile", name))
+	}
+
+	return nil
+}
+
+// decodeMetadataObject reads exactly one JSON object without duplicate names.
+func decodeMetadataObject(reader io.Reader) (map[string]json.RawMessage, *ProtocolError) {
+	body, err := io.ReadAll(reader)
+	if err != nil {
+		return nil, invalidClientMetadata("request body must be readable JSON")
+	}
+
+	if !utf8.Valid(body) {
+		return nil, invalidClientMetadata("request body must contain valid UTF-8")
+	}
+
+	if jsonstrict.HasDuplicateNames(body) {
+		return nil, invalidClientMetadata("request body contains a duplicate metadata name")
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.UseNumber()
+
+	var fields map[string]json.RawMessage
+	if err := decoder.Decode(&fields); err != nil || fields == nil {
+		return nil, invalidClientMetadata("request body must be a JSON object")
+	}
+
+	if err := ensureJSONEOF(decoder); err != nil {
+		return nil, invalidClientMetadata("request body must contain one JSON object")
+	}
+
+	return fields, nil
+}
+
 // BuildEffectiveMetadata validates request metadata against the configured native profile.
 func BuildEffectiveMetadata(request RegistrationRequest, policy config.OIDCDynamicClientRegistrationConfig) (EffectiveMetadata, *ProtocolError) { //nolint:funlen,gocyclo
+	if policy.GetProfile() == ProfileOpenClientV1 {
+		return buildOpenMetadata(request, policy)
+	}
+
 	limits := policy.GetLimits()
 
 	redirectURIs, err := validateRedirectURIs(request.RedirectURIs, limits.GetRedirectURIs(), limits.StringBytes)
@@ -130,7 +176,7 @@ func BuildEffectiveMetadata(request RegistrationRequest, policy config.OIDCDynam
 		return EffectiveMetadata{}, err
 	}
 
-	if err := validateBoundedString("client_name", request.ClientName, limits.StringBytes, limits.ClientNameRunes); err != nil {
+	if err := validateBoundedString(metadataClientName, request.ClientName, limits.StringBytes, limits.ClientNameRunes); err != nil {
 		return EffectiveMetadata{}, err
 	}
 
