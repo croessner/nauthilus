@@ -49,6 +49,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
 	"github.com/croessner/nauthilus/v4/server/security"
+	"github.com/croessner/nauthilus/v4/server/testing/redishash"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redismock/v9"
@@ -725,8 +726,7 @@ func (f *webAuthnFallbackFixture) expectBackendFallbackCacheRefresh(t *testing.T
 	t.Helper()
 
 	f.mock.ExpectHGetAll(f.redisKey).SetVal(map[string]string{})
-	f.mock.ExpectHSet(f.redisKey, f.expectedCachedWebAuthnUser(t)).SetVal(4)
-	f.mock.ExpectExpire(f.redisKey, f.cfg.GetServer().GetRedis().GetPosCacheTTL()).SetVal(true)
+	redishash.ExpectReplace(f.mock, f.redisKey, f.expectedCachedWebAuthnUser(t), f.cfg.GetServer().GetRedis().GetPosCacheTTL())
 }
 
 // expectedCachedWebAuthnUser returns the Redis hash expected after fallback resolution.
@@ -1058,13 +1058,12 @@ func (f *backendDataBaseFixture) expectSavedWebAuthnCache(t *testing.T, user *ba
 	}
 
 	key := f.cfg.GetServer().GetRedis().GetPrefix() + "webauthn:user:" + user.ID
-	f.mock.ExpectHSet(key, map[string]any{
+	redishash.ExpectReplace(f.mock, key, map[string]any{
 		"id":           user.ID,
 		"name":         user.Name,
 		"display_name": user.DisplayName,
 		"credentials":  credentialsValue,
-	}).SetVal(4)
-	f.mock.ExpectExpire(key, f.cfg.GetServer().GetRedis().GetPosCacheTTL()).SetVal(true)
+	}, f.cfg.GetServer().GetRedis().GetPosCacheTTL())
 }
 
 func (f *backendDataLDAPFixture) expectSavedWebAuthnCache(t *testing.T, user *backend.User) {

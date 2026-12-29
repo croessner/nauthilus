@@ -20,6 +20,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/pluginregistry"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/redishash"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/go-redis/redismock/v9"
 )
@@ -172,8 +173,7 @@ func TestPluginPositiveCacheSecondLoginPreservesResult(t *testing.T) {
 	first.Runtime.UsedPassDBBackend = definitions.BackendPlugin
 	hash := f.cacheHash(first, result)
 	fields := map[string]any{"backend": int(definitions.BackendPlugin), "backend_name": backendTestQualified, "password": hash["password"], "plugin_result": hash["plugin_result"]}
-	f.mock.ExpectHSet(f.cacheKey(), fields).SetVal(4)
-	f.mock.ExpectExpire(f.cacheKey(), time.Minute).SetVal(true)
+	redishash.ExpectReplace(f.mock, f.cacheKey(), fields, time.Minute)
 
 	if err := (authservice.DefaultCacheService{}).OnSuccess(first, backendTestAccount); err != nil {
 		t.Fatal(err)

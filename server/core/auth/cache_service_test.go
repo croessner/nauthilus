@@ -26,6 +26,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/log"
 	"github.com/croessner/nauthilus/v4/server/rediscli"
 	"github.com/croessner/nauthilus/v4/server/secret"
+	"github.com/croessner/nauthilus/v4/server/testing/redishash"
 	"github.com/croessner/nauthilus/v4/server/util"
 	"github.com/go-redis/redismock/v9"
 )
@@ -88,9 +89,8 @@ func TestDefaultCacheService_OnSuccess_WritesRedisHashAndTTL(t *testing.T) {
 		"attributes":    string(attrsJSONBytes),
 	}
 
-	// Expect an HSET with the map and an EXPIRE on the computed key
-	mock.ExpectHSet(key, expected).SetVal(4)
-	mock.ExpectExpire(key, cfg.GetServer().GetRedis().GetPosCacheTTL()).SetVal(true)
+	// Expect the complete hash to be replaced with its lifetime on the computed key
+	redishash.ExpectReplace(mock, key, expected, cfg.GetServer().GetRedis().GetPosCacheTTL())
 
 	svc := DefaultCacheService{}
 	if err := svc.OnSuccess(auth, accountName); err != nil {

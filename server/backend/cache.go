@@ -378,12 +378,7 @@ func SaveUserDataToRedis(ctx context.Context, cfg config.File, logger *slog.Logg
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, cfg)
 	defer cancel()
 
-	// Use HSet to store the hash fields
-	pipe := redisClient.GetWriteHandle().Pipeline()
-	pipe.HSet(dCtx, key, hashFields)
-	pipe.Expire(dCtx, key, ttl) // Set expiration on the hash
-
-	cmds, err := pipe.Exec(dCtx)
+	fieldsSet, err := replaceExpiringHash(dCtx, redisClient, key, hashFields, ttl)
 	if err != nil {
 		level.Error(logger).Log(
 			definitions.LogKeyGUID, guid,
@@ -394,14 +389,34 @@ func SaveUserDataToRedis(ctx context.Context, cfg config.File, logger *slog.Logg
 		return
 	}
 
-	// Get the result of the HSet operation
-	hsetCmd := cmds[0].(*redis.IntCmd)
-	result := fmt.Sprintf("Fields set: %d", hsetCmd.Val())
+	result := fmt.Sprintf("Fields set: %d", fieldsSet)
 
 	util.DebugModuleWithCfg(ctx, cfg, logger,
 		definitions.DbgCache,
 		definitions.LogKeyGUID, guid,
 		"redis", result)
+}
+
+// replaceExpiringHash stores fields as the complete hash at key and returns how many fields were set. The entry
+// builders omit empty values, so the previous hash is removed in the same transaction; otherwise an omitted field
+// would keep its old value and get a new lifetime.
+func replaceExpiringHash(
+	ctx context.Context,
+	redisClient rediscli.Client,
+	key string,
+	fields map[string]any,
+	ttl time.Duration,
+) (int64, error) {
+	pipe := redisClient.GetWriteHandle().TxPipeline()
+	pipe.Del(ctx, key)
+	fieldsSet := pipe.HSet(ctx, key, fields)
+	pipe.Expire(ctx, key, ttl)
+
+	if _, err := pipe.Exec(ctx); err != nil {
+		return 0, err
+	}
+
+	return fieldsSet.Val(), nil
 }
 
 // buildPositiveCacheHashFields builds the Redis hash payload for a positive password cache entry.
@@ -718,12 +733,7 @@ func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.Fi
 	dCtx, cancel := util.GetCtxWithDeadlineRedisWrite(ctx, cfg)
 	defer cancel()
 
-	// Use pipeline to set hash and expiration in a single operation
-	pipe := redisClient.GetWriteHandle().Pipeline()
-	pipe.HSet(dCtx, key, hashFields)
-	pipe.Expire(dCtx, key, ttl) // Set expiration on the hash
-
-	cmds, err := pipe.Exec(dCtx)
+	fieldsSet, err := replaceExpiringHash(dCtx, redisClient, key, hashFields, ttl)
 	if err != nil {
 		level.Error(logger).Log(
 			definitions.LogKeyMsg, "Failed to store WebAuthn user to redis",
@@ -733,9 +743,7 @@ func SaveWebAuthnToRedis(ctx context.Context, logger *slog.Logger, cfg config.Fi
 		return err
 	}
 
-	// Get the result of the HSet operation
-	hsetCmd := cmds[0].(*redis.IntCmd)
-	result := fmt.Sprintf("Fields set: %d", hsetCmd.Val())
+	result := fmt.Sprintf("Fields set: %d", fieldsSet)
 
 	util.DebugModuleWithCfg(ctx, cfg, logger, definitions.DbgCache, "redis", result)
 
