@@ -53,6 +53,32 @@ against the stable release source and exact toolchain. Earlier prerelease
 plugin binaries must not be reused. Deploy the host image, plugin checksum
 and signature, and immutable plugin directory as one compatible release.
 
+## v4.4.0: Several Protocols And Open Registration
+
+Nauthilus 4.4.0 is a minor release on the v4 line. Private native plugins must
+be rebuilt against this source, as for every release. Everything new is off
+until it is configured or asked for.
+
+- A password check may name `further_protocols` (at most eight). The answer
+  lists in `accepted_protocols` which of the named ones the password is good
+  for, and says in `no_store` whether the caller may keep it. JSON and CBOR
+  answers have the two fields only if the request named further protocols; the
+  gRPC answer always has them. Releases before 4.4.0 refuse the new JSON field,
+  so upgrade the authority before its callers. Policies, brute-force counters
+  and the request log follow the protocol that decides.
+- `token_introspection.reads` lets a client read the tokens of a resource that
+  another client owns. `token_introspection.published` names resources in
+  `protected_resources` of the provider metadata.
+- Dynamic registration has the profile `open-client-v1` for any native mail,
+  calendar or contacts program, after draft-ietf-mailmaint-oauth-public. It
+  always asks for consent. `accepted_profiles` keeps the clients of an earlier
+  profile valid. See [the identity provider](idp.md).
+- A revoked token of a dynamic client is answered with `400 invalid_grant`,
+  before with 500.
+- On the self-service page, the only area of an app password is preselected.
+- Do not roll back to 4.3 while clients of `open-client-v1` are in use; 4.3
+  does not know the profile and refuses to start with it.
+
 ## v4.3.5: App Passwords
 
 Nauthilus 4.3.5 is a patch release on the v4 line. Private native plugins must
