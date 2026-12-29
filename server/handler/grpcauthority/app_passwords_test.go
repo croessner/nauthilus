@@ -129,6 +129,24 @@ func TestBackendManagerIdentityServiceAppPasswords(t *testing.T) {
 	}
 }
 
+// TestAppPasswordSubjectKeepsTheIDOfTheEdge lets only an ID that the edge sent choose between several entries.
+func TestAppPasswordSubjectKeepsTheIDOfTheEdge(t *testing.T) {
+	for _, test := range []struct {
+		err             error
+		sent, found, id string
+	}{
+		{sent: "", found: "first-match", id: ""},
+		{sent: "owner", found: "owner", id: "owner"},
+		{sent: "owner", found: "", id: "owner"},
+		{sent: "owner", found: "stranger", err: ErrAppPasswordIdentityMismatch},
+	} {
+		subject, err := appPasswordSubject(AuthorityIdentityInput{Username: "name", UniqueUserID: test.sent}, "account", test.found)
+		if !errors.Is(err, test.err) || subject.UniqueUserID != test.id {
+			t.Fatalf("sent %q, found %q: subject = %+v, %v", test.sent, test.found, subject, err)
+		}
+	}
+}
+
 // TestAppPasswordErrorCodes keeps the answers apart that an edge treats differently.
 func TestAppPasswordErrorCodes(t *testing.T) {
 	for err, want := range map[error]codes.Code{

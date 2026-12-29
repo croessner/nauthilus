@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -109,8 +110,16 @@ func ParseRecord(serialized string) (Record, error) {
 	}
 
 	var record Record
-	if err := json.Unmarshal([]byte(serialized), &record); err != nil {
+
+	decoder := json.NewDecoder(strings.NewReader(serialized))
+	decoder.DisallowUnknownFields()
+
+	if err := decoder.Decode(&record); err != nil {
 		return Record{}, fmt.Errorf("%w: not a JSON record", ErrInvalidRecord)
+	}
+
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return Record{}, fmt.Errorf("%w: text after the record", ErrInvalidRecord)
 	}
 
 	return record, record.Validate()

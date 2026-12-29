@@ -42,7 +42,7 @@
     CREATE TABLE `nauthilus_app_password` (
       `id` int(11) NOT NULL AUTO_INCREMENT,
       `username` varchar(255) NOT NULL,
-      `record` varchar(700) NOT NULL,
+      `record` text NOT NULL,
       PRIMARY KEY (`id`),
       UNIQUE KEY `RecordIdx` (`username`, `record`(500))
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
@@ -297,8 +297,9 @@ function nauthilus_backend_add_app_password(request)
 
     -- Storing the same record again must succeed without a change.
     mysql_exec(mysql,
-        "INSERT IGNORE INTO nauthilus_app_password (username, record) " ..
-        "SELECT username, ? FROM nauthilus WHERE username = ? OR account = ?;",
+        "INSERT INTO nauthilus_app_password (username, record) " ..
+        "SELECT username, ? FROM nauthilus WHERE username = ? OR account = ? " ..
+        "ON DUPLICATE KEY UPDATE record = nauthilus_app_password.record;",
         request.app_password,
         request.username,
         request.username)

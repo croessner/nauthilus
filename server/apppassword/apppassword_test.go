@@ -184,6 +184,8 @@ func TestParseRecordRejectsUnusableRecords(t *testing.T) {
 
 	for name, serialized := range map[string]string{
 		"not JSON":        "phone",
+		"unknown field":   strings.Replace(build("1", id, "Phone", hash, `["mail"]`), `{`, `{"only_from":"home",`, 1),
+		"trailing text":   build("1", id, "Phone", hash, `["mail"]`) + "}",
 		"unknown version": build("2", id, "Phone", hash, `["mail"]`),
 		"short ID":        build("1", "ab", "Phone", hash, `["mail"]`),
 		"upper-case hash": build("1", id, "Phone", strings.ToUpper(hash), `["mail"]`),

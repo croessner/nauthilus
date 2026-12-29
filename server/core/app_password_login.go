@@ -16,6 +16,7 @@
 package core
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -106,7 +107,7 @@ func (a *AuthState) finishPasswordCheck(result definitions.AuthResult) {
 	switch result {
 	case definitions.AuthResultOK:
 		outcome = "ok"
-	case definitions.AuthResultFail:
+	case definitions.AuthResultFail, definitions.AuthResultEmptyUsername, definitions.AuthResultEmptyPassword:
 		outcome = string(AuthDecisionFail)
 	default:
 	}
@@ -234,6 +235,11 @@ func (c appPasswordCheck) lookup(auth *AuthState) (*PassDBResult, []string, erro
 		UniqueUserID: getSingleStringAttribute(result.Attributes, result.UniqueUserIDField),
 		Login:        true,
 	})
+	if errors.Is(err, ErrAppPasswordsUnsupported) {
+		// The user exists, but no app password can: a wrong password, not an outage.
+		return result, nil, nil
+	}
+
 	if err != nil {
 		PutPassDBResultToPool(result)
 

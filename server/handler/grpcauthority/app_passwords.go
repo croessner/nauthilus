@@ -190,23 +190,30 @@ func (s *backendManagerIdentityService) DeleteAppPasswords(ctx context.Context, 
 	}, nil
 }
 
-// appPasswordManager looks up the account and refuses an identity other than the one the edge means.
+// appPasswordManager looks up the account and binds the change to the identity that the edge means.
 func (s *backendManagerIdentityService) appPasswordManager(ctx context.Context, input AuthorityIdentityInput) (*core.AppPasswordManager, error) {
 	auth, backend, err := s.authAndManager(ctx, input)
 	if err != nil {
 		return nil, err
 	}
 
-	uniqueUserID := auth.GetUniqueUserID()
-	if input.UniqueUserID != "" && uniqueUserID != "" && input.UniqueUserID != uniqueUserID {
-		return nil, ErrAppPasswordIdentityMismatch
+	subject, err := appPasswordSubject(input, auth.GetAccount(), auth.GetUniqueUserID())
+	if err != nil {
+		return nil, err
 	}
 
-	return core.NewAppPasswordManager(auth, backend, core.AppPasswordSubject{
-		Username:     input.Username,
-		Account:      auth.GetAccount(),
-		UniqueUserID: uniqueUserID,
-	}, core.AppPasswordActorEdge)
+	return core.NewAppPasswordManager(auth, backend, subject, core.AppPasswordActorEdge)
+}
+
+// appPasswordSubject names the account and refuses an identity other than the one the edge means. Only the ID that the
+// edge sent may choose between several entries: the ID found here belongs to the first match, so without an ID of the
+// edge an ambiguous name stays ambiguous and is refused.
+func appPasswordSubject(input AuthorityIdentityInput, account string, foundUserID string) (core.AppPasswordSubject, error) {
+	if input.UniqueUserID != "" && foundUserID != "" && input.UniqueUserID != foundUserID {
+		return core.AppPasswordSubject{}, ErrAppPasswordIdentityMismatch
+	}
+
+	return core.AppPasswordSubject{Username: input.Username, Account: account, UniqueUserID: input.UniqueUserID}, nil
 }
 
 // ListAppPasswords reports the missing service.

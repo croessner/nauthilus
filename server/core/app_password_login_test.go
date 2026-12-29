@@ -204,6 +204,10 @@ func TestAppPasswordsWorkNextToTheMainPassword(t *testing.T) {
 		requireResult(t, "main password", world.login(t, mainPassword), definitions.AuthResultOK)
 	}
 
+	if plan := world.attempt(t, phone, nil).backendPlan; plan.hasPositivePasswordCache || len(plan.passDBs) != 1 {
+		t.Fatalf("the plan for an app password has %d entries, password cache %v", len(plan.passDBs), plan.hasPositivePasswordCache)
+	}
+
 	if deleted, err := manager.DeleteAppPasswords(nil, subject, AppPasswordSelection{ID: phoneRecord.ID}); err != nil || deleted != 1 {
 		t.Fatalf("deleted = %d, error = %v", deleted, err)
 	}
@@ -226,6 +230,11 @@ func TestUnknownAppPasswordNeverAuthenticates(t *testing.T) {
 
 	for name, build := range map[string]func(*appPasswordFakeBackend) BackendManager{
 		"backend without storage": func(fake *appPasswordFakeBackend) BackendManager { return fake },
+		"script without the functions": func(fake *appPasswordFakeBackend) BackendManager {
+			fake.listErr = ErrAppPasswordsUnsupported
+
+			return appPasswordFakeStore{fake}
+		},
 		"backend with storage": func(fake *appPasswordFakeBackend) BackendManager {
 			fake.records = []string{other, "not a record"}
 
