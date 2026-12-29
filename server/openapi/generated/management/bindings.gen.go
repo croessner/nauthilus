@@ -19,6 +19,21 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AppPasswordDeletionStatus.
+const (
+	AppPasswordDeletionStatusOk AppPasswordDeletionStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the AppPasswordDeletionStatus enum.
+func (e AppPasswordDeletionStatus) Valid() bool {
+	switch e {
+	case AppPasswordDeletionStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AsyncAcceptedPayloadStatus.
 const (
 	AsyncAcceptedStatusQueued AsyncAcceptedPayloadStatus = "QUEUED"
@@ -2916,13 +2931,13 @@ func (e SupportHistoryWindowStatusWindow) Valid() bool {
 
 // Defines values for WebAuthnDeviceDeletionStatus.
 const (
-	Ok WebAuthnDeviceDeletionStatus = "ok"
+	WebAuthnDeviceDeletionStatusOk WebAuthnDeviceDeletionStatus = "ok"
 )
 
 // Valid indicates whether the value is a known member of the WebAuthnDeviceDeletionStatus enum.
 func (e WebAuthnDeviceDeletionStatus) Valid() bool {
 	switch e {
-	case Ok:
+	case WebAuthnDeviceDeletionStatusOk:
 		return true
 	default:
 		return false
@@ -2963,6 +2978,69 @@ func (e ListSAMLServiceProvidersParamsSource) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AppPassword defines model for AppPassword.
+type AppPassword struct {
+	Areas   []string  `json:"areas"`
+	Created time.Time `json:"created"`
+
+	// Expires Absent for an app password without expiry.
+	Expires *time.Time `json:"expires,omitempty"`
+	Id      string     `json:"id"`
+	Name    string     `json:"name"`
+}
+
+// AppPasswordAccountRequest defines model for AppPasswordAccountRequest.
+type AppPasswordAccountRequest struct {
+	Username string `json:"username"`
+}
+
+// AppPasswordCreateRequest defines model for AppPasswordCreateRequest.
+type AppPasswordCreateRequest struct {
+	// Areas Names of configured areas in which the app password may be used.
+	Areas []string `json:"areas"`
+
+	// Expires End of validity. Without it the password is valid for the configured maximum lifetime, or without limit if none is configured.
+	Expires *time.Time `json:"expires,omitempty"`
+
+	// Name Name that lets the account owner recognize the device or program.
+	Name     string `json:"name"`
+	Username string `json:"username"`
+}
+
+// AppPasswordCreated defines model for AppPasswordCreated.
+type AppPasswordCreated struct {
+	AppPassword AppPassword `json:"app_password"`
+
+	// Password The app password. It is not stored and cannot be read again.
+	Password string `json:"password"`
+	Username string `json:"username"`
+}
+
+// AppPasswordDeleteRequest defines model for AppPasswordDeleteRequest.
+type AppPasswordDeleteRequest struct {
+	// All Delete every app password of the account.
+	All *bool `json:"all,omitempty"`
+
+	// Id Identifier of the app password to delete.
+	Id       *string `json:"id,omitempty"`
+	Username string  `json:"username"`
+}
+
+// AppPasswordDeletion defines model for AppPasswordDeletion.
+type AppPasswordDeletion struct {
+	Deleted int                       `json:"deleted"`
+	Status  AppPasswordDeletionStatus `json:"status"`
+}
+
+// AppPasswordDeletionStatus defines model for AppPasswordDeletion.Status.
+type AppPasswordDeletionStatus string
+
+// AppPasswordList defines model for AppPasswordList.
+type AppPasswordList struct {
+	AppPasswords []AppPassword `json:"app_passwords"`
+	Username     string        `json:"username"`
 }
 
 // AsyncAcceptedPayload defines model for AsyncAcceptedPayload.
@@ -6307,6 +6385,15 @@ type DeleteOIDCSessionParams struct {
 	Tenant *SessionTenant `form:"tenant,omitempty" json:"tenant,omitempty"`
 }
 
+// DeleteAppPasswordsJSONRequestBody defines body for DeleteAppPasswords for application/json ContentType.
+type DeleteAppPasswordsJSONRequestBody = AppPasswordDeleteRequest
+
+// CreateAppPasswordJSONRequestBody defines body for CreateAppPassword for application/json ContentType.
+type CreateAppPasswordJSONRequestBody = AppPasswordCreateRequest
+
+// ListAppPasswordsJSONRequestBody defines body for ListAppPasswords for application/json ContentType.
+type ListAppPasswordsJSONRequestBody = AppPasswordAccountRequest
+
 // FlushBruteForceRuleJSONRequestBody defines body for FlushBruteForceRule for application/json ContentType.
 type FlushBruteForceRuleJSONRequestBody = BruteForceFlushRequest
 
@@ -7343,6 +7430,60 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// DeleteAppPasswordsWithBody Delete one app password of an account, or all of them.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+	DeleteAppPasswordsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteAppPasswords Delete one app password of an account, or all of them.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+	DeleteAppPasswords(ctx context.Context, body DeleteAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAppPasswordWithBody Create an app password for one account.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+	CreateAppPasswordWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAppPassword Create an app password for one account.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+	CreateAppPassword(ctx context.Context, body CreateAppPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAppPasswordsWithBody List the app passwords of one account.
+	//
+	// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+	ListAppPasswordsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAppPasswords List the app passwords of one account.
+	//
+	// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+	ListAppPasswords(ctx context.Context, body ListAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAsyncJobStatus Get the status of an asynchronous backchannel job.
 	//
 	// Corresponds with GET /api/v1/async/jobs/{jobId} (the `GetAsyncJobStatus` operationId).
@@ -7987,6 +8128,120 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/support/bruteforce-bans/search (the `SearchBruteForceBans` operationId).
 	SearchBruteForceBans(ctx context.Context, body SearchBruteForceBansJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// DeleteAppPasswordsWithBody Delete one app password of an account, or all of them.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+func (c *Client) DeleteAppPasswordsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAppPasswordsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteAppPasswords Delete one app password of an account, or all of them.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+func (c *Client) DeleteAppPasswords(ctx context.Context, body DeleteAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAppPasswordsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAppPasswordWithBody Create an app password for one account.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+func (c *Client) CreateAppPasswordWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAppPasswordRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAppPassword Create an app password for one account.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+func (c *Client) CreateAppPassword(ctx context.Context, body CreateAppPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAppPasswordRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAppPasswordsWithBody List the app passwords of one account.
+//
+// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+func (c *Client) ListAppPasswordsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAppPasswordsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAppPasswords List the app passwords of one account.
+//
+// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+func (c *Client) ListAppPasswords(ctx context.Context, body ListAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAppPasswordsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetAsyncJobStatus Get the status of an asynchronous backchannel job.
@@ -9442,6 +9697,126 @@ func (c *Client) SearchBruteForceBans(ctx context.Context, body SearchBruteForce
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewDeleteAppPasswordsRequest calls the generic DeleteAppPasswords builder with application/json body
+func NewDeleteAppPasswordsRequest(server string, body DeleteAppPasswordsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDeleteAppPasswordsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewDeleteAppPasswordsRequestWithBody constructs an http.Request for the DeleteAppPasswords method, with any body, and a specified content type
+func NewDeleteAppPasswordsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/app-passwords"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateAppPasswordRequest calls the generic CreateAppPassword builder with application/json body
+func NewCreateAppPasswordRequest(server string, body CreateAppPasswordJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAppPasswordRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateAppPasswordRequestWithBody constructs an http.Request for the CreateAppPassword method, with any body, and a specified content type
+func NewCreateAppPasswordRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/app-passwords"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListAppPasswordsRequest calls the generic ListAppPasswords builder with application/json body
+func NewListAppPasswordsRequest(server string, body ListAppPasswordsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewListAppPasswordsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewListAppPasswordsRequestWithBody constructs an http.Request for the ListAppPasswords method, with any body, and a specified content type
+func NewListAppPasswordsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/app-passwords/list"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
 }
 
 // NewGetAsyncJobStatusRequest constructs an http.Request for the GetAsyncJobStatus method
@@ -12779,6 +13154,60 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// DeleteAppPasswordsWithBodyWithResponse Delete one app password of an account, or all of them.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+	DeleteAppPasswordsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeleteAppPasswordsResponse, error)
+
+	// DeleteAppPasswordsWithResponse Delete one app password of an account, or all of them.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+	DeleteAppPasswordsWithResponse(ctx context.Context, body DeleteAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*DeleteAppPasswordsResponse, error)
+
+	// CreateAppPasswordWithBodyWithResponse Create an app password for one account.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+	CreateAppPasswordWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAppPasswordResponse, error)
+
+	// CreateAppPasswordWithResponse Create an app password for one account.
+	//
+	// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+	CreateAppPasswordWithResponse(ctx context.Context, body CreateAppPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAppPasswordResponse, error)
+
+	// ListAppPasswordsWithBodyWithResponse List the app passwords of one account.
+	//
+	// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+	ListAppPasswordsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ListAppPasswordsResponse, error)
+
+	// ListAppPasswordsWithResponse List the app passwords of one account.
+	//
+	// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+	ListAppPasswordsWithResponse(ctx context.Context, body ListAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*ListAppPasswordsResponse, error)
+
 	// GetAsyncJobStatusWithResponse Get the status of an asynchronous backchannel job.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -13473,6 +13902,276 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/support/bruteforce-bans/search (the `SearchBruteForceBans` operationId).
 	SearchBruteForceBansWithResponse(ctx context.Context, body SearchBruteForceBansJSONRequestBody, reqEditors ...RequestEditorFn) (*SearchBruteForceBansResponse, error)
+}
+
+// DeleteAppPasswordsResponse200Headers the declared response headers of an HTTP 200 response for DeleteAppPasswords
+type DeleteAppPasswordsResponse200Headers struct {
+	CacheControl *string
+}
+
+type DeleteAppPasswordsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AppPasswordDeletion
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ErrorResponse
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *DeleteAppPasswordsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteAppPasswordsResponse) GetJSON200() *AppPasswordDeletion {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DeleteAppPasswordsResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteAppPasswordsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteAppPasswordsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteAppPasswordsResponse) GetJSON404() *ErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeleteAppPasswordsResponse) GetJSON409() *ErrorResponse {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r DeleteAppPasswordsResponse) GetJSON500() *Error {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAppPasswordsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAppPasswordsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAppPasswordsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAppPasswordsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateAppPasswordResponse201Headers the declared response headers of an HTTP 201 response for CreateAppPassword
+type CreateAppPasswordResponse201Headers struct {
+	CacheControl *string
+}
+
+type CreateAppPasswordResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AppPasswordCreated
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ErrorResponse
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateAppPasswordResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAppPasswordResponse) GetJSON201() *AppPasswordCreated {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateAppPasswordResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateAppPasswordResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateAppPasswordResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CreateAppPasswordResponse) GetJSON404() *ErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateAppPasswordResponse) GetJSON409() *ErrorResponse {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CreateAppPasswordResponse) GetJSON500() *Error {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAppPasswordResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAppPasswordResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAppPasswordResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAppPasswordResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListAppPasswordsResponse200Headers the declared response headers of an HTTP 200 response for ListAppPasswords
+type ListAppPasswordsResponse200Headers struct {
+	CacheControl *string
+}
+
+type ListAppPasswordsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AppPasswordList
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthorized
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ErrorResponse
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListAppPasswordsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAppPasswordsResponse) GetJSON200() *AppPasswordList {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListAppPasswordsResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListAppPasswordsResponse) GetJSON401() *Unauthorized {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListAppPasswordsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ListAppPasswordsResponse) GetJSON404() *ErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ListAppPasswordsResponse) GetJSON409() *ErrorResponse {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r ListAppPasswordsResponse) GetJSON500() *Error {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAppPasswordsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAppPasswordsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAppPasswordsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAppPasswordsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetAsyncJobStatusResponse struct {
@@ -18990,6 +19689,96 @@ func (r SearchBruteForceBansResponse) ContentType() string {
 	return ""
 }
 
+// DeleteAppPasswordsWithBodyWithResponse Delete one app password of an account, or all of them.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+func (c *ClientWithResponses) DeleteAppPasswordsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DeleteAppPasswordsResponse, error) {
+	rsp, err := c.DeleteAppPasswordsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAppPasswordsResponse(rsp)
+}
+
+// DeleteAppPasswordsWithResponse Delete one app password of an account, or all of them.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a missing id never deletes everything. A tool that resets the password of an account should delete all of them, because app passwords stay valid when the main password changes.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/app-passwords (the `DeleteAppPasswords` operationId).
+func (c *ClientWithResponses) DeleteAppPasswordsWithResponse(ctx context.Context, body DeleteAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*DeleteAppPasswordsResponse, error) {
+	rsp, err := c.DeleteAppPasswords(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAppPasswordsResponse(rsp)
+}
+
+// CreateAppPasswordWithBodyWithResponse Create an app password for one account.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+func (c *ClientWithResponses) CreateAppPasswordWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAppPasswordResponse, error) {
+	rsp, err := c.CreateAppPasswordWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAppPasswordResponse(rsp)
+}
+
+// CreateAppPasswordWithResponse Create an app password for one account.
+//
+// Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/app-passwords (the `CreateAppPassword` operationId).
+func (c *ClientWithResponses) CreateAppPasswordWithResponse(ctx context.Context, body CreateAppPasswordJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAppPasswordResponse, error) {
+	rsp, err := c.CreateAppPassword(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAppPasswordResponse(rsp)
+}
+
+// ListAppPasswordsWithBodyWithResponse List the app passwords of one account.
+//
+// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+func (c *ClientWithResponses) ListAppPasswordsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ListAppPasswordsResponse, error) {
+	rsp, err := c.ListAppPasswordsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAppPasswordsResponse(rsp)
+}
+
+// ListAppPasswordsWithResponse List the app passwords of one account.
+//
+// Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/app-passwords/list (the `ListAppPasswords` operationId).
+func (c *ClientWithResponses) ListAppPasswordsWithResponse(ctx context.Context, body ListAppPasswordsJSONRequestBody, reqEditors ...RequestEditorFn) (*ListAppPasswordsResponse, error) {
+	rsp, err := c.ListAppPasswords(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAppPasswordsResponse(rsp)
+}
+
 // GetAsyncJobStatusWithResponse Get the status of an asynchronous backchannel job.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -20169,6 +20958,249 @@ func (c *ClientWithResponses) SearchBruteForceBansWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseSearchBruteForceBansResponse(rsp)
+}
+
+// ParseDeleteAppPasswordsResponse parses an HTTP response from a DeleteAppPasswordsWithResponse call
+func ParseDeleteAppPasswordsResponse(rsp *http.Response) (*DeleteAppPasswordsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAppPasswordsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AppPasswordDeletion
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers DeleteAppPasswordsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateAppPasswordResponse parses an HTTP response from a CreateAppPasswordWithResponse call
+func ParseCreateAppPasswordResponse(rsp *http.Response) (*CreateAppPasswordResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAppPasswordResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AppPasswordCreated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateAppPasswordResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListAppPasswordsResponse parses an HTTP response from a ListAppPasswordsWithResponse call
+func ParseListAppPasswordsResponse(rsp *http.Response) (*ListAppPasswordsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAppPasswordsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AppPasswordList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListAppPasswordsResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
 }
 
 // ParseGetAsyncJobStatusResponse parses an HTTP response from a GetAsyncJobStatusWithResponse call

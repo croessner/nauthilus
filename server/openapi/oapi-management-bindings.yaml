@@ -17,4 +17,5 @@ output-options:
     - SAMLServiceProviders
     - SupportHistory
     - WebAuthnDevices
+    - AppPasswords
 output: server/openapi/generated/management/bindings.gen.go

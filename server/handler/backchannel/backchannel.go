@@ -27,6 +27,7 @@ import (
 	"github.com/croessner/nauthilus/v4/server/config"
 	"github.com/croessner/nauthilus/v4/server/definitions"
 	handlerapiv1 "github.com/croessner/nauthilus/v4/server/handler/api/v1"
+	"github.com/croessner/nauthilus/v4/server/handler/apppasswords"
 	"github.com/croessner/nauthilus/v4/server/handler/asyncjobs"
 	"github.com/croessner/nauthilus/v4/server/handler/auth"
 	"github.com/croessner/nauthilus/v4/server/handler/bruteforce"
@@ -402,6 +403,7 @@ func registerManagementModules(groups backchannelGroups, deps *handlerdeps.Deps)
 	cache.New(deps).Register(groups.scoped)
 	asyncjobs.New(deps).Register(groups.scoped)
 	mfa_backchannel.New(deps).Register(groups.scoped)
+	apppasswords.New(deps).Register(groups.scoped)
 	support.New(deps).Register(groups.scoped)
 }
 

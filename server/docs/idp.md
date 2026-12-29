@@ -834,6 +834,25 @@ MFA backchannel operations, and the operation runs only against the exact backen
 ID is the unpadded base64url encoding of the WebAuthn credential ID, the same ID the browser portal shows. The
 standalone admin client wraps both as `mfa webauthn list` and `mfa webauthn delete`.
 
+### 4.3 App Password Administration API
+
+[App passwords](app_passwords.md) of one account are managed through three operations. The account travels in the JSON
+body as `username`, and no answer may be cached.
+
+- **`POST /api/v1/app-passwords/list`** (scope `nauthilus:app_password_read` or `nauthilus:admin`) returns
+  `{"username": ..., "app_passwords": [...]}` with `id`, `name`, `areas`, `created` and, if set, `expires`. Hashes are
+  never returned.
+- **`POST /api/v1/app-passwords`** (scope `nauthilus:app_password_write` or `nauthilus:admin`) takes `name`, `areas`
+  and optionally `expires`. The 201 answer contains the password; it cannot be read again.
+- **`DELETE /api/v1/app-passwords`** (scope `nauthilus:app_password_write` or `nauthilus:admin`) takes exactly one of
+  `"id": "<id>"` and `"all": true`.
+
+An account or ID that does not exist answers 404. A name that matches several accounts, a full account, disabled app
+passwords and a backend without storage answer 409.
+
+App passwords stay valid when the main password changes. A tool that resets the password of an account should therefore
+also delete all of its app passwords.
+
 ## 5. Protocol-Specific Flows
 
 RFC 7662 allows clients to query the IdP to determine the active state of an OAuth 2.0 token and to determine

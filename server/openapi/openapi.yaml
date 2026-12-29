@@ -70,6 +70,10 @@ tags:
     description: >-
       Backchannel WebAuthn device administration for one identity in its MFA backend. The identity travels in the JSON
       body, never in the URL.
+  - name: AppPasswords
+    x-displayName: /api/v1/app-passwords
+    description: >-
+      Administration of the app passwords of one account. The account travels in the JSON body, never in the URL.
   - name: Policy
     x-displayName: /api/v1/policy/decisions
     description: Unary Policy decision evaluation endpoint.
@@ -2660,6 +2664,153 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/WebAuthnDeviceDeletionFailure"
+  /api/v1/app-passwords/list:
+    post:
+      tags:
+        - AppPasswords
+      operationId: listAppPasswords
+      summary: List the app passwords of one account.
+      description: >-
+        Requires nauthilus:app_password_read or nauthilus:admin. The answer contains neither passwords nor hashes.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppPasswordAccountRequest"
+      responses:
+        "200":
+          description: App passwords of the account, oldest first.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/AppPasswordNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppPasswordList"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The account does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >-
+            The name matches several accounts, app passwords are disabled, or the backend of the account cannot store them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/Error"
+  /api/v1/app-passwords:
+    post:
+      tags:
+        - AppPasswords
+      operationId: createAppPassword
+      summary: Create an app password for one account.
+      description: >-
+        Requires nauthilus:app_password_write or nauthilus:admin. The answer contains the password; it is shown only
+        this once and cannot be read again. Whoever holds it can log in as the account in the chosen areas.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppPasswordCreateRequest"
+      responses:
+        "201":
+          description: The new app password.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/AppPasswordNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppPasswordCreated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The account does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >-
+            The name matches several accounts, app passwords are disabled, or the backend of the account cannot store them.
+            The same status reports an account that already has the maximum number of app passwords.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/Error"
+    delete:
+      tags:
+        - AppPasswords
+      operationId: deleteAppPasswords
+      summary: Delete one app password of an account, or all of them.
+      description: >-
+        Requires nauthilus:app_password_write or nauthilus:admin. The request names exactly one of id or all=true, so a
+        missing id never deletes everything. A tool that resets the password of an account should delete all of them,
+        because app passwords stay valid when the main password changes.
+      security:
+        - backchannelBasic: []
+        - backchannelBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppPasswordDeleteRequest"
+      responses:
+        "200":
+          description: The selected app passwords were deleted.
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/AppPasswordNoStore"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppPasswordDeletion"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The account does not exist or has no app password with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >-
+            The name matches several accounts, app passwords are disabled, or the backend of the account cannot store them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          $ref: "#/components/responses/Error"
   /api/v1/support/authentication-attempts/search:
     post:
       tags:
@@ -2968,6 +3119,11 @@ components:
       schema:
         type: string
       description: The revision of the record of a managed client, in quotes.
+    AppPasswordNoStore:
+      description: Answers about app passwords are never cached.
+      schema:
+        type: string
+        const: no-store
     SupportHistoryNoStore:
       description: Support history answers are never cached.
       schema:
@@ -7463,6 +7619,121 @@ components:
           minimum: 0
           description: >-
             Devices removed before the failure; absent when the identity or its backend could not be admitted.
+    AppPasswordAccountRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+      properties:
+        username:
+          type: string
+          minLength: 1
+    AppPasswordCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+        - name
+        - areas
+      properties:
+        username:
+          type: string
+          minLength: 1
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Name that lets the account owner recognize the device or program.
+        areas:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+          description: Names of configured areas in which the app password may be used.
+        expires:
+          type: string
+          format: date-time
+          description: >-
+            End of validity. Without it the password is valid for the configured maximum lifetime, or without limit if
+            none is configured.
+    AppPasswordDeleteRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - username
+      properties:
+        username:
+          type: string
+          minLength: 1
+        id:
+          type: string
+          pattern: "^[0-9a-f]{32}$"
+          description: Identifier of the app password to delete.
+        all:
+          type: boolean
+          description: Delete every app password of the account.
+    AppPassword:
+      type: object
+      required:
+        - id
+        - name
+        - areas
+        - created
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        areas:
+          type: array
+          items:
+            type: string
+        created:
+          type: string
+          format: date-time
+        expires:
+          type: string
+          format: date-time
+          description: Absent for an app password without expiry.
+    AppPasswordList:
+      type: object
+      required:
+        - username
+        - app_passwords
+      properties:
+        username:
+          type: string
+        app_passwords:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppPassword"
+    AppPasswordCreated:
+      type: object
+      required:
+        - username
+        - app_password
+        - password
+      properties:
+        username:
+          type: string
+        app_password:
+          $ref: "#/components/schemas/AppPassword"
+        password:
+          type: string
+          description: The app password. It is not stored and cannot be read again.
+    AppPasswordDeletion:
+      type: object
+      required:
+        - status
+        - deleted
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        deleted:
+          type: integer
+          minimum: 0
     PageInfo:
       type: object
       required:
